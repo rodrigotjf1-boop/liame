@@ -9384,7 +9384,7 @@ function r8Estado(v, { focar = false } = {}) {
 }
 selR8.addEventListener('change', () => r8Estado(selR8.value, { focar: true }));
 const marcaR8 = $('.revisao-marca b');
-if (marcaR8) marcaR8.textContent += ' · R8 (os testes), PROPOSTO em 13/11/2026';
+if (marcaR8) marcaR8.textContent += ' · R8 (os testes), APROVADO em 13/11/2026';
 
 /* ---------- cenários da R8 para a conferência no navegador sem janela ---------- */
 (() => {
@@ -9746,7 +9746,7 @@ function r9Estado(v, { focar = false } = {}) {
 }
 selR9.addEventListener('change', () => r9Estado(selR9.value, { focar: true }));
 const marcaR9 = $('.revisao-marca b');
-if (marcaR9) marcaR9.textContent += ' · R9 (o Google pela região), PROPOSTO em 13/11/2026';
+if (marcaR9) marcaR9.textContent += ' · R9 (o Google pela região), APROVADO em 13/11/2026';
 
 /* ---------- cenários da R9 para a conferência no navegador sem janela ---------- */
 (() => {
@@ -9796,5 +9796,341 @@ if (marcaR9) marcaR9.textContent += ' · R9 (o Google pela região), PROPOSTO em
 if (params.get('r9')) r9Estado(params.get('r9'));
 </script>
 <!-- R9:camada:fim -->
+<!-- R8-telas:camada:inicio -->
+<style>
+/* ============ Região · R8 · As telas que faltam do teste de criativo (PROPOSTO em 14/11/2026): a gaveta e "Testes" ============ */
+.r8t-bracos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: var(--sp-3); }
+.r8t-braco { display: grid; gap: var(--sp-3); align-content: start; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; }
+.r8t-braco > h3 { display: flex; gap: var(--sp-2); align-items: center; margin: 0; font-size: var(--text-base); }
+.r8t-peca { display: grid; gap: 4px; min-width: 0; }
+.r8t-peca b { overflow-wrap: anywhere; }
+.r8t-peca p { margin: 0; color: var(--text-muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.r8t-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: var(--sp-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.r8t-foto { position: relative; display: grid; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; font-size: var(--text-xs); color: var(--text-muted); min-width: 0; }
+.r8t-foto:has(input:checked) { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+.r8t-foto input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.r8t-foto:has(input:focus-visible) { outline: 2px solid var(--focus, var(--text)); outline-offset: 2px; }
+.r8t-foto img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: calc(var(--radius) - 2px); display: block; }
+.r8t-foto span { overflow-wrap: anywhere; }
+.r8t-linha { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--bg-subtle); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.r8t-linha code { font-family: var(--font-mono); }
+.r8t-desconto { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: var(--sp-3); align-items: start; }
+.r8t-card { margin-bottom: var(--sp-5); }
+.r8t-lista { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.r8t-teste { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-4); align-items: start; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); }
+.r8t-teste-nome { display: grid; gap: 4px; min-width: 0; }
+.r8t-teste-nome b { overflow-wrap: anywhere; }
+.r8t-teste-nome small { color: var(--text-muted); font-size: var(--text-xs); }
+.r8t-teste-veredito { grid-column: 1 / -1; margin: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.r8t-teste-numeros { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px var(--sp-4); margin: 0; color: var(--text-muted); font-size: var(--text-xs); font-family: var(--font-mono); }
+.r8t-teste .btn { white-space: normal; }
+@media (max-width: 520px) { .r8t-teste { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<script>
+/* =====================================================================================================================
+   Região · R8 · as telas que faltam do teste de criativo (PROPOSTO em 14/11/2026, para o dono aprovar). Uma camada por
+   cima das telas aprovadas: (1) a gaveta "Testar contra outra peça", aberta na peça aprovada em Criativos (D-RG-76: a
+   gaveta da campanha nova com a segunda peça); (2) "Testes" em Resultados (D-RG-83). O pedido e o acompanhamento em
+   Aprovações já estão no app (a camada R8 aprovada). Dados de exemplo: Mister Burgers · Loja Centro.
+   ===================================================================================================================== */
+var r8t = null;
+const R8T_ESTADOS = {
+  'R8 · A gaveta do teste': {
+    'r8t-gaveta': 'Criativos: "Testar contra outra peça", a gaveta',
+    'r8t-gaveta-erro': 'A gaveta com o que impede: os dois cupons iguais',
+    'r8t-gaveta-nao-da': 'A gaveta quando a loja não liberou criar cupom',
+    'r8t-pedido-criado': 'Pedido criado: vai para Aprovações',
+  },
+  'R8 · Testes em Resultados': {
+    'r8t-resultados': 'Resultados: o cartão "Testes"',
+    'r8t-resultados-vazio': 'Resultados: nenhum teste ainda',
+  },
+  'Decisões': { 'r8t-decisoes': 'As decisões propostas (D-RG-96 e D-RG-97)' },
+};
+const R8T_TODOS = Object.assign({}, ...Object.values(R8T_ESTADOS));
+const R8T_VALIDADE = '29/12';
+const R8T_LIMITE = 28;
+
+$('body').insertAdjacentHTML('beforeend', `
+<dialog class="dialogo dialogo--lado p42-gaveta" id="dlg-r8t" aria-labelledby="dlg-r8t-t">
+  <form class="dialogo-form" id="r8t-form" novalidate></form>
+</dialog>`);
+const dlgR8t = $('#dlg-r8t'), formR8t = $('#r8t-form');
+dlgR8t.addEventListener('close', (e) => { if (dlgR8t.open) e.stopImmediatePropagation(); }, true);
+dlgR8t.addEventListener('close', () => {
+  const o = origemDlg.get(dlgR8t);
+  if (o) { if (o.getAttribute('aria-haspopup') === 'dialog') o.setAttribute('aria-expanded', 'false'); if (['', 'cancelar'].includes(dlgR8t.returnValue) && o.isConnected) o.focus({ preventScroll: true }); }
+  origemDlg.delete(dlgR8t);
+  if (r8t) r8t.m = null;
+});
+dlgR8t.addEventListener('click', (e) => { if (e.target === dlgR8t || (e.target instanceof Element && e.target.closest('[data-fechar]'))) dlgR8t.close('cancelar'); });
+
+const r8tPeca = (id) => versaoDe(p10.pecas[id]);
+const r8tOutras = (a) => Object.values(p10.pecas).filter((p) => p.id !== a && p.estado === 'aprovada');
+const r8tVerba = (txt) => { const v = Number(String(txt).replace(/\./g, '').replace(',', '.')); return Number.isFinite(v) ? v : NaN; };
+function r8tDesconto(m) {
+  const v = r8tVerba(m.valor);
+  if (!(v > 0)) return null;
+  const quanto = m.tipo === 'percentual' ? `${numero(v)}% de desconto` : `${moeda(v)} de desconto`;
+  const min = r8tVerba(m.minimo);
+  return `${quanto}${min > 0 ? ` em pedidos a partir de ${moeda(min)}` : ''}`;
+}
+const r8tLinhaDoCupom = (codigo, m) => `Cupom ${codigo || '…'}: ${r8tDesconto(m) ?? '…'}.`;
+
+/* O que impede o pedido: as mesmas recusas do servidor (o contrato e `oQueImpedeOTeste`), que confere de novo. */
+function r8tConferir(m) {
+  const cod = /^[A-Z0-9]{4,20}$/;
+  if (!m.nome.trim()) return { campo: 'r8t-nome', erro: 'Dê um nome ao teste.' };
+  for (const [l, c] of [['A', m.cupomA], ['B', m.cupomB]]) if (!cod.test(c)) return { campo: `r8t-cupom-${l}`, erro: `O cupom do criativo ${l} tem de 4 a 20 letras maiúsculas ou números, sem espaço.` };
+  if (m.cupomA === m.cupomB) return { campo: 'r8t-cupom-B', erro: 'Cada criativo tem o seu cupom: os dois códigos não podem ser iguais.' };
+  if (m.pecaB === m.pecaA && m.fotoB === m.fotoA) return { campo: 'r8t-peca-B', erro: 'Os dois criativos são iguais: escolha outra peça ou outra foto para o segundo.' };
+  if (!r8tDesconto(m)) return { campo: 'r8t-valor', erro: 'Digite o desconto dos dois cupons.' };
+  if (m.tipo === 'percentual' && r8tVerba(m.valor) > 100) return { campo: 'r8t-valor', erro: 'O desconto em % vai até 100.' };
+  const v = r8tVerba(m.verba);
+  if (!(v >= 20)) return { campo: 'r8t-verba', erro: 'A verba do teste é de no mínimo R$ 20,00 por dia: R$ 10,00 para cada criativo.' };
+  if (Math.round(v * 100) % 2 !== 0) return { campo: 'r8t-verba', erro: 'A metade da verba precisa fechar em centavos: use um valor par de centavos.' };
+  const teto = p9.limites.tetoCampanha;
+  if (teto != null && v > teto) return { campo: 'r8t-verba', erro: `A verba do teste passa do teto por campanha, que é de ${moeda(teto)} por dia. Quem muda o teto é o Dono ou o Administrador, em Verba do mês.` };
+  return null;
+}
+
+function r8tFotos(l, sel) {
+  return `<fieldset class="campo"><legend class="rotulo">A foto ou o vídeo do criativo ${l}</legend><div class="r8t-fotos">${P42_FOTOS.filter((f) => !f.video || f.capa).map((f) => `<label class="r8t-foto"><input type="radio" name="r8t-foto-${l}" value="${f.id}"${sel === f.id ? ' checked' : ''}><img src="${f.src}" alt=""><span>${esc(f.desc)}${f.video ? ` · vídeo de ${f.dur} s` : ''}</span></label>`).join('')}</div><p class="campo-dica">De Fotos, como na campanha nova.</p></fieldset>`;
+}
+
+function r8tHtml() {
+  const m = r8t.m, a = r8tPeca(m.pecaA), b = r8tPeca(m.pecaB);
+  const cab = `<div class="dialogo-cab"><div class="dlg-titulo"><p class="rotulo-marca">Teste de criativo, pausado</p><h2 id="dlg-r8t-t" tabindex="-1">Testar contra outra peça</h2></div><button class="btn btn--icon btn--ghost" type="button" data-fechar aria-label="Fechar">${ic('i-x')}</button></div>`;
+  const so = (corpo, acoes) => `${cab}<div class="dialogo-corpo" id="r8t-corpo">${corpo}</div><div class="dialogo-acoes">${acoes}</div>`;
+  if (m.fase === 'criado') {
+    return so(`<div class="pd-feito"><span class="vazio-ic vazio-ic--ok" aria-hidden="true">${ic('i-check')}</span><h3 id="r8t-feito-t" tabindex="-1">Pedido criado</h3><p><b>Teste de criativo: ${esc(m.nome)}.</b> Ele espera a aprovação com o código do app. Nada é criado na Meta nem no Regem antes disso.</p></div>`,
+      '<button class="btn" type="button" data-fechar>Fechar</button><button class="btn btn--primary" type="button" data-r8t-ver>Ver em Aprovações</button>');
+  }
+  const inv = (campo) => (m.campo === campo ? ' aria-invalid="true"' : '');
+  const naoDa = r8t.naoDa ? `<div class="pd-aviso pd-aviso--perigo" id="r8t-nao-da" tabindex="-1" role="alert">${ic('i-alert-circle')}<div><b>A Loja Centro ainda não liberou criar cupom</b><span id="r8t-nao-da-txt">Cada criativo do teste tem o seu cupom, e o Liame cria os dois no Regem depois da aprovação. Para isso, a conexão da Loja Centro com o Regem precisa da permissão “Criar cupons”, em Contas conectadas.</span><a class="btn btn--primary btn--sm" href="#" data-fora="Fora deste protótipo: Contas conectadas já está no app.">Abrir Contas conectadas</a></div></div>` : '';
+  const frase = `<p class="lite-frase">Dois criativos da mesma oferta rodam lado a lado, <b>com a mesma verba e o mesmo público</b>: só o criativo muda. Cada um tem o seu cupom, e <b>quem decide é o caixa</b>: os pedidos confirmados de cada um.</p>`;
+  const bracoA = `<section class="r8t-braco" aria-labelledby="r8t-a-t"><h3 id="r8t-a-t"><span class="r8-letra" aria-hidden="true">A</span> <span class="sr-only">Criativo A: </span>a peça aberta</h3>
+    <div class="r8t-peca"><b>${esc(a.titulo)}</b><p>${esc(a.texto)}</p></div>${r8tFotos('A', m.fotoA)}
+    <div class="campo"><label for="r8t-cupom-A">Cupom do criativo A</label><input class="input" id="r8t-cupom-A" autocomplete="off" maxlength="20" value="${esc(m.cupomA)}" aria-describedby="r8t-cupom-A-dica"${inv('r8t-cupom-A')}><p class="campo-dica" id="r8t-cupom-A-dica">De 4 a 20 letras maiúsculas ou números.</p></div>
+    <p class="r8t-linha">O texto do anúncio termina com: <code>${esc(r8tLinhaDoCupom(m.cupomA, m))}</code></p></section>`;
+  const opcoes = r8tOutras(m.pecaA).map((p) => `<option value="${p.id}"${m.pecaB === p.id ? ' selected' : ''}>${esc(versaoDe(p).titulo)}</option>`).join('');
+  const bracoB = `<section class="r8t-braco" aria-labelledby="r8t-b-t"><h3 id="r8t-b-t"><span class="r8-letra" aria-hidden="true">B</span> <span class="sr-only">Criativo B: </span>a outra peça</h3>
+    <div class="campo"><label for="r8t-peca-B">A outra peça aprovada</label><select class="input" id="r8t-peca-B" aria-describedby="r8t-peca-B-dica"${inv('r8t-peca-B')}>${opcoes}</select><p class="campo-dica" id="r8t-peca-B-dica">Só as peças aprovadas em Criativos.</p></div>
+    <div class="r8t-peca"><b>${esc(b.titulo)}</b><p>${esc(b.texto)}</p></div>${r8tFotos('B', m.fotoB)}
+    <div class="campo"><label for="r8t-cupom-B">Cupom do criativo B</label><input class="input" id="r8t-cupom-B" autocomplete="off" maxlength="20" value="${esc(m.cupomB)}" aria-describedby="r8t-cupom-B-dica"${inv('r8t-cupom-B')}><p class="campo-dica" id="r8t-cupom-B-dica">Diferente do cupom do A.</p></div>
+    <p class="r8t-linha">O texto do anúncio termina com: <code>${esc(r8tLinhaDoCupom(m.cupomB, m))}</code></p></section>`;
+  const desconto = `<fieldset class="campo"><legend>O desconto dos dois cupons</legend><div class="pd-escolha"><label class="pd-opcao"><input type="radio" name="r8t-tipo" value="percentual"${m.tipo === 'percentual' ? ' checked' : ''}>Em %</label><label class="pd-opcao"><input type="radio" name="r8t-tipo" value="valor"${m.tipo === 'valor' ? ' checked' : ''}>Em reais</label></div>
+    <div class="r8t-desconto"><div class="campo"><label for="r8t-valor">${m.tipo === 'percentual' ? 'Desconto (%)' : 'Desconto (R$)'}</label><div class="pd-valor">${m.tipo === 'percentual' ? '' : '<span aria-hidden="true">R$</span>'}<input id="r8t-valor" inputmode="decimal" autocomplete="off" maxlength="8" value="${esc(m.valor)}"${inv('r8t-valor')}>${m.tipo === 'percentual' ? '<span aria-hidden="true">%</span>' : ''}</div></div>
+    <div class="campo"><label for="r8t-minimo">Pedido mínimo <span class="campo-dica">Opcional.</span></label><div class="pd-valor"><span aria-hidden="true">R$</span><input id="r8t-minimo" inputmode="decimal" autocomplete="off" maxlength="10" value="${esc(m.minimo)}"></div></div></div>
+    <p class="campo-dica">O mesmo desconto nos dois: só o criativo muda. O Liame cria os dois cupons no Regem depois da aprovação, valendo até ${R8T_VALIDADE} (45 dias), e eles não deixam de valer quando o teste acaba.</p></fieldset>`;
+  const nome = `<div class="campo"><label for="r8t-nome">Nome do teste</label><input class="input" id="r8t-nome" autocomplete="off" maxlength="60" value="${esc(m.nome)}" aria-describedby="r8t-nome-dica"${inv('r8t-nome')}><p class="campo-dica" id="r8t-nome-dica">A campanha na Meta sai como “Teste · ${esc(m.nome || '…')}”.</p></div>`;
+  const quem = `<fieldset class="campo"><legend>Quem vê os dois</legend><div class="pd-escolha">${P42_RAIOS.map(([id, rot]) => `<label class="pd-opcao"><input type="radio" name="r8t-raio" value="${id}"${m.raio === id ? ' checked' : ''}>${rot}</label>`).join('')}</div><p class="campo-dica">O raio em volta da Loja Centro ou os bairros, como na campanha nova: o mesmo público nos dois conjuntos.</p></fieldset>`;
+  const v = r8tVerba(m.verba), L = p9.limites;
+  const efeito = v >= 20 ? `O teste custa ${moeda(v)} por dia (${moeda(v / 2)} para cada criativo), até ${moeda(v * R8T_LIMITE)} se for até o fim (${R8T_LIMITE} dias). Enquanto estiver pausado, não gasta.` : 'Digite a verba do teste inteiro para ver quanto ele custa.';
+  const verba = `<div class="campo"><label for="r8t-verba">Verba diária do teste inteiro</label><div class="pd-valor"><span aria-hidden="true">R$</span><input id="r8t-verba" inputmode="decimal" autocomplete="off" maxlength="10" value="${esc(m.verba)}" aria-describedby="r8t-verba-dica"${inv('r8t-verba')}></div><p class="campo-dica" id="r8t-verba-dica">Metade para cada criativo, no mínimo R$ 10,00 cada. ${L.tetoCampanha == null ? 'A empresa ainda não definiu o teto por campanha.' : `Teto por campanha: ${moeda(L.tetoCampanha)} por dia.`}</p></div>`;
+  const erro = m.erro ? `<p class="campo-erro" id="r8t-erro" role="alert" tabindex="-1">${esc(m.erro)}</p>` : '';
+  const notas = `<div class="pd-bloco"><p class="rotulo-marca">Como o teste anda</p>
+    ${linha('i-pause', 'Tudo nasce pausado: a campanha de teste, os dois conjuntos e os dois anúncios. Ativar é outro pedido, com outra aprovação.')}
+    ${linha('i-clock', `O Liame olha no fim de cada semana inteira (os dias 7, 14, 21 e 28) e só dá vencedor abaixo de 1,82% de acaso em cada olhada. Em ${R8T_LIMITE} dias o teste acaba, com ou sem vencedor.`)}
+    ${linha('i-layers', 'Não é o teste dividido da Meta: os dois conjuntos disputam o mesmo público, e a mesma pessoa pode ver os dois anúncios. O cupom de cada um diz de qual anúncio veio o pedido.')}
+    ${linha('i-sliders', 'Enquanto o teste roda, a campanha de teste fica fora do ritmo da semana.')}
+    ${linha('i-shield', 'O pedido vai para Aprovações, com o código do app.')}</div>`;
+  const corpo = `${naoDa}${frase}<div class="r8t-bracos">${bracoA}${bracoB}</div>${desconto}${nome}${quem}${verba}${erro}<p class="pd-efeito" id="r8t-efeito" role="status">${efeito}</p>${notas}`;
+  const acoes = r8t.naoDa
+    ? '<button class="btn" type="button" data-fechar>Fechar</button><button class="btn btn--primary" type="button" aria-disabled="true" aria-describedby="r8t-nao-da-txt" data-r8t-bloqueado>Pedir o teste</button>'
+    : '<button class="btn" type="button" data-fechar>Cancelar</button><button class="btn btn--primary" type="submit">Pedir o teste</button>';
+  return so(corpo, acoes);
+}
+function r8tDesenhar() { formR8t.innerHTML = r8tHtml(); }
+function r8tLer() {
+  const m = r8t?.m;
+  if (!m || m.fase !== 'form') return;
+  const val = (sel, atual) => formR8t.querySelector(sel)?.value ?? atual;
+  Object.assign(m, {
+    nome: val('#r8t-nome', m.nome), cupomA: val('#r8t-cupom-A', m.cupomA).toUpperCase(), cupomB: val('#r8t-cupom-B', m.cupomB).toUpperCase(), pecaB: val('#r8t-peca-B', m.pecaB),
+    valor: val('#r8t-valor', m.valor), minimo: val('#r8t-minimo', m.minimo), verba: val('#r8t-verba', m.verba),
+    tipo: formR8t.querySelector('input[name="r8t-tipo"]:checked')?.value ?? m.tipo, raio: formR8t.querySelector('input[name="r8t-raio"]:checked')?.value ?? m.raio,
+    fotoA: formR8t.querySelector('input[name="r8t-foto-A"]:checked')?.value ?? m.fotoA, fotoB: formR8t.querySelector('input[name="r8t-foto-B"]:checked')?.value ?? m.fotoB,
+  });
+}
+function r8tAbrir({ gatilho = document.activeElement, cupomB = 'SEXTAVIDEO' } = {}) {
+  r8t.m = { fase: 'form', pecaA: 'pc-1', pecaB: r8tOutras('pc-1')[0]?.id ?? 'pc-1', fotoA: 'f2', fotoB: 'v2', cupomA: 'SEXTAFOTO', cupomB, tipo: 'percentual', valor: '10', minimo: '',
+    nome: 'Combo sexta: a foto ou o vídeo', raio: '3', verba: emTexto(40), erro: null, campo: null };
+  r8tDesenhar();
+  abrirDialogo(dlgR8t, gatilho);
+  $('#dlg-r8t-t')?.focus({ preventScroll: true });
+}
+function r8tEnviar() {
+  r8tLer();
+  const m = r8t.m, p = r8tConferir(m);
+  if (p) { Object.assign(m, p); r8tDesenhar(); formR8t.querySelector(`#${p.campo}`)?.focus(); anunciar(p.erro); return; }
+  Object.assign(m, { fase: 'criado', erro: null, campo: null });
+  r8tDesenhar();
+  $('#r8t-feito-t')?.focus({ preventScroll: true });
+}
+formR8t.addEventListener('submit', (e) => { e.preventDefault(); if (!r8t?.naoDa) r8tEnviar(); });
+formR8t.addEventListener('input', (e) => {
+  // O texto do anúncio com a linha do cupom acompanha o que a pessoa digita.
+  const t = e.target;
+  if (!(t instanceof HTMLInputElement) || !/^r8t-(cupom|valor|minimo|verba)/.test(t.id)) return;
+  r8tLer();
+  const m = r8t.m;
+  formR8t.querySelectorAll('.r8t-linha code').forEach((c, i) => { c.textContent = r8tLinhaDoCupom(i === 0 ? m.cupomA : m.cupomB, m); });
+  const v = r8tVerba(m.verba), ef = $('#r8t-efeito');
+  if (ef) ef.textContent = v >= 20 ? `O teste custa ${moeda(v)} por dia (${moeda(v / 2)} para cada criativo), até ${moeda(v * R8T_LIMITE)} se for até o fim (${R8T_LIMITE} dias). Enquanto estiver pausado, não gasta.` : 'Digite a verba do teste inteiro para ver quanto ele custa.';
+});
+formR8t.addEventListener('change', (e) => {
+  const t = e.target;
+  if (!(t instanceof HTMLElement) || !(t.matches('#r8t-peca-B') || t.matches('input[name="r8t-tipo"]'))) return;
+  r8tLer();
+  const foco = t.id || t.getAttribute('name');
+  r8tDesenhar();
+  (formR8t.querySelector(`#${foco}`) ?? formR8t.querySelector(`input[name="${foco}"]:checked`))?.focus();
+});
+formR8t.addEventListener('click', (e) => {
+  const t = e.target instanceof Element ? e.target : null;
+  if (t?.closest('[data-r8t-ver]')) { dlgR8t.close('ver'); r8Estado('r8-criativo-pedido', { focar: true }); return; }
+  if (t?.closest('[data-r8t-bloqueado]')) { anunciar('A Loja Centro ainda não liberou criar cupom: o teste ainda não pode ser pedido.'); $('#r8t-nao-da')?.focus(); }
+});
+
+/* ---------- a entrada: o botão ao lado do "Usar numa campanha nova" da peça aprovada ---------- */
+function r8tPorBotao() {
+  const ancora = $('[data-p10-usar="pc-1"]');
+  if (!ancora || $('[data-r8t-usar]')) return;
+  ancora.insertAdjacentHTML('afterend', ` <button class="btn" type="button" data-r8t-usar="pc-1" aria-haspopup="dialog" aria-expanded="false">${ic('i-chart', 'ic ic-sm')}Testar contra outra peça</button>`);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target instanceof Element ? e.target.closest('[data-r8t-usar]') : null;
+  if (!b || !r8t?.ativo) return;
+  r8tAbrir({ gatilho: b });
+});
+
+/* ---------- "Testes" em Resultados ---------- */
+const R8T_TESTES = [
+  { nome: 'Smash em dobro: a foto ou o vídeo?', tipo: 'Teste de criativo', sit: 'Rodando', tom: 'trabalhando', quando: 'desde 06/10 · dia 9 de 28', veredito: 'Ainda não dá para dizer: 11 pedidos do criativo A contra 7 do B na olhada do dia 7. A próxima olhada é a do dia 14 (19/10).', numeros: ['Gasto R$ 180,00', 'Verba R$ 40,00/dia'] },
+  { nome: 'Combo sexta: o balcão ou a entrega?', tipo: 'Teste de criativo', sit: 'O criativo B venceu', tom: 'concluido', quando: '14/09 a 27/09 · 14 dias', veredito: 'O criativo B venceu: 45 pedidos no caixa contra 9, com a mesma verba (menos de 0,1% de chance de ser acaso). O criativo A foi pausado.', numeros: ['Gasto R$ 560,00', 'Receita R$ 2.268,00', 'Custo por pedido R$ 10,37'] },
+  { nome: 'Lapa sem anúncio por 14 dias', tipo: 'Teste de região', sit: 'Terminado', tom: 'concluido', quando: '25/08 a 07/09 · 14 dias', veredito: 'O anúncio traz entre 4 e 16 pedidos por semana na Lapa (a melhor estimativa: 9).', numeros: ['Pedidos na Lapa: 30 antes, 21 durante'] },
+  { nome: 'Milk-shake: a foto ou a outra', tipo: 'Teste de criativo', sit: 'Acabou sem vencedor', tom: 'concluido', quando: '28/07 a 24/08 · 28 dias', veredito: 'Em 28 dias, 24 pedidos do criativo A contra 21 do B: pelo caixa, os dois vendem parecido. Pelo sinal (não é prova), o A traz a visita mais barata.', numeros: ['Gasto R$ 560,00', 'Encerrado sem mudar nada'] },
+];
+function r8tCartao(vazio) {
+  const lista = vazio
+    ? `<div class="vazio"><div class="vazio-ic">${ic('i-chart')}</div><h3>Nenhum teste ainda</h3><p class="campo-dica">O teste de criativo se pede em Criativos, na peça aprovada (“Testar contra outra peça”); o de região, em Minha marca › Região › Sua região (“Testar um bairro sem anúncio”).</p></div>`
+    : `<ul class="r8t-lista">${R8T_TESTES.map((t, i) => `<li class="r8t-teste"><div class="r8t-teste-nome"><b>${esc(t.nome)}</b><small>${t.tipo} · ${t.quando}</small></div><span class="st st--${t.tom}">${t.sit}</span><p class="r8t-teste-veredito">${esc(t.veredito)}</p><p class="r8t-teste-numeros">${t.numeros.map((n) => `<span>${esc(n)}</span>`).join('')}</p><div><button class="btn btn--sm" type="button" data-r8t-abrir="${i}">Ver o teste<span class="sr-only">: ${esc(t.nome)}</span></button></div></li>`).join('')}</ul>`;
+  return `<section class="card r8t-card" id="r8t-testes" aria-labelledby="r8t-testes-t"><div class="card-cab"><div><h2 id="r8t-testes-t" tabindex="-1">Testes</h2><p class="card-sub">O que cada teste da marca mostrou, guardado aqui. Quem decide é o caixa; nada é comparado com outras empresas.</p></div></div><div class="card-corpo">${lista}</div></section>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target instanceof Element ? e.target.closest('[data-r8t-abrir]') : null;
+  if (!b || !r8t?.ativo) return;
+  const i = Number(b.dataset.r8tAbrir);
+  r8Estado(i === 0 ? 'r8-criativo-rodando' : i === 1 ? 'r8-criativo-vencedor' : i === 2 ? 'r8-regiao-resultado' : 'r8-criativo-empate', { focar: true });
+});
+
+function r8tDecisoesHtml() {
+  const D = [
+    { id: 'D-RG-96', titulo: 'A gaveta do teste de criativo', oque: 'Na peça aprovada, ao lado de “Usar numa campanha nova”, o botão “Testar contra outra peça” abre a gaveta: o criativo A é a peça aberta; o B, outra peça aprovada da marca. Cada um com a sua foto ou vídeo de Fotos e o seu cupom (de 4 a 20 letras ou números, diferentes), e a linha do cupom aparece como vai sair no fim do texto. O desconto é o mesmo nos dois, em % ou em reais, com pedido mínimo opcional; os cupons valem 45 dias. Quem vê é o raio ou os bairros, como na campanha nova; a verba é a do teste inteiro (metade para cada um, no mínimo R$ 10,00 cada). O nome vira “Teste · <nome>” na Meta. O que impede o pedido aparece antes de pedir: a loja sem a permissão de criar cupom, outro teste vivo na marca, o teto por campanha.', porque: 'É a gaveta da campanha nova com a segunda peça (D-RG-76), com o que o teste precisa a mais: o segundo criativo, os cupons e o desconto igual (D-RG-77).', rec: 'Assim. O botão só aparece com a função ligada para a empresa e para quem opera campanhas.' },
+    { id: 'D-RG-97', titulo: '“Testes” em Resultados', oque: 'Um cartão em Resultados, depois do das campanhas, com os testes da marca (de criativo e de região), do mais novo ao mais antigo: o nome, o tipo, as datas, a situação, o veredito em uma frase e os números que decidiram. “Ver o teste” abre o teste em Aprovações. Sem teste, o cartão diz onde se pede cada um.', porque: 'D-RG-83: o que funcionou fica guardado por empresa. Aprovações acompanha o teste vivo; Resultados guarda o que cada um mostrou.', rec: 'Assim. Só leitura: nada é comparado entre empresas.' },
+  ];
+  return `<section class="card r8-decisoes" id="r8t-decisoes" aria-labelledby="r8t-dec-t"><div class="card-cab"><div><h2 id="r8t-dec-t" tabindex="-1">As decisões propostas · R8, as telas do teste</h2><p class="card-sub">Para o dono aprovar. As da camada R8 (D-RG-76 a D-RG-84) já estão aprovadas.</p></div></div><ol class="rev-decisoes">${D.map((d) => `<li><b>${d.id} · ${d.titulo}</b><p>${esc(d.oque)}</p><p><b>Por quê:</b> ${esc(d.porque)}</p><p><b>Recomendação:</b> ${esc(d.rec)}</p></li>`).join('')}</ol></section>`;
+}
+
+/* ---------- o seletor (faixa do protótipo) ---------- */
+($('#rev-r9') ?? $('#rev-r8'))?.closest('label')?.insertAdjacentHTML('afterend', '<label>Telas do teste <select id="rev-r8t"></select></label>');
+const selR8t = $('#rev-r8t');
+selR8t.replaceChildren(...Object.entries(R8T_ESTADOS).map(([grupo, itens]) => {
+  const g = document.createElement('optgroup'); g.label = grupo;
+  g.append(...Object.entries(itens).map(([id, rot]) => new Option(rot, id)));
+  return g;
+}));
+selR8t.selectedIndex = -1;
+function r8tDesligar() {
+  if (r8t) r8t.ativo = false;
+  $('#r8t-testes')?.remove();
+  $('#r8t-decisoes')?.remove();
+  $('[data-r8t-usar]')?.remove();
+  if (dlgR8t.open) dlgR8t.close('cancelar');
+  selR8t.selectedIndex = -1;
+}
+for (const nome of ['p42Estado', 'p45Estado', 'definirP10', 'r7Estado', 'r8Estado', 'r9Estado']) {
+  const original = window[nome];
+  if (typeof original !== 'function') continue;
+  window[nome] = function (...args) { if (r8t?.ativo && !r8t.dentro) r8tDesligar(); return original.apply(this, args); };
+}
+function r8tEstado(v, { focar = false } = {}) {
+  if (!R8T_TODOS[v]) v = 'r8t-gaveta';
+  r8tDesligar();
+  r8t = { ativo: true, dentro: true, estado: v, naoDa: v === 'r8t-gaveta-nao-da', m: null };
+  // A base: Criativos com a peça aprovada aberta (o P42 sem gaveta), ou Resultados como estão no app.
+  p42Estado('decisoes');
+  $('#p42-decisoes')?.remove();
+  selP42.selectedIndex = -1;
+  r8t.dentro = false;
+  if (selR8t.value !== v) selR8t.value = v;
+  if (v.startsWith('r8t-resultados')) {
+    irParaTela('resultados');
+    $('#res')?.insertAdjacentHTML('afterbegin', r8tCartao(v === 'r8t-resultados-vazio'));
+    if (focar) $('#r8t-testes-t')?.focus({ preventScroll: true });
+    return;
+  }
+  Object.assign(p10, { vista: 'peca', sel: 'pc-1' });
+  desenharP8();
+  r8tPorBotao();
+  if (v === 'r8t-decisoes') {
+    $('#criativos .view-cab')?.insertAdjacentHTML('afterend', r8tDecisoesHtml());
+    if (focar) $('#r8t-dec-t')?.focus({ preventScroll: true });
+    return;
+  }
+  r8tAbrir({ gatilho: $('[data-r8t-usar]'), cupomB: v === 'r8t-gaveta-erro' ? 'SEXTAFOTO' : 'SEXTAVIDEO' });
+  if (v === 'r8t-gaveta-erro') r8tEnviar();
+  if (v === 'r8t-pedido-criado') r8tEnviar();
+  if (v === 'r8t-gaveta-nao-da') $('#r8t-nao-da')?.focus({ preventScroll: true });
+}
+selR8t.addEventListener('change', () => r8tEstado(selR8t.value, { focar: true }));
+// A peça redesenhada (outra versão, voltar e abrir de novo) perde o botão: põe de volta.
+const desenharP8R8t = desenharP8;
+desenharP8 = function (...args) { const r = desenharP8R8t.apply(this, args); if (r8t?.ativo && !r8t.estado.startsWith('r8t-resultados')) r8tPorBotao(); return r; };
+const marcaR8t = $('.revisao-marca b');
+if (marcaR8t) marcaR8t.textContent += ' · R8 (as telas do teste), PROPOSTO em 14/11/2026';
+
+/* ---------- cenários para a conferência no navegador sem janela ---------- */
+(() => {
+  const exige = (cond, msg) => { if (!cond) throw new Error(msg); };
+  const texto = (sel) => ($(sel)?.textContent ?? '').replace(/\s+/g, ' ');
+  for (const id of Object.keys(R8T_TODOS)) {
+    window.uiuxCenarios[id] = { larguras: [1440, 375], executar: async () => {
+      definirModo('lite', { silencioso: true }); r8tEstado(id); await esperar(300);
+      exige(selR8t.value === id, 'o seletor: ' + selR8t.value);
+      if (id.startsWith('r8t-resultados')) {
+        exige(!$('#tela-resultados').hidden && !!$('#r8t-testes'), 'Resultados com o cartão Testes');
+        exige(id === 'r8t-resultados-vazio' ? texto('#r8t-testes').includes('Nenhum teste ainda') : $$('#r8t-testes .r8t-teste').length === 4, 'os testes da lista');
+        return;
+      }
+      exige(!$('#tela-criativos').hidden && !!$('[data-r8t-usar]'), 'o botão na peça aprovada');
+      if (id === 'r8t-decisoes') { exige($$('#r8t-decisoes .rev-decisoes > li').length === 2, 'as 2 decisões'); return; }
+      exige(dlgR8t.open, 'a gaveta não abriu');
+      if (id === 'r8t-gaveta') exige($$('.r8t-braco').length === 2 && texto('#r8t-form').includes('Cupom SEXTAFOTO: 10% de desconto.') && texto('#r8t-efeito').includes('R$ 20,00 para cada criativo'), 'a gaveta');
+      if (id === 'r8t-gaveta-erro') exige(texto('#r8t-erro').startsWith('Cada criativo tem o seu cupom') && $('#r8t-cupom-B').getAttribute('aria-invalid') === 'true', 'o erro dos cupons iguais');
+      if (id === 'r8t-gaveta-nao-da') exige(!!$('#r8t-nao-da') && !!$('[data-r8t-bloqueado]') && !$('#r8t-form button[type="submit"]'), 'a loja sem permissão');
+      if (id === 'r8t-pedido-criado') exige(texto('#r8t-form').includes('Pedido criado') && !!$('[data-r8t-ver]'), 'o pedido criado');
+    } };
+  }
+  window.uiuxCenarios['r8t-fluxo-pedir'] = { larguras: [1440, 375], executar: async () => {
+    definirModo('lite', { silencioso: true }); r8tEstado('r8t-gaveta'); await esperar(200);
+    const campo = (sel, valor) => { const c = $(sel); c.value = valor; c.dispatchEvent(new Event('input', { bubbles: true })); };
+    campo('#r8t-verba', '15'); formR8t.requestSubmit(); await esperar(120);
+    exige(texto('#r8t-erro').startsWith('A verba do teste é de no mínimo R$ 20,00'), 'a verba mínima');
+    campo('#r8t-verba', '40'); campo('#r8t-cupom-B', 'sexta12'); await esperar(60);
+    exige(texto('#r8t-form').includes('Cupom SEXTA12: 10% de desconto.'), 'a linha do cupom acompanha o que se digita');
+    formR8t.requestSubmit(); await esperar(200);
+    exige(r8t.m.fase === 'criado', 'o pedido não foi criado: ' + (r8t.m?.erro ?? ''));
+    $('[data-r8t-ver]').click(); await esperar(300);
+    exige(!$('#tela-aprovacoes').hidden && texto('#ap-det-titulo').startsWith('Teste de criativo') && !dlgR8t.open, 'o pedido em Aprovações');
+    r8tEstado('r8t-resultados'); await esperar(200);
+    $('[data-r8t-abrir="1"]').click(); await esperar(300);
+    exige(!$('#tela-aprovacoes').hidden && texto('#r8-veredito').startsWith('O criativo A venceu'), 'Ver o teste abre Aprovações');
+  } };
+})();
+if (params.get('r8t')) r8tEstado(params.get('r8t'));
+</script>
+<!-- R8-telas:camada:fim -->
 </body>
 </html>
