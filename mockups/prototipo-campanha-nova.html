@@ -10132,5 +10132,93 @@ if (marcaR8t) marcaR8t.textContent += ' · R8 (as telas do teste), PROPOSTO em 1
 if (params.get('r8t')) r8tEstado(params.get('r8t'));
 </script>
 <!-- R8-telas:camada:fim -->
+<!-- R9-gaveta-sem-termos:camada:inicio -->
+<script>
+/* =====================================================================================================================
+   Região · R9 · a gaveta do Google sem os termos da loja (PROPOSTO em 14/11/2026, para o dono aprovar; D-RG-100). Uma
+   camada por cima da R9 aprovada: sem os termos de busca de Minha marca e sem a categoria do Perfil da Empresa no
+   Google (perfil não ligado), a lista de temas começa vazia e a gaveta diz o que falta e onde se escreve. A campanha
+   pode ir sem temas, ou com os que a pessoa escrever na própria gaveta. O campo dos termos está no protótipo de Minha
+   marca (seletor "Termos de busca (R9)"). Dados de exemplo: Mister Burgers · Loja Centro.
+   ===================================================================================================================== */
+var r9tg = null;
+const R9TG_ESTADOS = {
+  'R9 · Sem os termos da loja': {
+    'r9tg-sem-termos': 'A gaveta do Google sem termos: quem pode mudar a marca',
+    'r9tg-sem-termos-pedir': 'A gaveta do Google sem termos: quem não muda a marca',
+  },
+};
+const R9TG_TODOS = Object.assign({}, ...Object.values(R9TG_ESTADOS));
+
+const r9PrepararR9tg = r9Preparar;
+r9Preparar = function (m) {
+  r9PrepararR9tg(m);
+  if (r9tg?.ativo) Object.assign(m, { temas: [], temasMexidos: true });
+};
+function r9tgAviso() {
+  const acao = r9tg.pode
+    ? `<a class="btn btn--sm" id="r9tg-ir" href="prototipo-marca.html?r9m=r9m-editar">${ic('i-pencil', 'ic ic-sm')}Escrever os termos em Minha marca</a>`
+    : '<p class="campo-dica" id="r9tg-peca">Quem escreve os termos é o Dono ou o Administrador, em Minha marca › Identidade. Peça a um deles.</p>';
+  return `<div class="pd-aviso" id="r9tg-vazio" role="status">${ic('i-info')}<div><b>Falta o que a loja vende para montar os temas</b><span>O Liame monta os temas com os termos de busca da loja (Minha marca › Identidade) e com a categoria do Perfil da Empresa no Google, que não está ligado. Sem nenhum dos dois, a lista começa vazia: a campanha pode ir sem temas, ou com os que você escrever aqui.</span></div></div>${acao}`;
+}
+const r9BuscasR9tg = r9Buscas;
+r9Buscas = function (m) {
+  const h = r9BuscasR9tg(m);
+  if (!r9tg?.ativo) return h;
+  return h.replace(/<p class="campo-dica" id="r9-fonte">[\s\S]*?<\/p>/, () => r9tgAviso());
+};
+
+/* ---------- o seletor (faixa do protótipo) ---------- */
+($('#rev-r8t') ?? $('#rev-r9'))?.closest('label')?.insertAdjacentHTML('afterend', '<label>Google sem termos <select id="rev-r9tg"></select></label>');
+const selR9tg = $('#rev-r9tg');
+selR9tg.replaceChildren(...Object.entries(R9TG_ESTADOS).map(([grupo, itens]) => {
+  const g = document.createElement('optgroup'); g.label = grupo;
+  g.append(...Object.entries(itens).map(([id, rot]) => new Option(rot, id)));
+  return g;
+}));
+selR9tg.selectedIndex = -1;
+function r9tgDesligar() { if (r9tg) r9tg.ativo = false; selR9tg.selectedIndex = -1; }
+for (const nome of ['p42Estado', 'p45Estado', 'definirP10', 'r7Estado', 'r8Estado', 'r9Estado', 'r8tEstado']) {
+  const original = window[nome];
+  if (typeof original !== 'function') continue;
+  window[nome] = function (...args) { if (r9tg?.ativo && !r9tg.dentro) r9tgDesligar(); return original.apply(this, args); };
+}
+function r9tgEstado(v, { focar = false } = {}) {
+  if (!R9TG_TODOS[v]) v = 'r9tg-sem-termos';
+  r9tg = { ativo: true, dentro: true, estado: v, pode: v === 'r9tg-sem-termos' };
+  r9Estado('r9-gaveta');
+  r9tg.dentro = false;
+  selR9.selectedIndex = -1;
+  if (selR9tg.value !== v) selR9tg.value = v;
+  $('#r9-buscas')?.scrollIntoView({ block: 'center' });
+  if (focar) $('#r9-buscas')?.focus({ preventScroll: true });
+}
+selR9tg.addEventListener('change', () => r9tgEstado(selR9tg.value, { focar: true }));
+const marcaR9tg = $('.revisao-marca b');
+if (marcaR9tg) marcaR9tg.textContent += ' · R9 (a gaveta do Google sem termos), PROPOSTO em 14/11/2026';
+
+/* ---------- cenários para a conferência no navegador sem janela ---------- */
+(() => {
+  const exige = (cond, msg) => { if (!cond) throw new Error(msg); };
+  const texto = (sel) => ($(sel)?.textContent ?? '').replace(/\s+/g, ' ');
+  for (const id of Object.keys(R9TG_TODOS)) {
+    window.uiuxCenarios[id] = { larguras: [1440, 375], executar: async () => {
+      definirModo('lite', { silencioso: true }); r9tgEstado(id); await esperar(300);
+      exige(selR9tg.value === id && !!$('dialog[open] #r9-buscas'), 'a gaveta do Google com as buscas');
+      exige(texto('#r9tg-vazio').includes('Falta o que a loja vende') && !$('#r9-fonte') && $$('.r9-temas li').length === 0 && !$('#r9-corte'), 'a lista vazia com o aviso');
+      exige(id === 'r9tg-sem-termos' ? !!$('#r9tg-ir') && !$('#r9tg-peca') : !$('#r9tg-ir') && texto('#r9tg-peca').includes('Peça a um deles'), 'o botão ou o pedido');
+    } };
+  }
+  window.uiuxCenarios['r9tg-fluxo-escrever'] = { larguras: [1440, 375], executar: async () => {
+    definirModo('lite', { silencioso: true }); r9tgEstado('r9tg-sem-termos'); await esperar(200);
+    $('[data-r9-mais]').click(); await esperar(120);
+    exige($$('.r9-temas li').length === 1 && !!$('#r9tg-vazio'), 'pôr um tema à mão na lista vazia');
+    p45Estado('google-gaveta'); await esperar(200);
+    exige(!r9tg.ativo && selR9tg.selectedIndex === -1, 'outro estado desliga a camada');
+  } };
+})();
+if (params.get('r9tg')) r9tgEstado(params.get('r9tg'));
+</script>
+<!-- R9-gaveta-sem-termos:camada:fim -->
 </body>
 </html>

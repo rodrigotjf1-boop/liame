@@ -19,6 +19,7 @@ regras: nada novo vale antes de alguém confirmar; sugestão da LIA só a partir
         não saem; o texto para a IA é montado pelo sistema, em ordem fixa, sem dado pessoal; dados fictícios.
 conferência: os cenários `p6-*` em window.uiuxCenarios (1440, 1024, 768 e 375 px, claro e escuro).
 fontes: plano-a3.md (§3 I8, §5 P6), ai-architecture.md §7 (dossiê estruturado), base-conhecimento.md §16.4.
+revisão R9 (14/11/2026, PROPOSTA): os "termos de busca da loja" na Identidade (até 3), com a conferência de cada termo, a prévia dos temas da campanha do Google e as decisões D-RG-98 a D-RG-101; seletor "Termos de busca (R9)".
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3602,5 +3603,246 @@ selMarca.addEventListener('change', () => definirMarca(selMarca.value, { focar: 
   } };
 })();
 </script>
+<!-- R9-termos:camada:inicio -->
+<style>
+/* ============ Região · R9 · Os termos de busca da loja em Minha marca (PROPOSTO em 14/11/2026) ============ */
+.r9m-termos { display: grid; gap: var(--sp-2); }
+.r9m-previa { display: grid; gap: 6px; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--bg-subtle); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.r9m-previa ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.r9m-previa li { padding: 2px 10px; border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--surface); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.r9m-cheio { margin: 0; font-size: var(--text-sm); color: var(--text-muted); }
+.r9m-resumo { display: grid; gap: 6px; }
+.r9m-resumo p { margin: 0; }
+.r9m-decisoes { margin-bottom: var(--sp-5); }
+.r9m-decisoes .rev-decisoes li { display: grid; gap: 4px; }
+.r9m-decisoes .rev-decisoes p { margin: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+</style>
+<script>
+/* =====================================================================================================================
+   Região · R9 · os termos de busca da loja em Minha marca (PROPOSTO em 14/11/2026, para o dono aprovar). Uma camada por
+   cima do P6 aprovado: a parte Identidade ganha "Termos de busca da loja" (até 3), que viram os temas de busca da
+   campanha do Google junto com a categoria do Perfil da Empresa no Google, "perto de mim", "delivery" e os bairros de
+   quem vê (D-RG-85, aprovada em 13/11/2026; a regra está no servidor, `campanhas/temas-de-busca.ts`). Cada termo passa
+   pela conferência dos temas (D-RG-86). Dados de exemplo: Mister Burgers · Loja Centro.
+   ===================================================================================================================== */
+var r9m = null;
+const R9M_ESTADOS = {
+  'R9 · Os termos de busca': {
+    'r9m-cartao': 'Minha marca: os termos na Identidade',
+    'r9m-editar': 'Editar a Identidade: os termos e a prévia dos temas',
+    'r9m-recusado': 'Um termo que não passa: nome de concorrente',
+    'r9m-tirado': '"perto de mim" escrito no termo: o Liame tira',
+    'r9m-cheio': 'Os 3 termos: tire um para pôr outro',
+    'r9m-vazio': 'Sem termos: o que a campanha do Google usa',
+    'r9m-salvo': 'Salvo: a versão nova com o que mudou',
+    'r9m-leitura': 'Só leitura: quem não muda a marca',
+  },
+  'Decisões': { 'r9m-decisoes': 'As decisões propostas (D-RG-98 a D-RG-101)' },
+};
+const R9M_TODOS = Object.assign({}, ...Object.values(R9M_ESTADOS));
+const R9M_MAX = 3, R9M_TAM = 40, R9M_CHAVE = 'identidade.termos';
+/* A categoria principal do Perfil da Empresa no Google: vem sozinha (com o perfil ligado) e não se edita aqui. */
+const R9M_CATEGORIA = 'hamburgueria';
+/* Marcas de rede que nenhum termo usa, além dos concorrentes de Minha marca (no servidor, a mesma conferência dos
+   títulos e das descrições do Google). */
+const R9M_MARCAS = ['Burger King', 'McDonald', 'Bob’s', "Bob's"];
+
+const r9mTermos = (d) => (Array.isArray(d.identidade.termos) ? d.identidade.termos : (d.identidade.termos = []));
+
+/* O dossiê de exemplo ganha os termos só com a camada ligada (desligada, a tela fica como o P6 aprovado). */
+const dossieBaseR9m = dossieBase, dossieVazioR9m = dossieVazio;
+dossieBase = function () { const d = dossieBaseR9m(); d.identidade.termos = r9m?.ativo ? (r9m.termosBase ?? []).slice() : []; return d; };
+dossieVazio = function () { const d = dossieVazioR9m(); d.identidade.termos = []; return d; };
+
+/* Os primeiros temas, pela regra do servidor (sem os bairros, que dependem de quem vê na campanha). */
+function r9mTemas(t) {
+  const termos = [R9M_CATEGORIA, ...t].filter((x, i, a) => a.findIndex((y) => normalizar(y) === normalizar(x)) === i);
+  const b = termos[1] ?? termos[0];
+  return [...termos.map((x) => `${x} perto de mim`), `${b} delivery`];
+}
+function r9mPrevia(t) {
+  return `<div class="r9m-previa" id="r9m-previa"><b>Na campanha do Google, os temas começam assim</b><ul aria-label="Os primeiros temas de busca">${r9mTemas(t).map((x) => `<li>${esc(x)}</li>`).join('')}</ul><span class="campo-dica">Depois vêm os bairros de quem vê, escolhidos ao criar a campanha. “${esc(R9M_CATEGORIA)}” é a categoria do Perfil da Empresa no Google e entra sozinha. O tema é pista para o Google, não garantia.</span></div>`;
+}
+
+/* A conferência de cada termo (D-RG-99): a mesma recusa do servidor, que confere de novo ao salvar. */
+function r9mConferir(bruto, d) {
+  let termo = String(bruto ?? '').replace(/\s+/g, ' ').trim();
+  let nota = '';
+  const limpo = termo.replace(/\s+(perto de mim|delivery)$/i, '').replace(/^delivery(\s+de)?\s+/i, '').trim();
+  if (limpo && limpo !== termo) { nota = `O Liame já põe “perto de mim” e “delivery” nos temas: o termo ficou “${limpo}”.`; termo = limpo; }
+  if (!termo) return { erro: 'Escreva o termo, como “hambúrguer”.' };
+  const t = r9mTermos(d);
+  if (t.length >= R9M_MAX) return { erro: `São ${R9M_MAX} termos, o máximo. Tire um para pôr outro.` };
+  if ([...termo].length > R9M_TAM) return { erro: `“${termo}” tem ${[...termo].length} letras; o máximo é ${R9M_TAM}, para o tema com o nome do bairro caber no Google.` };
+  const n = normalizar(termo);
+  if (normalizar(R9M_CATEGORIA) === n) return { erro: `“${termo}” já vem da categoria do Perfil da Empresa no Google.` };
+  if (t.some((x) => normalizar(x) === n)) return { erro: `“${termo}” já está na lista.` };
+  const conc = [...d.concorrentes.itens.map((c) => c.txt), ...R9M_MARCAS].find((c) => n.includes(normalizar(c)));
+  if (conc) return { erro: `“${termo}” tem o nome de um concorrente (${conc}): anúncio do Liame não usa a marca de concorrente.` };
+  const regras = conferirFrase(termo, d);
+  if (regras.length) return { erro: `“${termo}” bate no que a marca não diz (${regras.map((x) => x.txt).join('; ')}).` };
+  return { termo, nota };
+}
+
+/* ---------- o campo na gaveta da Identidade ---------- */
+function r9mCampo(d) {
+  const t = r9mTermos(d), cheio = t.length >= R9M_MAX, erro = r9m.erro;
+  const linhas = t.map((x, i) => `<li><span>${esc(x)}</span><button class="btn btn--sm btn--icon btn--ghost" type="button" data-mk-tirar="${R9M_CHAVE}" data-i="${i}" aria-label="Tirar ${esc(x)}">${ic('i-minus')}</button></li>`).join('');
+  const add = cheio
+    ? `<p class="r9m-cheio" id="r9m-cheio">São ${R9M_MAX} termos, o máximo. Tire um para pôr outro.</p>`
+    : `<div class="mk-add"><label class="sr-only" for="add-identidade-termos">Novo termo de busca</label><input class="input" id="add-identidade-termos" maxlength="${R9M_TAM + 20}" placeholder="Como alguém procura, como “hambúrguer”" data-mk-novo="${R9M_CHAVE}" aria-describedby="r9m-dica${erro ? ' r9m-erro' : ''}"${erro ? ' aria-invalid="true"' : ''} value="${esc(r9m.digitado ?? '')}"><button class="btn btn--sm" type="button" data-mk-add="${R9M_CHAVE}">${ic('i-plus', 'ic ic-sm')}Adicionar</button></div>`;
+  return `<div class="campo r9m-termos" id="r9m-campo"><span class="campo-rot" id="r9m-rot"><b>Termos de busca da loja</b> <span class="campo-dica" id="r9m-dica">Até ${R9M_MAX}, com até ${R9M_TAM} letras cada: o que alguém digita no Google para achar uma casa como a sua. Sem nome de concorrente.</span></span>
+    <ul class="mk-lista" aria-labelledby="r9m-rot">${linhas || '<li class="fixo"><span class="mk-vazia-txt">Nenhum termo ainda.</span></li>'}</ul>
+    ${add}${erro ? `<p class="campo-erro" id="r9m-erro" role="alert">${esc(erro)}</p>` : ''}${r9m.nota ? `<p class="mk-info" id="r9m-nota" role="status">${ic('i-info')}<span>${esc(r9m.nota)}</span></p>` : ''}${r9mPrevia(t)}</div>`;
+}
+const camposHtmlR9m = camposHtml;
+camposHtml = function (id, d) {
+  const html = camposHtmlR9m(id, d);
+  return r9m?.ativo && id === 'identidade' ? html + r9mCampo(d) : html;
+};
+
+/* ---------- o resumo no cartão da Identidade ---------- */
+function r9mResumo(d) {
+  const t = r9mTermos(d);
+  const rot = '<span class="rot">Como procuram a casa no Google</span>';
+  if (!t.length) return `<div class="r9m-resumo" id="r9m-resumo"><p>${rot}</p><p class="mk-vazia-txt">Nenhum termo ainda. Os temas de busca da campanha do Google começam só com a categoria do Perfil da Empresa no Google (“${esc(R9M_CATEGORIA)}”).</p></div>`;
+  return `<div class="r9m-resumo" id="r9m-resumo"><p>${rot}</p><ul class="mk-tags">${t.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="campo-dica">Viram os temas de busca da campanha do Google, com “perto de mim”, “delivery” e os bairros de quem vê.</p></div>`;
+}
+const resumoDeR9m = resumoDe;
+resumoDe = function (id) {
+  const html = resumoDeR9m(id);
+  return r9m?.ativo && id === 'identidade' ? html + r9mResumo(mk.dossie) : html;
+};
+
+/* ---------- pôr, tirar e o que mudou na versão ---------- */
+const adicionarR9m = adicionar;
+adicionar = function (chave, raiz) {
+  if (!r9m?.ativo || chave !== R9M_CHAVE) return adicionarR9m(chave, raiz);
+  const campo = raiz.querySelector(`[data-mk-novo="${R9M_CHAVE}"]`);
+  lerCampos(raiz, mk.rascunho);
+  const r = r9mConferir(campo?.value, mk.rascunho);
+  Object.assign(r9m, { erro: r.erro ?? '', nota: r.nota ?? '', digitado: r.erro ? (campo?.value ?? '') : '' });
+  if (!r.erro) r9mTermos(mk.rascunho).push(r.termo);
+  redesenharCampos(raiz);
+  (raiz.querySelector(`[data-mk-novo="${R9M_CHAVE}"]`) ?? raiz.querySelector(`[data-mk-tirar="${R9M_CHAVE}"]`))?.focus();
+  anunciar(r.erro ? `Não entrou: ${r.erro}` : `Adicionado: ${r.termo}.${r.nota ? ' ' + r.nota : ''}`);
+};
+// Tirar um termo apaga o erro e o aviso de antes (o tratador do P6 tira e redesenha depois).
+document.addEventListener('click', (e) => {
+  if (r9m?.ativo && e.target instanceof Element && e.target.closest(`[data-mk-tirar="${R9M_CHAVE}"]`)) Object.assign(r9m, { erro: '', nota: '', digitado: '' });
+}, true);
+const mudancasR9m = mudancas;
+mudancas = function (antes, depois) {
+  const out = mudancasR9m(antes, depois);
+  if (!r9m?.ativo) return out;
+  const a = antes.identidade.termos ?? [], b = depois.identidade.termos ?? [];
+  const mais = b.filter((x) => !a.includes(x)), menos = a.filter((x) => !b.includes(x));
+  if (mais.length || menos.length) out.push(`Termos de busca: ${[...mais.map((x) => '+ ' + x), ...menos.map((x) => '− ' + x)].join('; ')}`);
+  return out;
+};
+// Abrir a gaveta de novo começa sem o erro de antes.
+const abrirEditorR9m = abrirEditor;
+abrirEditor = function (...args) { if (r9m?.ativo) Object.assign(r9m, { erro: '', nota: '', digitado: '' }); return abrirEditorR9m.apply(this, args); };
+
+/* ---------- as decisões propostas ---------- */
+function r9mDecisoesHtml() {
+  const D = [
+    { id: 'D-RG-98', titulo: 'Onde ficam os termos', oque: 'Em Minha marca › Identidade, o campo “Termos de busca da loja”: até 3, com até 40 letras cada, escritos por uma pessoa (o Dono ou o Administrador, como o resto da marca). Salvar vira uma versão nova da marca, com a linha do que mudou (“Termos de busca: + lanche”). A categoria principal do Perfil da Empresa no Google vem sozinha, com o perfil ligado, e não se edita aqui. O cartão da Identidade mostra os termos e diz para que servem.', porque: 'O termo diz o que a casa é, do jeito que o cliente procura: fica junto de “Em uma frase”. Com versão, dá para ver quem mudou e voltar, como o resto da marca. 40 letras deixam o tema com o nome do bairro dentro do limite do Google (80).', rec: 'Assim.' },
+    { id: 'D-RG-99', titulo: 'A conferência de cada termo', oque: 'Ao pôr, o termo passa pelo que os temas passam (D-RG-86): sem nome de concorrente (os de Minha marca › Concorrentes e as marcas de rede conhecidas), sem o que a marca não diz (O que não pode dizer), sem repetir (sem diferença de acento e de maiúscula, nem a categoria do perfil) e até 40 letras. “perto de mim” e “delivery” o Liame já põe: se a pessoa escrever, o Liame tira e diz. O que não passa não entra, e a tela diz por quê embaixo do campo. O servidor confere de novo ao salvar.', porque: 'Recusar na hora de escrever é melhor do que a gaveta da campanha do Google descobrir depois. A marca do concorrente fica fora até decisão própria (D-RG-86).', rec: 'Assim.' },
+    { id: 'D-RG-100', titulo: 'A prévia e a gaveta do Google', oque: 'Embaixo do campo, a prévia dos primeiros temas pela mesma regra do servidor (a categoria e os termos com “perto de mim”, o segundo com “delivery”); os bairros entram ao criar a campanha, porque dependem de quem vê. Na gaveta da campanha do Google, sem termo e sem categoria do perfil, a lista começa vazia e diz “Escreva os termos da loja em Minha marca › Identidade”, com o botão que abre Minha marca para quem pode mudar; para os outros, “Peça ao Dono ou ao Administrador”.', porque: 'A pessoa vê na hora o efeito do que escreve. A gaveta não edita a marca: a marca tem versão e só o Dono e o Administrador mudam.', rec: 'Assim.' },
+    { id: 'D-RG-101', titulo: 'Os funcionários de IA e o que vai ao Google', oque: 'Nesta entrega, os termos servem só aos temas de busca da campanha do Google. Não entram no texto que os funcionários de IA leem (“Como os funcionários de IA leem a marca” não muda). O que vai ao Google continua sendo a configuração da campanha, sem dado de cliente (Política, item 6.1): os termos são da loja.', porque: 'Entrar no texto da IA muda o que todos os funcionários escrevem e pede a sua própria medida. A frase da política continua verdadeira, e a LIAME confere antes de ligar.', rec: 'Assim; pôr no texto da IA fica para depois, se fizer sentido.' },
+  ];
+  return `<section class="card r9m-decisoes" id="r9m-decisoes" aria-labelledby="r9m-dec-t"><div class="card-cab"><div><h2 id="r9m-dec-t" tabindex="-1">As decisões propostas · R9, os termos de busca da loja</h2><p class="card-sub">Para o dono aprovar. As do Google pela região (D-RG-85 a D-RG-89) já estão aprovadas.</p></div></div><ol class="rev-decisoes">${D.map((d) => `<li><b>${d.id} · ${d.titulo}</b><p>${esc(d.oque)}</p><p><b>Por quê:</b> ${esc(d.porque)}</p><p><b>Recomendação:</b> ${esc(d.rec)}</p></li>`).join('')}</ol></section>`;
+}
+
+/* ---------- o seletor (faixa do protótipo) ---------- */
+selMarca.closest('label')?.insertAdjacentHTML('afterend', '<label>Termos de busca (R9) <select id="rev-r9m"></select></label>');
+const selR9m = $('#rev-r9m');
+selR9m.replaceChildren(...Object.entries(R9M_ESTADOS).map(([grupo, itens]) => {
+  const g = document.createElement('optgroup'); g.label = grupo;
+  g.append(...Object.entries(itens).map(([id, rot]) => new Option(rot, id)));
+  return g;
+}));
+selR9m.selectedIndex = -1;
+function r9mDesligar() {
+  if (r9m) r9m.ativo = false;
+  $('#r9m-decisoes')?.remove();
+  selR9m.selectedIndex = -1;
+}
+const definirMarcaR9m = definirMarca;
+definirMarca = function (...args) { if (r9m?.ativo && !r9m.dentro) r9mDesligar(); return definirMarcaR9m.apply(this, args); };
+function r9mEstado(v, { focar = false } = {}) {
+  if (!R9M_TODOS[v]) v = 'r9m-cartao';
+  const base = { 'r9m-vazio': [], 'r9m-tirado': ['hambúrguer'], 'r9m-cheio': ['hambúrguer', 'smash burger', 'lanche'] }[v] ?? ['hambúrguer', 'smash burger'];
+  r9m = { ativo: true, dentro: true, estado: v, erro: '', nota: '', digitado: '', termosBase: base };
+  definirMarca(v === 'r9m-leitura' ? 'leitura' : 'uso');
+  r9m.dentro = false;
+  selMarca.selectedIndex = -1;
+  if (selR9m.value !== v) selR9m.value = v;
+  const raiz = () => $('#secao-corpo .mk-campos');
+  const digitar = (txt) => { const c = $('#add-identidade-termos'); c.value = txt; adicionar(R9M_CHAVE, raiz()); };
+  if (v === 'r9m-decisoes') {
+    $('#marca')?.insertAdjacentHTML('afterbegin', r9mDecisoesHtml());
+    if (focar) $('#r9m-dec-t')?.focus({ preventScroll: true });
+    return;
+  }
+  if (['r9m-cartao', 'r9m-vazio', 'r9m-leitura'].includes(v)) {
+    const card = $('#mk-identidade');
+    card?.scrollIntoView({ block: 'center' });
+    if (focar) { const h = $('#mk-t-identidade'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
+    return;
+  }
+  abrirEditor('identidade', null);
+  if (v === 'r9m-recusado') digitar('brasa burger');
+  if (v === 'r9m-tirado') digitar('smash burger perto de mim');
+  if (v === 'r9m-salvo') {
+    digitar('lanche');
+    salvarEditor();
+    abrirVersoes(null);
+  }
+}
+selR9m.addEventListener('change', () => r9mEstado(selR9m.value, { focar: true }));
+const marcaR9m = $('.revisao-marca b');
+if (marcaR9m) marcaR9m.textContent += ' · R9 (os termos de busca), PROPOSTO em 14/11/2026';
+
+/* ---------- cenários para a conferência no navegador sem janela ---------- */
+(() => {
+  const exige = (cond, msg) => { if (!cond) throw new Error(msg); };
+  const texto = (sel) => ($(sel)?.textContent ?? '').replace(/\s+/g, ' ');
+  for (const id of Object.keys(R9M_TODOS)) {
+    window.uiuxCenarios[id] = { larguras: [1440, 375], executar: async () => {
+      definirModo('lite', { silencioso: true }); r9mEstado(id); await esperar(300);
+      exige(selR9m.value === id && !$('#tela-marca').hidden, 'o seletor ou a tela: ' + selR9m.value);
+      if (id === 'r9m-decisoes') { exige($$('#r9m-decisoes .rev-decisoes > li').length === 4, 'as 4 decisões'); return; }
+      if (id === 'r9m-cartao') { exige(texto('#r9m-resumo').includes('hambúrguer') && texto('#r9m-resumo').includes('smash burger') && !dlgSecao.open, 'o cartão com os termos'); return; }
+      if (id === 'r9m-vazio') { exige(texto('#r9m-resumo').includes('Nenhum termo ainda') && texto('#r9m-resumo').includes('hamburgueria'), 'o cartão sem termos'); return; }
+      if (id === 'r9m-leitura') { exige(texto('#r9m-resumo').includes('smash burger') && !$('[data-mk-editar]'), 'quem só lê vê os termos e não muda'); return; }
+      if (id === 'r9m-salvo') { exige(dlgVersoes.open && texto('#dlg-versoes').includes('Termos de busca: + lanche'), 'a versão com o que mudou'); return; }
+      exige(dlgSecao.open && !!$('#r9m-campo'), 'a gaveta da Identidade com o campo');
+      if (id === 'r9m-editar') exige($$('#r9m-campo .mk-lista li').length === 2 && texto('#r9m-previa').includes('hamburgueria perto de mim') && texto('#r9m-previa').includes('hambúrguer delivery'), 'a gaveta com os termos e a prévia');
+      if (id === 'r9m-recusado') exige(texto('#r9m-erro').includes('nome de um concorrente (Brasa Burger)') && $('#add-identidade-termos').getAttribute('aria-invalid') === 'true', 'o termo recusado');
+      if (id === 'r9m-tirado') exige(texto('#r9m-nota').includes('ficou “smash burger”') && $$('#r9m-campo .mk-lista li').length === 2, 'o "perto de mim" tirado');
+      if (id === 'r9m-cheio') exige(!!$('#r9m-cheio') && !$('#add-identidade-termos'), 'os 3 termos sem o campo de pôr');
+    } };
+  }
+  window.uiuxCenarios['r9m-fluxo'] = { larguras: [1440, 375], executar: async () => {
+    definirModo('lite', { silencioso: true }); r9mEstado('r9m-editar'); await esperar(200);
+    const por = (txt) => { $('#add-identidade-termos').value = txt; $('[data-mk-add="identidade.termos"]').click(); };
+    por('Smash Burger'); await esperar(60);
+    exige(texto('#r9m-erro').includes('já está na lista'), 'o repetido');
+    por('o melhor hambúrguer do Rio'); await esperar(60);
+    exige(texto('#r9m-erro').includes('bate no que a marca não diz'), 'a regra da marca');
+    por('lanche'); await esperar(60);
+    exige(!$('#r9m-erro') && !!$('#r9m-cheio'), 'o terceiro entra e o campo some');
+    $('[data-mk-tirar="identidade.termos"][data-i="0"]').click(); await esperar(60);
+    exige(!!$('#add-identidade-termos') && !texto('#r9m-campo').includes('hambúrguer perto'), 'tirar o primeiro');
+    $('#secao-acoes button[type="submit"]').click(); await esperar(300);
+    exige(!dlgSecao.open && texto('#r9m-resumo').includes('lanche') && !texto('#r9m-resumo').includes('hambúrguer'), 'salvo no cartão');
+    exige(versaoAtual().mudou.some((x) => x === 'Termos de busca: + lanche; − hambúrguer'), 'a linha do que mudou: ' + versaoAtual().mudou.join(' | '));
+  } };
+})();
+if (params.get('r9m')) r9mEstado(params.get('r9m'));
+</script>
+<!-- R9-termos:camada:fim -->
 </body>
 </html>
