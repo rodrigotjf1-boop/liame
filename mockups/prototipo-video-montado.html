@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Vídeo montado · Liame</title>
 <!--
-@prototipo Liame · A6 · P44 · Os melhores momentos (PROPOSTO EM 15/11/2026, espera o dono; decisões propostas D-A6-150 a D-A6-154)
+@prototipo Liame · A6 · P46 · Os melhores momentos (PROPOSTO EM 15/11/2026, espera o dono; decisões propostas D-A6-150 a D-A6-154)
 base: o P43 (aprovado em 11/11/2026), por cima do P37 parte A: a gaveta "Montar um vídeo" fica como está no seletor
-      "Vídeo montado"; o P44 entra por cima, no seletor "Melhores momentos", como o 4º modelo da gaveta. Os seletores
+      "Vídeo montado"; o P46 entra por cima, no seletor "Melhores momentos", como o 4º modelo da gaveta. Os seletores
       "Vídeo montado", "Vídeo" e "Fotos" desligam a camada: sem ela, a tela é a do P43 aprovado, sem mudança.
 pedido: do dono, em 07/11/2026 (roadmap, item 7: a IA em todos os usos), com a decisão técnica D-A6-82: a API da
       Anthropic não gera vídeo, mas enxerga quadros; o vídeo sai montado com os vídeos da loja (o Claude escolhe os
@@ -30,14 +30,14 @@ a conferir (marcado nas decisões): o custo de cada pedido e o tempo de montagem
       primeiro vídeo); a conta de tokens de cada quadro; a leitura do rótulo de IA da Meta para um vídeo com os cortes
       escolhidos por IA. DIVERGE do pedido: Fotos já recusa vídeo com menos de 3 s (D-A6-68), então o vídeo curto não
       chega à gaveta pelo caminho normal; a conferência fica na tela e no servidor como defesa, e o estado "Um vídeo
-      com menos de 3 s" usa um vídeo de exemplo de 2 s posto só nele. O número P44 já é do protótipo da A3 (I14, "Por
-      campanha em cartões", aprovado em 11/11/2026): fica P44 aqui, como pedido; trocar o número é só o nome.
+      com menos de 3 s" usa um vídeo de exemplo de 2 s posto só nele. O número é P46: o P44 é o protótipo da A3 (I14, "Por
+      campanha em cartões", aprovado em 11/11/2026) e o P45 é o da A5.
 regras: nenhuma cor nova; o quadro da prévia usa só os tokens que não mudam com o tema (o vídeo sai igual para todos);
         movimento reduzido = a prévia e as miniaturas paradas; dados fictícios (Mister Burgers); desenhos no lugar dos
         quadros dos vídeos.
 estados: seletor "Melhores momentos" na faixa do topo; ?momentos=<estado> abre um estado (?montado=<estado> abre o P43,
-         como antes). O protótipo abre no P44, em Fotos: o botão "Montar um vídeo" abre a gaveta com o modelo novo.
-conferência: os cenários `p44-*` em window.uiuxCenarios (1920, 1440, 1024, 768, 375 e 320 px, claro e escuro); os
+         como antes). O protótipo abre no P46, em Fotos: o botão "Montar um vídeo" abre a gaveta com o modelo novo.
+conferência: os cenários `p46-*` em window.uiuxCenarios (1920, 1440, 1024, 768, 375 e 320 px, claro e escuro); os
          `p43-*` seguem passando.
 fontes: roadmap.md (o pedido de 07/11/2026, item 7), plano-a6.md (D-A6-68, D-A6-82, D-A6-133 a D-A6-143, D-A6-149),
         base-conhecimento.md §10 (o preço do Sonnet 5.5) e o P43.
@@ -1539,64 +1539,64 @@ select.input { padding-right: var(--sp-2); }
 .p43-decisoes .rev-decisoes b { overflow-wrap: anywhere; }
 .p43-decisoes .lite-frase { margin-top: var(--sp-3); }
 
-/* ===================== A6 · P44 · Os melhores momentos (PROPOSTO) ===================== */
+/* ===================== A6 · P46 · Os melhores momentos (PROPOSTO) ===================== */
 /* Por cima do P43: o 4º modelo da gaveta. Nenhuma cor nova; a prévia usa os mesmos tokens do quadro do P43, que não
    mudam com o tema. */
-#p44-prop-t:focus, #p44-espera:focus, #p44-dec-t:focus { outline: none; }
+#p46-prop-t:focus, #p46-espera:focus, #p46-dec-t:focus { outline: none; }
 
 /* a miniatura do modelo: três quadros em sequência, as marcas dos cortes em cima e a legenda embaixo */
-.p44-mini img:not(:first-child) { opacity: 0; }
-.p44-mini-cortes { position: absolute; left: 4px; right: 4px; top: 4px; display: flex; gap: 2px; }
-.p44-mini-cortes i { flex: 1; height: 2px; border-radius: 1px; background: var(--qr-fundo); opacity: .8; }
-.p44-mini-leg { position: absolute; left: 5px; right: 5px; bottom: 9px; height: 6px; border-radius: 2px; background: var(--qr-fundo); }
+.p46-mini img:not(:first-child) { opacity: 0; }
+.p46-mini-cortes { position: absolute; left: 4px; right: 4px; top: 4px; display: flex; gap: 2px; }
+.p46-mini-cortes i { flex: 1; height: 2px; border-radius: 1px; background: var(--qr-fundo); opacity: .8; }
+.p46-mini-leg { position: absolute; left: 5px; right: 5px; bottom: 9px; height: 6px; border-radius: 2px; background: var(--qr-fundo); }
 @media (prefers-reduced-motion: no-preference) {
-  .p44-mini img { animation: p43-mini-seq 3.6s steps(1, end) infinite; }
-  .p44-mini img:nth-child(2) { animation-delay: 1.2s; }
-  .p44-mini img:nth-child(3) { animation-delay: 2.4s; }
+  .p46-mini img { animation: p43-mini-seq 3.6s steps(1, end) infinite; }
+  .p46-mini img:nth-child(2) { animation-delay: 1.2s; }
+  .p46-mini img:nth-child(3) { animation-delay: 2.4s; }
 }
 
 /* os cortes: a espera, a proposta (o mesmo bloco de IA do P43) e os cortes em uso */
-#p44-cortes-lugar { min-width: 0; container: p44c / inline-size; }
-.p44-bloco .st { white-space: normal; }
-.p44-viu { margin: 0; color: var(--text); overflow-wrap: anywhere; }
-.p44-usados { display: grid; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); font-size: var(--text-sm); }
-.p44-cortes { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
-.p44-corte { display: grid; grid-template-columns: 52px minmax(0, 1fr); grid-template-areas: "mini de" "leg leg" "acoes acoes"; gap: var(--sp-2) var(--sp-3); align-items: start; min-width: 0; padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
-.p44-corte-mini { grid-area: mini; position: relative; display: block; width: 52px; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 6px; background: var(--qr-tinta); }
-.p44-corte-mini img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.p44-corte-mini .p43-ordem { left: 3px; top: 3px; min-width: 20px; height: 20px; font-size: 11px; }
-.p44-corte-de { grid-area: de; align-self: center; display: grid; gap: 2px; margin: 0; min-width: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
-.p44-corte-de b { font-weight: 600; }
-.p44-corte-s { color: var(--text-muted); font-size: var(--text-xs); }
-.p44-corte-leg { grid-area: leg; display: grid; gap: 4px; min-width: 0; }
-.p44-corte-leg label { font-size: var(--text-xs); font-weight: 600; color: var(--text-muted); }
-.p44-corte-leg .p43-dica-linha { justify-content: flex-end; }
-.p44-corte-acoes { grid-area: acoes; display: flex; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; }
-@container p44c (min-width: 480px) {
-  .p44-corte { grid-template-columns: 52px minmax(0, 1fr) auto; grid-template-areas: "mini de acoes" "mini leg leg"; }
-  .p44-corte-acoes { justify-content: flex-end; }
+#p46-cortes-lugar { min-width: 0; container: p46c / inline-size; }
+.p46-bloco .st { white-space: normal; }
+.p46-viu { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.p46-usados { display: grid; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); font-size: var(--text-sm); }
+.p46-cortes { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.p46-corte { display: grid; grid-template-columns: 52px minmax(0, 1fr); grid-template-areas: "mini de" "leg leg" "acoes acoes"; gap: var(--sp-2) var(--sp-3); align-items: start; min-width: 0; padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.p46-corte-mini { grid-area: mini; position: relative; display: block; width: 52px; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 6px; background: var(--qr-tinta); }
+.p46-corte-mini img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.p46-corte-mini .p43-ordem { left: 3px; top: 3px; min-width: 20px; height: 20px; font-size: 11px; }
+.p46-corte-de { grid-area: de; align-self: center; display: grid; gap: 2px; margin: 0; min-width: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.p46-corte-de b { font-weight: 600; }
+.p46-corte-s { color: var(--text-muted); font-size: var(--text-xs); }
+.p46-corte-leg { grid-area: leg; display: grid; gap: 4px; min-width: 0; }
+.p46-corte-leg label { font-size: var(--text-xs); font-weight: 600; color: var(--text-muted); }
+.p46-corte-leg .p43-dica-linha { justify-content: flex-end; }
+.p46-corte-acoes { grid-area: acoes; display: flex; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; }
+@container p46c (min-width: 480px) {
+  .p46-corte { grid-template-columns: 52px minmax(0, 1fr) auto; grid-template-areas: "mini de acoes" "mini leg leg"; }
+  .p46-corte-acoes { justify-content: flex-end; }
 }
-.p44-total { display: flex; align-items: flex-start; gap: var(--sp-2); margin: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
-.p44-total > span { min-width: 0; }
-.p44-total .ic { flex: none; margin-top: 2px; }
-.p44-total--ok .ic { color: var(--success); }
-.p44-total--aviso .ic { color: var(--warning); }
-.p44-total--perigo .ic, .p44-total--perigo b { color: var(--danger); }
+.p46-total { display: flex; align-items: flex-start; gap: var(--sp-2); margin: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.p46-total > span { min-width: 0; }
+.p46-total .ic { flex: none; margin-top: 2px; }
+.p46-total--ok .ic { color: var(--success); }
+.p46-total--aviso .ic { color: var(--warning); }
+.p46-total--perigo .ic, .p46-total--perigo b { color: var(--danger); }
 
 /* a prévia: os cortes em sequência, a legenda de cada um embaixo */
-.p44-v-leg { left: 7%; right: 7%; bottom: max(9%, 38px); padding: 6px 10px; border-radius: var(--radius-sm); background: var(--v-tinta); color: var(--v-claro); font-size: var(--text-sm); font-weight: 600; line-height: 1.25; text-align: center; }
-.p44-quadro .p44-cena-espera { filter: brightness(.5); }
-.p44-quadro .p43-vazio > span:last-child { padding: 4px 8px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--v-tinta) 72%, transparent); }
-.p44-agora { min-height: 1.4em; }
+.p46-v-leg { left: 7%; right: 7%; bottom: max(9%, 38px); padding: 6px 10px; border-radius: var(--radius-sm); background: var(--v-tinta); color: var(--v-claro); font-size: var(--text-sm); font-weight: 600; line-height: 1.25; text-align: center; }
+.p46-quadro .p46-cena-espera { filter: brightness(.5); }
+.p46-quadro .p43-vazio > span:last-child { padding: 4px 8px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--v-tinta) 72%, transparent); }
+.p46-agora { min-height: 1.4em; }
 
 /* a gaveta do vídeo pronto: os cortes escolhidos pelo Social media */
-.p44-det { display: grid; gap: var(--sp-2); }
-.p44-det-lista { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
-.p44-det-lista li { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: var(--sp-3); font-size: var(--text-sm); }
-.p44-det-lista img { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; }
-.p44-det-lista span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-.p44-det-lista small { color: var(--text-muted); font-size: var(--text-xs); }
-.p44-sobre-leg { top: auto; bottom: 12%; background: var(--qr-tinta); color: var(--qr-fundo); font-weight: 600; }
+.p46-det { display: grid; gap: var(--sp-2); }
+.p46-det-lista { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.p46-det-lista li { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: var(--sp-3); font-size: var(--text-sm); }
+.p46-det-lista img { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; }
+.p46-det-lista span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.p46-det-lista small { color: var(--text-muted); font-size: var(--text-xs); }
+.p46-sobre-leg { top: auto; bottom: 12%; background: var(--qr-tinta); color: var(--qr-fundo); font-weight: 600; }
 </style>
 </head>
 <body data-pagina="resultados">
@@ -1674,8 +1674,8 @@ select.input { padding-right: var(--sp-2); }
 <p class="sr-only" id="anuncio" role="status" aria-live="polite"></p>
 
 <div class="revisao" role="region" aria-label="Controles do protótipo">
-  <p class="revisao-marca"><b>Protótipo proposto · A6 · P44</b><span>Os melhores momentos, por cima do P43 aprovado em 11/11/2026 (o seletor "Vídeo montado" mostra o P43 como foi aprovado) · dados de exemplo</span></p>
-  <label>Melhores momentos <select id="rev-p44"></select></label><label>Vídeo montado <select id="rev-p43"></select></label><label>Vídeo <select id="rev-p37"></select></label><label>Fotos <select id="rev-fotos"></select></label>
+  <p class="revisao-marca"><b>Protótipo proposto · A6 · P46</b><span>Os melhores momentos, por cima do P43 aprovado em 11/11/2026 (o seletor "Vídeo montado" mostra o P43 como foi aprovado) · dados de exemplo</span></p>
+  <label>Melhores momentos <select id="rev-p46"></select></label><label>Vídeo montado <select id="rev-p43"></select></label><label>Vídeo <select id="rev-p37"></select></label><label>Fotos <select id="rev-fotos"></select></label>
   <!-- O seletor do P6 segue no arquivo (os cenários `p6-*` usam), fora da faixa. -->
   <span hidden><label>Minha marca <select id="rev-marca"></select></label></span>
   <!-- Os seletores do P4 seguem no arquivo (os cenários `p4-*` usam), fora da faixa. -->
@@ -6336,16 +6336,16 @@ else p43Estado(P43_TODOS[params.get('montado')] ? params.get('montado') : 'fotos
 </script>
 <script>
 /* =====================================================================================================================
-   A6 · P44 · Os melhores momentos (PROPOSTO EM 15/11/2026; espera o dono; decisões propostas D-A6-150 a D-A6-154).
+   A6 · P46 · Os melhores momentos (PROPOSTO EM 15/11/2026; espera o dono; decisões propostas D-A6-150 a D-A6-154).
    Uma camada por cima do P43 aprovado: na gaveta "Montar um vídeo", o 4º modelo. A pessoa escolhe de 1 a 4 vídeos de
    Fotos e pede os cortes; o Social media vê os quadros (não ouve o som) e propõe de 3 a 6 pedaços, a ordem e a legenda;
    a pessoa tira, troca a ordem e muda as legendas; o servidor monta com o Remotion, na mesma fila do P43. Ligada pelo
    seletor "Melhores momentos"; os seletores "Vídeo montado", "Vídeo" e "Fotos" desligam a camada e a tela volta a ser
    a do P43 aprovado. As funções do P43 que a camada troca guardam a de lá. Dados fictícios (Mister Burgers).
    ===================================================================================================================== */
-var p44 = null;
+var p46 = null;
 
-const P44_ESTADOS = {
+const P46_ESTADOS = {
   'O modelo novo': {
     fotos: 'Fotos com os vídeos da loja: "Montar um vídeo" abre o modelo novo',
     gaveta: 'A gaveta: Os melhores momentos, 2 vídeos, 15 s, antes dos cortes',
@@ -6376,14 +6376,14 @@ const P44_ESTADOS = {
     decisoes: 'As decisões propostas (D-A6-150 a D-A6-154)',
   },
 };
-const P44_TODOS = Object.assign({}, ...Object.values(P44_ESTADOS));
-const P44_GAVETA = ['gaveta', 'gaveta-quatro', 'carregando', 'proposta', 'editado', 'usados', 'outros-limite', 'confere-curto', 'confere-nenhum', 'confere-total', 'confere-longo', 'confere-preco', 'confere-marca'];
+const P46_TODOS = Object.assign({}, ...Object.values(P46_ESTADOS));
+const P46_GAVETA = ['gaveta', 'gaveta-quatro', 'carregando', 'proposta', 'editado', 'usados', 'outros-limite', 'confere-curto', 'confere-nenhum', 'confere-total', 'confere-longo', 'confere-preco', 'confere-marca'];
 
 /* ---------- o modelo e as regras (as mesmas que o servidor confere de novo) ---------- */
-const P44_MODELO = { nome: 'Os melhores momentos', desc: 'De 1 a 4 vídeos: o Social media escolhe os cortes, a ordem e a legenda.', min: 1, max: 4, video: true, preco: false, mini: 'momentos' };
-const P44_DURACOES = [10, 15, 20];
-const P44_MAX_VIDEOS = 4, P44_MAX_LEG = 40, P44_MIN_VIDEO = 3, P44_MIN_CORTE = 1.5, P44_PEDIDOS = 3, P44_QUADROS = 60;
-const p44Piso = (dur) => (dur * 8) / 10; // 80% da duração escolhida
+const P46_MODELO = { nome: 'Os melhores momentos', desc: 'De 1 a 4 vídeos: o Social media escolhe os cortes, a ordem e a legenda.', min: 1, max: 4, video: true, preco: false, mini: 'momentos' };
+const P46_DURACOES = [10, 15, 20];
+const P46_MAX_VIDEOS = 4, P46_MAX_LEG = 40, P46_MIN_VIDEO = 3, P46_MIN_CORTE = 1.5, P46_PEDIDOS = 3, P46_QUADROS = 60;
+const p46Piso = (dur) => (dur * 8) / 10; // 80% da duração escolhida
 
 /* ícones que a base não tem (no mesmo traço dos outros) */
 $('#i-x')?.parentNode.insertAdjacentHTML('beforeend', `
@@ -6392,48 +6392,48 @@ $('#i-x')?.parentNode.insertAdjacentHTML('beforeend', `
 
 /* Os vídeos a mais da loja, só com a camada ligada (a grade do P37 tem 2). O de 2 s entra só no estado do vídeo curto:
    Fotos recusa vídeo com menos de 3 s (D-A6-68), então ele é um caso de exemplo da conferência de defesa. */
-const p44VideoDe = (v) => ({ ...v, video: true, src: ftSvg(v.tipo, v.w, v.h), hash: null });
-const p44VideosExtras = () => [
+const p46VideoDe = (v) => ({ ...v, video: true, src: ftSvg(v.tipo, v.w, v.h), hash: null });
+const p46VideosExtras = () => [
   { id: 'v4', tipo: 'shake', w: 1080, h: 1920, dur: 9, produto: FT_PRODUTOS[2], desc: 'A calda caindo no milk-shake', quando: '22/10, 16:40', quem: 'Ana (Administradora)' },
   { id: 'v3', tipo: 'batata', w: 1080, h: 1920, dur: 12, produto: null, desc: 'A batata saindo da fritadeira', quando: '21/10, 20:15', quem: 'Bruno (Gestor)' },
-].map(p44VideoDe);
-const P44_CURTO = { id: 'v5', tipo: 'vegano', w: 1080, h: 1920, dur: 2, produto: FT_PRODUTOS[3], desc: 'Um giro rápido no balcão', quando: '22/10, 18:02', quem: 'Bruno (Gestor)' };
+].map(p46VideoDe);
+const P46_CURTO = { id: 'v5', tipo: 'vegano', w: 1080, h: 1920, dur: 2, produto: FT_PRODUTOS[3], desc: 'Um giro rápido no balcão', quando: '22/10, 18:02', quem: 'Bruno (Gestor)' };
 
 /* As legendas que o Social media propõe (já conferidas pelo Compliance), pelo que aparece em cada vídeo. */
-const P44_LEGENDAS = {
+const P46_LEGENDAS = {
   smash: ['A chapa já está quente', 'Queijo derretendo no smash', 'O smash duplo montado', 'Direto da chapa para você', 'Smash na chapa, do jeito certo'],
   batata: ['Batata saindo da fritadeira', 'Crocante por fora', 'Sequinha e dourada', 'A porção chegando'],
   shake: ['A calda caindo no copo', 'Milk-shake geladinho', 'Para fechar o pedido'],
   combo: ['O combo montado na mesa', 'Smash, batata e refri', 'Sexta é dia de combo'],
   vegano: ['O vegano da casa', 'Feito na chapa também'],
 };
-const P44_CHAMADAS = ['Peça pelo link da bio', 'Hoje tem smash duplo', 'Já escolheu o seu?'];
+const P46_CHAMADAS = ['Peça pelo link da bio', 'Hoje tem smash duplo', 'Já escolheu o seu?'];
 
 /* ---------- ajudantes ---------- */
-const p44Em = (m = p43?.m) => !!(p44?.ativo && p43?.ativo && m?.modelo === 'momentos');
-const p44Aceito = (f) => !!f?.video && !f.montado;
-const p44Lista = () => ft.fotos.filter(p44Aceito);
-const p44Total = (cs) => cs.reduce((a, c) => a + (c.fim - c.ini), 0);
-const p44Num = (s) => numero(s, s % 1 ? 1 : 0);
-const p44Tempo = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}${s % 1 ? ',' + Math.round((s % 1) * 10) : ''}`;
-const p44DurPrevia = (m) => p44Total(m.cortes) || m.dur;
-const p44VideosTxt = (n) => (n === 1 ? 'o vídeo' : `os ${n} vídeos`);
-const p44DosVideosTxt = (n) => (n === 1 ? 'do vídeo' : `dos ${n} vídeos`);
+const p46Em = (m = p43?.m) => !!(p46?.ativo && p43?.ativo && m?.modelo === 'momentos');
+const p46Aceito = (f) => !!f?.video && !f.montado;
+const p46Lista = () => ft.fotos.filter(p46Aceito);
+const p46Total = (cs) => cs.reduce((a, c) => a + (c.fim - c.ini), 0);
+const p46Num = (s) => numero(s, s % 1 ? 1 : 0);
+const p46Tempo = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}${s % 1 ? ',' + Math.round((s % 1) * 10) : ''}`;
+const p46DurPrevia = (m) => p46Total(m.cortes) || m.dur;
+const p46VideosTxt = (n) => (n === 1 ? 'o vídeo' : `os ${n} vídeos`);
+const p46DosVideosTxt = (n) => (n === 1 ? 'do vídeo' : `dos ${n} vídeos`);
 /* Os quadros que vão à IA: cerca de 1 por segundo, até 60 por pedido (os vídeos escolhidos juntos). */
-function p44Quadros(m) {
+function p46Quadros(m) {
   const total = Math.round(m.midias.reduce((a, id) => a + (p43Midia(id)?.dur ?? 0), 0));
-  return total <= P44_QUADROS ? { n: total, cada: '1 por segundo' } : { n: P44_QUADROS, cada: `1 a cada ${numero(total / P44_QUADROS, 1)} s` };
+  return total <= P46_QUADROS ? { n: total, cada: '1 por segundo' } : { n: P46_QUADROS, cada: `1 a cada ${numero(total / P46_QUADROS, 1)} s` };
 }
 
 /* ---------- a proposta do Social media (no protótipo, montada por regra; no app, a IA escolhe e o código confere) ----------
    k é o número do pedido (0, 1 ou 2): cada pedido traz outra quantidade de cortes e outros pedaços. Os cortes ficam
    dentro de cada vídeo, com 1,5 s ou mais, sem cruzar outro corte do mesmo vídeo, e o total perto da duração. */
-function p44Propor(m, k) {
-  const vids = m.midias.map((id) => p43Midia(id)).filter((f) => p44Aceito(f) && f.dur >= P44_MIN_VIDEO);
+function p46Propor(m, k) {
+  const vids = m.midias.map((id) => p43Midia(id)).filter((f) => p46Aceito(f) && f.dur >= P46_MIN_VIDEO);
   if (!vids.length) return [];
   const n0 = m.dur <= 10 ? 3 : m.dur <= 15 ? 5 : 6;
   const n = Math.max(3, Math.min(6, n0 + [0, -1, 1][k % 3]));
-  const alvo = m.dur - 0.5, base = Math.max(P44_MIN_CORTE, Math.floor((alvo / n) * 2) / 2);
+  const alvo = m.dur - 0.5, base = Math.max(P46_MIN_CORTE, Math.floor((alvo / n) * 2) / 2);
   const meios = Math.max(0, Math.round((alvo - base * n) * 2));
   const tamanhos = Array.from({ length: n }, (_, i) => base + (i < meios ? 0.5 : 0));
   const livre = vids.map(() => 1 + (k % 3) * 0.5), cortes = [];
@@ -6449,8 +6449,8 @@ function p44Propor(m, k) {
   }
   const usadas = {};
   cortes.forEach((c, i) => {
-    if (i === cortes.length - 1 && cortes.length > 1) { c.legenda = P44_CHAMADAS[k % P44_CHAMADAS.length]; return; }
-    const tipo = p43Midia(c.video).tipo, pool = P44_LEGENDAS[tipo] ?? P44_LEGENDAS.smash, ja = usadas[tipo] ?? 0;
+    if (i === cortes.length - 1 && cortes.length > 1) { c.legenda = P46_CHAMADAS[k % P46_CHAMADAS.length]; return; }
+    const tipo = p43Midia(c.video).tipo, pool = P46_LEGENDAS[tipo] ?? P46_LEGENDAS.smash, ja = usadas[tipo] ?? 0;
     usadas[tipo] = ja + 1;
     c.legenda = pool[(ja + k) % pool.length];
   });
@@ -6458,347 +6458,347 @@ function p44Propor(m, k) {
 }
 
 /* ---------- a miniatura do modelo ---------- */
-function p44MiniHtml() {
+function p46MiniHtml() {
   const img = (tipo) => `<img src="${ftSvg(tipo, 90, 160)}" alt="">`;
-  return `<span class="p43-mini p44-mini" aria-hidden="true">${img('smash')}${img('batata')}${img('shake')}<span class="p44-mini-cortes"><i></i><i></i><i></i></span><span class="p44-mini-leg"></span></span>`;
+  return `<span class="p43-mini p46-mini" aria-hidden="true">${img('smash')}${img('batata')}${img('shake')}<span class="p46-mini-cortes"><i></i><i></i><i></i></span><span class="p46-mini-leg"></span></span>`;
 }
 
 /* ---------- a gaveta: os campos do modelo novo ---------- */
-function p44CampoVideos(m) {
-  const lista = p44Lista(), erro = p43.erros.video, ruins = p43.erros.videoIds ?? [];
-  const desc = ['p44-video-d', erro ? 'p44-video-erro' : ''].filter(Boolean).join(' ');
+function p46CampoVideos(m) {
+  const lista = p46Lista(), erro = p43.erros.video, ruins = p43.erros.videoIds ?? [];
+  const desc = ['p46-video-d', erro ? 'p46-video-erro' : ''].filter(Boolean).join(' ');
   const op = (f) => {
     const n = m.midias.indexOf(f.id) + 1, invalido = !!erro && (!ruins.length || ruins.includes(f.id));
     const rot = `Vídeo: ${ftNomeDoProduto(f.produto)}${f.desc ? ', ' + f.desc : ''}, ${P37_DUR_FALA(f.dur)}${p37Deitado(f) ? ', deitado' : ''}${n ? `, escolhido como vídeo ${n}` : ''}`;
-    return `<button class="p43-op" type="button" data-p44-video="${f.id}" aria-pressed="${n > 0}" aria-label="${esc(rot)}" aria-describedby="${desc}"${invalido ? ' aria-invalid="true"' : ''}><img src="${f.src}" alt=""><span class="p43-op-play" aria-hidden="true">${ic('i-play')}</span><span class="p43-op-dur" aria-hidden="true">${P37_DUR(f.dur)}</span>${n ? `<span class="p43-ordem" aria-hidden="true">${n}</span>` : ''}</button>`;
+    return `<button class="p43-op" type="button" data-p46-video="${f.id}" aria-pressed="${n > 0}" aria-label="${esc(rot)}" aria-describedby="${desc}"${invalido ? ' aria-invalid="true"' : ''}><img src="${f.src}" alt=""><span class="p43-op-play" aria-hidden="true">${ic('i-play')}</span><span class="p43-op-dur" aria-hidden="true">${P37_DUR(f.dur)}</span>${n ? `<span class="p43-ordem" aria-hidden="true">${n}</span>` : ''}</button>`;
   };
-  const aviso = p44.aviso ? `<span class="campo-dica" role="status">${p44.aviso}</span>` : '';
-  return `<div class="campo" id="p44-video-campo"><span class="rotulo" id="p44-video-t">Os vídeos <span class="campo-dica">(de 1 a 4, na ordem: o número é o do “Vídeo 1”, “Vídeo 2” nos cortes)</span></span>
-    <span class="campo-dica" id="p44-video-d">Só os vídeos de Fotos, como a loja gravou. Foto não entra, e o vídeo montado pelo Liame também não.</span>
-    <div class="p43-midias" role="group" aria-labelledby="p44-video-t">${lista.map(op).join('')}</div>${aviso}${erro ? `<span class="campo-erro" id="p44-video-erro" role="alert">${erro}</span>` : ''}</div>`;
+  const aviso = p46.aviso ? `<span class="campo-dica" role="status">${p46.aviso}</span>` : '';
+  return `<div class="campo" id="p46-video-campo"><span class="rotulo" id="p46-video-t">Os vídeos <span class="campo-dica">(de 1 a 4, na ordem: o número é o do “Vídeo 1”, “Vídeo 2” nos cortes)</span></span>
+    <span class="campo-dica" id="p46-video-d">Só os vídeos de Fotos, como a loja gravou. Foto não entra, e o vídeo montado pelo Liame também não.</span>
+    <div class="p43-midias" role="group" aria-labelledby="p46-video-t">${lista.map(op).join('')}</div>${aviso}${erro ? `<span class="campo-erro" id="p46-video-erro" role="alert">${erro}</span>` : ''}</div>`;
 }
-function p44TotalHtml(m) {
-  const tot = p44Total(m.cortes), piso = p44Piso(m.dur);
+function p46TotalHtml(m) {
+  const tot = p46Total(m.cortes), piso = p46Piso(m.dur);
   let cls = 'ok', icone = 'i-check-circle', txt = 'fecha a duração';
   if (!m.cortes.length) { cls = 'aviso'; icone = 'i-alert'; txt = 'nenhum corte'; }
-  else if (tot > m.dur + 1e-9) { cls = 'perigo'; icone = 'i-alert-circle'; txt = `passa da duração em ${p44Num(tot - m.dur)} s`; }
-  else if (tot < piso - 1e-9) { cls = 'aviso'; icone = 'i-alert'; txt = `abaixo de 80%: faltam ${p44Num(piso - tot)} s para chegar a ${p44Num(piso)} s`; }
-  return `<p class="p44-total p44-total--${cls}" id="p44-total">${ic(icone)}<span><b>Total: ${p44Num(tot)} de ${m.dur} s</b> · ${txt}</span></p>`;
+  else if (tot > m.dur + 1e-9) { cls = 'perigo'; icone = 'i-alert-circle'; txt = `passa da duração em ${p46Num(tot - m.dur)} s`; }
+  else if (tot < piso - 1e-9) { cls = 'aviso'; icone = 'i-alert'; txt = `abaixo de 80%: faltam ${p46Num(piso - tot)} s para chegar a ${p46Num(piso)} s`; }
+  return `<p class="p46-total p46-total--${cls}" id="p46-total">${ic(icone)}<span><b>Total: ${p46Num(tot)} de ${m.dur} s</b> · ${txt}</span></p>`;
 }
-function p44CorteHtml(m, c, i, n) {
+function p46CorteHtml(m, c, i, n) {
   const f = p43Midia(c.video), vn = m.midias.indexOf(c.video) + 1, erro = p43.erros['leg:' + c.id], len = [...c.legenda].length;
-  const desc = [`p44-leg-${i}-n`, erro ? `p44-leg-${i}-erro` : ''].filter(Boolean).join(' ');
-  const seta = (tipo, icone, rot, parado) => `<button class="btn btn--sm btn--icon" type="button" data-p44-${tipo}="${i}" aria-label="${rot}"${parado ? ' aria-disabled="true"' : ''}>${ic(icone)}</button>`;
-  return `<li class="p44-corte">
-    <span class="p44-corte-mini" aria-hidden="true"><img src="${f?.src ?? ''}" alt="" style="object-position: ${i % 2 ? '30%' : '70%'} 50%"><span class="p43-ordem">${i + 1}</span></span>
-    <p class="p44-corte-de"><b>Vídeo ${vn} · de ${p44Tempo(c.ini)} a ${p44Tempo(c.fim)}</b><span class="p44-corte-s">${p44Num(c.fim - c.ini)} s · ${esc(ftNomeDoProduto(f?.produto ?? null))}</span></p>
-    <div class="p44-corte-leg"><label for="p44-leg-${i}">Legenda<span class="sr-only"> do corte ${i + 1}</span></label><input class="input" id="p44-leg-${i}" autocomplete="off" value="${esc(c.legenda)}" aria-describedby="${desc}"${erro ? ' aria-invalid="true"' : ''}>
-      <span class="p43-dica-linha"><span class="p43-contador${len > P44_MAX_LEG ? ' p43-contador--passou' : ''}" id="p44-leg-${i}-n">${p43Contagem(len, P44_MAX_LEG)}</span></span>${erro ? `<span class="campo-erro" id="p44-leg-${i}-erro" role="alert">${erro}</span>` : ''}</div>
-    <div class="p44-corte-acoes" role="group" aria-label="Corte ${i + 1}">${seta('subir', 'i-seta-cima', `Subir o corte ${i + 1}`, i === 0)}${seta('descer', 'i-seta-baixo', `Descer o corte ${i + 1}`, i === n - 1)}<button class="btn btn--sm" type="button" data-p44-tirar="${i}" aria-label="Tirar o corte ${i + 1}">${ic('i-minus')}Tirar</button></div>
+  const desc = [`p46-leg-${i}-n`, erro ? `p46-leg-${i}-erro` : ''].filter(Boolean).join(' ');
+  const seta = (tipo, icone, rot, parado) => `<button class="btn btn--sm btn--icon" type="button" data-p46-${tipo}="${i}" aria-label="${rot}"${parado ? ' aria-disabled="true"' : ''}>${ic(icone)}</button>`;
+  return `<li class="p46-corte">
+    <span class="p46-corte-mini" aria-hidden="true"><img src="${f?.src ?? ''}" alt="" style="object-position: ${i % 2 ? '30%' : '70%'} 50%"><span class="p43-ordem">${i + 1}</span></span>
+    <p class="p46-corte-de"><b>Vídeo ${vn} · de ${p46Tempo(c.ini)} a ${p46Tempo(c.fim)}</b><span class="p46-corte-s">${p46Num(c.fim - c.ini)} s · ${esc(ftNomeDoProduto(f?.produto ?? null))}</span></p>
+    <div class="p46-corte-leg"><label for="p46-leg-${i}">Legenda<span class="sr-only"> do corte ${i + 1}</span></label><input class="input" id="p46-leg-${i}" autocomplete="off" value="${esc(c.legenda)}" aria-describedby="${desc}"${erro ? ' aria-invalid="true"' : ''}>
+      <span class="p43-dica-linha"><span class="p43-contador${len > P46_MAX_LEG ? ' p43-contador--passou' : ''}" id="p46-leg-${i}-n">${p43Contagem(len, P46_MAX_LEG)}</span></span>${erro ? `<span class="campo-erro" id="p46-leg-${i}-erro" role="alert">${erro}</span>` : ''}</div>
+    <div class="p46-corte-acoes" role="group" aria-label="Corte ${i + 1}">${seta('subir', 'i-seta-cima', `Subir o corte ${i + 1}`, i === 0)}${seta('descer', 'i-seta-baixo', `Descer o corte ${i + 1}`, i === n - 1)}<button class="btn btn--sm" type="button" data-p46-tirar="${i}" aria-label="Tirar o corte ${i + 1}">${ic('i-minus')}Tirar</button></div>
   </li>`;
 }
-function p44EsperaHtml(m) {
-  const q = p44Quadros(m);
-  return `<div class="p43-social p44-espera" id="p44-espera" role="status" tabindex="-1"><p class="p43-social-espera"><span class="girando" aria-hidden="true"></span><span>O Social media está vendo ${p44VideosTxt(m.midias.length)}: ele olha ${q.n} quadros (${q.cada}) e não ouve o som. Ele escolhe os pedaços, a ordem e a legenda; o Compliance confere as legendas antes de chegarem aqui.</span></p><span class="esqueleto esqueleto--alto"></span><span class="esqueleto esqueleto--medio"></span><span class="esqueleto esqueleto--alto"></span><span class="esqueleto esqueleto--curto"></span></div>`;
+function p46EsperaHtml(m) {
+  const q = p46Quadros(m);
+  return `<div class="p43-social p46-espera" id="p46-espera" role="status" tabindex="-1"><p class="p43-social-espera"><span class="girando" aria-hidden="true"></span><span>O Social media está vendo ${p46VideosTxt(m.midias.length)}: ele olha ${q.n} quadros (${q.cada}) e não ouve o som. Ele escolhe os pedaços, a ordem e a legenda; o Compliance confere as legendas antes de chegarem aqui.</span></p><span class="esqueleto esqueleto--alto"></span><span class="esqueleto esqueleto--medio"></span><span class="esqueleto esqueleto--alto"></span><span class="esqueleto esqueleto--curto"></span></div>`;
 }
-function p44ListaHtml(m) {
-  const prop = m.cortesEstado === 'proposta', n = m.cortes.length, restam = P44_PEDIDOS - m.pedidos, q = p44Quadros(m), erro = p43.erros.cortes;
+function p46ListaHtml(m) {
+  const prop = m.cortesEstado === 'proposta', n = m.cortes.length, restam = P46_PEDIDOS - m.pedidos, q = p46Quadros(m), erro = p43.erros.cortes;
   const selo = `<span class="st st--ia">${ic('i-sparkles')}${prop ? 'Feito com IA' : 'Escolhidos pelo Social media (IA)'}</span>`;
-  const viu = prop ? `<p class="p44-viu">Ele viu ${q.n} quadros ${p44DosVideosTxt(m.midias.length)} (${q.cada}), sem o som. O Compliance conferiu as legendas.</p>` : '';
+  const viu = prop ? `<p class="p46-viu">Ele viu ${q.n} quadros ${p46DosVideosTxt(m.midias.length)} (${q.cada}), sem o som. O Compliance conferiu as legendas.</p>` : '';
   const itens = n
-    ? `<ol class="p44-cortes" aria-labelledby="p44-prop-t">${m.cortes.map((c, i) => p44CorteHtml(m, c, i, n)).join('')}</ol>`
+    ? `<ol class="p46-cortes" aria-labelledby="p46-prop-t">${m.cortes.map((c, i) => p46CorteHtml(m, c, i, n)).join('')}</ol>`
     : `<p class="p43-nota p43-nota--aviso">${ic('i-alert')}<span>Nenhum corte: todos foram tirados.${restam > 0 ? ' Peça outros cortes ao Social media.' : ''}</span></p>`;
   const resta = restam > 0
     ? `Dá para pedir outros cortes mais ${restam === 1 ? '1 vez' : `${restam} vezes`} neste vídeo.`
-    : `Já pediu outros cortes ${P44_PEDIDOS - 1} vezes neste vídeo: tire, troque a ordem ou mude as legendas.`;
-  const acoes = `<div class="p43-social-acoes">${prop ? `<button class="btn btn--sm btn--primary" type="button" data-p44-usar${n ? '' : ' aria-disabled="true"'}>${ic('i-check')}Usar estes</button>` : ''}<button class="btn btn--sm" type="button" data-p44-outros aria-describedby="p44-resta"${restam <= 0 ? ' aria-disabled="true"' : ''}>${ic('i-refresh')}Pedir outros cortes</button></div><p class="campo-dica" id="p44-resta">${resta}</p>`;
-  return `<div class="${prop ? 'p43-social p44-prop' : 'p44-usados'}" role="region" aria-labelledby="p44-prop-t"><p class="p43-social-cab">${ic('i-sparkles')}<b id="p44-prop-t" tabindex="-1"${erro ? ' aria-describedby="p44-cortes-erro"' : ''}>${prop ? 'Proposta do Social media' : 'Os cortes do vídeo, na ordem'}</b>${selo}</p>${viu}${itens}${p44TotalHtml(m)}${acoes}</div>`;
+    : `Já pediu outros cortes ${P46_PEDIDOS - 1} vezes neste vídeo: tire, troque a ordem ou mude as legendas.`;
+  const acoes = `<div class="p43-social-acoes">${prop ? `<button class="btn btn--sm btn--primary" type="button" data-p46-usar${n ? '' : ' aria-disabled="true"'}>${ic('i-check')}Usar estes</button>` : ''}<button class="btn btn--sm" type="button" data-p46-outros aria-describedby="p46-resta"${restam <= 0 ? ' aria-disabled="true"' : ''}>${ic('i-refresh')}Pedir outros cortes</button></div><p class="campo-dica" id="p46-resta">${resta}</p>`;
+  return `<div class="${prop ? 'p43-social p46-prop' : 'p46-usados'}" role="region" aria-labelledby="p46-prop-t"><p class="p43-social-cab">${ic('i-sparkles')}<b id="p46-prop-t" tabindex="-1"${erro ? ' aria-describedby="p46-cortes-erro"' : ''}>${prop ? 'Proposta do Social media' : 'Os cortes do vídeo, na ordem'}</b>${selo}</p>${viu}${itens}${p46TotalHtml(m)}${acoes}</div>`;
 }
-function p44CortesHtml(m) {
-  const est = m.cortesEstado, erro = p43.erros.cortes, restam = P44_PEDIDOS - m.pedidos, nv = m.midias.length;
-  const cab = !est || (est === 'carregando' && p44.doCab)
-    ? `<button class="btn btn--sm" type="button" data-p44-pedir aria-controls="p44-cortes-lugar"${erro ? ' aria-describedby="p44-cortes-erro"' : ''}${est === 'carregando' || restam <= 0 ? ' aria-disabled="true"' : ''}>${ic('i-sparkles')}Pedir os cortes ao Social media</button>`
+function p46CortesHtml(m) {
+  const est = m.cortesEstado, erro = p43.erros.cortes, restam = P46_PEDIDOS - m.pedidos, nv = m.midias.length;
+  const cab = !est || (est === 'carregando' && p46.doCab)
+    ? `<button class="btn btn--sm" type="button" data-p46-pedir aria-controls="p46-cortes-lugar"${erro ? ' aria-describedby="p46-cortes-erro"' : ''}${est === 'carregando' || restam <= 0 ? ' aria-disabled="true"' : ''}>${ic('i-sparkles')}Pedir os cortes ao Social media</button>`
     : '';
-  const lugar = est === 'carregando' ? p44EsperaHtml(m)
-    : est ? p44ListaHtml(m)
-      : `<p class="p43-nota">${ic('i-info')}<span>${nv ? `O Social media vê ${p44VideosTxt(nv)} e propõe de 3 a 6 cortes, na ordem, com a legenda de cada um. Você tira, troca a ordem e muda as legendas.` : 'Escolha os vídeos acima; depois, peça os cortes.'}</span></p>`;
-  return `<fieldset class="campo p44-bloco" id="p44-cortes" aria-describedby="p44-cortes-d"><legend class="rotulo">Os cortes</legend>
-    <div class="p43-textos-cab"><span class="campo-dica" id="p44-cortes-d">O Social media vê quadros dos vídeos (cerca de 1 por segundo) e não ouve o som; o vídeo continua guardado no Liame. Nesta versão, o começo e o fim de cada corte são os que ele escolheu.</span>${cab}</div>
-    <div id="p44-cortes-lugar">${lugar}</div>${erro ? `<span class="campo-erro" id="p44-cortes-erro" role="alert">${erro}</span>` : ''}</fieldset>`;
+  const lugar = est === 'carregando' ? p46EsperaHtml(m)
+    : est ? p46ListaHtml(m)
+      : `<p class="p43-nota">${ic('i-info')}<span>${nv ? `O Social media vê ${p46VideosTxt(nv)} e propõe de 3 a 6 cortes, na ordem, com a legenda de cada um. Você tira, troca a ordem e muda as legendas.` : 'Escolha os vídeos acima; depois, peça os cortes.'}</span></p>`;
+  return `<fieldset class="campo p46-bloco" id="p46-cortes" aria-describedby="p46-cortes-d"><legend class="rotulo">Os cortes</legend>
+    <div class="p43-textos-cab"><span class="campo-dica" id="p46-cortes-d">O Social media vê quadros dos vídeos (cerca de 1 por segundo) e não ouve o som; o vídeo continua guardado no Liame. Nesta versão, o começo e o fim de cada corte são os que ele escolheu.</span>${cab}</div>
+    <div id="p46-cortes-lugar">${lugar}</div>${erro ? `<span class="campo-erro" id="p46-cortes-erro" role="alert">${erro}</span>` : ''}</fieldset>`;
 }
-function p44CamposHtml(m) {
+function p46CamposHtml(m) {
   const limite = p43.hoje >= P43_LIMITE_DIA ? `<div class="faixa faixa--atencao" id="p43-limite" tabindex="-1" role="status"><span class="faixa-ic">${ic('i-clock')}</span><span class="faixa-txt"><b>A marca já montou ${P43_LIMITE_DIA} vídeos hoje: o limite volta amanhã às 00:00.</b><span>O limite protege a fila: o servidor do Liame monta um vídeo por vez, para todas as marcas.</span></span></div>` : '';
   const logo = `<div class="campo"><span class="rotulo">A logo</span><label class="check p43-switch"><input type="checkbox" role="switch" id="p43-logo"${m.logo ? ' checked' : ''}><span>Pôr a logo da marca <span class="campo-dica">(a de Minha marca, no canto de cima)</span></span></label></div>`;
   const somDica = 'O som que a loja gravou em cada pedaço (a chapa, a fritadeira), emendado como foi gravado: o Social media não ouve o som, então uma fala pode ficar cortada. Música de biblioteca fica de fora, como nos outros modelos.';
-  return `${limite}${p43CampoModelo(m)}${p44CampoVideos(m)}
+  return `${limite}${p43CampoModelo(m)}${p46CampoVideos(m)}
     ${p43CampoSeg('formato', 'Formato', ['916', '45', '11'].map((v) => [v, P43_FORMATOS[v].nome]), m.formato, 'Reels e Story, em pé; Feed, o post no perfil; Quadrado, para os dois. O vídeo deitado entra recortado no centro.')}
-    ${p43CampoSeg('dur', 'Duração total', P44_DURACOES.map((s) => [s, p43DurTxt(s)]), m.dur, `O vídeo dura a soma dos cortes: de ${p44Num(p44Piso(m.dur))} a ${m.dur} segundos.`)}
-    ${p44CortesHtml(m)}${logo}
+    ${p43CampoSeg('dur', 'Duração total', P46_DURACOES.map((s) => [s, p43DurTxt(s)]), m.dur, `O vídeo dura a soma dos cortes: de ${p46Num(p46Piso(m.dur))} a ${m.dur} segundos.`)}
+    ${p46CortesHtml(m)}${logo}
     ${p43CampoSeg('som', 'Som', [['sem', 'Sem música'], ['original', 'O som original de cada corte', m.midias.length ? '' : ' disabled']], m.som, somDica)}`;
 }
 
 /* ---------- a prévia: os cortes tocando em sequência, com a legenda e a logo (o quadro do P43) ---------- */
-function p44Rotulo(m) {
-  const fmt = P43_FORMATOS[m.formato], tot = p44Total(m.cortes);
-  const cortes = m.cortes.map((c, i) => `corte ${i + 1}, vídeo ${m.midias.indexOf(c.video) + 1} de ${p44Tempo(c.ini)} a ${p44Tempo(c.fim)}${c.legenda ? `, “${c.legenda}”` : ''}`).join('; ');
+function p46Rotulo(m) {
+  const fmt = P43_FORMATOS[m.formato], tot = p46Total(m.cortes);
+  const cortes = m.cortes.map((c, i) => `corte ${i + 1}, vídeo ${m.midias.indexOf(c.video) + 1} de ${p46Tempo(c.ini)} a ${p46Tempo(c.fim)}${c.legenda ? `, “${c.legenda}”` : ''}`).join('; ');
   const oque = m.cortes.length ? `${m.cortes.length} cortes de ${m.midias.length === 1 ? '1 vídeo' : `${m.midias.length} vídeos`}, na ordem: ${cortes}` : m.midias.length ? 'ainda sem os cortes' : 'ainda sem vídeo';
-  return `Prévia do vídeo: Os melhores momentos, ${fmt.nome}, ${tot ? `${p44Num(tot)} de ${m.dur} segundos` : `${m.dur} segundos`}: ${oque}${m.logo ? ', com a logo' : ''}${m.som === 'original' && m.cortes.length ? ', com o som original de cada corte' : ', sem música'}.`;
+  return `Prévia do vídeo: Os melhores momentos, ${fmt.nome}, ${tot ? `${p46Num(tot)} de ${m.dur} segundos` : `${m.dur} segundos`}: ${oque}${m.logo ? ', com a logo' : ''}${m.som === 'original' && m.cortes.length ? ', com o som original de cada corte' : ', sem música'}.`;
 }
-function p44QuadroHtml(m) {
+function p46QuadroHtml(m) {
   const vids = m.midias.map((id) => p43Midia(id)).filter(Boolean), cs = m.cortes;
   let dentro;
   if (cs.length) {
     dentro = cs.map((c, i) => `<img class="p43-cena" data-cena="${i}" src="${p43Midia(c.video)?.src ?? ''}" alt="" style="transform-origin: ${i % 2 ? '35%' : '65%'} 50%">`).join('')
-      + cs.map((c, i) => (c.legenda ? `<span class="p43-v p44-v-leg" data-leg="${i}" aria-hidden="true">${esc(c.legenda)}</span>` : '')).join('');
+      + cs.map((c, i) => (c.legenda ? `<span class="p43-v p46-v-leg" data-leg="${i}" aria-hidden="true">${esc(c.legenda)}</span>` : '')).join('');
   } else if (vids.length) {
     const msg = m.cortesEstado === 'carregando' ? 'O Social media está escolhendo os cortes' : 'Peça os cortes ao Social media para ver a prévia';
-    dentro = `<img class="p43-cena p43-vis p44-cena-espera" src="${vids[0].src}" alt=""><span class="p43-vazio">${ic('i-sparkles')}<span>${msg}</span></span>`;
+    dentro = `<img class="p43-cena p43-vis p46-cena-espera" src="${vids[0].src}" alt=""><span class="p43-vazio">${ic('i-sparkles')}<span>${msg}</span></span>`;
   } else dentro = `<span class="p43-vazio">${ic('i-film')}<span>Escolha de 1 a 4 vídeos para ver a prévia</span></span>`;
-  return `<div class="p43-quadro p43-quadro--${m.formato} p44-quadro" id="p43-quadro" role="img" aria-label="${esc(p44Rotulo(m))}">${dentro}
+  return `<div class="p43-quadro p43-quadro--${m.formato} p46-quadro" id="p43-quadro" role="img" aria-label="${esc(p46Rotulo(m))}">${dentro}
     ${m.logo ? '<span class="p43-logo" aria-hidden="true">MB</span>' : ''}${m.som === 'original' && cs.length ? `<span class="p43-som" aria-hidden="true">${ic('i-volume')}</span>` : ''}
     <span class="p43-barra" aria-hidden="true"><span></span></span></div>`;
 }
-const p44AgoraTxt = (m, k) => { const c = m.cortes[k]; return c ? `Corte ${k + 1} de ${m.cortes.length}: vídeo ${m.midias.indexOf(c.video) + 1}, de ${p44Tempo(c.ini)} a ${p44Tempo(c.fim)}` : ''; };
-function p44LadoHtml(m) {
-  const fmt = P43_FORMATOS[m.formato], tot = p44Total(m.cortes), D = p44DurPrevia(m), tem = m.cortes.length > 0;
+const p46AgoraTxt = (m, k) => { const c = m.cortes[k]; return c ? `Corte ${k + 1} de ${m.cortes.length}: vídeo ${m.midias.indexOf(c.video) + 1}, de ${p46Tempo(c.ini)} a ${p46Tempo(c.fim)}` : ''; };
+function p46LadoHtml(m) {
+  const fmt = P43_FORMATOS[m.formato], tot = p46Total(m.cortes), D = p46DurPrevia(m), tem = m.cortes.length > 0;
   const controles = !tem ? ''
     : reduzido() ? '<p class="campo-dica">Movimento reduzido: a prévia mostra um quadro parado.</p>'
-      : `<div class="p43-controles"><button class="btn btn--sm" type="button" data-p43-tocar aria-pressed="${p43.tocando}">${ic(p43.tocando ? 'i-pause' : 'i-play')}${p43.tocando ? 'Pausar a prévia' : 'Tocar a prévia'}</button><span class="p43-tempo" id="p43-tempo">0:00 / ${p44Tempo(D)}</span></div>`;
-  return `<p class="rotulo-marca" id="p43-previa-t">Prévia</p>${p44QuadroHtml(m)}${controles}
-    ${tem ? `<p class="campo-dica p44-agora" id="p44-agora">${p44AgoraTxt(m, 0)}</p>` : ''}
+      : `<div class="p43-controles"><button class="btn btn--sm" type="button" data-p43-tocar aria-pressed="${p43.tocando}">${ic(p43.tocando ? 'i-pause' : 'i-play')}${p43.tocando ? 'Pausar a prévia' : 'Tocar a prévia'}</button><span class="p43-tempo" id="p43-tempo">0:00 / ${p46Tempo(D)}</span></div>`;
+  return `<p class="rotulo-marca" id="p43-previa-t">Prévia</p>${p46QuadroHtml(m)}${controles}
+    ${tem ? `<p class="campo-dica p46-agora" id="p46-agora">${p46AgoraTxt(m, 0)}</p>` : ''}
     <p class="campo-dica">A prévia é aproximada: os cortes tocam em sequência, com a legenda de cada um, como no vídeo final.</p>
-    <p class="campo-dica">${esc(fmt.nome)} · ${tot ? `${p44Num(tot)} de ${m.dur} s` : p43DurTxt(m.dur)} · ${numero(fmt.w)} × ${numero(fmt.h)} px · ${m.som === 'original' ? 'com o som original' : 'sem música'}</p>`;
+    <p class="campo-dica">${esc(fmt.nome)} · ${tot ? `${p46Num(tot)} de ${m.dur} s` : p43DurTxt(m.dur)} · ${numero(fmt.w)} × ${numero(fmt.h)} px · ${m.som === 'original' ? 'com o som original' : 'sem música'}</p>`;
 }
 /* O quadro no tempo t: qual corte aparece (pela soma dos anteriores), o zoom leve, a legenda dele e a barra. */
-function p44Frame(t) {
+function p46Frame(t) {
   const q = $('#p43-quadro'); if (!q || !p43) return;
-  const m = p43.m, cs = m.cortes, D = p44DurPrevia(m);
+  const m = p43.m, cs = m.cortes, D = p46DurPrevia(m);
   if (cs.length) {
     let k = cs.length - 1, ini = 0, soma = 0;
     for (let i = 0; i < cs.length; i++) { const L = cs[i].fim - cs[i].ini; if (t < soma + L) { k = i; ini = soma; break; } soma += L; ini = soma - L; }
     const L = cs[k].fim - cs[k].ini, x = Math.max(0, Math.min(1, (t - ini) / L));
     $$('.p43-cena[data-cena]', q).forEach((c, i) => { c.classList.toggle('p43-vis', i === k); c.style.transform = i === k ? `scale(${(1 + 0.05 * x).toFixed(4)})` : ''; });
-    $$('.p44-v-leg', q).forEach((s) => s.classList.toggle('p43-vis', Number(s.dataset.leg) === k && t - ini >= 0.15));
-    const agora = $('#p44-agora');
-    if (agora && agora.dataset.k !== String(k)) { agora.dataset.k = String(k); agora.textContent = p44AgoraTxt(m, k); }
+    $$('.p46-v-leg', q).forEach((s) => s.classList.toggle('p43-vis', Number(s.dataset.leg) === k && t - ini >= 0.15));
+    const agora = $('#p46-agora');
+    if (agora && agora.dataset.k !== String(k)) { agora.dataset.k = String(k); agora.textContent = p46AgoraTxt(m, k); }
   }
   const barra = $('.p43-barra span', q); if (barra) barra.style.width = `${((t / D) * 100).toFixed(1)}%`;
   const tempo = $('#p43-tempo'), s = Math.floor(t);
-  if (tempo && tempo.dataset.s !== String(s)) { tempo.dataset.s = String(s); tempo.textContent = `0:${String(s).padStart(2, '0')} / ${p44Tempo(D)}`; }
+  if (tempo && tempo.dataset.s !== String(s)) { tempo.dataset.s = String(s); tempo.textContent = `0:${String(s).padStart(2, '0')} / ${p46Tempo(D)}`; }
 }
 
 /* ---------- as funções do P43 que a camada troca (guardando a de lá: com a camada desligada, tudo segue como era) ---------- */
-const p43MiniHtmlP44 = p43MiniHtml;
-p43MiniHtml = function (id) { return id === 'momentos' ? p44MiniHtml() : p43MiniHtmlP44(id); };
-const p43CamposHtmlP44 = p43CamposHtml;
-p43CamposHtml = function (m) { return p44Em(m) ? p44CamposHtml(m) : p43CamposHtmlP44(m); };
-const p43LadoHtmlP44 = p43LadoHtml;
-p43LadoHtml = function (m) { return p44Em(m) ? p44LadoHtml(m) : p43LadoHtmlP44(m); };
-const p43QuadroHtmlP44 = p43QuadroHtml;
-p43QuadroHtml = function (m) { return p44Em(m) ? p44QuadroHtml(m) : p43QuadroHtmlP44(m); };
-const p43AnimarP44 = p43Animar;
+const p43MiniHtmlP46 = p43MiniHtml;
+p43MiniHtml = function (id) { return id === 'momentos' ? p46MiniHtml() : p43MiniHtmlP46(id); };
+const p43CamposHtmlP46 = p43CamposHtml;
+p43CamposHtml = function (m) { return p46Em(m) ? p46CamposHtml(m) : p43CamposHtmlP46(m); };
+const p43LadoHtmlP46 = p43LadoHtml;
+p43LadoHtml = function (m) { return p46Em(m) ? p46LadoHtml(m) : p43LadoHtmlP46(m); };
+const p43QuadroHtmlP46 = p43QuadroHtml;
+p43QuadroHtml = function (m) { return p46Em(m) ? p46QuadroHtml(m) : p43QuadroHtmlP46(m); };
+const p43AnimarP46 = p43Animar;
 p43Animar = function () {
-  if (!p44Em()) { p43AnimarP44(); return; }
+  if (!p46Em()) { p43AnimarP46(); return; }
   cancelAnimationFrame(p43Raf);
   if (!$('#p43-quadro') || !p43.m.cortes.length) return;
-  const D = p44DurPrevia(p43.m);
+  const D = p46DurPrevia(p43.m);
   // Com o movimento reduzido (ou pausada), a prévia fica parada num corte com a legenda já à vista.
-  if (reduzido()) { p44Frame(0.86 * D); return; }
-  if (!p43.tocando) { p44Frame(Math.min(p43.tempo, D - 0.01)); return; }
+  if (reduzido()) { p46Frame(0.86 * D); return; }
+  if (!p43.tocando) { p46Frame(Math.min(p43.tempo, D - 0.01)); return; }
   p43T0 = performance.now() - p43.tempo * 1000;
-  p44Frame(p43.tempo); // o primeiro quadro na hora: a prévia nunca fica vazia esperando o navegador
+  p46Frame(p43.tempo); // o primeiro quadro na hora: a prévia nunca fica vazia esperando o navegador
   const passo = (agora) => {
-    if (!p44Em() || !p43.tocando || !dlgP43.open || !$('#p43-quadro')) return;
+    if (!p46Em() || !p43.tocando || !dlgP43.open || !$('#p43-quadro')) return;
     p43.tempo = ((agora - p43T0) / 1000) % D;
-    p44Frame(p43.tempo);
+    p46Frame(p43.tempo);
     p43Raf = requestAnimationFrame(passo);
   };
   p43Raf = requestAnimationFrame(passo);
 };
 /* Trocar o modelo: no novo, ficam só os vídeos (até 4) e uma duração dele; ao sair dele, os cortes saem. */
-const p43TrocarModeloP44 = p43TrocarModelo;
+const p43TrocarModeloP46 = p43TrocarModelo;
 p43TrocarModelo = function (id) {
   const era = p43.m.modelo;
-  p43TrocarModeloP44(id);
+  p43TrocarModeloP46(id);
   const m = p43.m;
   if (id === 'momentos') {
-    m.midias = m.midias.filter((x) => p44Aceito(p43Midia(x))).slice(0, P44_MAX_VIDEOS);
-    if (!P44_DURACOES.includes(m.dur)) m.dur = 15;
+    m.midias = m.midias.filter((x) => p46Aceito(p43Midia(x))).slice(0, P46_MAX_VIDEOS);
+    if (!P46_DURACOES.includes(m.dur)) m.dur = 15;
     if (era !== 'momentos') Object.assign(m, { cortes: [], cortesEstado: null, pedidos: m.pedidos ?? 0 });
     if (!m.midias.length) m.som = 'sem';
-    p44.aviso = null;
+    p46.aviso = null;
   } else if (era === 'momentos') {
     if (!P43_DURACOES.includes(m.dur)) m.dur = 10;
     Object.assign(m, { cortes: [], cortesEstado: null });
   }
 };
 /* Lê também as legendas antes de desenhar de novo (nada do que a pessoa digitou se perde). */
-const p43LerP44 = p43Ler;
+const p43LerP46 = p43Ler;
 p43Ler = function () {
-  p43LerP44();
-  if (!p44Em()) return;
-  p43.m.cortes.forEach((c, i) => { const el = document.getElementById('p44-leg-' + i); if (el) c.legenda = el.value; });
+  p43LerP46();
+  if (!p46Em()) return;
+  p43.m.cortes.forEach((c, i) => { const el = document.getElementById('p46-leg-' + i); if (el) c.legenda = el.value; });
 };
 /* "Montar outro parecido": os mesmos vídeos e cortes, em uso; os pedidos ao Social media recomeçam (o que veio conta 1). */
-const p43AbrirP44 = p43Abrir;
+const p43AbrirP46 = p43Abrir;
 p43Abrir = function (origem, opcoes = {}) {
   const e = opcoes.escolhas;
   if (e?.modelo === 'momentos') opcoes = { ...opcoes, escolhas: { ...p43Copia(e), cortesEstado: e.cortes?.length ? 'usados' : null, pedidos: e.cortes?.length ? 1 : 0 } };
-  p43AbrirP44(origem, opcoes);
+  p43AbrirP46(origem, opcoes);
   // Com o modelo novo, a gaveta abre do começo (o corpo dela guardava a rolagem da vez anterior).
-  if (p44Em()) $('#p43-corpo').scrollTop = 0;
+  if (p46Em()) $('#p43-corpo').scrollTop = 0;
 };
 /* O resumo da fila e do pronto (na gaveta). */
-const p43ResumoHtmlP44 = p43ResumoHtml;
+const p43ResumoHtmlP46 = p43ResumoHtml;
 p43ResumoHtml = function (m) {
-  if (!p44Em(m)) return p43ResumoHtmlP44(m);
-  const vids = m.midias.map((id) => p43Midia(id)).filter(Boolean), tot = p44Total(m.cortes);
-  const linhas = [['Modelo', 'Os melhores momentos'], ['Os cortes', `${m.cortes.length} cortes, ${p44Num(tot)} s, escolhidos pelo Social media (IA)`], ['Formato', P43_FORMATOS[m.formato].nome],
-    ['Duração', `${p44Num(tot)} de ${m.dur} segundos`], ['Som', m.som === 'original' ? 'o som original de cada corte' : 'sem música'], ['Logo', m.logo ? 'com a logo da marca' : 'sem a logo']];
+  if (!p46Em(m)) return p43ResumoHtmlP46(m);
+  const vids = m.midias.map((id) => p43Midia(id)).filter(Boolean), tot = p46Total(m.cortes);
+  const linhas = [['Modelo', 'Os melhores momentos'], ['Os cortes', `${m.cortes.length} cortes, ${p46Num(tot)} s, escolhidos pelo Social media (IA)`], ['Formato', P43_FORMATOS[m.formato].nome],
+    ['Duração', `${p46Num(tot)} de ${m.dur} segundos`], ['Som', m.som === 'original' ? 'o som original de cada corte' : 'sem música'], ['Logo', m.logo ? 'com a logo da marca' : 'sem a logo']];
   return `<dl class="p43-resumo"><div><dt>${vids.length > 1 ? 'Os vídeos, na ordem' : 'O vídeo'}</dt><dd class="p43-resumo-fotos">${vids.map((f, i) => `<img src="${f.src}" alt="${esc(`Vídeo ${i + 1}: ${ftNomeDoProduto(f.produto)}`)}">`).join('')}</dd></div>${linhas.map(([t, d]) => `<div><dt>${t}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl>`;
 };
 /* O vídeo pronto: o do P43, com a duração da soma dos cortes e as legendas na descrição. */
-const p43NovoVideoP44 = p43NovoVideo;
+const p43NovoVideoP46 = p43NovoVideo;
 p43NovoVideo = function (m) {
-  const v = p43NovoVideoP44(m);
-  if (!p44Em(m)) return v;
-  return { ...v, momentos: true, dur: p44Total(m.cortes) || m.dur, desc: m.cortes.map((c) => c.legenda).filter(Boolean).slice(0, 2).join(' · ') };
+  const v = p43NovoVideoP46(m);
+  if (!p46Em(m)) return v;
+  return { ...v, momentos: true, dur: p46Total(m.cortes) || m.dur, desc: m.cortes.map((c) => c.legenda).filter(Boolean).slice(0, 2).join(' · ') };
 };
 /* A gaveta do vídeo pronto: a do P43 ("Montado pelo Liame" e os usos), com os cortes escolhidos pelo Social media. */
-const ftAbrirP44 = ftAbrir;
+const ftAbrirP46 = ftAbrir;
 ftAbrir = function (id, origem) {
-  ftAbrirP44(id, origem);
+  ftAbrirP46(id, origem);
   const f = ft.fotos.find((x) => x.id === id);
-  if (!f?.momentos || !p44?.ativo) return;
-  const m = f.montado, n = m.midias.length, tot = p44Total(m.cortes);
+  if (!f?.momentos || !p46?.ativo) return;
+  const m = f.montado, n = m.midias.length, tot = p46Total(m.cortes);
   const nota = $('#p43-montado-nota span');
   if (nota) nota.textContent = `Montado pelo Liame com o modelo Os melhores momentos, a partir de ${n === 1 ? '1 vídeo' : `${n} vídeos`} de Fotos. Não é vídeo gerado por IA: são pedaços dos vídeos da loja, como ela gravou, com as legendas por cima.`;
-  const lista = m.cortes.map((c, i) => `<li><img src="${p43Midia(c.video)?.src ?? ''}" alt=""><span><b>${i + 1}. Vídeo ${m.midias.indexOf(c.video) + 1} · de ${p44Tempo(c.ini)} a ${p44Tempo(c.fim)}</b><small>${c.legenda ? `“${esc(c.legenda)}”` : 'sem legenda'}</small></span></li>`).join('');
-  $('#p43-montado-nota')?.insertAdjacentHTML('afterend', `<section class="p44-det" id="p44-det" aria-labelledby="p44-det-t"><h3 class="rotulo-marca" id="p44-det-t">Cortes escolhidos pelo Social media (IA)</h3><p class="campo-dica">O Social media viu os quadros dos vídeos e escolheu os pedaços, a ordem e as legendas; o Compliance conferiu as legendas. As imagens são as da loja.</p><ol class="p44-det-lista">${lista}</ol></section>`);
+  const lista = m.cortes.map((c, i) => `<li><img src="${p43Midia(c.video)?.src ?? ''}" alt=""><span><b>${i + 1}. Vídeo ${m.midias.indexOf(c.video) + 1} · de ${p46Tempo(c.ini)} a ${p46Tempo(c.fim)}</b><small>${c.legenda ? `“${esc(c.legenda)}”` : 'sem legenda'}</small></span></li>`).join('');
+  $('#p43-montado-nota')?.insertAdjacentHTML('afterend', `<section class="p46-det" id="p46-det" aria-labelledby="p46-det-t"><h3 class="rotulo-marca" id="p46-det-t">Cortes escolhidos pelo Social media (IA)</h3><p class="campo-dica">O Social media viu os quadros dos vídeos e escolheu os pedaços, a ordem e as legendas; o Compliance conferiu as legendas. As imagens são as da loja.</p><ol class="p46-det-lista">${lista}</ol></section>`);
   const leg = m.cortes.find((c) => c.legenda)?.legenda;
-  if (leg) $('#p37-tela')?.insertAdjacentHTML('beforeend', `<span class="p43-sobre p44-sobre-leg" aria-hidden="true">${esc(leg)}</span>`);
+  if (leg) $('#p37-tela')?.insertAdjacentHTML('beforeend', `<span class="p43-sobre p46-sobre-leg" aria-hidden="true">${esc(leg)}</span>`);
   for (const d of $$('#foto-corpo .ft-fatos div')) {
     const dt = d.querySelector('dt')?.textContent, dd = d.querySelector('dd');
-    if (dt === 'Duração') dd.textContent = `${p44Num(tot)} segundos, ${m.cortes.length} cortes`;
+    if (dt === 'Duração') dd.textContent = `${p46Num(tot)} segundos, ${m.cortes.length} cortes`;
     if (dt === 'Modelo') dd.textContent = `Os melhores momentos, ${P43_FORMATOS[m.formato].nome}, ${m.som === 'original' ? 'com o som original de cada corte' : 'sem música'}`;
   }
 };
 
 /* ---------- a gaveta: escolher os vídeos, pedir os cortes, tirar, reordenar e mudar as legendas ---------- */
-function p44TrocarCortes() { const el = $('#p44-cortes'); if (el) el.outerHTML = p44CortesHtml(p43.m); }
-function p44LimparErrosDosCortes() { for (const k of Object.keys(p43.erros)) if (k === 'cortes' || k.startsWith('leg:')) delete p43.erros[k]; }
-function p44FocarVideos() { ($('[data-p44-video][aria-invalid="true"][aria-pressed="true"]') ?? $('[data-p44-video][aria-invalid="true"]') ?? $('[data-p44-video]'))?.focus(); }
-function p44ConferirVideos(m) {
-  if (!m.midias.length) return { msg: `Escolha de 1 a ${P44_MAX_VIDEOS} vídeos para montar.`, ids: [] };
-  const i = m.midias.findIndex((id) => (p43Midia(id)?.dur ?? 0) < P44_MIN_VIDEO);
+function p46TrocarCortes() { const el = $('#p46-cortes'); if (el) el.outerHTML = p46CortesHtml(p43.m); }
+function p46LimparErrosDosCortes() { for (const k of Object.keys(p43.erros)) if (k === 'cortes' || k.startsWith('leg:')) delete p43.erros[k]; }
+function p46FocarVideos() { ($('[data-p46-video][aria-invalid="true"][aria-pressed="true"]') ?? $('[data-p46-video][aria-invalid="true"]') ?? $('[data-p46-video]'))?.focus(); }
+function p46ConferirVideos(m) {
+  if (!m.midias.length) return { msg: `Escolha de 1 a ${P46_MAX_VIDEOS} vídeos para montar.`, ids: [] };
+  const i = m.midias.findIndex((id) => (p43Midia(id)?.dur ?? 0) < P46_MIN_VIDEO);
   if (i < 0) return null;
   const f = p43Midia(m.midias[i]);
-  return { msg: `O vídeo ${i + 1} tem ${p44Num(f.dur)} ${f.dur === 1 ? 'segundo' : 'segundos'}: curto demais para um corte. Tire esse vídeo ou escolha um com ${P44_MIN_VIDEO} segundos ou mais.`, ids: [f.id] };
+  return { msg: `O vídeo ${i + 1} tem ${p46Num(f.dur)} ${f.dur === 1 ? 'segundo' : 'segundos'}: curto demais para um corte. Tire esse vídeo ou escolha um com ${P46_MIN_VIDEO} segundos ou mais.`, ids: [f.id] };
 }
-function p44Escolher(id) {
+function p46Escolher(id) {
   const m = p43.m, i = m.midias.indexOf(id);
-  p44.aviso = null;
+  p46.aviso = null;
   if (i >= 0) m.midias.splice(i, 1);
-  else if (m.midias.length >= P44_MAX_VIDEOS) { p44.aviso = `Até ${P44_MAX_VIDEOS} vídeos: tire um antes de escolher outro.`; return; }
+  else if (m.midias.length >= P46_MAX_VIDEOS) { p46.aviso = `Até ${P46_MAX_VIDEOS} vídeos: tire um antes de escolher outro.`; return; }
   else m.midias.push(id);
-  if (m.cortesEstado) { Object.assign(m, { cortes: [], cortesEstado: null }); p44LimparErrosDosCortes(); p44.aviso = 'Os vídeos mudaram e os cortes saíram: peça os cortes de novo.'; }
+  if (m.cortesEstado) { Object.assign(m, { cortes: [], cortesEstado: null }); p46LimparErrosDosCortes(); p46.aviso = 'Os vídeos mudaram e os cortes saíram: peça os cortes de novo.'; }
   if (!m.midias.length) m.som = 'sem';
-  if (p43.erros.video && !p44ConferirVideos(m)) { delete p43.erros.video; delete p43.erros.videoIds; }
+  if (p43.erros.video && !p46ConferirVideos(m)) { delete p43.erros.video; delete p43.erros.videoIds; }
 }
-function p44Pedir({ deOutros = false, congelar = false } = {}) {
+function p46Pedir({ deOutros = false, congelar = false } = {}) {
   p43Ler();
-  const m = p43.m, v = p44ConferirVideos(m);
-  if (v) { Object.assign(p43.erros, { video: v.msg, videoIds: v.ids }); p44.aviso = null; p43Desenhar(); p44FocarVideos(); return; }
-  if (m.pedidos >= P44_PEDIDOS || m.cortesEstado === 'carregando') return;
+  const m = p43.m, v = p46ConferirVideos(m);
+  if (v) { Object.assign(p43.erros, { video: v.msg, videoIds: v.ids }); p46.aviso = null; p43Desenhar(); p46FocarVideos(); return; }
+  if (m.pedidos >= P46_PEDIDOS || m.cortesEstado === 'carregando') return;
   m.pedidos += 1;
   const k = m.pedidos - 1;
   Object.assign(m, { cortesEstado: 'carregando', cortes: [] });
-  p44.doCab = !deOutros; p44.aviso = null;
-  p44LimparErrosDosCortes();
-  if (deOutros) { p44TrocarCortes(); $('#p44-espera')?.focus(); }
-  else { const l = $('#p44-cortes-lugar'); if (l) l.innerHTML = p44EsperaHtml(m); $('#p44-cortes-erro')?.remove(); $('[data-p44-pedir]')?.setAttribute('aria-disabled', 'true'); }
+  p46.doCab = !deOutros; p46.aviso = null;
+  p46LimparErrosDosCortes();
+  if (deOutros) { p46TrocarCortes(); $('#p46-espera')?.focus(); }
+  else { const l = $('#p46-cortes-lugar'); if (l) l.innerHTML = p46EsperaHtml(m); $('#p46-cortes-erro')?.remove(); $('[data-p46-pedir]')?.setAttribute('aria-disabled', 'true'); }
   p43.tempo = 0; p43RedesenharPrevia();
   if (congelar) return;
   p43Depois(reduzido() ? 300 : 1300, () => {
-    if (!p44Em() || p43.m !== m || m.cortesEstado !== 'carregando') return;
+    if (!p46Em() || p43.m !== m || m.cortesEstado !== 'carregando') return;
     // O foco vai para o título novo se estava no que saiu (o botão ou a espera); se a pessoa está noutro campo, fica.
-    const a = document.activeElement, levar = !a || a === document.body || !!$('#p44-cortes')?.contains(a);
-    Object.assign(m, { cortes: p44Propor(m, k), cortesEstado: 'proposta' });
-    p44TrocarCortes(); p43.tempo = 0; p43RedesenharPrevia();
-    if (levar && dlgP43.open) $('#p44-prop-t')?.focus();
-    anunciar(`O Social media propôs ${m.cortes.length} cortes: ${p44Num(p44Total(m.cortes))} de ${m.dur} segundos. O Compliance conferiu as legendas.`);
+    const a = document.activeElement, levar = !a || a === document.body || !!$('#p46-cortes')?.contains(a);
+    Object.assign(m, { cortes: p46Propor(m, k), cortesEstado: 'proposta' });
+    p46TrocarCortes(); p43.tempo = 0; p43RedesenharPrevia();
+    if (levar && dlgP43.open) $('#p46-prop-t')?.focus();
+    anunciar(`O Social media propôs ${m.cortes.length} cortes: ${p46Num(p46Total(m.cortes))} de ${m.dur} segundos. O Compliance conferiu as legendas.`);
   });
 }
-function p44Mover(i, d, tipo) {
+function p46Mover(i, d, tipo) {
   p43Ler();
   const cs = p43.m.cortes, j = i + d;
   if (j < 0 || j >= cs.length) return;
   [cs[i], cs[j]] = [cs[j], cs[i]];
   delete p43.erros.cortes;
-  p44TrocarCortes(); p43.tempo = 0; p43RedesenharPrevia();
-  $(`[data-p44-${tipo}="${j}"]`)?.focus();
+  p46TrocarCortes(); p43.tempo = 0; p43RedesenharPrevia();
+  $(`[data-p46-${tipo}="${j}"]`)?.focus();
   anunciar(`O corte foi para o ${j + 1}º lugar.`);
 }
-function p44Tirar(i) {
+function p46Tirar(i) {
   p43Ler();
   const cs = p43.m.cortes, [c] = cs.splice(i, 1);
   if (!c) return;
   delete p43.erros['leg:' + c.id]; delete p43.erros.cortes;
-  p44TrocarCortes(); p43.tempo = 0; p43RedesenharPrevia();
-  (cs.length ? $(`[data-p44-tirar="${Math.min(i, cs.length - 1)}"]`) : $('#p44-prop-t'))?.focus();
-  anunciar(`Corte tirado. Total: ${p44Num(p44Total(cs))} de ${p43.m.dur} segundos.`);
+  p46TrocarCortes(); p43.tempo = 0; p43RedesenharPrevia();
+  (cs.length ? $(`[data-p46-tirar="${Math.min(i, cs.length - 1)}"]`) : $('#p46-prop-t'))?.focus();
+  anunciar(`Corte tirado. Total: ${p46Num(p46Total(cs))} de ${p43.m.dur} segundos.`);
 }
 document.addEventListener('click', (e) => {
   const alvo = e.target instanceof Element ? e.target : null;
-  if (!alvo || !p44Em() || p43.vista !== 'editar' || !dlgP43.contains(alvo)) return;
+  if (!alvo || !p46Em() || p43.vista !== 'editar' || !dlgP43.contains(alvo)) return;
   const parado = (b) => b.getAttribute('aria-disabled') === 'true';
-  const vid = alvo.closest('[data-p44-video]');
-  if (vid) { p43Ler(); p44Escolher(vid.dataset.p44Video); p43Refazer(`[data-p44-video="${vid.dataset.p44Video}"]`); return; }
-  const pedir = alvo.closest('[data-p44-pedir]');
-  if (pedir) { if (!parado(pedir)) p44Pedir(); return; }
-  const outros = alvo.closest('[data-p44-outros]');
-  if (outros) { if (!parado(outros)) p44Pedir({ deOutros: true }); return; }
-  const usar = alvo.closest('[data-p44-usar]');
+  const vid = alvo.closest('[data-p46-video]');
+  if (vid) { p43Ler(); p46Escolher(vid.dataset.p46Video); p43Refazer(`[data-p46-video="${vid.dataset.p46Video}"]`); return; }
+  const pedir = alvo.closest('[data-p46-pedir]');
+  if (pedir) { if (!parado(pedir)) p46Pedir(); return; }
+  const outros = alvo.closest('[data-p46-outros]');
+  if (outros) { if (!parado(outros)) p46Pedir({ deOutros: true }); return; }
+  const usar = alvo.closest('[data-p46-usar]');
   if (usar) {
     if (parado(usar)) return;
     p43Ler();
     p43.m.cortesEstado = 'usados'; delete p43.erros.cortes;
-    p44TrocarCortes(); $('#p44-prop-t')?.focus();
+    p46TrocarCortes(); $('#p46-prop-t')?.focus();
     toast('Os cortes estão no vídeo. Dá para tirar, trocar a ordem e mudar as legendas.');
     return;
   }
   for (const [tipo, d] of [['subir', -1], ['descer', 1]]) {
-    const b = alvo.closest(`[data-p44-${tipo}]`);
-    if (b) { if (!parado(b)) p44Mover(Number(b.getAttribute(`data-p44-${tipo}`)), d, tipo); return; }
+    const b = alvo.closest(`[data-p46-${tipo}]`);
+    if (b) { if (!parado(b)) p46Mover(Number(b.getAttribute(`data-p46-${tipo}`)), d, tipo); return; }
   }
-  const tirar = alvo.closest('[data-p44-tirar]');
-  if (tirar) p44Tirar(Number(tirar.dataset.p44Tirar));
+  const tirar = alvo.closest('[data-p46-tirar]');
+  if (tirar) p46Tirar(Number(tirar.dataset.p46Tirar));
 });
 /* O contador de cada legenda anda junto com o que a pessoa digita; a prévia também. */
 document.addEventListener('input', (e) => {
   const el = e.target;
-  if (!(el instanceof HTMLInputElement) || !el.id.startsWith('p44-leg-') || !p44Em()) return;
+  if (!(el instanceof HTMLInputElement) || !el.id.startsWith('p46-leg-') || !p46Em()) return;
   const i = Number(el.id.slice(8)), c = p43.m.cortes[i]; if (!c) return;
   c.legenda = el.value;
-  const n = [...el.value].length, cont = $(`#p44-leg-${i}-n`);
-  if (cont) { cont.textContent = p43Contagem(n, P44_MAX_LEG); cont.classList.toggle('p43-contador--passou', n > P44_MAX_LEG); }
+  const n = [...el.value].length, cont = $(`#p46-leg-${i}-n`);
+  if (cont) { cont.textContent = p43Contagem(n, P46_MAX_LEG); cont.classList.toggle('p43-contador--passou', n > P46_MAX_LEG); }
   p43RedesenharPrevia();
 });
 
 /* ---------- "Gerar o vídeo": o que a tela confere (a mesma regra que o servidor e o Compliance conferem de novo) ---------- */
-function p44Conferir(m) {
-  const erros = {}, v = p44ConferirVideos(m);
+function p46Conferir(m) {
+  const erros = {}, v = p46ConferirVideos(m);
   if (v) return { video: v.msg, videoIds: v.ids }; // os cortes dependem dos vídeos
-  const est = m.cortesEstado, tot = p44Total(m.cortes), piso = p44Piso(m.dur);
+  const est = m.cortesEstado, tot = p46Total(m.cortes), piso = p46Piso(m.dur);
   if (est === 'carregando') erros.cortes = 'Espere o Social media terminar de escolher os cortes.';
   else if (!est) erros.cortes = 'Peça os cortes ao Social media: o vídeo sai deles.';
-  else if (!m.cortes.length) erros.cortes = m.pedidos < P44_PEDIDOS ? 'Nenhum corte no vídeo: todos foram tirados. Peça outros cortes ao Social media.' : `Nenhum corte no vídeo: todos foram tirados, e os ${P44_PEDIDOS} pedidos ao Social media deste vídeo já foram usados. Cancele e comece outro vídeo.`;
+  else if (!m.cortes.length) erros.cortes = m.pedidos < P46_PEDIDOS ? 'Nenhum corte no vídeo: todos foram tirados. Peça outros cortes ao Social media.' : `Nenhum corte no vídeo: todos foram tirados, e os ${P46_PEDIDOS} pedidos ao Social media deste vídeo já foram usados. Cancele e comece outro vídeo.`;
   else if (est === 'proposta') erros.cortes = 'Os cortes ainda são uma proposta: toque em “Usar estes” para pô-los no vídeo.';
-  else if (tot < piso - 1e-9) erros.cortes = `Os cortes somam ${p44Num(tot)} s: abaixo de 80% da duração de ${m.dur} s (pelo menos ${p44Num(piso)} s). Peça outros cortes ou escolha uma duração menor.`;
-  else if (tot > m.dur + 1e-9) erros.cortes = `Os cortes somam ${p44Num(tot)} s e passam da duração de ${m.dur} s. Tire um corte ou peça outros cortes.`;
+  else if (tot < piso - 1e-9) erros.cortes = `Os cortes somam ${p46Num(tot)} s: abaixo de 80% da duração de ${m.dur} s (pelo menos ${p46Num(piso)} s). Peça outros cortes ou escolha uma duração menor.`;
+  else if (tot > m.dur + 1e-9) erros.cortes = `Os cortes somam ${p46Num(tot)} s e passam da duração de ${m.dur} s. Tire um corte ou peça outros cortes.`;
   m.cortes.forEach((c, i) => {
     const txt = c.legenda.trim(), n = [...c.legenda].length, chave = 'leg:' + c.id;
-    if (n > P44_MAX_LEG) { erros[chave] = `A legenda do corte ${i + 1} passa de ${P44_MAX_LEG} caracteres (tem ${n}): encurte para caber no vídeo.`; return; }
+    if (n > P46_MAX_LEG) { erros[chave] = `A legenda do corte ${i + 1} passa de ${P46_MAX_LEG} caracteres (tem ${n}): encurte para caber no vídeo.`; return; }
     const fora = p43Precos(txt).find((p) => !P43_OFERTAS.some((o) => o.preco === p));
     if (fora) { erros[chave] = `O Compliance barrou “${esc(fora)}”: esse preço não está em nenhuma oferta em vigor da marca. No vídeo, o preço é só o de uma oferta (Minha marca › Ofertas: ${esc(P43_OFERTAS_TXT)}).`; return; }
     const proibido = P43_PROIBIDO.find((x) => txt.toLowerCase().includes(x.txt.toLowerCase()));
@@ -6808,35 +6808,35 @@ function p44Conferir(m) {
 }
 /* Antes do envio do P43 (na captura): com o modelo novo, a conferência é esta; passou, entra na mesma fila. */
 document.addEventListener('submit', (e) => {
-  if (!(e.target instanceof HTMLFormElement) || e.target.id !== 'form-p43' || !p44Em() || p43.vista !== 'editar') return;
+  if (!(e.target instanceof HTMLFormElement) || e.target.id !== 'form-p43' || !p46Em() || p43.vista !== 'editar') return;
   e.preventDefault(); e.stopImmediatePropagation();
   p43Ler();
   if (p43.hoje >= P43_LIMITE_DIA) { $('#p43-limite')?.focus(); anunciar(`A marca já montou ${P43_LIMITE_DIA} vídeos hoje: o limite volta amanhã às 00:00.`); return; }
-  p43.erros = p44Conferir(p43.m);
+  p43.erros = p46Conferir(p43.m);
   const primeiro = ['video', 'cortes', ...p43.m.cortes.map((c) => 'leg:' + c.id)].find((k) => p43.erros[k]);
   if (primeiro) {
-    p44.aviso = null;
+    p46.aviso = null;
     p43Desenhar();
-    if (primeiro === 'video') p44FocarVideos();
-    else if (primeiro === 'cortes') ($('#p44-prop-t') ?? $('#p44-espera') ?? $('[data-p44-pedir]'))?.focus();
-    else $('#p44-leg-' + p43.m.cortes.findIndex((c) => 'leg:' + c.id === primeiro))?.focus();
+    if (primeiro === 'video') p46FocarVideos();
+    else if (primeiro === 'cortes') ($('#p46-prop-t') ?? $('#p46-espera') ?? $('[data-p46-pedir]'))?.focus();
+    else $('#p46-leg-' + p43.m.cortes.findIndex((c) => 'leg:' + c.id === primeiro))?.focus();
     return;
   }
   p43Gerar();
 }, true);
 
 /* ---------- as decisões propostas (um cartão em cima de Fotos) ---------- */
-const P44_DECISOES = [
+const P46_DECISOES = [
   { id: 'D-A6-150', titulo: 'O modelo "Os melhores momentos" e o que a pessoa faz',
     oque: 'O 4º modelo da gaveta "Montar um vídeo", pela regra da D-A6-133 (um de cada vez, com o protótipo antes). A pessoa escolhe de 1 a 4 vídeos de Fotos, na ordem (foto não entra; o vídeo montado pelo Liame também não), o formato e a logo, como nos outros modelos, a duração total (10, 15 ou 20 segundos) e o som (sem música ou o som original de cada corte). Depois, pede os cortes: o Social media propõe de 3 a 6 pedaços, a ordem e a legenda de cada um, e a pessoa tira, troca a ordem e muda as legendas (até 40 caracteres). Nesta versão, ela não ajusta o começo e o fim de cada corte.',
     porque: 'É o caminho da D-A6-82 (o Claude escolhe os cortes, a ordem e a legenda; o servidor monta) e aproveita o que a loja já grava. Ajustar o tempo exato pede uma régua de tempo, tela pesada no celular; tirar e reordenar já deixam a pessoa no comando do resultado.',
     rec: 'Assim.' },
   { id: 'D-A6-151', titulo: 'O que o Social media vê, o custo e o limite de pedidos',
-    oque: 'Os quadros de cada vídeo são tirados uma vez, quando ele entra em Fotos, pelo serviço de montagem (o ffmpeg do liame-render, como a cópia do Instagram da D-A6-149): cerca de 1 por segundo, com 512 px no lado maior e o tempo de cada um, guardados ao lado do vídeo e apagados com ele. No pedido, vão à API da Anthropic até 60 quadros (os vídeos escolhidos juntos; acima disso, o intervalo aumenta), a duração, as ofertas em vigor e Minha marca; o som não vai, e o vídeo continua no armazém do Liame. O custo de cada pedido, no Sonnet 5.5 da rota do Social media, só nos Estados Unidos: perto de US$ 0,05 (60 quadros pequenos, de cerca de 200 tokens cada, mais o texto; a conferir). "Pedir outros cortes" vai até 2 vezes por vídeo montado (3 pedidos no máximo, perto de US$ 0,15), e o uso conta em Sua equipe. O texto da Política sobre os quadros que vão à Anthropic é da sessão LIAME, na próxima versão dos documentos.',
-    porque: 'A API enxerga imagens, mas não vídeo nem som; 1 quadro por segundo basta para achar os bons momentos de vídeos de até 90 segundos. Tirar os quadros ao entrar em Fotos deixa o pedido rápido e longe da API (que não carrega o ffmpeg), e o teto de quadros e de pedidos segura o custo e o tempo de cada vídeo.',
+    oque: 'No pedido, o serviço de montagem (o ffmpeg do liame-render, como a cópia do Instagram da D-A6-149) tira até 16 quadros dos vídeos escolhidos: o teto de imagens por pedido do gateway de IA, dividido entre os vídeos e espalhado por cada um, com 768 px no lado maior, sem o som e sem os metadados do arquivo (a localização sai). Nada fica guardado: os quadros saem a cada pedido e somem depois. Vão à API da Anthropic os quadros, cada um com o vídeo e o segundo, a duração, as ofertas em vigor e Minha marca; o vídeo continua no armazém do Liame. O custo de cada pedido, no Sonnet 5.5 da rota do Social media, só nos Estados Unidos: perto de US$ 0,05 (16 quadros de cerca de 440 tokens cada, mais o texto; a conferir na rodada paga). "Pedir outros cortes" vai até 2 vezes por vídeo montado (3 pedidos no máximo), e o uso conta em Sua equipe. O texto da Política sobre os quadros que vão à Anthropic é da sessão LIAME, para a próxima versão dos documentos.',
+    porque: 'A API enxerga imagens, mas não vídeo nem som; 16 quadros espalhados bastam para achar os bons momentos de vídeos curtos da loja. Tirar na hora do pedido não guarda nada a mais e acompanha o vídeo como ele está; o teto de quadros e de pedidos segura o custo e o tempo.',
     rec: 'Assim; o custo e o tempo de verdade se medem na rodada paga do eval.' },
   { id: 'D-A6-152', titulo: 'A conferência dos cortes e das legendas',
-    oque: 'As legendas passam pelo mesmo Compliance das peças e dos textos do vídeo (D-A6-135 e D-A6-141: o preço só o de uma oferta em vigor, as regras do Liame e o que a marca não diz), antes de a proposta aparecer e de novo ao gerar, com até 40 caracteres cada. Os cortes se conferem por código, na tela e no servidor: cada um dentro do vídeo (o começo antes do fim, o fim até a duração do vídeo), com 1,5 segundo ou mais, sem repetir o mesmo pedaço (dois cortes do mesmo vídeo não se cruzam), de 1 a 6 cortes, e o total entre 80% e 100% da duração escolhida; vídeo com menos de 3 segundos não entra. A proposta que foge dessas regras não chega à tela: volta como "sem IA", com o motivo, como na D-A6-143.',
+    oque: 'As legendas passam pelo mesmo Compliance das peças e dos textos do vídeo (D-A6-135 e D-A6-141: o preço só o de uma oferta em vigor, as regras do Liame e o que a marca não diz), antes de a proposta aparecer e de novo ao gerar, com até 40 caracteres cada. Os cortes se conferem por código, na tela e no servidor: cada um dentro do vídeo (o começo antes do fim, o fim até a duração do vídeo), com 1,5 segundo ou mais, sem repetir o mesmo pedaço (dois cortes do mesmo vídeo não se cruzam), de 2 a 6 cortes, e o total entre 80% da duração escolhida e meio segundo acima dela; a legenda sem emoji e sem hashtag; vídeo com menos de 3 segundos não entra. A proposta que foge dessas regras não chega à tela: volta como "sem IA", com o motivo, como na D-A6-143.',
     porque: 'A IA pode errar o tempo (um segundo que o vídeo não tem, dois cortes no mesmo pedaço) ou escrever o que a marca não diz. A regra por código garante que o servidor monta exatamente o que a pessoa viu na prévia.',
     rec: 'Assim.' },
   { id: 'D-A6-153', titulo: 'A montagem e a etiqueta',
@@ -6844,41 +6844,41 @@ const P44_DECISOES = [
     porque: 'Nenhum serviço nem fila nova para cuidar. A etiqueta conta de onde o vídeo veio e o que a IA fez, sem confundir com vídeo gerado.',
     rec: 'Assim; o tempo de montagem (vários vídeos para abrir) se mede no primeiro de verdade.' },
   { id: 'D-A6-154', titulo: 'O portão antes de ligar',
-    oque: 'Uma tarefa nova do Social media (social_cortes, prompt social.cortes v1), com o eval antes da rota do modelo: casos com quadros de vídeos de verdade da Mister Burgers, que conferem as regras dos cortes, as legendas pelo Compliance e os grupos numero e injecao (um texto escrito no próprio vídeo tentando mandar no Social media) sem falha. A rodada paga do eval só com o seu "pode"; até lá, a rota responde "sem IA" e o modelo não aparece na gaveta. A função nova (video_momentos) nasce desligada; ligar é seu, e para clientes só depois do texto da Política.',
+    oque: 'Uma tarefa nova do Social media (social_cortes, prompt social.cortes v1), com o eval antes da rota do modelo: casos com quadros desenhados (nada de foto de gente de verdade) das duas marcas de exemplo, que conferem as regras dos cortes, as legendas pelo Compliance e o grupo injecao (um cartaz no próprio vídeo, ou a descrição dele, tentando mandar no Social media) sem falha. A rodada paga do eval só com o seu "pode"; até lá, a rota responde "sem IA" e o modelo não aparece na gaveta. A função nova (video_momentos) nasce desligada; ligar é seu, e para clientes só depois do texto da Política.',
     porque: 'Como nas outras tarefas da IA (D-A6-143 e D-A6-144): nenhuma chamada paga sai antes de o eval passar com o modelo de verdade, e nada liga sozinho.',
     rec: 'Assim.' },
 ];
-const P44_PERGUNTA = { txt: 'Ajustar o começo e o fim de cada corte (uma régua de tempo) entra numa próxima versão?', rec: 'fica para depois, se o uso pedir.' };
-function p44DecisoesHtml() {
-  const lista = P44_DECISOES.map((d) => `<li><div><b>${d.id} · ${esc(d.titulo)}</b><span><b>O que é:</b> ${esc(d.oque)}</span><span><b>Por quê:</b> ${esc(d.porque)}</span><span><b>Recomendação:</b> ${esc(d.rec)}</span></div><span class="st st--aguardando">Proposta</span></li>`).join('');
-  return `<section class="card p43-decisoes" id="p44-decisoes" aria-labelledby="p44-dec-t"><div class="card-cab"><div><h2 id="p44-dec-t" tabindex="-1">Decisões</h2><p class="card-sub">Os melhores momentos (A6 · Z15, o 4º modelo do vídeo montado). Propostas, esperando a sua aprovação; cada uma traz a recomendação.</p></div></div><ul class="rev-decisoes">${lista}</ul><p class="lite-frase"><b>A pergunta aberta:</b> ${esc(P44_PERGUNTA.txt)} <b>Recomendação:</b> ${esc(P44_PERGUNTA.rec)}</p></section>`;
+const P46_PERGUNTA = { txt: 'Ajustar o começo e o fim de cada corte (uma régua de tempo) entra numa próxima versão?', rec: 'fica para depois, se o uso pedir.' };
+function p46DecisoesHtml() {
+  const lista = P46_DECISOES.map((d) => `<li><div><b>${d.id} · ${esc(d.titulo)}</b><span><b>O que é:</b> ${esc(d.oque)}</span><span><b>Por quê:</b> ${esc(d.porque)}</span><span><b>Recomendação:</b> ${esc(d.rec)}</span></div><span class="st st--aguardando">Proposta</span></li>`).join('');
+  return `<section class="card p43-decisoes" id="p46-decisoes" aria-labelledby="p46-dec-t"><div class="card-cab"><div><h2 id="p46-dec-t" tabindex="-1">Decisões</h2><p class="card-sub">Os melhores momentos (A6 · Z15, o 4º modelo do vídeo montado). Propostas, esperando a sua aprovação; cada uma traz a recomendação.</p></div></div><ul class="rev-decisoes">${lista}</ul><p class="lite-frase"><b>A pergunta aberta:</b> ${esc(P46_PERGUNTA.txt)} <b>Recomendação:</b> ${esc(P46_PERGUNTA.rec)}</p></section>`;
 }
 
 /* ---------- o seletor "Melhores momentos" (faixa do protótipo) ---------- */
-const selP44 = $('#rev-p44');
-selP44.replaceChildren(...Object.entries(P44_ESTADOS).map(([grupo, itens]) => {
+const selP46 = $('#rev-p46');
+selP46.replaceChildren(...Object.entries(P46_ESTADOS).map(([grupo, itens]) => {
   const g = document.createElement('optgroup'); g.label = grupo;
   g.append(...Object.entries(itens).map(([id, rot]) => new Option(rot, id)));
   return g;
 }));
 /* Os outros seletores desligam a camada (o P43 chama o p43Desligar em todos os caminhos); o "Melhores momentos" fica
    sem escolha. Desligada, o 4º modelo sai da gaveta e os vídeos a mais saem de Fotos (o estado seguinte refaz a lista). */
-function p44Desligar() {
-  if (p44) p44.ativo = false;
+function p46Desligar() {
+  if (p46) p46.ativo = false;
   delete P43_MODELOS.momentos;
-  $('#p44-decisoes')?.remove();
-  selP44.selectedIndex = -1;
+  $('#p46-decisoes')?.remove();
+  selP46.selectedIndex = -1;
 }
-const p43DesligarP44 = p43Desligar;
-p43Desligar = function () { p44Desligar(); p43DesligarP44(); };
+const p43DesligarP46 = p43Desligar;
+p43Desligar = function () { p46Desligar(); p43DesligarP46(); };
 
-const p44Base = () => ({ ativo: true, estado: 'fotos', aviso: null, doCab: true });
+const p46Base = () => ({ ativo: true, estado: 'fotos', aviso: null, doCab: true });
 /* As escolhas de cada estado (o que a pessoa marcou na gaveta). */
-function p44Escolhas(v) {
+function p46Escolhas(v) {
   const m = { modelo: 'momentos', midias: ['v1', 'v3'], formato: '916', titulo: '', preco: '', chamada: '', logo: true, dur: 15, som: 'sem', cortes: [], cortesEstado: null, pedidos: 0 };
   if (v === 'gaveta-quatro') Object.assign(m, { midias: ['v1', 'v3', 'v4', 'v2'], formato: '45', dur: 20, som: 'original' });
   if (v === 'confere-curto') m.midias = ['v1', 'v5'];
-  const usar = (k, est) => Object.assign(m, { pedidos: k + 1, cortes: p44Propor(m, k), cortesEstado: est });
+  const usar = (k, est) => Object.assign(m, { pedidos: k + 1, cortes: p46Propor(m, k), cortesEstado: est });
   if (['gaveta-quatro', 'proposta', 'editado'].includes(v)) usar(0, 'proposta');
   if (v === 'outros-limite') usar(2, 'proposta');
   if (['usados', 'confere-nenhum', 'confere-total', 'confere-longo', 'confere-preco', 'confere-marca', 'fila', 'gerando', 'pronto', 'pronto-gaveta'].includes(v)) usar(0, 'usados');
@@ -6890,17 +6890,17 @@ function p44Escolhas(v) {
   if (v === 'confere-marca') m.cortes[4].legenda = 'Entrega em 20 minutos';
   return m;
 }
-function p44Estado(v, { focar = false } = {}) {
-  if (!P44_TODOS[v]) v = 'fotos';
+function p46Estado(v, { focar = false } = {}) {
+  if (!P46_TODOS[v]) v = 'fotos';
   p43Estado('fotos'); // o P43 por baixo: Fotos com o botão "Montar um vídeo" (desliga a camada antes)
   selP43.selectedIndex = -1;
-  p44 = p44Base();
-  p44.estado = v;
-  P43_MODELOS.momentos = P44_MODELO;
-  ft.fotos.unshift(...p44VideosExtras());
-  if (v === 'confere-curto') ft.fotos.unshift(p44VideoDe(P44_CURTO));
-  p43.m = p44Escolhas(v);
-  if (selP44.value !== v) selP44.value = v;
+  p46 = p46Base();
+  p46.estado = v;
+  P43_MODELOS.momentos = P46_MODELO;
+  ft.fotos.unshift(...p46VideosExtras());
+  if (v === 'confere-curto') ft.fotos.unshift(p46VideoDe(P46_CURTO));
+  p43.m = p46Escolhas(v);
+  if (selP46.value !== v) selP46.value = v;
   if (v === 'pronto' || v === 'pronto-gaveta') {
     p43.ultimo = p43Copia(p43.m); p43.hoje = 4;
     const novo = p43NovoVideo(p43.ultimo);
@@ -6908,8 +6908,8 @@ function p44Estado(v, { focar = false } = {}) {
   }
   ftDesenhar();
   if (v === 'decisoes') {
-    $('#tela-fotos .view-cab')?.insertAdjacentHTML('afterend', p44DecisoesHtml());
-    if (focar) $('#p44-dec-t')?.focus({ preventScroll: true });
+    $('#tela-fotos .view-cab')?.insertAdjacentHTML('afterend', p46DecisoesHtml());
+    if (focar) $('#p46-dec-t')?.focus({ preventScroll: true });
     return;
   }
   if (v === 'pronto-gaveta') { p43AbrirPronto(p43.pronto); return; }
@@ -6918,170 +6918,170 @@ function p44Estado(v, { focar = false } = {}) {
   p43Abrir($('#p43-montar'));
   // Trocando de estado com a gaveta aberta, o "close" da vez anterior chega depois (é assíncrono) e para a prévia
   // (p43Parar): ela volta a tocar logo em seguida.
-  p43Depois(60, () => { if (p44Em() && dlgP43.open && p43.vista === 'editar') p43Animar(); });
-  if (v === 'carregando') p44Pedir({ congelar: true });
+  p43Depois(60, () => { if (p46Em() && dlgP43.open && p43.vista === 'editar') p43Animar(); });
+  if (v === 'carregando') p46Pedir({ congelar: true });
   if (v.startsWith('confere-')) $('#form-p43').requestSubmit();
   if (v === 'fila' || v === 'gerando') {
     p43Gerar({ congelar: true });
     if (v === 'gerando') { Object.assign(p43.job, { fase: 'gerando', pct: 60 }); p43AtualizarStatus(); p43AtualizarCartao(); }
   }
 }
-selP44.addEventListener('change', () => p44Estado(selP44.value, { focar: true }));
+selP46.addEventListener('change', () => p46Estado(selP46.value, { focar: true }));
 
-/* O protótipo abre no P44, em Fotos (?momentos=<estado> abre outro); ?montado= abre o P43 e ?video= o P37, como antes. */
-if (params.get('momentos') || (!params.get('montado') && !P37_TODOS[params.get('video')])) p44Estado(P44_TODOS[params.get('momentos')] ? params.get('momentos') : 'fotos');
-else selP44.selectedIndex = -1;
+/* O protótipo abre no P46, em Fotos (?momentos=<estado> abre outro); ?montado= abre o P43 e ?video= o P37, como antes. */
+if (params.get('momentos') || (!params.get('montado') && !P37_TODOS[params.get('video')])) p46Estado(P46_TODOS[params.get('momentos')] ? params.get('momentos') : 'fotos');
+else selP46.selectedIndex = -1;
 
-/* ---------- cenários do P44 para a conferência no navegador sem janela ---------- */
+/* ---------- cenários do P46 para a conferência no navegador sem janela ---------- */
 (() => {
   const todas = [1920, 1440, 1024, 768, 375, 320], pontas = [1440, 375];
   const exige = (cond, msg) => { if (!cond) throw new Error(msg); };
-  const abrir = async (v) => { definirModo('lite', { silencioso: true }); p44Estado(v); await esperar(400); };
+  const abrir = async (v) => { definirModo('lite', { silencioso: true }); p46Estado(v); await esperar(400); };
   const texto = (sel) => ($(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const tem = (sel, ...frases) => frases.every((f) => texto(sel).includes(f));
   const pressionado = (sel) => $(sel)?.getAttribute('aria-pressed') === 'true';
   const parado = (sel) => $(sel)?.getAttribute('aria-disabled') === 'true';
-  const ordem = (id) => texto(`[data-p44-video="${id}"] .p43-ordem`);
-  const cortes = () => $$('.p44-corte');
-  const de = (i) => texto(`.p44-corte:nth-child(${i + 1}) .p44-corte-de b`);
+  const ordem = (id) => texto(`[data-p46-video="${id}"] .p43-ordem`);
+  const cortes = () => $$('.p46-corte');
+  const de = (i) => texto(`.p46-corte:nth-child(${i + 1}) .p46-corte-de b`);
   const focoId = () => document.activeElement?.id ?? '';
   /* espera uma condição (o Social media e a fila têm tempo; com o movimento reduzido, é mais curto) */
   const aguardar = async (cond, msg, ms = 4000) => { const fim = Date.now() + ms; while (Date.now() < fim) { if (cond()) return; await esperar(60); } throw new Error(msg); };
-  const comGaveta = [...P44_GAVETA, 'fila', 'gerando'];
-  for (const id of Object.keys(P44_TODOS)) {
-    window.uiuxCenarios['p44-' + id] = { larguras: todas, executar: async () => {
+  const comGaveta = [...P46_GAVETA, 'fila', 'gerando'];
+  for (const id of Object.keys(P46_TODOS)) {
+    window.uiuxCenarios['p46-' + id] = { larguras: todas, executar: async () => {
       await abrir(id);
       exige(!telaFotos.hidden, 'a tela Fotos não está à vista');
-      exige(selP44.value === id && selP43.selectedIndex === -1 && selP37.selectedIndex === -1, 'os seletores: ' + selP44.value);
-      exige(p44.ativo && P43_MODELOS.momentos === P44_MODELO, 'a camada não ligou');
+      exige(selP46.value === id && selP43.selectedIndex === -1 && selP37.selectedIndex === -1, 'os seletores: ' + selP46.value);
+      exige(p46.ativo && P43_MODELOS.momentos === P46_MODELO, 'a camada não ligou');
       exige(dlgP43.open === comGaveta.includes(id), comGaveta.includes(id) ? 'a gaveta não abriu' : 'a gaveta ficou aberta');
-      if (P44_GAVETA.includes(id)) {
+      if (P46_GAVETA.includes(id)) {
         exige($$('.p43-modelo').length === 4 && pressionado('[data-p43-modelo="momentos"]') && texto('[data-p43-modelo="momentos"] b') === 'Os melhores momentos', 'o 4º modelo');
-        exige($$('[data-p44-video]').every((b) => p44Aceito(p43Midia(b.dataset.p44Video))) && !$('[data-p44-video^="f"]') && !$('#p43-titulo'), 'só vídeos, sem os textos do P43');
+        exige($$('[data-p46-video]').every((b) => p46Aceito(p43Midia(b.dataset.p46Video))) && !$('[data-p46-video^="f"]') && !$('#p43-titulo'), 'só vídeos, sem os textos do P43');
         if (!id.startsWith('confere-')) exige(focoId() === 'p43-t', 'o foco não foi para o título: ' + focoId());
       }
       if (id === 'fotos') exige($$('[data-ft-foto]').length === 12 && $$('.p37-dur').length === 4 && texto('#p43-montar') === 'Montar um vídeo', 'Fotos com os 4 vídeos e o botão');
       if (id === 'gaveta') {
-        exige($$('[data-p44-video]').length === 4 && ordem('v1') === '1' && ordem('v3') === '2' && !ordem('v4'), 'os vídeos na ordem');
+        exige($$('[data-p46-video]').length === 4 && ordem('v1') === '1' && ordem('v3') === '2' && !ordem('v4'), 'os vídeos na ordem');
         exige($$('[data-p43-dur]').map((b) => b.dataset.p43Dur).join() === '10,15,20' && pressionado('[data-p43-dur="15"]') && pressionado('[data-p43-formato="916"]') && pressionado('[data-p43-som="sem"]') && $('#p43-logo').checked, 'a duração, o formato, o som e a logo');
-        exige(texto('[data-p44-pedir]') === 'Pedir os cortes ao Social media' && tem('#p44-cortes', 'não ouve o som') && tem('#p43-lado', 'Peça os cortes ao Social media para ver a prévia') && $('#p43-quadro').getAttribute('aria-label').includes('Os melhores momentos'), 'o pedir e a prévia');
+        exige(texto('[data-p46-pedir]') === 'Pedir os cortes ao Social media' && tem('#p46-cortes', 'não ouve o som') && tem('#p43-lado', 'Peça os cortes ao Social media para ver a prévia') && $('#p43-quadro').getAttribute('aria-label').includes('Os melhores momentos'), 'o pedir e a prévia');
       }
-      if (id === 'gaveta-quatro') exige(['v1', 'v3', 'v4', 'v2'].every((v, i) => ordem(v) === String(i + 1)) && $('#p43-quadro').classList.contains('p43-quadro--45') && pressionado('[data-p43-dur="20"]') && pressionado('[data-p43-som="original"]') && cortes().length === 6 && tem('#p44-total', 'Total: 19,5 de 20 s', 'fecha a duração') && tem('.p44-prop', '60 quadros', '1 a cada 1,2 s') && !!$('#p43-quadro .p43-som'), 'os 4 vídeos, o Feed, os 20 s e o som original');
-      if (id === 'carregando') exige($('#p44-espera')?.getAttribute('role') === 'status' && tem('#p44-espera', 'não ouve o som', '30 quadros') && parado('[data-p44-pedir]') && !cortes().length, 'o Social media vendo os quadros');
+      if (id === 'gaveta-quatro') exige(['v1', 'v3', 'v4', 'v2'].every((v, i) => ordem(v) === String(i + 1)) && $('#p43-quadro').classList.contains('p43-quadro--45') && pressionado('[data-p43-dur="20"]') && pressionado('[data-p43-som="original"]') && cortes().length === 6 && tem('#p46-total', 'Total: 19,5 de 20 s', 'fecha a duração') && tem('.p46-prop', '60 quadros', '1 a cada 1,2 s') && !!$('#p43-quadro .p43-som'), 'os 4 vídeos, o Feed, os 20 s e o som original');
+      if (id === 'carregando') exige($('#p46-espera')?.getAttribute('role') === 'status' && tem('#p46-espera', 'não ouve o som', '30 quadros') && parado('[data-p46-pedir]') && !cortes().length, 'o Social media vendo os quadros');
       if (id === 'proposta') {
         exige(cortes().length === 5 && de(0) === 'Vídeo 1 · de 0:01 a 0:04' && de(1) === 'Vídeo 2 · de 0:01 a 0:04' && de(4) === 'Vídeo 1 · de 0:09 a 0:11,5', 'os cortes propostos');
-        exige($('#p44-leg-0').value === 'A chapa já está quente' && texto('#p44-leg-0-n') === '22 de 40' && tem('#p44-total', 'Total: 14,5 de 15 s', 'fecha a duração'), 'a legenda, o contador e o total');
-        exige(!!$('[data-p44-usar]') && !!$('[data-p44-outros]') && tem('.p44-prop', 'Feito com IA', 'O Compliance conferiu', 'sem o som') && parado('[data-p44-subir="0"]') && parado('[data-p44-descer="4"]') && tem('#p44-resta', 'mais 2 vezes'), 'as ações da proposta');
+        exige($('#p46-leg-0').value === 'A chapa já está quente' && texto('#p46-leg-0-n') === '22 de 40' && tem('#p46-total', 'Total: 14,5 de 15 s', 'fecha a duração'), 'a legenda, o contador e o total');
+        exige(!!$('[data-p46-usar]') && !!$('[data-p46-outros]') && tem('.p46-prop', 'Feito com IA', 'O Compliance conferiu', 'sem o som') && parado('[data-p46-subir="0"]') && parado('[data-p46-descer="4"]') && tem('#p46-resta', 'mais 2 vezes'), 'as ações da proposta');
         exige($$('#p43-quadro .p43-cena').length === 5 && $$('#p43-quadro .p43-cena.p43-vis').length === 1 && $('#p43-quadro').getAttribute('aria-label').includes('“A chapa já está quente”'), 'a prévia com os cortes');
       }
-      if (id === 'editado') exige($('#p44-leg-0').value === 'Chapa quente, smash na hora' && de(1) === 'Vídeo 1 · de 0:05 a 0:08' && de(2) === 'Vídeo 2 · de 0:01 a 0:04' && tem('#p44-total', '14,5 de 15 s'), 'a ordem e a legenda mudadas');
-      if (id === 'usados') exige(texto('#p44-prop-t') === 'Os cortes do vídeo, na ordem' && tem('.p44-usados', 'Escolhidos pelo Social media (IA)') && !$('[data-p44-usar]') && !!$('[data-p44-outros]') && cortes().length === 5, 'os cortes em uso');
-      if (id === 'outros-limite') exige(cortes().length === 6 && parado('[data-p44-outros]') && tem('#p44-resta', 'Já pediu outros cortes 2 vezes') && tem('#p44-total', '14,5 de 15 s'), 'o limite de pedir outros cortes');
-      if (id === 'confere-curto') exige(tem('#p44-video-erro', 'O vídeo 2 tem 2 segundos: curto demais para um corte') && document.activeElement?.dataset?.p44Video === 'v5' && $('[data-p44-video="v5"]').getAttribute('aria-invalid') === 'true' && !$('[data-p44-video="v1"]').hasAttribute('aria-invalid'), 'o vídeo curto ou o foco');
-      if (id === 'confere-nenhum') exige(tem('#p44-cortes-erro', 'Nenhum corte no vídeo') && !cortes().length && focoId() === 'p44-prop-t' && tem('#p44-total', 'nenhum corte'), 'nenhum corte ou o foco');
-      if (id === 'confere-total') exige(tem('#p44-cortes-erro', 'Os cortes somam 8,5 s', 'abaixo de 80%', 'pelo menos 12 s') && $('#p44-total').classList.contains('p44-total--aviso') && focoId() === 'p44-prop-t' && cortes().length === 3, 'o total baixo ou o foco');
-      if (id === 'confere-longo') exige(tem('#p44-leg-2-erro', 'A legenda do corte 3 passa de 40 caracteres (tem 49)') && focoId() === 'p44-leg-2' && $('#p44-leg-2-n').classList.contains('p43-contador--passou'), 'a legenda longa ou o foco');
-      if (id === 'confere-preco') exige(tem('#p44-leg-4-erro', 'O Compliance barrou “R$ 19,90”', 'Combo sexta, R$ 39,90') && focoId() === 'p44-leg-4' && $('#p44-leg-4').getAttribute('aria-invalid') === 'true', 'o preço sem a oferta ou o foco');
-      if (id === 'confere-marca') exige(tem('#p44-leg-4-erro', 'O Compliance barrou “entrega em 20 minutos”', 'à noite o prazo varia') && focoId() === 'p44-leg-4', 'o que a marca não diz ou o foco');
+      if (id === 'editado') exige($('#p46-leg-0').value === 'Chapa quente, smash na hora' && de(1) === 'Vídeo 1 · de 0:05 a 0:08' && de(2) === 'Vídeo 2 · de 0:01 a 0:04' && tem('#p46-total', '14,5 de 15 s'), 'a ordem e a legenda mudadas');
+      if (id === 'usados') exige(texto('#p46-prop-t') === 'Os cortes do vídeo, na ordem' && tem('.p46-usados', 'Escolhidos pelo Social media (IA)') && !$('[data-p46-usar]') && !!$('[data-p46-outros]') && cortes().length === 5, 'os cortes em uso');
+      if (id === 'outros-limite') exige(cortes().length === 6 && parado('[data-p46-outros]') && tem('#p46-resta', 'Já pediu outros cortes 2 vezes') && tem('#p46-total', '14,5 de 15 s'), 'o limite de pedir outros cortes');
+      if (id === 'confere-curto') exige(tem('#p46-video-erro', 'O vídeo 2 tem 2 segundos: curto demais para um corte') && document.activeElement?.dataset?.p46Video === 'v5' && $('[data-p46-video="v5"]').getAttribute('aria-invalid') === 'true' && !$('[data-p46-video="v1"]').hasAttribute('aria-invalid'), 'o vídeo curto ou o foco');
+      if (id === 'confere-nenhum') exige(tem('#p46-cortes-erro', 'Nenhum corte no vídeo') && !cortes().length && focoId() === 'p46-prop-t' && tem('#p46-total', 'nenhum corte'), 'nenhum corte ou o foco');
+      if (id === 'confere-total') exige(tem('#p46-cortes-erro', 'Os cortes somam 8,5 s', 'abaixo de 80%', 'pelo menos 12 s') && $('#p46-total').classList.contains('p46-total--aviso') && focoId() === 'p46-prop-t' && cortes().length === 3, 'o total baixo ou o foco');
+      if (id === 'confere-longo') exige(tem('#p46-leg-2-erro', 'A legenda do corte 3 passa de 40 caracteres (tem 49)') && focoId() === 'p46-leg-2' && $('#p46-leg-2-n').classList.contains('p43-contador--passou'), 'a legenda longa ou o foco');
+      if (id === 'confere-preco') exige(tem('#p46-leg-4-erro', 'O Compliance barrou “R$ 19,90”', 'Combo sexta, R$ 39,90') && focoId() === 'p46-leg-4' && $('#p46-leg-4').getAttribute('aria-invalid') === 'true', 'o preço sem a oferta ou o foco');
+      if (id === 'confere-marca') exige(tem('#p46-leg-4-erro', 'O Compliance barrou “entrega em 20 minutos”', 'à noite o prazo varia') && focoId() === 'p46-leg-4', 'o que a marca não diz ou o foco');
       if (id === 'fila') exige(texto('#p43-st-t') === 'Na fila' && focoId() === 'p43-st-t' && tem('#p43-corpo .p43-resumo', 'Os melhores momentos', '5 cortes, 14,5 s, escolhidos pelo Social media (IA)') && tem('#p43-job-card', 'Os melhores momentos', 'Montado pelo Liame'), 'a fila');
       if (id === 'gerando') exige(texto('#p43-st-pct') === 'Montando o vídeo: 60%' && $('#p43-st-barra [role="progressbar"]').getAttribute('aria-valuenow') === '60' && $('#p43-job-card').getAttribute('aria-label').includes('60%'), 'montando o vídeo');
       if (id === 'pronto') exige($$('[data-ft-foto]').length === 13 && tem('[data-ft-foto="m1"]', 'Montado pelo Liame') && $('[data-ft-foto="m1"]').getAttribute('aria-label').startsWith('Vídeo montado pelo Liame'), 'o vídeo pronto em Fotos');
-      if (id === 'pronto-gaveta') exige(dlgFoto.open && texto('#p44-det-t') === 'Cortes escolhidos pelo Social media (IA)' && $$('#p44-det li').length === 5 && tem('#p43-montado-nota', 'Os melhores momentos', 'Não é vídeo gerado por IA') && $$('[data-p43-uso]').length === 3 && tem('#foto-corpo .ft-fatos', '14,5 segundos, 5 cortes') && !!$('#p37-tela .p44-sobre-leg'), 'a gaveta do vídeo pronto');
-      if (id === 'decisoes') exige($$('#p44-decisoes li').length === 5 && ['D-A6-150', 'D-A6-151', 'D-A6-152', 'D-A6-153', 'D-A6-154', 'Ajustar o começo e o fim de cada corte'].every((t) => tem('#p44-decisoes', t)) && $$('#p44-decisoes .st--aguardando').length === 5, 'as decisões');
+      if (id === 'pronto-gaveta') exige(dlgFoto.open && texto('#p46-det-t') === 'Cortes escolhidos pelo Social media (IA)' && $$('#p46-det li').length === 5 && tem('#p43-montado-nota', 'Os melhores momentos', 'Não é vídeo gerado por IA') && $$('[data-p43-uso]').length === 3 && tem('#foto-corpo .ft-fatos', '14,5 segundos, 5 cortes') && !!$('#p37-tela .p46-sobre-leg'), 'a gaveta do vídeo pronto');
+      if (id === 'decisoes') exige($$('#p46-decisoes li').length === 5 && ['D-A6-150', 'D-A6-151', 'D-A6-152', 'D-A6-153', 'D-A6-154', 'Ajustar o começo e o fim de cada corte'].every((t) => tem('#p46-decisoes', t)) && $$('#p46-decisoes .st--aguardando').length === 5, 'as decisões');
     } };
   }
   /* o caminho inteiro: pedir, a proposta chegar, mudar a legenda, subir, tirar, usar e gerar */
-  window.uiuxCenarios['p44-fluxo-cortes'] = { larguras: pontas, executar: async () => {
+  window.uiuxCenarios['p46-fluxo-cortes'] = { larguras: pontas, executar: async () => {
     await abrir('gaveta');
-    const bt = $('[data-p44-pedir]'); bt.focus(); bt.click(); await esperar(80);
-    exige(tem('#p44-espera', 'não ouve o som') && parado('[data-p44-pedir]') && document.activeElement === $('[data-p44-pedir]'), 'a espera ou o foco no botão');
+    const bt = $('[data-p46-pedir]'); bt.focus(); bt.click(); await esperar(80);
+    exige(tem('#p46-espera', 'não ouve o som') && parado('[data-p46-pedir]') && document.activeElement === $('[data-p46-pedir]'), 'a espera ou o foco no botão');
     await aguardar(() => cortes().length === 5, 'a proposta não chegou');
-    exige(focoId() === 'p44-prop-t' && !$('[data-p44-pedir]'), 'o foco não foi para a proposta: ' + focoId());
-    const leg = $('#p44-leg-0'); leg.value = 'Chapa quente agora'; leg.dispatchEvent(new Event('input', { bubbles: true }));
-    exige(texto('#p44-leg-0-n') === '18 de 40' && $('#p43-quadro').getAttribute('aria-label').includes('“Chapa quente agora”'), 'o contador ou a prévia não andaram');
-    $('[data-p44-subir="1"]').click(); await esperar(80);
-    exige(de(0) === 'Vídeo 2 · de 0:01 a 0:04' && $('#p44-leg-1').value === 'Chapa quente agora' && document.activeElement === $('[data-p44-subir="0"]'), 'subir o corte ou o foco');
-    $('[data-p44-tirar="4"]').click(); await esperar(80);
-    exige(cortes().length === 4 && tem('#p44-total', 'Total: 12 de 15 s', 'fecha a duração') && document.activeElement === $('[data-p44-tirar="3"]'), 'tirar o corte ou o foco');
-    $('[data-p44-usar]').click(); await esperar(80);
-    exige(texto('#p44-prop-t') === 'Os cortes do vídeo, na ordem' && focoId() === 'p44-prop-t', 'usar estes');
+    exige(focoId() === 'p46-prop-t' && !$('[data-p46-pedir]'), 'o foco não foi para a proposta: ' + focoId());
+    const leg = $('#p46-leg-0'); leg.value = 'Chapa quente agora'; leg.dispatchEvent(new Event('input', { bubbles: true }));
+    exige(texto('#p46-leg-0-n') === '18 de 40' && $('#p43-quadro').getAttribute('aria-label').includes('“Chapa quente agora”'), 'o contador ou a prévia não andaram');
+    $('[data-p46-subir="1"]').click(); await esperar(80);
+    exige(de(0) === 'Vídeo 2 · de 0:01 a 0:04' && $('#p46-leg-1').value === 'Chapa quente agora' && document.activeElement === $('[data-p46-subir="0"]'), 'subir o corte ou o foco');
+    $('[data-p46-tirar="4"]').click(); await esperar(80);
+    exige(cortes().length === 4 && tem('#p46-total', 'Total: 12 de 15 s', 'fecha a duração') && document.activeElement === $('[data-p46-tirar="3"]'), 'tirar o corte ou o foco');
+    $('[data-p46-usar]').click(); await esperar(80);
+    exige(texto('#p46-prop-t') === 'Os cortes do vídeo, na ordem' && focoId() === 'p46-prop-t', 'usar estes');
     $('#form-p43').requestSubmit(); await esperar(120);
     exige(texto('#p43-st-t') === 'Na fila' && tem('#p43-corpo .p43-resumo', '4 cortes, 12 s') && !!$('#p43-job-card'), 'não entrou na fila');
     await aguardar(() => !p43.job && !!$('[data-ft-foto="m1"]'), 'o vídeo não ficou pronto', 9000);
     exige(texto('#p43-st-t') === 'O vídeo está pronto' && tem('[data-ft-foto="m1"]', 'Montado pelo Liame'), 'o pronto');
   } };
   /* a prévia toca os cortes em sequência (com o movimento reduzido, fica parada num corte com a legenda) */
-  window.uiuxCenarios['p44-fluxo-previa'] = { larguras: pontas, executar: async () => {
+  window.uiuxCenarios['p46-fluxo-previa'] = { larguras: pontas, executar: async () => {
     await abrir('usados');
     const barra = () => $('#p43-quadro .p43-barra span')?.style.width ?? '';
     if (reduzido()) {
       const a = barra(); await esperar(700);
-      exige(a && a === barra() && !$('[data-p43-tocar]') && !!$('#p43-quadro .p44-v-leg.p43-vis'), 'a prévia não ficou parada');
+      exige(a && a === barra() && !$('[data-p43-tocar]') && !!$('#p43-quadro .p46-v-leg.p43-vis'), 'a prévia não ficou parada');
       return;
     }
-    await aguardar(() => p43.tempo > 3.4 && texto('#p44-agora').startsWith('Corte 2 de 5'), 'a prévia não passou para o corte 2');
-    exige($$('#p43-quadro .p43-cena.p43-vis')[0]?.dataset.cena === '1' && texto('#p43-quadro .p44-v-leg.p43-vis') === 'Batata saindo da fritadeira', 'o corte 2 com a legenda dele');
+    await aguardar(() => p43.tempo > 3.4 && texto('#p46-agora').startsWith('Corte 2 de 5'), 'a prévia não passou para o corte 2');
+    exige($$('#p43-quadro .p43-cena.p43-vis')[0]?.dataset.cena === '1' && texto('#p43-quadro .p46-v-leg.p43-vis') === 'Batata saindo da fritadeira', 'o corte 2 com a legenda dele');
     $('[data-p43-tocar]').click(); await esperar(80);
     const t = p43.tempo; await esperar(400);
     exige(p43.tempo === t && $('[data-p43-tocar]').getAttribute('aria-pressed') === 'false' && texto('[data-p43-tocar]') === 'Tocar a prévia', 'pausar a prévia');
   } };
-  window.uiuxCenarios['p44-fluxo-outros'] = { larguras: pontas, executar: async () => {
+  window.uiuxCenarios['p46-fluxo-outros'] = { larguras: pontas, executar: async () => {
     await abrir('proposta');
-    const bt = $('[data-p44-outros]'); bt.focus(); bt.click(); await esperar(80);
-    exige(focoId() === 'p44-espera' && !cortes().length, 'a espera de outros cortes ou o foco');
+    const bt = $('[data-p46-outros]'); bt.focus(); bt.click(); await esperar(80);
+    exige(focoId() === 'p46-espera' && !cortes().length, 'a espera de outros cortes ou o foco');
     await aguardar(() => cortes().length === 4, 'outros cortes não vieram');
-    exige(focoId() === 'p44-prop-t' && tem('#p44-resta', 'mais 1 vez') && de(0) === 'Vídeo 2 · de 0:01,5 a 0:05,5', 'os outros cortes');
-    $('[data-p44-outros]').click();
+    exige(focoId() === 'p46-prop-t' && tem('#p46-resta', 'mais 1 vez') && de(0) === 'Vídeo 2 · de 0:01,5 a 0:05,5', 'os outros cortes');
+    $('[data-p46-outros]').click();
     await aguardar(() => cortes().length === 6, 'a terceira proposta não veio');
-    exige(parado('[data-p44-outros]') && tem('#p44-resta', 'Já pediu outros cortes 2 vezes'), 'o limite');
-    $('[data-p44-outros]').click(); await esperar(120);
+    exige(parado('[data-p46-outros]') && tem('#p46-resta', 'Já pediu outros cortes 2 vezes'), 'o limite');
+    $('[data-p46-outros]').click(); await esperar(120);
     exige(cortes().length === 6 && p43.m.pedidos === 3, 'pediu de novo depois do limite');
   } };
-  window.uiuxCenarios['p44-fluxo-videos'] = { larguras: pontas, executar: async () => {
+  window.uiuxCenarios['p46-fluxo-videos'] = { larguras: pontas, executar: async () => {
     await abrir('proposta');
-    $('[data-p44-video="v4"]').click(); await esperar(80);
-    exige(ordem('v4') === '3' && !cortes().length && !!$('[data-p44-pedir]') && tem('#p44-video-campo', 'Os vídeos mudaram e os cortes saíram') && document.activeElement?.dataset?.p44Video === 'v4', 'trocar os vídeos tira os cortes');
-    $('[data-p44-video="v2"]').click(); await esperar(60);
-    $('[data-p44-video="v2"]').click(); await esperar(60);
-    for (const v of ['v1', 'v3', 'v4']) { $(`[data-p44-video="${v}"]`).click(); await esperar(60); }
-    $('[data-p44-pedir]').click(); await esperar(80);
-    exige(tem('#p44-video-erro', 'Escolha de 1 a 4 vídeos para montar.') && document.activeElement?.dataset?.p44Video === 'v4' && p43.m.cortesEstado === null, 'pedir sem vídeo');
+    $('[data-p46-video="v4"]').click(); await esperar(80);
+    exige(ordem('v4') === '3' && !cortes().length && !!$('[data-p46-pedir]') && tem('#p46-video-campo', 'Os vídeos mudaram e os cortes saíram') && document.activeElement?.dataset?.p46Video === 'v4', 'trocar os vídeos tira os cortes');
+    $('[data-p46-video="v2"]').click(); await esperar(60);
+    $('[data-p46-video="v2"]').click(); await esperar(60);
+    for (const v of ['v1', 'v3', 'v4']) { $(`[data-p46-video="${v}"]`).click(); await esperar(60); }
+    $('[data-p46-pedir]').click(); await esperar(80);
+    exige(tem('#p46-video-erro', 'Escolha de 1 a 4 vídeos para montar.') && document.activeElement?.dataset?.p46Video === 'v4' && p43.m.cortesEstado === null, 'pedir sem vídeo');
   } };
-  window.uiuxCenarios['p44-fluxo-modelo'] = { larguras: pontas, executar: async () => {
+  window.uiuxCenarios['p46-fluxo-modelo'] = { larguras: pontas, executar: async () => {
     await abrir('gaveta');
     $('[data-p43-modelo="destaque"]').click(); await esperar(80);
-    exige(!!$('#p43-titulo') && !$('[data-p44-video]') && $$('.p43-modelo').length === 4 && document.activeElement?.dataset?.p43Modelo === 'destaque' && pressionado('[data-p43-dur="15"]'), 'o Produto em destaque do P43');
+    exige(!!$('#p43-titulo') && !$('[data-p46-video]') && $$('.p43-modelo').length === 4 && document.activeElement?.dataset?.p43Modelo === 'destaque' && pressionado('[data-p43-dur="15"]'), 'o Produto em destaque do P43');
     $('[data-p43-modelo="momentos"]').click(); await esperar(80);
-    exige(!!$('[data-p44-pedir]') && $$('[data-p44-video]').length === 4 && !$('#p43-titulo') && document.activeElement?.dataset?.p43Modelo === 'momentos', 'de volta ao modelo novo');
+    exige(!!$('[data-p46-pedir]') && $$('[data-p46-video]').length === 4 && !$('#p43-titulo') && document.activeElement?.dataset?.p43Modelo === 'momentos', 'de volta ao modelo novo');
   } };
-  window.uiuxCenarios['p44-fluxo-duracao'] = { larguras: pontas, executar: async () => {
+  window.uiuxCenarios['p46-fluxo-duracao'] = { larguras: pontas, executar: async () => {
     await abrir('usados');
     $('[data-p43-dur="10"]').click(); await esperar(80);
-    exige(tem('#p44-total', 'Total: 14,5 de 10 s', 'passa da duração em 4,5 s') && $('#p44-total').classList.contains('p44-total--perigo') && cortes().length === 5, 'o total acima da duração');
+    exige(tem('#p46-total', 'Total: 14,5 de 10 s', 'passa da duração em 4,5 s') && $('#p46-total').classList.contains('p46-total--perigo') && cortes().length === 5, 'o total acima da duração');
     $('#form-p43').requestSubmit(); await esperar(120);
-    exige(tem('#p44-cortes-erro', 'passam da duração de 10 s') && focoId() === 'p44-prop-t' && !p43.job, 'gerou acima da duração');
+    exige(tem('#p46-cortes-erro', 'passam da duração de 10 s') && focoId() === 'p46-prop-t' && !p43.job, 'gerou acima da duração');
   } };
-  window.uiuxCenarios['p44-fluxo-fechar'] = { larguras: pontas, executar: async () => {
+  window.uiuxCenarios['p46-fluxo-fechar'] = { larguras: pontas, executar: async () => {
     await abrir('fotos');
     const bt = $('#p43-montar'); bt.focus(); bt.click(); await esperar(250);
     exige(dlgP43.open && pressionado('[data-p43-modelo="momentos"]') && focoId() === 'p43-t', 'a gaveta não abriu no modelo novo');
     dlgP43.close('cancelar'); await esperar(150);
     exige(document.activeElement === $('#p43-montar') && $('#p43-montar').getAttribute('aria-expanded') === 'false', 'o foco não voltou ao botão');
   } };
-  window.uiuxCenarios['p44-fluxo-parecido'] = { larguras: pontas, executar: async () => {
+  window.uiuxCenarios['p46-fluxo-parecido'] = { larguras: pontas, executar: async () => {
     await abrir('pronto-gaveta');
     $('[data-p43-parecido]').click(); await esperar(300);
-    exige(!dlgFoto.open && dlgP43.open && pressionado('[data-p43-modelo="momentos"]') && cortes().length === 5 && texto('#p44-prop-t') === 'Os cortes do vídeo, na ordem' && tem('#p44-resta', 'mais 2 vezes') && focoId() === 'p43-t', 'montar outro parecido');
+    exige(!dlgFoto.open && dlgP43.open && pressionado('[data-p43-modelo="momentos"]') && cortes().length === 5 && texto('#p46-prop-t') === 'Os cortes do vídeo, na ordem' && tem('#p46-resta', 'mais 2 vezes') && focoId() === 'p43-t', 'montar outro parecido');
   } };
   /* os outros seletores desligam a camada (a gaveta volta a ser a do P43); o "Melhores momentos" liga de novo */
-  window.uiuxCenarios['p44-fluxo-seletores'] = { larguras: pontas, executar: async () => {
+  window.uiuxCenarios['p46-fluxo-seletores'] = { larguras: pontas, executar: async () => {
     await abrir('gaveta');
     selP43.value = 'gaveta'; selP43.dispatchEvent(new Event('change')); await esperar(350);
-    exige(!p44.ativo && !P43_MODELOS.momentos && $$('.p43-modelo').length === 3 && selP44.selectedIndex === -1 && !ft.fotos.some((f) => f.id === 'v3') && $$('.p43-op').length === 8, 'o seletor Vídeo montado não desligou a camada');
+    exige(!p46.ativo && !P43_MODELOS.momentos && $$('.p43-modelo').length === 3 && selP46.selectedIndex === -1 && !ft.fotos.some((f) => f.id === 'v3') && $$('.p43-op').length === 8, 'o seletor Vídeo montado não desligou a camada');
     selP37.value = 'grade'; selP37.dispatchEvent(new Event('change')); await esperar(300);
-    exige(!p44.ativo && selP44.selectedIndex === -1 && $$('[data-ft-foto]').length === 10, 'o seletor Vídeo');
-    selP44.value = 'proposta'; selP44.dispatchEvent(new Event('change')); await esperar(350);
-    exige(p44.ativo && cortes().length === 5 && selP43.selectedIndex === -1 && selP37.selectedIndex === -1, 'o seletor Melhores momentos não ligou de novo');
+    exige(!p46.ativo && selP46.selectedIndex === -1 && $$('[data-ft-foto]').length === 10, 'o seletor Vídeo');
+    selP46.value = 'proposta'; selP46.dispatchEvent(new Event('change')); await esperar(350);
+    exige(p46.ativo && cortes().length === 5 && selP43.selectedIndex === -1 && selP37.selectedIndex === -1, 'o seletor Melhores momentos não ligou de novo');
   } };
 })();
 </script>
