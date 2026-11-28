@@ -1,6 +1,14 @@
 import { INSTAGRAM_MEDIA_LIMIT, InstagramMediaResponse } from '@liame/contracts';
 import { describe, expect, it } from 'vitest';
-import { esperaDaFalhaDoInstagram, publicacoesDaLista, releDosNumeros, tipoDaPublicacao } from '../src/fotos/do-seu-instagram.js';
+import {
+  esperaDaFalhaDoInstagram,
+  inicioDoRaioX,
+  juntarPagina,
+  proximaPagina,
+  publicacoesDaLista,
+  releDosNumeros,
+  tipoDaPublicacao,
+} from '../src/fotos/do-seu-instagram.js';
 import { situacaoDaLeitura } from '../src/fotos/do-seu-instagram.service.js';
 
 // A6 · Z10, parte 5: "Do seu Instagram" (D-A6-71 e D-A6-83), as funções puras. A lista segue a referência do objeto de
@@ -106,6 +114,34 @@ describe('"Do seu Instagram": a leitura da lista (A6 · Z10, parte 5)', () => {
     expect(releDosNumeros(dias(40), dias(1), agora)).toBe(false);
     expect(releDosNumeros(dias(29), dias(1), agora)).toBe(true);
     expect(releDosNumeros(dias(30), dias(1), agora)).toBe(false);
+    // Lidos há menos de 20 horas, não se releem (as voltas de hora em hora da primeira leitura do raio-x; D-PC-6).
+    const horas = (n: number) => new Date(agora.getTime() - n * HORA).toISOString();
+    expect(releDosNumeros(dias(5), horas(2), agora)).toBe(false);
+    expect(releDosNumeros(dias(5), horas(19), agora)).toBe(false);
+    expect(releDosNumeros(dias(5), horas(20), agora)).toBe(true);
+  });
+
+  it('o raio-x (D-PC-6): a página seguinte só com o `next`; juntar até o teto e até 12 meses, sem repetir', () => {
+    expect(proximaPagina({ data: [], paging: { cursors: { after: 'QVFI' }, next: 'https://graph.facebook.com/x' } })).toBe('QVFI');
+    expect(proximaPagina({ data: [], paging: { cursors: { after: 'QVFI' } } })).toBeNull();
+    expect(proximaPagina({ data: [] })).toBeNull();
+    expect(proximaPagina(null)).toBeNull();
+
+    const agora = new Date('2026-11-28T12:00:00.000Z');
+    expect(new Date(inicioDoRaioX(agora)).toISOString()).toBe('2025-11-28T12:00:00.000Z');
+    const pub = (id: string, dia: string) => ({ ...publicacoesDaLista({ data: [item({ id, timestamp: `${dia}T12:00:00+0000` })] })[0]! });
+    const lista = [pub('a', '2026-11-27')];
+    // Sem repetir o que já está na lista; a de antes da data para a leitura.
+    expect(juntarPagina(lista, [pub('a', '2026-11-27'), pub('b', '2026-10-01')], 300, inicioDoRaioX(agora))).toBe(false);
+    expect(lista.map((p) => p.media_id)).toEqual(['a', 'b']);
+    expect(juntarPagina(lista, [pub('c', '2026-01-10'), pub('d', '2025-11-27')], 300, inicioDoRaioX(agora))).toBe(true);
+    expect(lista.map((p) => p.media_id)).toEqual(['a', 'b', 'c']);
+    // O teto para; a página vazia também.
+    expect(juntarPagina(lista, [pub('e', '2026-09-01'), pub('f', '2026-08-01')], 4, null)).toBe(true);
+    expect(lista).toHaveLength(4);
+    expect(juntarPagina(lista, [], 300, null)).toBe(true);
+    // O limite da página: `publicacoesDaLista` corta no limite pedido.
+    expect(publicacoesDaLista({ data: [item({ id: '1' }), item({ id: '2' }), item({ id: '3' })] }, 2)).toHaveLength(2);
   });
 
   it('a espera depois da falha: sem permissão ou sem autorização, um dia; a cota, a espera pedida (no mínimo 1 hora); a definitiva, 6 horas; o resto, 1 hora', () => {

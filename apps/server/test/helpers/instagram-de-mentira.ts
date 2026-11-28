@@ -174,6 +174,8 @@ export class InstagramDeMentira {
   readonly conteineres = new Map<string, Conteiner>();
   readonly posts: PostNoInstagram[] = [];
   readonly chamadas: ChamadaNoInstagram[] = [];
+  /** O início de cada página da lista (`GET /{ig}/media`) pedida, na ordem: 0, 50, 100… (o raio-x pagina; D-PC-6). */
+  readonly paginasDaLista: number[] = [];
   /** O que apareceu de errado no pedido (o token na URL, sem a prova do segredo do app, token errado). */
   readonly defeitos: string[] = [];
   /** A situação com que o contêiner nasce. */
@@ -286,6 +288,7 @@ export class InstagramDeMentira {
     this.donoDasConversas = null;
     this.perderARespostaDaMensagem = false;
     this.chamadas.length = 0;
+    this.paginasDaLista.length = 0;
     this.defeitos.length = 0;
   }
 
@@ -1006,8 +1009,16 @@ export class InstagramDeMentira {
       return { status: 200, corpo: { data: [{ quota_usage: this.cota.usados, config: { quota_total: this.cota.total, quota_duration: 86400 } }] } };
     }
     if (metodo === 'GET' && aresta === 'media') {
+      // As páginas como a Meta: `limit` por página e o cursor `after`; `paging.next` só quando há outra página.
       const campos = (params.fields ?? 'id').split(',');
-      return { status: 200, corpo: { data: this.postsDe(id!).slice(0, Number(params.limit ?? 25)).map((p) => this.naLista(p, campos)) } };
+      const limite = Number(params.limit ?? 25);
+      const inicio = params.after ? Number(params.after) : 0;
+      const todos = this.postsDe(id!);
+      const pagina = todos.slice(inicio, inicio + limite).map((p) => this.naLista(p, campos));
+      const fim = inicio + limite;
+      const paging = fim < todos.length ? { paging: { cursors: { before: String(inicio), after: String(fim) }, next: 'https://graph.facebook.com/proxima' } } : {};
+      this.paginasDaLista.push(inicio);
+      return { status: 200, corpo: { data: pagina, ...paging } };
     }
     if (metodo === 'GET' && !aresta) {
       const c = this.conteineres.get(id!);

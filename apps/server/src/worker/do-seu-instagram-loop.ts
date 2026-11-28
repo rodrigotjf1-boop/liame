@@ -7,6 +7,7 @@ import { ClienteConector } from '../connectors/cliente-http.js';
 import { enderecosDasPlataformas } from '../connectors/enderecos.js';
 import { PROVEDOR_INSTAGRAM } from '../connectors/meta/publicacao.js';
 import { versaoRegistrada } from '../connectors/tipos.js';
+import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
 import { DATASET_DO_INSTAGRAM, INTERVALO_DO_INSTAGRAM_MIN } from '../fotos/do-seu-instagram.js';
@@ -88,6 +89,8 @@ export class DoSeuInstagramLoop {
         const contexto = this.flags.context({ tenantId, brandId });
         return (await this.flags.isEnabled(FLAG_FOTOS, contexto)) && (await this.flags.isEnabled(FLAG_VIDEOS, contexto));
       },
+      // O raio-x do plano de conteúdo (D-PC-6): com a função, a leitura vai até 300 publicações ou 12 meses.
+      raioX: (tenantId, brandId) => this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId, brandId })),
     });
     const resultados: ResultadoDoInstagram[] = [];
     for (const c of reservadas) {

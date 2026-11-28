@@ -1,4 +1,4 @@
-import type { InstagramMedia, InstagramMediaResponse } from '@liame/contracts';
+import { INSTAGRAM_MEDIA_LIMIT, type InstagramMedia, type InstagramMediaResponse } from '@liame/contracts';
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { contaConectada } from '../connections/conectada.js';
@@ -76,11 +76,16 @@ export class DoSeuInstagramService {
     if (contas.length > 1) return { ...base, enabled: true, situation: 'duas_contas' };
     const conta = contas[0]!;
 
+    // A tela mostra as 50 mais novas, como sempre; com o raio-x do plano de conteúdo (D-PC-6), o banco guarda até 300.
     const publicacoes = (
       await tx.execute<LinhaDaPublicacao>(sql`
-        select media_id, kind, caption, permalink, thumbnail_url, has_file, published_at, views, reach, likes, comments, saved, shares, metrics_read_at
-          from liame.instagram_media
-         where connected_account_id = ${conta.id}
+        select * from (
+          select media_id, kind, caption, permalink, thumbnail_url, has_file, published_at, views, reach, likes, comments, saved, shares, metrics_read_at
+            from liame.instagram_media
+           where connected_account_id = ${conta.id}
+           order by published_at desc, media_id
+           limit ${INSTAGRAM_MEDIA_LIMIT}
+        ) as recentes
          order by views desc nulls last, published_at desc, media_id`)
     ).rows;
     const items: InstagramMedia[] = publicacoes.map((p) => ({
