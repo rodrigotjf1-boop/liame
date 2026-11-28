@@ -1,0 +1,176 @@
+/* Minha marca › Raio-x do Instagram (protótipo P48, aprovado em 28/11/2026; plano de conteúdo, PC1, parte 3). As classes
+   começam por `rx-` (a folha vale para o app inteiro, V134). Sem barra de rolagem lateral em nenhuma largura: a tabela larga
+   vira cartões pela largura do próprio cartão (consulta de contêiner), e a grade do "quando" é fixa e encolhe. */
+
+.rx { display: grid; gap: var(--sp-4); min-width: 0; }
+.rx > * { min-width: 0; }
+.rx > .faixa { margin-bottom: 0; }
+.rx .faixa-txt, .rx .lite-frase { overflow-wrap: anywhere; }
+.rx-volta { display: inline-flex; align-items: center; gap: 4px; margin-bottom: var(--sp-2); }
+.rx-cab-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.rx .vazio-acoes .btn, .rx-cab-acoes .btn, .rx .faixa .btn { white-space: normal; text-align: center; max-width: 100%; }
+
+.rx-card { container: rxcard / inline-size; display: grid; gap: var(--sp-4); }
+.rx-card .faixa { margin-bottom: 0; }
+.rx-card-cab { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-2) var(--sp-3); }
+.rx-card-cab > div:first-child { min-width: 0; flex: 1 1 280px; }
+.rx-card-cab h2 { font-size: var(--text-lg); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); outline: none; }
+.rx-card-cab .card-sub { max-width: 72ch; }
+.rx-frescor { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--text-muted); white-space: normal; overflow-wrap: anywhere; }
+.rx-nota { display: flex; gap: var(--sp-2); font-size: var(--text-sm); color: var(--text-muted); min-width: 0; }
+.rx-nota .ic { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.rx-nota b { color: var(--text); font-weight: 600; }
+.rx-nota span { min-width: 0; overflow-wrap: anywhere; }
+.rx-fonte { font-size: var(--text-xs); color: var(--text-subtle); overflow-wrap: anywhere; }
+.rx-frase-grande { font-size: var(--text-base); }
+.rx-acoes { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+
+/* cada bloco do cartão: um título, a frase, os números e a fonte */
+.rx-bloco { display: grid; gap: var(--sp-3); min-width: 0; padding-top: var(--sp-4); border-top: 1px solid var(--border); }
+.rx-bloco-cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--sp-3); }
+.rx-bloco-cab h3 { font-size: var(--text-md); }
+.rx-bloco-cab p { font-size: var(--text-xs); color: var(--text-subtle); }
+
+/* os números em caixas */
+.rx-nums { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.rx-num { display: grid; align-content: start; gap: 4px; min-width: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.rx-num-v { font-size: var(--text-xl); font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rx-num-v small { font-size: var(--text-sm); font-weight: 500; color: var(--text-muted); }
+.rx-num-o { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.rx-num-o b { font-weight: 600; }
+.rx-num-f { font-size: var(--text-xs); color: var(--text-subtle); overflow-wrap: anywhere; }
+.rx-num--teste { border-style: dashed; }
+/* o selo leva o número do dado: altura mínima, quebra a linha (V107) */
+.rx-num-selo { justify-self: start; height: auto; min-height: 24px; padding-block: 3px; white-space: normal; line-height: 1.3; }
+
+/* as barras de uma régua só (os formatos e a tendência) */
+.rx-barras { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.rx-barra { display: grid; grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) 4.6rem; align-items: center; gap: var(--sp-2); font-size: var(--text-xs); }
+.rx-barra > span:first-child { color: var(--text-muted); overflow-wrap: anywhere; }
+.rx-barra-trilho { height: 12px; border-radius: 3px; background: var(--chart-grade); overflow: hidden; }
+.rx-barra-trilho i { display: block; height: 100%; width: var(--v, 0%); border-radius: 3px; background: var(--chart-cinza-2); }
+.rx-barra--foco .rx-barra-trilho i { background: var(--chart-foco); }
+.rx-barra--contando .rx-barra-trilho i { background: repeating-linear-gradient(45deg, var(--chart-foco) 0 4px, color-mix(in srgb, var(--chart-foco) 35%, var(--surface)) 4px 8px); }
+.rx-barra .rx-n { text-align: right; font-weight: 600; font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@container rxcard (max-width: 420px) {
+  .rx-barra { grid-template-columns: minmax(0, 1fr) 4.6rem; }
+  .rx-barra-trilho { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* a tabela que vira cartões quando o cartão é estreito (nada rola para o lado) */
+.rx-tab-moldura { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.rx-tab { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.rx-tab caption { text-align: left; }
+.rx-tab thead th { padding: 8px var(--sp-3); border-bottom: 1px solid var(--border); background: var(--surface-2); text-align: left; font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--text-subtle); vertical-align: bottom; }
+.rx-tab td, .rx-tab tbody th { padding: 10px var(--sp-3); border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; text-align: left; }
+.rx-tab tbody th { font-size: var(--text-sm); color: var(--text); font-weight: 600; }
+.rx-tab .rx-n { text-align: right; font-variant-numeric: tabular-nums; }
+.rx-tab td.rx-n { white-space: nowrap; }
+.rx-tab tbody tr:last-child > * { border-bottom: 0; }
+.rx-sub { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; color: var(--text-subtle); white-space: normal; }
+.rx-cod { font-family: var(--font-mono); overflow-wrap: anywhere; }
+/* o ícone da tendência na linha do número (o preflight do Tailwind põe o svg em bloco) */
+.rx-tab td .ic { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
+@container rxcard (max-width: 760px) {
+  .rx-tab thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .rx-tab, .rx-tab tbody, .rx-tab tr { display: block; }
+  .rx-tab tr { padding: var(--sp-3); border-bottom: 1px solid var(--border); }
+  .rx-tab tbody tr:last-child { border-bottom: 0; }
+  .rx-tab tbody th, .rx-tab td { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: var(--sp-2); padding: 3px 0; border: 0; text-align: left; }
+  .rx-tab tbody th { display: block; padding-bottom: var(--sp-2); font-size: var(--text-md); }
+  .rx-tab td::before { content: attr(data-rot); color: var(--text-muted); font-size: var(--text-xs); font-weight: 500; }
+  .rx-tab .rx-n, .rx-tab td.rx-n { text-align: left; white-space: normal; }
+}
+@container rxcard (max-width: 360px) {
+  .rx-tab tbody th, .rx-tab td { grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr); }
+}
+
+/* o "quando": dia × faixa de hora, com os pedidos da loja por cima */
+.rx-mapa { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 3px; font-size: var(--text-xs); }
+.rx-mapa caption { text-align: left; }
+.rx-mapa th { font-weight: 500; color: var(--text-muted); text-align: center; padding: 2px 0; overflow-wrap: anywhere; }
+.rx-mapa th[scope="row"] { width: 4rem; text-align: left; font-family: var(--font-mono); font-size: 11px; overflow-wrap: normal; }
+.rx-mapa thead th:first-child { width: 4rem; }
+.rx-mapa thead th { font-family: var(--font-mono); font-size: 10.5px; }
+.rx-cel { height: 46px; padding: 2px; border-radius: 6px; text-align: center; vertical-align: middle; background: color-mix(in srgb, var(--chart-foco) var(--m, 0%), var(--surface-2)); border: 1px solid var(--border); }
+.rx-cel b { display: block; font-size: var(--text-sm); font-weight: 600; color: var(--text); }
+.rx-cel span:not(.sr-only) { display: block; font-size: 10px; color: var(--text); overflow-wrap: anywhere; }
+.rx-cel--vazia b { color: var(--text-subtle); font-weight: 500; }
+.rx-pedidos td { height: 22px; padding: 0 2px; border-radius: 4px; text-align: center; vertical-align: middle; background: color-mix(in srgb, var(--chart-cinza-2) var(--m, 0%), var(--chart-grade)); font-family: var(--font-mono); font-size: 10px; color: var(--text); }
+.rx-mapa-chave { display: flex; flex-wrap: wrap; gap: 4px var(--sp-4); font-size: var(--text-xs); color: var(--text-muted); }
+.rx-mapa-chave span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.rx-mapa-chave i { flex: none; width: 14px; height: 10px; border-radius: 3px; }
+.rx-mapa-chave .rx-ch-posts { background: color-mix(in srgb, var(--chart-foco) 45%, var(--surface-2)); border: 1px solid var(--border); }
+.rx-mapa-chave .rx-ch-pedidos { background: color-mix(in srgb, var(--chart-cinza-2) 45%, var(--chart-grade)); }
+.rx-mapa-chave .rx-ch-foco { background: var(--chart-foco); }
+.rx-mapa-chave .rx-ch-cinza { background: var(--chart-cinza-2); }
+.rx-pico { display: flex; gap: var(--sp-2); align-items: flex-start; font-size: var(--text-sm); min-width: 0; }
+.rx-pico .ic { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--chart-foco); }
+.rx-pico span { min-width: 0; overflow-wrap: anywhere; }
+.rx-pico b { font-weight: 600; }
+@container rxcard (max-width: 460px) {
+  .rx-cel span:not(.sr-only) { display: none; }
+  .rx-cel { height: 34px; }
+  .rx-mapa { border-spacing: 2px; }
+  .rx-mapa th[scope="row"], .rx-mapa thead th:first-child { width: 2.9rem; }
+  .rx-mapa th[scope="row"] { font-size: 9.5px; letter-spacing: -.03em; }
+  .rx-mapa thead th { font-size: 9.5px; letter-spacing: -.02em; }
+}
+
+/* o que funcionou: os melhores e os piores */
+.rx-duas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
+.rx-duas > div { display: grid; align-content: start; gap: var(--sp-2); min-width: 0; }
+.rx-duas h4 { font-size: var(--text-sm); font-weight: 600; }
+@container rxcard (max-width: 640px) { .rx-duas { grid-template-columns: minmax(0, 1fr); } }
+.rx-posts { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.rx-post { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--sp-3); align-items: start; padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); }
+.rx-post-txt { display: grid; gap: 4px; min-width: 0; }
+.rx-post-txt b { font-weight: 600; overflow-wrap: anywhere; }
+.rx-post-txt > span:not(.st) { font-size: var(--text-xs); color: var(--text-muted); overflow-wrap: anywhere; }
+.rx-post-txt .st { justify-self: start; height: auto; min-height: 24px; white-space: normal; }
+.rx-post-link { justify-self: start; display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-xs); font-weight: 600; color: var(--link); border-radius: var(--radius-sm); }
+.rx-post-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.rx-post-link .ic { width: 13px; height: 13px; }
+.rx-mini { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 8px; border: 1px solid var(--border); background: repeating-linear-gradient(135deg, var(--bg-subtle) 0 8px, var(--surface-2) 8px 16px); color: var(--text-muted); }
+.rx-mini .ic { width: 18px; height: 18px; }
+.rx-mini--reels::after { content: ""; position: absolute; right: 4px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--fio); }
+
+/* as legendas: listas de texto */
+.rx-lista { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.rx-lista > li { display: grid; gap: 2px; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); min-width: 0; overflow-wrap: anywhere; }
+.rx-lista > li > span { display: block; }
+.rx-lista > li small { color: var(--text-subtle); font-size: var(--text-xs); }
+.rx-lista b { font-weight: 600; }
+
+/* a primeira leitura longa */
+.rx-lendo { display: grid; gap: var(--sp-3); }
+.rx-lendo-cab { display: flex; align-items: center; gap: var(--sp-3); }
+.rx-lendo-cab h3 { font-size: var(--text-md); outline: none; min-width: 0; overflow-wrap: anywhere; }
+.rx-lendo .girando { flex: none; width: 18px; height: 18px; color: var(--fio); }
+.rx-progresso { height: 8px; border-radius: var(--radius-full); background: var(--chart-grade); overflow: hidden; }
+.rx-progresso i { display: block; height: 100%; width: var(--v, 0%); background: var(--chart-foco); }
+.rx-passos { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.rx-passos li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-3); align-items: center; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); }
+.rx-passos li > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+.rx-passos .ic { width: 18px; height: 18px; color: var(--text-muted); }
+.rx-passos .rx-ok > .ic { color: var(--success); }
+@container rxcard (max-width: 460px) { .rx-passos li { grid-template-columns: 22px minmax(0, 1fr); } .rx-passos li > .st { grid-column: 2; justify-self: start; } }
+@media (prefers-reduced-motion: reduce) {
+  .rx-lendo .girando { animation: none; border-right-color: currentColor; border-top-color: transparent; }
+}
+
+/* os produtos para o conteúdo */
+.rx-destaques { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.rx-destaque { display: grid; align-content: start; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); min-width: 0; }
+.rx-destaque h3 { font-size: var(--text-sm); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.rx-destaque h3 .ic { flex: none; width: 16px; height: 16px; color: var(--chart-foco); }
+.rx-destaque p { color: var(--text-muted); overflow-wrap: anywhere; }
+.rx-destaque p b { color: var(--text); font-weight: 600; }
+.rx-destaque--falta { border-style: dashed; background: var(--surface-2); }
+.rx-nomes { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rx-nomes li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1) var(--sp-2); padding: 6px var(--sp-3); border-left: 3px solid var(--border-strong); background: var(--surface-2); border-radius: 0 var(--radius) var(--radius) 0; font-size: var(--text-sm); }
+.rx-nomes li > span:first-child { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: var(--text-xs); }
+.rx-nomes li > .st { flex: none; }
+
+/* o cartão em Minha marca */
+.rx-mk-linha { font-size: var(--text-sm); color: var(--text-muted); overflow-wrap: anywhere; }

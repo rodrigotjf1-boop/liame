@@ -2,6 +2,7 @@
 
 import type { BrandDossierContent, BrandDossierResponse, BrandDossierSuggestion, BrandResponse, DossierSection, ResearchListResponse, ResearchResponse } from '@liame/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CartaoDoRaioX } from '@/components/raio-x/cartao-do-raio-x';
 import { LinhaDaRegiao } from '@/components/regiao/linha-da-regiao';
 import { useAvisar } from '@/components/ui/avisos';
 import { Estado } from '@/components/ui/estado';
@@ -444,6 +445,7 @@ export function MarcaTela() {
           <p className="explica-nota">Os funcionários de IA usam a versão confirmada. Sugestão só vale depois que alguém confere, e cada mudança vira uma versão nova.</p>
         </article>
         <CartaoLogo brandId={dossie.brand_id} nomeDaMarca={nomeDaMarca} podeEditar={podeEditar} aoAvisar={(texto, tipo = 'ok') => avisar(texto, { tipo })} />
+        <CartaoDoRaioX brandId={dossie.brand_id} />
         <div className="mk-grade">
           {SECOES.map((s) => {
             const sugestao = dados.sugestoes.find((x) => x.section === s.id) ?? null;

@@ -1354,6 +1354,15 @@ A W3, parte 4 (o fim da assinatura), foi aprovada pelo dono em 03/11/2026, como 
 
 ## Plano de conteúdo (`plano-conteudo.md`, aprovado em 28/11/2026)
 
+**PC1, parte 3: a página Minha marca › Raio-x do Instagram (28/11/2026; sem migration e sem mudança no servidor; a função `plano_conteudo` segue desligada; P48, D-PC-30 e D-PC-35).** A página nova `/marca/raio-x` mostra o raio-x por código, sem IA, com Lite e Pro. Ela abre pelo cartão "Raio-x do Instagram" de Minha marca, com os três números da D-PC-30: o formato que mais alcança, a melhor faixa e a tendência do alcance.
+- **Os números da conta:** a cobertura e a situação da leitura; os formatos com a média e a mediana (o selo de teste com menos de 5 posts); o "quando", a grade dia × faixa de hora no fuso da loja, com os pedidos da loja por faixa por cima; os 5 melhores e, no Pro, os 5 piores. No Pro (ou em "Ver detalhes"), a tabela dos formatos, a tendência das 4 semanas com "ainda contando" e as legendas.
+- **Os produtos para o conteúdo:** no fim, o ranking de `GET /v1/content/products` pelo código do Regem, com os três destaques e a ordem pelos pedidos ou pela receita. No Pro, o código, os nomes de cada canal e os pedidos sem o código, fora do ranking e com a contagem.
+- **Os estados:** desligada, sem Instagram, duas contas, a primeira leitura (com o andamento dos números), a leitura que falhou, sem a permissão de ler a lista e sem a dos números, e quem não conecta contas (sem os botões para Contas conectadas). Os produtos têm o carregando, o erro e os vazios deles.
+- **Fica de fora:** a paleta, os modelos, o texto na arte e a IA das miniaturas (PC2); a identidade visual; a biblioteca e Fotos (PC3).
+- **Diferente do P48, porque a rota não traz:** o melhor e o pior sem o começo da legenda (vão o tipo, o dia, o alcance e "Ver no Instagram"); a tendência em duas barras, as 4 semanas de antes e as últimas, sem as 11 semanas nem os envios por mil; sem "textos repetidos" nas legendas e sem os pedidos pelo link. As faixas de hora são as seis do servidor. A lista dos produtos ordena pelos pedidos ou pela receita, como o ranking.
+- **Testes:** `apps/web/test/raio-x.spec.ts`. No navegador (o build de produção com a API simulada), 60 execuções sem falha em 15 cenários, de 320 a 1920 px, claro e escuro, Lite e Pro: nenhuma rolagem lateral, nenhum id repetido, nenhum erro de console, contraste mínimo de 4,96.
+- **A seguir:** a PC5, o plano de conteúdo (P47).
+
 **PC1, parte 2: os números do raio-x do Instagram (28/11/2026; sem migration; a função `plano_conteudo` segue desligada; seção 5.1).** A rota nova `GET /v1/content/instagram-xray` (só leitura, `dossie.ver`) calcula por código, sem IA, o raio-x das publicações que a leitura de "Do seu Instagram" guarda (`conteudo/raio-x.ts`).
 - **A cobertura:** os posts, quantos com números, o mais antigo e o mais novo, e se a primeira leitura terminou. Mostra também a situação da leitura (a mesma de Fotos), a próxima e se a Meta deixa ler os números.
 - **Cada formato:** a média e a mediana do alcance, as visualizações e os envios, salvos e comentários por mil alcançados. Com menos de 5 posts, o formato é marcado como teste (R3).
