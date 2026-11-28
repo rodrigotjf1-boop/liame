@@ -113,6 +113,8 @@ const SUBTELAS: Record<string, { titulo: string; modos: boolean }> = {
   '/agencia/relatorios/revisar': { titulo: 'Relatórios · Revisar e mandar', modos: false },
   // A loja no mapa e Sua região (P40, D-RG-11 e D-RG-19): abaixo de Minha marca, que é uma tela só, mas com Lite e Pro.
   '/marca/regiao': { titulo: 'Minha marca · Região', modos: true },
+  // O raio-x do Instagram (P48, D-PC-30): abaixo de Minha marca, com Lite e Pro, como a Região.
+  '/marca/raio-x': { titulo: 'Minha marca · Raio-x do Instagram', modos: true },
 };
 
 export function tituloDa(caminho: string): string {
