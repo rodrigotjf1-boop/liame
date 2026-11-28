@@ -154,5 +154,20 @@ export class PlanoDeConteudoLoop {
         returning p.id`),
     );
     if (r.rows.length) this.logger.warn(`${r.rows.length} plano(s) de conteúdo parados em montando depois do primeiro dia falharam`);
+    // O aprovado e o proposto cujo último dia já passou se encerram (PC5, parte 3): o intervalo acabou, e o próximo plano
+    // pode começar (D-PC-20). O proposto sem resposta não publica nada: nada sai sem aprovação.
+    const fim = await withSystem(this.database!.db, (tx) =>
+      tx.execute<{ id: string }>(sql`
+        update liame.content_plan p
+           set status = 'encerrado', next_attempt_at = null, updated_at = now()
+         where p.status in ('aprovado', 'proposto')
+           ${tenantFilter(scope, sql`p.tenant_id`)}
+           and p.to_day < (${ref} at time zone coalesce(
+                 (select u.timezone from liame.unit u where u.id = p.unit_id),
+                 (select u.timezone from liame.unit u where u.brand_id = p.brand_id order by u.created_at, u.id limit 1),
+                 'America/Sao_Paulo'))::date
+        returning p.id`),
+    );
+    if (fim.rows.length) this.logger.log(`${fim.rows.length} plano(s) de conteúdo encerrados depois do último dia`);
   }
 }

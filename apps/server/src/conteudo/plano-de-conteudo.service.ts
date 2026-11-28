@@ -1,4 +1,5 @@
 import {
+  type ApproveContentPlanRequest,
   CONTENT_PLAN_MAX_DAYS,
   type ContentPlan,
   type ContentPlanDetailResponse,
@@ -9,6 +10,7 @@ import {
 import { uuidv7 } from '@liame/database';
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
+import { canonicalJson, sha256 } from '../audit/audit.js';
 import { type AuthContext, currentTx } from '../context/request-context.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
@@ -16,11 +18,22 @@ import { diaNoFuso } from '../results/fora-do-normal.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from './conteudo.service.js';
 import { diasEntre } from './regras.js';
 
-// O plano de conteúdo (PC5, parte 1): o pedido do plano, a lista e o detalhe. Quem cria post pede (`campanhas.operar`,
-// D-PC-19); um plano montando ou proposto por marca (D-PC-20), e o próximo começa depois do fim do aprovado. O calendário
-// vem do Estrategista (parte 2); aqui o pedido nasce `montando`. Sob a função `plano_conteudo`.
+// O plano de conteúdo (PC5, partes 1 e 3): o pedido do plano, a lista, o detalhe, a aprovação do calendário com um clique
+// e o tirar e voltar de cada item. Quem cria post pede e mexe nos itens (`campanhas.operar`, D-PC-19); quem aprova post
+// aprova o calendário (`acoes.aprovar`). Um plano montando ou proposto por marca (D-PC-20), e o próximo começa depois do
+// fim do aprovado. O calendário vem do Estrategista (parte 2); aqui o pedido nasce `montando`. Sob a função `plano_conteudo`.
 
 const TETO_PADRAO = { feed: 1, stories: 3, feed_gap_min: 180 } as const;
+/** Os itens que valem no calendário: os que a pessoa não tirou. */
+const ITENS_QUE_VALEM = new Set(['proposto', 'trocado', 'aprovado']);
+/** O que a aprovação assina de cada item: tudo o que a pessoa vê, sem a situação nem as conferências. */
+const CAMPOS_DO_HASH = ['id', 'day', 'time', 'format', 'pillar', 'metric', 'photo_id', 'photo_to_produce', 'idea', 'cta', 'product_code', 'date_ref', 'why', 'trial_reel'] as const;
+
+/** O hash dos itens que valem, em JSON canônico e na ordem do calendário: o que a pessoa viu e aprovou (D-PC-22). */
+export function hashDosItens(itens: readonly ContentPlanItem[]): string {
+  const valem = itens.filter((i) => ITENS_QUE_VALEM.has(i.status)).map((i) => Object.fromEntries(CAMPOS_DO_HASH.map((c) => [c, i[c] ?? null])));
+  return sha256(canonicalJson(valem));
+}
 
 type LinhaDoPlano = {
   id: string;
@@ -154,18 +167,84 @@ export class PlanoDeConteudoService {
     return { ...base, availability: { status: 'disponivel' }, plans: linhas.map(paraResposta) };
   }
 
-  /** O plano com os itens do calendário, na ordem do dia e da hora. */
-  async detalhe(_auth: AuthContext, id: string): Promise<ContentPlanDetailResponse> {
-    const tx = currentTx();
-    const plano = (await tx.execute<LinhaDoPlano>(sql`select ${COLUNAS} from liame.content_plan p left join liame.app_user u on u.id = p.created_by where p.id = ${id}`)).rows[0];
-    if (!plano) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Plano não encontrado nesta empresa.');
-    const itens = (
-      await tx.execute<Omit<ContentPlanItem, 'day' | 'time'> & { day: string; time: string }>(sql`
+  /** Os itens do calendário, na ordem do dia e da hora (os tirados também, com a situação). */
+  private async itensDoPlano(id: string): Promise<ContentPlanItem[]> {
+    return (
+      await currentTx().execute<ContentPlanItem>(sql`
         select id, position, to_char(day, 'YYYY-MM-DD') as day, to_char(time_local, 'HH24:MI') as time, format, pillar, metric, photo_id, photo_to_produce,
                template, idea, cta, link_url, product_code, date_ref, why, trial_reel, collaborators, status, checks
           from liame.content_plan_item where plan_id = ${id} order by day, time_local, position limit 200`)
     ).rows;
-    return { plan: paraResposta(plano), items: itens };
+  }
+
+  /** O plano com os itens do calendário, na ordem do dia e da hora, e o hash dos que valem (a aprovação o confere). */
+  async detalhe(_auth: AuthContext, id: string): Promise<ContentPlanDetailResponse> {
+    const tx = currentTx();
+    const plano = (await tx.execute<LinhaDoPlano>(sql`select ${COLUNAS} from liame.content_plan p left join liame.app_user u on u.id = p.created_by where p.id = ${id}`)).rows[0];
+    if (!plano) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Plano não encontrado nesta empresa.');
+    const itens = await this.itensDoPlano(id);
+    return { plan: paraResposta(plano), items: itens, content_hash: hashDosItens(itens) };
+  }
+
+  /** O plano travado para mudar, com a função conferida; 404 fora da empresa. */
+  private async travado(auth: AuthContext, id: string): Promise<{ status: string; brand_id: string }> {
+    const atual = (await currentTx().execute<{ status: string; brand_id: string }>(sql`select status, brand_id from liame.content_plan where id = ${id} for update`)).rows[0];
+    if (!atual) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Plano não encontrado nesta empresa.');
+    await this.exigirLigada(auth, atual.brand_id);
+    return atual;
+  }
+
+  /**
+   * Aprova o calendário com um clique (D-PC-22: não publica nada nem gasta verba). A tela manda o hash do que a pessoa
+   * viu (`content_hash` do detalhe): se o calendário mudou depois, volta 409 `plano-mudou`. Os itens que valem passam a
+   * `aprovado`; as peças de cada semana ainda vão a Aprovações num lote com o código do app (D-PC-25, PC6).
+   */
+  async aprovar(auth: AuthContext, id: string, body: ApproveContentPlanRequest, agora = new Date()): Promise<ContentPlanDetailResponse> {
+    const tx = currentTx();
+    const atual = await this.travado(auth, id);
+    if (atual.status !== 'proposto') throw problema(409, 'plano-nao-aprovavel', 'Não dá para aprovar', 'Só dá para aprovar o calendário que está esperando a sua aprovação.');
+    const itens = await this.itensDoPlano(id);
+    if (!itens.some((i) => ITENS_QUE_VALEM.has(i.status))) throw problema(409, 'plano-vazio', 'Calendário vazio', 'Todos os itens foram tirados. Volte algum ou peça outro plano.');
+    const hash = hashDosItens(itens);
+    // O hash do calendário que a pessoa viu, não um segredo: comparar direto não vaza nada.
+    // nosemgrep: ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack
+    if (hash !== body.content_hash) throw problema(409, 'plano-mudou', 'O calendário mudou', 'O calendário mudou desde que você abriu. Confira de novo e aprove.');
+    const quando = agora.toISOString();
+    await tx.execute(sql`update liame.content_plan_item set status = 'aprovado', updated_at = ${quando}::timestamptz where plan_id = ${id} and status in ('proposto', 'trocado')`);
+    await tx.execute(sql`
+      update liame.content_plan
+         set status = 'aprovado', approved_by = ${auth.userId}, approved_at = ${quando}::timestamptz, content_hash = ${hash}, updated_at = ${quando}::timestamptz
+       where id = ${id}`);
+    return this.detalhe(auth, id);
+  }
+
+  /** A pessoa recusa o calendário (quer outro): o plano sai do caminho e outro pode ser pedido. */
+  async recusar(auth: AuthContext, id: string, agora = new Date()): Promise<ContentPlan> {
+    const tx = currentTx();
+    const atual = await this.travado(auth, id);
+    if (atual.status !== 'proposto') throw problema(409, 'plano-nao-recusavel', 'Não dá para recusar', 'Só dá para recusar o calendário que está esperando a sua aprovação.');
+    await tx.execute(sql`update liame.content_plan set status = 'recusado', updated_at = ${agora.toISOString()}::timestamptz where id = ${id}`);
+    return paraResposta((await tx.execute<LinhaDoPlano>(sql`select ${COLUNAS} from liame.content_plan p left join liame.app_user u on u.id = p.created_by where p.id = ${id}`)).rows[0]!);
+  }
+
+  /**
+   * Tira um item do calendário ou o volta (D-PC-23: tirar não tem limite e se desfaz até aprovar). Só no calendário que
+   * espera a aprovação. O hash muda: quem abriu antes precisa conferir de novo para aprovar.
+   */
+  async mudarItem(auth: AuthContext, id: string, itemId: string, acao: 'tirar' | 'voltar', agora = new Date()): Promise<ContentPlanDetailResponse> {
+    const tx = currentTx();
+    const atual = await this.travado(auth, id);
+    if (atual.status !== 'proposto') throw problema(409, 'plano-nao-editavel', 'Não dá para mudar', 'Só dá para tirar ou voltar item no calendário que está esperando a sua aprovação.');
+    const item = (await tx.execute<{ status: string }>(sql`select status from liame.content_plan_item where id = ${itemId} and plan_id = ${id} for update`)).rows[0];
+    if (!item) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
+    const pode = acao === 'tirar' ? item.status === 'proposto' || item.status === 'trocado' : item.status === 'tirado';
+    if (!pode) {
+      throw problema(409, 'item-sem-mudanca', acao === 'tirar' ? 'O item já saiu' : 'O item já está no calendário', acao === 'tirar' ? 'Este item já foi tirado do calendário.' : 'Este item já está no calendário.');
+    }
+    const quando = agora.toISOString();
+    await tx.execute(sql`update liame.content_plan_item set status = ${acao === 'tirar' ? 'tirado' : 'proposto'}, updated_at = ${quando}::timestamptz where id = ${itemId} and plan_id = ${id}`);
+    await tx.execute(sql`update liame.content_plan set updated_at = ${quando}::timestamptz where id = ${id}`);
+    return this.detalhe(auth, id);
   }
 
   /** Cancela o plano que ainda monta ou espera a pessoa; o aprovado se encerra pelo lote (parte 3). */

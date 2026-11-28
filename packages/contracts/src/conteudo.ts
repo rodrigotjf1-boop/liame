@@ -368,5 +368,13 @@ export const ContentPlansResponse = z.strictObject({
 });
 export type ContentPlansResponse = z.infer<typeof ContentPlansResponse>;
 
-export const ContentPlanDetailResponse = z.strictObject({ plan: ContentPlan, items: z.array(ContentPlanItem).max(200) });
+/**
+ * O plano com o calendário. `content_hash` é o resumo dos itens que valem (os que a pessoa não tirou) agora: a tela o
+ * manda de volta ao aprovar, e o servidor recusa se o calendário mudou depois (PC5, parte 3).
+ */
+export const ContentPlanDetailResponse = z.strictObject({ plan: ContentPlan, items: z.array(ContentPlanItem).max(200), content_hash: z.string().regex(/^[0-9a-f]{64}$/) });
 export type ContentPlanDetailResponse = z.infer<typeof ContentPlanDetailResponse>;
+
+/** Aprovar o calendário com um clique (D-PC-22): o hash do calendário que a pessoa viu (`content_hash` do detalhe). */
+export const ApproveContentPlanRequest = z.strictObject({ content_hash: z.string().regex(/^[0-9a-f]{64}$/) });
+export type ApproveContentPlanRequest = z.infer<typeof ApproveContentPlanRequest>;
