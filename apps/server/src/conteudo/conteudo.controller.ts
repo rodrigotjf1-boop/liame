@@ -1,4 +1,12 @@
-import { ContentDatesQuery, ContentDatesResponse, ContentProductsQuery, ContentProductsResponse, ProblemDetails } from '@liame/contracts';
+import {
+  ContentDatesQuery,
+  ContentDatesResponse,
+  ContentInstagramXrayQuery,
+  ContentInstagramXrayResponse,
+  ContentProductsQuery,
+  ContentProductsResponse,
+  ProblemDetails,
+} from '@liame/contracts';
 import { Controller, Get, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -54,5 +62,20 @@ export class ConteudoController {
   @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
   datas(@Auth() auth: AuthContext, @Query({ schema: ContentDatesQuery }) query: ContentDatesQuery): Promise<ContentDatesResponse> {
     return this.conteudo.datas(auth, query);
+  }
+
+  @Get('content/instagram-xray')
+  @Permissao('dossie.ver')
+  @ApiOperation({
+    summary: 'O raio-x do Instagram da marca',
+    description:
+      'O raio-x por código, sem IA (plano de conteúdo, PC1; seção 5.1), das publicações que a leitura de "Do seu Instagram" guarda (até 300 ou 12 meses com a função `plano_conteudo`): a cobertura da leitura; cada formato com a média e a mediana do alcance, as visualizações e os envios, salvos e comentários por mil alcançados (`test` com menos de 5 posts); o "quando" (dia da semana × faixa de hora no fuso da loja, os dias sem post e o espaço entre posts); os 5 melhores e os 5 piores por envios e salvos por alcance; as 4 semanas contra as 4 antes, com os posts que ainda estão contando (48 horas); e as legendas (tamanho, pergunta, chamada para a ação e hashtags). Com `vendas.ver` e o Regem ligado, os pedidos da loja por hora. Com a função desligada, sem a conta do Instagram ou com duas, `availability.status` diz o motivo e o raio-x vem nulo.',
+  })
+  @ApiOkResponse({ standardSchema: ContentInstagramXrayResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  raioX(@Auth() auth: AuthContext, @Query({ schema: ContentInstagramXrayQuery }) query: ContentInstagramXrayQuery): Promise<ContentInstagramXrayResponse> {
+    return this.conteudo.raioXDoInstagram(auth, query.brand_id);
   }
 }

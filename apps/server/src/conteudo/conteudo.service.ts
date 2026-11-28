@@ -1,4 +1,4 @@
-import type { ContentDatesQuery, ContentDatesResponse, ContentProductsResponse } from '@liame/contracts';
+import type { ContentDatesQuery, ContentDatesResponse, ContentInstagramXrayResponse, ContentProductsResponse } from '@liame/contracts';
 import type { Database } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { type SQL, sql } from 'drizzle-orm';
@@ -14,6 +14,10 @@ import { diasAntes } from '../regiao/demanda.js';
 import { diaNoFuso } from '../results/fora-do-normal.js';
 import { assuntosEmAlta, type DataComercial, datasDoPeriodo, DIAS_NO_PERIODO_MAXIMO } from './datas.js';
 import { type Aparicoes, janelasDoRanking, type LinhaDoProduto, type LinhaSemCodigo, NOMES_SEM_CODIGO, type NomeDoProduto, rankingDeProdutos } from './produtos.js';
+import { type PublicacaoDoRaioX, raioX } from './raio-x.js';
+import { PROVEDOR_INSTAGRAM } from '../connectors/meta/publicacao.js';
+import { DATASET_DO_INSTAGRAM } from '../fotos/do-seu-instagram.js';
+import { situacaoDaLeitura } from '../fotos/do-seu-instagram.service.js';
 
 // O plano de conteúdo (`docs/plano-conteudo.md`, aprovado em 28/11/2026). PC4, parte 1: o ranking dos produtos do
 // cardápio do Regem pelo código do produto (seção 6.2), só leitura, na transação da requisição. PC4, parte 2: as datas e
@@ -265,5 +269,81 @@ export class ConteudoService {
       this.logger.warn(`pulso: a leitura falhou (${e instanceof Error ? e.message : String(e)})`);
       return sohDoLiame('falhou');
     }
+  }
+
+  /**
+   * O raio-x do Instagram da marca por código (PC1, parte 2; seção 5.1), das publicações que a leitura de "Do seu
+   * Instagram" guarda, no fuso da loja, e os pedidos da loja por hora (só com `vendas.ver` e o Regem). Só leitura, na
+   * transação da requisição; sem a função, sem a conta ou com duas, só a disponibilidade.
+   */
+  async raioXDoInstagram(auth: AuthContext, brandId: string, agora = new Date()): Promise<ContentInstagramXrayResponse> {
+    this.quem(auth);
+    const tx = currentTx();
+    const marca = await tx.execute<{ id: string }>(sql`select id from liame.brand where id = ${brandId} and archived_at is null`);
+    if (!marca.rows[0]) throw marcaNaoEncontrada();
+    const base = { brand_id: brandId, generated_at: agora.toISOString() };
+    const vazio = (status: string): ContentInstagramXrayResponse => ({ ...base, availability: { status }, reading: null, xray: null, sales_by_hour: null });
+    if (!(await this.ligada(auth, brandId))) return vazio('desligado_pela_liame');
+    const contas = (
+      await tx.execute<{ id: string; last_success_at: Date | string | null; last_error: string | null; cursor: { falha?: string; proxima?: string; numeros?: string } | null }>(sql`
+        select a.id, s.last_success_at, s.last_error, s.cursor
+          from liame.connected_account a
+          left join liame.sync_state s on s.connected_account_id = a.id and s.dataset = ${DATASET_DO_INSTAGRAM}
+         where a.brand_id = ${brandId} and a.provider = ${PROVEDOR_INSTAGRAM} and ${contaConectada('a')}
+         order by a.connected_at, a.id`)
+    ).rows;
+    if (contas.length === 0) return vazio('sem_conta');
+    if (contas.length > 1) return vazio('duas_contas');
+    const conta = contas[0]!;
+    const fuso =
+      (await tx.execute<{ timezone: string | null }>(sql`select timezone from liame.unit where brand_id = ${brandId} order by created_at, id limit 1`)).rows[0]?.timezone ??
+      'America/Sao_Paulo';
+    const hoje = diaNoFuso(agora, fuso);
+    const publicacoes = (
+      await tx.execute<PublicacaoDoRaioX & { published_at: string | Date; metrics_read_at: string | Date | null }>(sql`
+        select media_id as id, kind, caption, permalink, published_at, reach, views, likes, comments, saved, shares, metrics_read_at
+          from liame.instagram_media
+         where connected_account_id = ${conta.id}
+         order by published_at desc
+         limit 400`)
+    ).rows.map((p) => ({
+      ...p,
+      published_at: new Date(p.published_at).toISOString(),
+      metrics_read_at: p.metrics_read_at ? new Date(p.metrics_read_at).toISOString() : null,
+      reach: p.reach === null ? null : Number(p.reach),
+      views: p.views === null ? null : Number(p.views),
+      likes: p.likes === null ? null : Number(p.likes),
+      comments: p.comments === null ? null : Number(p.comments),
+      saved: p.saved === null ? null : Number(p.saved),
+      shares: p.shares === null ? null : Number(p.shares),
+    }));
+    // Os pedidos por hora: os confirmados das 4 semanas completas até ontem, na hora do pedido do cliente no fuso da loja.
+    let vendasPorHora: number[] | null = null;
+    if (auth.permissions.has('vendas.ver') && (await this.temRegem(brandId))) {
+      const j = janelasDoRanking(hoje);
+      const linhas = (
+        await tx.execute<{ hora: number; pedidos: number }>(sql`
+          select extract(hour from (coalesce(o.placed_at, o.confirmed_at) at time zone ${fuso}))::int as hora, count(*)::int as pedidos
+            from liame.order_fact o
+           where o.brand_id = ${brandId} and o.status = 'confirmado'
+             and o.confirmed_at >= (${j.de}::date - 2)::timestamp at time zone ${fuso}
+             and o.confirmed_at < (${j.ate}::date + 3)::timestamp at time zone ${fuso}
+             and (coalesce(o.placed_at, o.confirmed_at) at time zone ${fuso})::date between ${j.de}::date and ${j.ate}::date
+           group by 1`)
+      ).rows;
+      vendasPorHora = Array.from({ length: 24 }, (_, h) => linhas.find((l) => Number(l.hora) === h)?.pedidos ?? 0);
+    }
+    return {
+      ...base,
+      availability: { status: 'disponivel' },
+      reading: {
+        situation: situacaoDaLeitura(conta),
+        read_at: conta.last_success_at ? new Date(conta.last_success_at).toISOString() : null,
+        next_at: conta.cursor?.proxima ?? null,
+        metrics_permission: conta.cursor?.numeros !== 'sem_permissao',
+      },
+      xray: raioX(publicacoes, fuso, hoje, agora),
+      sales_by_hour: vendasPorHora,
+    };
   }
 }

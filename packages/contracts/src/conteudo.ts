@@ -167,3 +167,92 @@ export const ContentDatesResponse = z.strictObject({
   generated_at: z.string(),
 });
 export type ContentDatesResponse = z.infer<typeof ContentDatesResponse>;
+
+// PC1, parte 2: o raio-x do Instagram da marca por código (seção 5.1; D-PC-6 e D-PC-30), sem IA: os formatos com a média
+// e a mediana, o "quando" (dia da semana × faixa de hora, no fuso da loja), os melhores e os piores, a tendência das 4
+// semanas e as legendas. Lido das publicações que a rotina de "Do seu Instagram" guarda (até 300 ou 12 meses com a função
+// `plano_conteudo`). Só leitura.
+
+export const ContentInstagramXrayQuery = z.strictObject({ brand_id: z.uuid() });
+export type ContentInstagramXrayQuery = z.infer<typeof ContentInstagramXrayQuery>;
+
+const NumeroOuNulo = z.number().nullable();
+const PostDoRanking = z.strictObject({
+  id: z.string().max(40),
+  kind: Slug,
+  permalink: z.string().max(500).nullable(),
+  published_at: z.string(),
+  reach: z.number().int().min(0),
+  /** Envios mais salvos por mil alcançados. */
+  engagement_per_1000: z.number().min(0),
+});
+
+export const ContentInstagramXray = z.strictObject({
+  /** A cobertura: quantas publicações, quantas com os números, a mais antiga e a mais nova, e se a primeira leitura terminou. */
+  coverage: z.strictObject({ posts: z.number().int().min(0), with_metrics: z.number().int().min(0), oldest: z.string().nullable(), newest: z.string().nullable(), first_read_done: z.boolean() }),
+  /** Por formato (`reels`, `carrossel`, `foto`, `video`): `test` com menos de 5 posts (o formato entra como teste no plano, R3). */
+  formats: z
+    .array(
+      z.strictObject({
+        kind: Slug,
+        posts: z.number().int().min(0),
+        test: z.boolean(),
+        reach_mean: NumeroOuNulo,
+        reach_median: NumeroOuNulo,
+        views_mean: NumeroOuNulo,
+        shares_per_1000: NumeroOuNulo,
+        saves_per_1000: NumeroOuNulo,
+        comments_per_1000: NumeroOuNulo,
+      }),
+    )
+    .max(4),
+  /**
+   * O "quando", no fuso da loja: a grade dia da semana (0 = domingo) × faixa de hora (`madrugada`, `manha`, `almoco`,
+   * `tarde`, `fim_da_tarde`, `noite`) com os posts e a mediana do alcance; os dias sem post; a mediana do espaço entre posts.
+   */
+  when: z.strictObject({
+    grid: z.array(z.strictObject({ weekday: z.number().int().min(0).max(6), band: Slug, posts: z.number().int().min(1), reach_median: NumeroOuNulo })).max(42),
+    weekdays_without_posts: z.array(z.number().int().min(0).max(6)).max(7),
+    gap_days_median: NumeroOuNulo,
+  }),
+  /** Os 5 que mais trouxeram envios e salvos por alcance e os 5 que menos (com 100 alcançados ou mais e fora das 48 horas). */
+  best: z.array(PostDoRanking).max(5),
+  worst: z.array(PostDoRanking).max(5),
+  /** As 4 semanas completas até ontem contra as 4 antes, e quantos posts das últimas 48 horas ainda estão contando. */
+  trend: z.strictObject({
+    last: z.strictObject({ from: Dia, to: Dia, posts: z.number().int().min(0), reach_mean: NumeroOuNulo }),
+    previous: z.strictObject({ from: Dia, to: Dia, posts: z.number().int().min(0), reach_mean: NumeroOuNulo }),
+    still_counting: z.number().int().min(0),
+  }),
+  /** As legendas: o tamanho médio, a parte com pergunta e com chamada para a ação, as hashtags por post e as mais usadas. */
+  captions: z.strictObject({
+    length_mean: NumeroOuNulo,
+    with_question_pct: NumeroOuNulo,
+    with_call_pct: NumeroOuNulo,
+    hashtags_mean: NumeroOuNulo,
+    top_hashtags: z.array(z.strictObject({ tag: z.string().max(200), posts: z.number().int().min(1) })).max(10),
+  }),
+});
+export type ContentInstagramXray = z.infer<typeof ContentInstagramXray>;
+
+export const ContentInstagramXrayResponse = z.strictObject({
+  brand_id: z.uuid(),
+  /**
+   * `disponivel`, `desligado_pela_liame` (a função `plano_conteudo` desta empresa), `sem_conta` (a marca sem o Instagram
+   * ligado) ou `duas_contas` (duas contas do Instagram na marca: a tela pede uma só).
+   */
+  availability: z.strictObject({ status: Slug }),
+  /**
+   * A leitura da conta (a rotina de "Do seu Instagram"): `situation` (`lido`, `primeira_leitura`, `falhou` ou
+   * `sem_permissao`), a última leitura, a próxima e se a Meta deixa ler os números. Nula fora de `disponivel`.
+   */
+  reading: z.strictObject({ situation: Slug, read_at: z.string().nullable(), next_at: z.string().nullable(), metrics_permission: z.boolean() }).nullable(),
+  xray: ContentInstagramXray.nullable(),
+  /**
+   * Os pedidos confirmados da loja por hora (24 números, a hora do pedido no fuso da loja) nas 4 semanas completas até
+   * ontem, para comparar com a hora dos posts. Nulo sem `vendas.ver` ou sem o Regem ligado na marca.
+   */
+  sales_by_hour: z.array(z.number().int().min(0)).min(24).max(24).nullable(),
+  generated_at: z.string(),
+});
+export type ContentInstagramXrayResponse = z.infer<typeof ContentInstagramXrayResponse>;

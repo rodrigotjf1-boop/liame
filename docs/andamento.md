@@ -1354,6 +1354,17 @@ A W3, parte 4 (o fim da assinatura), foi aprovada pelo dono em 03/11/2026, como 
 
 ## Plano de conteúdo (`plano-conteudo.md`, aprovado em 28/11/2026)
 
+**PC1, parte 2: os números do raio-x do Instagram (28/11/2026; sem migration; a função `plano_conteudo` segue desligada; seção 5.1).** A rota nova `GET /v1/content/instagram-xray` (só leitura, `dossie.ver`) calcula por código, sem IA, o raio-x das publicações que a leitura de "Do seu Instagram" guarda (`conteudo/raio-x.ts`).
+- **A cobertura:** os posts, quantos com números, o mais antigo e o mais novo, e se a primeira leitura terminou. Mostra também a situação da leitura (a mesma de Fotos), a próxima e se a Meta deixa ler os números.
+- **Cada formato:** a média e a mediana do alcance, as visualizações e os envios, salvos e comentários por mil alcançados. Com menos de 5 posts, o formato é marcado como teste (R3).
+- **O "quando":** dia da semana × faixa de hora, no fuso da loja, com a mediana do alcance; os dias sem post; o espaço mediano entre posts.
+- **Os melhores e os piores:** os 5 de cada lado por envios mais salvos por alcance, só com 100 alcançados e fora das 48 horas.
+- **A tendência:** as 4 semanas completas até ontem contra as 4 antes, com os posts que ainda estão contando.
+- **As legendas:** o tamanho, a pergunta, a chamada para a ação, as hashtags por post e as mais usadas.
+- **Os pedidos da loja por hora:** só com `vendas.ver` e o Regem ligado, para a página comparar com a hora dos posts.
+- **Testes:** `test/conteudo-raio-x.spec.ts` e `test/db/conteudo-raio-x.spec.ts`.
+- **A seguir:** a página Minha marca › Raio-x do Instagram (P48, D-PC-30).
+
 **PC1, parte 1: a leitura do raio-x do Instagram (28/11/2026; sem migration; a função `plano_conteudo` segue desligada; D-PC-6).** É a leitura de "Do seu Instagram" (a rotina `do-seu-instagram` do worker) ampliada.
 - **Com a função `plano_conteudo`:** a lista pagina (`after`, só com o `next` da Meta) até 300 publicações ou 12 meses, o que vier primeiro. A falha de qualquer página derruba a leitura inteira, porque gravar meia lista apagaria do banco as publicações das páginas que não vieram. Sem a função, a leitura é a de antes: a página das 50 mais novas.
 - **Os números:** até 60 por volta, as mais novas primeiro. Com números ainda por ler, a volta seguinte vem em 1 hora, e a primeira leitura de uma conta grande termina em poucas voltas sem estourar a cota da Meta.

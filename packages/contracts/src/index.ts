@@ -345,6 +345,9 @@ export {
   ContentProduct,
   ContentProductsQuery,
   ContentProductsResponse,
+  ContentInstagramXray,
+  ContentInstagramXrayQuery,
+  ContentInstagramXrayResponse,
   ContentTrend,
 } from './conteudo.js';
 export {
