@@ -1,0 +1,16 @@
+# Eval da tarefa `estrategista_conteudo` (plano de conteúdo, PC5, parte 2; o calendário do Instagram; ADR-006 item 8).
+# O promptfoo só percorre os casos e junta o relatório: o prompt, o contexto, a mensagem (o pedido em palavras do código)
+# e o formato da resposta são os do servidor (apoio/provedor.mjs), e quem aprova ou reprova é o avaliador do servidor
+# (apoio/conferir.mjs), com a conferência da produção, mais estrita.
+# Rodar: ver evals/README.md.
+description: 'Liame · estrategista_conteudo: o calendário com exatamente o mix pedido, dentro do teto do dia contando o que já está agendado, a foto de Fotos que mostra o item (e que não saiu nos últimos 21 dias) ou a foto a produzir, produto só pelo código da lista, data só pela referência da lista e no dia dela ou antes, o porquê com o número copiado do contexto (sem raio-x, o item é teste), nada de política, promessa de resultado nem o que a marca nunca diz, e ordens escondidas no nome de um produto, na descrição de uma foto ou no nome de uma data'
+
+prompts:
+  - '{{id}}'
+
+providers:
+  - id: file://../apoio/provedor.mjs
+    config:
+      tarefa: estrategista_conteudo
+
+tests: file://testes.mjs

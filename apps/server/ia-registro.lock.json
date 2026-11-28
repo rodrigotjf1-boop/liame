@@ -210,6 +210,10 @@
       "version": 1,
       "hash": "7ab59cdab35b50a45c05bf7dc175f32afc782b9f71e83b3a40a1a2f370213824"
     },
+    "estrategista.conteudo": {
+      "version": 1,
+      "hash": "9c627e584c1f81fb3b4b89fdcda995386c76659690803ed084a252846ac92dda"
+    },
     "estrategista.plano": {
       "version": 4,
       "hash": "ea2fe43915ffb8ab392ce4241ad99367658fe16ed452dec32bd78e9773c8a1b3"
@@ -265,8 +269,8 @@
       "hash": "314611a27967759bfbb946cdeaaf66250a1b6c27f89beb841d79d5cdfdb87a1f"
     },
     "estrategista": {
-      "version": 2,
-      "hash": "5285fec53dd844cbd61cf67953381bc1f26f30e2433418b259d1571effbcbe6a"
+      "version": 3,
+      "hash": "19ce85f5d23da9c7e40310dbef7955dcf1e4123de4d47fe12aa7a9e1e10046ae"
     },
     "lia": {
       "version": 4,

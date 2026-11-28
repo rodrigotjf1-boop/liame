@@ -76,6 +76,9 @@ import { ConversoesLoop } from './conversoes-loop.js';
 import { EstrategistaAgenda } from './estrategista-agenda.js';
 import { EstrategistaLoop } from './estrategista-loop.js';
 import { EstrategistaService } from './estrategista.service.js';
+import { PlanoDeConteudoLoop } from './plano-de-conteudo-loop.js';
+import { PlanoDeConteudoEstrategista } from './plano-de-conteudo.service.js';
+import { ConteudoService } from '../conteudo/conteudo.service.js';
 import { CustoDasPecasService } from '../criativo/custo.service.js';
 import { CriativoLoop } from './criativo-loop.js';
 import { CriativoService } from './criativo.service.js';
@@ -257,6 +260,11 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
     EstrategistaLoop,
     // Os planos agendados (I11b): a pauta de segunda-feira e o plano de 90 dias a cada 12 semanas, como demandas da rotina.
     EstrategistaAgenda,
+    // O calendário do plano de conteúdo (PC5, parte 2): o Estrategista lê o raio-x, os produtos e as datas pelo mesmo
+    // serviço das rotas de Conteúdo.
+    ConteudoService,
+    PlanoDeConteudoEstrategista,
+    PlanoDeConteudoLoop,
     // Pesquisador (A3, I12): lê as páginas que a empresa informa (leitor em quarentena) e sugere para Minha marca.
     PesquisadorService,
     PesquisaLoop,

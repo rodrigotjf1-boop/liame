@@ -6,7 +6,7 @@ import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
 import { APP_CONFIG, type AppConfig } from '../config.js';
 import { contaConectada } from '../connections/conectada.js';
 import { leitorDoPulso, type LeitorDoPulso } from '../connectors/dms/pulso.js';
-import { type AuthContext, currentTx } from '../context/request-context.js';
+import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
@@ -26,6 +26,11 @@ import { situacaoDaLeitura } from '../fotos/do-seu-instagram.service.js';
 
 /** A função do plano de conteúdo (migration 0171): desligada até o dono ligar, por empresa. */
 export const FLAG_DO_PLANO_DE_CONTEUDO = 'plano_conteudo';
+/**
+ * Quem lê: a pessoa da sessão (as rotas) ou a rotina do plano de conteúdo (PC5, parte 2), que lê como quem pediu o
+ * plano, com as vendas (o ranking e os pedidos por hora são números somados). Só estes campos da sessão são usados.
+ */
+export type QuemLe = { tenantId: string | null; userId: string | null; permissions: ReadonlySet<string> };
 /** Quantas legendas do Instagram e fotos de Fotos a procura dos produtos lê (a leitura do Instagram guarda até 50 hoje). */
 const LEGENDAS_LIDAS = 300;
 const FOTOS_LIDAS = 500;
@@ -69,12 +74,12 @@ export class ConteudoService {
     return this.database;
   }
 
-  private quem(auth: AuthContext): { tenantId: string; userId: string } {
+  private quem(auth: QuemLe): { tenantId: string; userId: string | null } {
     if (!auth.tenantId) throw new AppProblem(403, 'sem-empresa-ativa', 'Escolha uma empresa', 'Selecione uma empresa com acesso ativo.');
     return { tenantId: auth.tenantId, userId: auth.userId };
   }
 
-  private ligada(auth: AuthContext, brandId: string): Promise<boolean> {
+  private ligada(auth: QuemLe, brandId: string): Promise<boolean> {
     return this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId: auth.tenantId, userId: auth.userId, brandId }));
   }
 
@@ -105,7 +110,7 @@ export class ConteudoService {
    * O ranking dos produtos da marca (ou de uma loja dela) nas 4 semanas completas até ontem, contra as 4 antes. Sem a
    * função, sem o Regem ou sem `vendas.ver`, só a disponibilidade (o ranking nulo).
    */
-  async produtos(auth: AuthContext, brandId: string, unitId: string | undefined, agora = new Date()): Promise<ContentProductsResponse> {
+  async produtos(auth: QuemLe, brandId: string, unitId: string | undefined, agora = new Date()): Promise<ContentProductsResponse> {
     this.quem(auth);
     const tx = currentTx();
     const marca = await tx.execute<{ id: string }>(sql`select id from liame.brand where id = ${brandId} and archived_at is null`);
@@ -198,7 +203,7 @@ export class ConteudoService {
    * loja e o município, o calendário comercial e os nomes do cardápio); o Pulso depois, sem transação aberta. Sem o Pulso
    * (desligado, sem município ou fora do ar), as datas do Liame valem e `pulse_status` diz por quê.
    */
-  async datas(auth: AuthContext, q: ContentDatesQuery, agora = new Date()): Promise<ContentDatesResponse> {
+  async datas(auth: QuemLe, q: ContentDatesQuery, agora = new Date()): Promise<ContentDatesResponse> {
     const lido = await naTransacaoDaEmpresa(this.banco(), this.quem(auth), async () => {
       const tx = currentTx();
       const marca = await tx.execute<{ id: string }>(sql`select id from liame.brand where id = ${q.brand_id} and archived_at is null`);
@@ -276,7 +281,7 @@ export class ConteudoService {
    * Instagram" guarda, no fuso da loja, e os pedidos da loja por hora (só com `vendas.ver` e o Regem). Só leitura, na
    * transação da requisição; sem a função, sem a conta ou com duas, só a disponibilidade.
    */
-  async raioXDoInstagram(auth: AuthContext, brandId: string, agora = new Date()): Promise<ContentInstagramXrayResponse> {
+  async raioXDoInstagram(auth: QuemLe, brandId: string, agora = new Date()): Promise<ContentInstagramXrayResponse> {
     this.quem(auth);
     const tx = currentTx();
     const marca = await tx.execute<{ id: string }>(sql`select id from liame.brand where id = ${brandId} and archived_at is null`);

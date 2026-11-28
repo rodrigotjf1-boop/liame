@@ -25,6 +25,7 @@ const QUEM_USA: Record<string, string> = {
   conversa_lia: 'LIA',
   explicar_resultados: 'Analista de dados',
   estrategista_plano: 'Estrategista',
+  estrategista_conteudo: 'Estrategista',
   compliance_revisao: 'Compliance',
   pesquisador_pagina: 'Pesquisador',
   criativo_texto: 'Criativo',

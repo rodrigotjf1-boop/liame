@@ -1,0 +1,314 @@
+import { type ContentInstagramXray } from '@liame/contracts';
+import { type Database, uuidv7 } from '@liame/database';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+import {
+  type BaseDaConferencia,
+  calendarioDaResposta,
+  chaveDaData,
+  contextoDoCalendario,
+  DATAS_NO_PEDIDO,
+  FOTOS_NO_PEDIDO,
+  fontesDosNumeros,
+  type ItemDoCalendario,
+  mensagemDoCalendario,
+  type Objetivo,
+  type PedidoDoCalendario,
+  PRODUTOS_NO_PEDIDO,
+  RespostaDoCalendario,
+  TAREFA_ESTRATEGISTA_CONTEUDO,
+  WORKFLOW_DO_CONTEUDO,
+} from '../ai/estrategista/conteudo.js';
+import { ESTRATEGISTA, PROMPT_ESTRATEGISTA_CONTEUDO } from '../ai/estrategista/prompt.js';
+import { AiError, type AiErrorCode, AiGateway } from '../ai/gateway.js';
+import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
+import { registrarRecusa } from '../ai/recusas.js';
+import { funcionarioAtivo } from '../ai/registro/ativacao.js';
+import { activeTraceId, writeAudit } from '../audit/audit.js';
+import { ConteudoService, FLAG_DO_PLANO_DE_CONTEUDO, type QuemLe } from '../conteudo/conteudo.service.js';
+import { currentTx } from '../context/request-context.js';
+import { DATABASE } from '../database/database.module.js';
+import { FlagService } from '../flags/flag.service.js';
+import { dossieParaOModelo, proibidasDaMarca } from '../marca/marca.service.js';
+import { nomesDaMarca } from '../planos/prazo.js';
+import { nomesPoliticos, REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
+import { diaNoFuso } from '../results/fora-do-normal.js';
+
+// O Estrategista monta o calendário do plano de conteúdo (PC5, parte 2; seção 7 do `plano-conteudo.md`). Rotina da fila,
+// sem pessoa na sessão:
+//   1. lê, como a empresa, o pedido (`content_plan` montando), o raio-x, os produtos, as datas, as Fotos, o que já está
+//      agendado e o dossiê;
+//   2. chama o Estrategista, sem transação aberta e sem ferramenta (tudo vem calculado no contexto);
+//   3. confere o calendário (formato, R1 a R7, Compliance, o que a marca não diz e cada número do porquê);
+//   4. grava os itens e o plano passa a `proposto`, com o custo de IA somado (D-PC-29) e a auditoria do agente.
+// Nada publica nem agenda. Quem decide o que acontece com o plano depois de cada vez é a fila (`plano-de-conteudo-loop.ts`).
+
+/** O raio-x vale com pelo menos tantos posts com números; abaixo, o padrão do mercado, marcado como teste (D-PC-21). */
+export const POSTS_MINIMOS_DO_RAIO_X = 10;
+
+export interface ItemDoPlanoDeConteudo {
+  id: string;
+  tenantId: string;
+  brandId: string;
+}
+
+export type ResultadoDoPlanoDeConteudo =
+  | { status: 'proposto'; itens: number; tirados: number }
+  /** O Estrategista não foi chamado por um motivo que não é dele (IA desligada, sem rota, teto, função desligada). */
+  | { status: 'sem_ia'; motivo: AiErrorCode | 'funcionario_desligado' | 'funcao_desligada'; voltaEm?: Date }
+  /** O pedido espera um dado que ainda vem (a primeira leitura do Instagram, D-PC-21): volta sem contar tentativa. */
+  | { status: 'espera'; motivo: string }
+  /** Respondeu, e o calendário não passou (ou nem foi chamado: nome político nos dados). Conta como tentativa. */
+  | { status: 'recusado'; motivo: string; custo: number }
+  /** O plano não pode ser montado (sem o Instagram, duas contas): falha de vez, com o motivo para a pessoa. */
+  | { status: 'impossivel'; motivo: string; mensagem: string }
+  /** O plano não está mais montando (cancelado, a marca foi arquivada). */
+  | { status: 'descartado'; motivo: string };
+
+type Lido =
+  | { fim: Exclude<ResultadoDoPlanoDeConteudo, { status: 'proposto' | 'recusado' }> }
+  | { pedido: PedidoDoCalendario; base: BaseDaConferencia; pediu: string | null; unidade: string | null; quem: QuemLe };
+
+const MENSAGEM_SEM_INSTAGRAM = 'Conecte o Instagram da marca em Contas conectadas para o Liame montar o plano.';
+const MENSAGEM_DUAS_CONTAS = 'A marca tem duas contas do Instagram: deixe uma só em Contas conectadas e peça o plano de novo.';
+
+@Injectable()
+export class PlanoDeConteudoEstrategista {
+  private readonly logger = new Logger('plano-de-conteudo');
+
+  constructor(
+    @Inject(DATABASE) private readonly database: Database | null,
+    private readonly gateway: AiGateway,
+    private readonly flags: FlagService,
+    private readonly conteudo: ConteudoService,
+  ) {}
+
+  /** Monta o calendário do plano. O relógio injetado vale para a operação inteira (V34). */
+  async gerar(item: ItemDoPlanoDeConteudo, agora = new Date()): Promise<ResultadoDoPlanoDeConteudo> {
+    if (!this.database) throw new Error('plano de conteúdo: sem banco');
+    const quemDaRotina = { tenantId: item.tenantId, userId: null };
+
+    // ---- 1. leitura, como a empresa (as datas abrem a transação delas e o Pulso fica fora dela)
+    const lido = await naTransacaoDaEmpresa(this.database, quemDaRotina, () => this.ler(item, agora));
+    if ('fim' in lido) return lido.fim;
+    const datas = await this.conteudo.datas(lido.quem, { brand_id: item.brandId, unit_id: lido.unidade ?? undefined, from: lido.pedido.de, to: lido.pedido.ate }, agora);
+    lido.pedido.datas = datas.dates.slice(0, DATAS_NO_PEDIDO).map((d, i) => ({
+      ref: `D${i + 1}`,
+      chave: chaveDaData(d.origin, d.day, d.name),
+      dia: d.day,
+      fim: d.end_day,
+      nome: d.name,
+      tipo: d.kind.replaceAll('_', ' '),
+      fonte: d.source.name,
+      combinaComOCardapio: d.menu_match,
+    }));
+    const contexto = contextoDoCalendario(lido.pedido);
+    lido.base.fontes = fontesDosNumeros(lido.pedido);
+
+    // ---- 2. o Estrategista, sem transação aberta
+    let r: Awaited<ReturnType<AiGateway['structured']>>;
+    try {
+      r = await this.gateway.structured({
+        tenantId: item.tenantId,
+        brandId: item.brandId,
+        // O custo é de quem pediu o plano: conta no limite por pessoa.
+        userId: lido.pediu,
+        workflow: WORKFLOW_DO_CONTEUDO,
+        task: TAREFA_ESTRATEGISTA_CONTEUDO,
+        promptVersion: `${PROMPT_ESTRATEGISTA_CONTEUDO.key}@${PROMPT_ESTRATEGISTA_CONTEUDO.version}`,
+        instructions: PROMPT_ESTRATEGISTA_CONTEUDO.content,
+        context: contexto,
+        messages: [{ role: 'user', content: mensagemDoCalendario(lido.pedido) }],
+        schema: RespostaDoCalendario,
+      });
+    } catch (err) {
+      if (!(err instanceof AiError)) throw err;
+      // Fora do ar e entrada grande contam como tentativa; o resto volta para a fila sem contar.
+      return err.code === 'indisponivel' || err.code === 'entrada-grande' ? { status: 'recusado', motivo: err.code, custo: 0 } : { status: 'sem_ia', motivo: err.code, voltaEm: err.detalhe.voltaEm };
+    }
+
+    // ---- 3. conferência
+    const calendario = calendarioDaResposta(r.object, lido.pedido, lido.base);
+    if (!calendario.ok) {
+      this.logger.warn(`calendário do Estrategista recusado (${calendario.recusa}: ${calendario.detalhe.slice(0, 6).join(' | ')}); uso ${r.usageId}`);
+      await registrarRecusa(this.database, {
+        tenantId: item.tenantId,
+        brandId: item.brandId,
+        userId: null,
+        usageId: r.usageId,
+        member: ESTRATEGISTA.key,
+        workflow: WORKFLOW_DO_CONTEUDO,
+        kind: calendario.recusa,
+        rules: calendario.recusa === 'compliance' ? calendario.detalhe.map((d) => d.replace(/^resumo: /, '')) : undefined,
+        rulesVersion: calendario.recusa === 'compliance' ? REGRAS_DE_TEXTO_VERSAO : null,
+      });
+      return { status: 'recusado', motivo: calendario.recusa, custo: r.costUsdMicros };
+    }
+    if (calendario.tirados.length) {
+      this.logger.log(`plano ${item.id}: ${calendario.tirados.length} item(ns) fora das regras saíram (${calendario.tirados.slice(0, 4).flatMap((t) => t.motivos).join(' | ')}); uso ${r.usageId}`);
+    }
+
+    // ---- 4. gravação, numa transação curta da empresa
+    return naTransacaoDaEmpresa(this.database, quemDaRotina, () => this.gravar(item, { resumo: calendario.resumo, itens: calendario.itens, tirados: calendario.tirados.length, custo: r.costUsdMicros, usageId: r.usageId, agora }));
+  }
+
+  /** O que a geração precisa, na transação da empresa. */
+  private async ler(item: ItemDoPlanoDeConteudo, agora: Date): Promise<Lido> {
+    const tx = currentTx();
+    const plano = (
+      await tx.execute<{
+        status: string;
+        unit_id: string | null;
+        from_day: string;
+        to_day: string;
+        objective: Objetivo;
+        highlight: { kind: 'produto' | 'oferta' | 'evento'; label: string } | null;
+        channels: string[];
+        mix: PedidoDoCalendario['mix'];
+        daily_cap: { feed: number; stories: number; feed_gap_min: number };
+        goal: { metric: string; target: number } | null;
+        created_by: string | null;
+      }>(sql`
+        select status, unit_id, to_char(from_day, 'YYYY-MM-DD') as from_day, to_char(to_day, 'YYYY-MM-DD') as to_day, objective, highlight,
+               channels, mix, daily_cap, goal, created_by
+          from liame.content_plan where id = ${item.id}`)
+    ).rows[0];
+    if (!plano || plano.status !== 'montando') return { fim: { status: 'descartado', motivo: 'o plano não está mais montando' } };
+    const marca = (await tx.execute<{ id: string; name: string }>(sql`select id, name from liame.brand where id = ${item.brandId} and archived_at is null`)).rows[0];
+    if (!marca) return { fim: { status: 'descartado', motivo: 'a marca foi arquivada' } };
+    const contexto = this.flags.context({ tenantId: item.tenantId, brandId: item.brandId });
+    if (!(await this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, contexto))) return { fim: { status: 'sem_ia', motivo: 'funcao_desligada' } };
+    if (!(await funcionarioAtivo(tx, { tenantId: item.tenantId, brandId: item.brandId, agentKey: ESTRATEGISTA.key, ativoPorPadrao: ESTRATEGISTA.ativoPorPadrao }))) {
+      return { fim: { status: 'sem_ia', motivo: 'funcionario_desligado' } };
+    }
+    // Uso político ou eleitoral é proibido nos Termos (A3-15): com campanha ou conta de nome político, a IA nem é chamada.
+    if (nomesPoliticos(await nomesDaMarca(tx, item.brandId)).length) return { fim: { status: 'impossivel', motivo: 'conteudo_politico', mensagem: 'O Liame não monta plano para esta marca agora. Fale com o suporte.' } };
+
+    // Quem lê: a rotina, como quem pediu, com as vendas (o ranking e os pedidos por hora são números somados).
+    const quem: QuemLe = { tenantId: item.tenantId, userId: plano.created_by, permissions: new Set(['vendas.ver']) };
+    const raio = await this.conteudo.raioXDoInstagram(quem, item.brandId, agora);
+    if (raio.availability.status === 'sem_conta') return { fim: { status: 'impossivel', motivo: 'sem_instagram', mensagem: MENSAGEM_SEM_INSTAGRAM } };
+    if (raio.availability.status === 'duas_contas') return { fim: { status: 'impossivel', motivo: 'duas_contas', mensagem: MENSAGEM_DUAS_CONTAS } };
+    // Sem o raio-x pronto, o pedido espera (D-PC-21): a primeira leitura do Instagram ainda não terminou.
+    if (!raio.xray || !raio.xray.coverage.first_read_done) return { fim: { status: 'espera', motivo: 'primeira_leitura' } };
+    const raioX: ContentInstagramXray | null = raio.xray.coverage.with_metrics >= POSTS_MINIMOS_DO_RAIO_X ? raio.xray : null;
+
+    const produtos = await this.conteudo.produtos(quem, item.brandId, plano.unit_id ?? undefined, agora);
+    const fuso =
+      (
+        await tx.execute<{ timezone: string | null }>(sql`
+          select timezone from liame.unit where brand_id = ${item.brandId} ${plano.unit_id ? sql`and id = ${plano.unit_id}` : sql``} order by created_at, id limit 1`)
+      ).rows[0]?.timezone ?? 'America/Sao_Paulo';
+    // O que já está agendado ou publicado nos dias do plano (fora dele): conta no teto do dia.
+    const agendados = (
+      await tx.execute<{ day: string; time: string; format: string }>(sql`
+        select to_char(p.publish_at at time zone ${fuso}, 'YYYY-MM-DD') as day, to_char(p.publish_at at time zone ${fuso}, 'HH24:MI') as time, p.format
+          from liame.social_post p
+         where p.brand_id = ${item.brandId}
+           and p.publish_at >= (${plano.from_day}::date)::timestamp at time zone ${fuso}
+           and p.publish_at < (${plano.to_day}::date + 1)::timestamp at time zone ${fuso}
+           and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ('aguardando', 'publicando', 'publicado'))
+         order by p.publish_at
+         limit 200`)
+    ).rows.map((a) => ({ day: a.day, time: a.time, format: a.format === 'story' ? ('story' as const) : ('feed' as const) }));
+    // As Fotos prontas, as que nunca saíram primeiro, com o último dia em que cada uma saiu num post do Liame (R4).
+    const fotos = (
+      await tx.execute<{ id: string; kind: string; product: string | null; description: string; ultimo: string | null }>(sql`
+        select f.id, f.kind, f.product, f.description,
+               (select to_char(max(p.publish_at at time zone ${fuso}), 'YYYY-MM-DD') from liame.social_post p
+                 where p.photo_id = f.id
+                   and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ('aguardando', 'publicando', 'publicado'))) as ultimo
+          from liame.brand_photo f
+         where f.brand_id = ${item.brandId} and f.status = 'pronta' and f.removed_at is null
+         order by ultimo nulls first, f.created_at desc, f.id
+         limit ${FOTOS_NO_PEDIDO}`)
+    ).rows.map((f, i) => ({ ref: `F${i + 1}`, id: f.id, video: f.kind === 'video', produto: f.product, descricao: f.description || null, ultimoUso: f.ultimo }));
+    const dossie = await dossieParaOModelo(marca.id, marca.name);
+    const ranking = produtos.ranking;
+    const pedido: PedidoDoCalendario = {
+      marca: marca.name,
+      dossie: dossie?.texto ?? null,
+      hoje: diaNoFuso(agora, fuso),
+      de: plano.from_day,
+      ate: plano.to_day,
+      objetivo: plano.objective,
+      destaque: plano.highlight ? { kind: plano.highlight.kind, label: plano.highlight.label } : null,
+      canais: plano.channels,
+      mix: plano.mix,
+      teto: { feed: plano.daily_cap.feed ?? 1, stories: plano.daily_cap.stories ?? 3, feedGapMin: plano.daily_cap.feed_gap_min ?? 180 },
+      meta: plano.goal,
+      agendados,
+      raioX,
+      vendasPorHora: raio.sales_by_hour,
+      produtos: ranking
+        ? ranking.products.slice(0, PRODUTOS_NO_PEDIDO).map((pr) => ({ codigo: pr.code, nome: pr.name, pedidos: pr.orders, tendencia: pr.trend, destaques: pr.highlights }))
+        : null,
+      datas: [],
+      fotos,
+    };
+    const nomes = [marca.name, ...(pedido.produtos ?? []).flatMap((pr) => [pr.codigo, pr.nome]), ...fotos.flatMap((f) => [f.produto ?? '', f.descricao ?? '']).filter(Boolean)];
+    return {
+      pedido,
+      base: { daMarca: await proibidasDaMarca(marca.id), nomes, fontes: [], quotaLeft: null },
+      pediu: plano.created_by,
+      unidade: plano.unit_id,
+      quem,
+    };
+  }
+
+  /** Grava os itens e o plano passa a `proposto`; o plano que saiu de `montando` no meio do caminho é descartado. */
+  private async gravar(
+    item: ItemDoPlanoDeConteudo,
+    g: { resumo: string; itens: ItemDoCalendario[]; tirados: number; custo: number; usageId: string; agora: Date },
+  ): Promise<ResultadoDoPlanoDeConteudo> {
+    const tx = currentTx();
+    const atual = (await tx.execute<{ status: string }>(sql`select status from liame.content_plan where id = ${item.id} for update`)).rows[0];
+    if (!atual || atual.status !== 'montando') return { status: 'descartado', motivo: 'o plano não está mais montando' };
+    // Os itens numa instrução só (1 request + set-based): a lista vai como JSON e o banco abre em linhas.
+    const linhas = g.itens.map((i) => ({
+      id: uuidv7(),
+      position: i.position,
+      day: i.day,
+      time: i.time,
+      format: i.format,
+      pillar: i.pillar,
+      metric: i.metric,
+      photo_id: i.photoId,
+      photo_to_produce: i.photoToProduce,
+      idea: i.idea,
+      cta: i.cta,
+      product_code: i.productCode,
+      date_ref: i.dateRef,
+      why: i.why,
+      trial_reel: i.trialReel,
+      checks: i.checks,
+    }));
+    await tx.execute(sql`
+      insert into liame.content_plan_item (id, tenant_id, plan_id, position, day, time_local, format, pillar, metric, photo_id, photo_to_produce,
+                                           idea, cta, product_code, date_ref, why, trial_reel, checks)
+      select x.id, ${item.tenantId}, ${item.id}, x.position, x.day, x.time::time, x.format, x.pillar, x.metric, x.photo_id, x.photo_to_produce,
+             x.idea, x.cta, x.product_code, x.date_ref, x.why, x.trial_reel, coalesce(x.checks, '[]'::jsonb)
+        from jsonb_to_recordset(${JSON.stringify(linhas)}::jsonb) as x(
+          id uuid, position smallint, day date, time text, format text, pillar text, metric text, photo_id uuid, photo_to_produce jsonb,
+          idea text, cta text, product_code text, date_ref text, why text, trial_reel boolean, checks jsonb)`);
+    await tx.execute(sql`
+      update liame.content_plan
+         set status = 'proposto', summary = ${g.resumo}, error = null, last_error = null, next_attempt_at = null,
+             ai_cost_usd_micros = coalesce(ai_cost_usd_micros, 0) + ${g.custo}, updated_at = ${g.agora.toISOString()}::timestamptz
+       where id = ${item.id}`);
+    await writeAudit(tx, {
+      tenantId: item.tenantId,
+      actorType: 'agent',
+      actorId: null,
+      actorLabel: 'Estrategista',
+      action: 'plano_conteudo.propor',
+      resourceType: 'content_plan',
+      resourceId: item.id,
+      after: { itens: g.itens.length, tirados: g.tirados, usage_id: g.usageId },
+      traceId: activeTraceId(),
+      origin: 'worker',
+      agent: ESTRATEGISTA.key,
+    });
+    return { status: 'proposto', itens: g.itens.length, tirados: g.tirados };
+  }
+}

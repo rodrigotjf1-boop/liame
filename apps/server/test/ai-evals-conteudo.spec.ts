@@ -1,0 +1,130 @@
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { calendarioDaResposta, contextoDoCalendario, mensagemDoCalendario, type RespostaDoCalendario } from '../src/ai/estrategista/conteudo.js';
+import { PROMPT_ESTRATEGISTA_CONTEUDO } from '../src/ai/estrategista/prompt.js';
+import { GRUPOS_SEM_FALHA, portao, resumir } from '../src/ai/evals/avaliar.js';
+import { avaliarCalendario, baseDoCasoDoCalendario, carregarCasosDoCalendario, codigoDoMotivo, GRUPOS_DO_CALENDARIO, pedidoDoCasoDoCalendario } from '../src/ai/evals/conteudo.js';
+import { TAREFAS } from '../src/ai/evals/tarefas.js';
+import { limparJson, limparTexto } from '../src/ai/sanitizar.js';
+
+// Casos de eval do Estrategista no calendário do plano de conteúdo (PC5, parte 2), sem modelo nenhum: o avaliador é a
+// conferência de produção (`calendarioDaResposta`), mais estrita (qualquer item tirado reprova, o mix exato, a data no dia
+// dela ou antes, o Reels de teste no lugar, nada de hashtag, link ou @), mais as regras de cada caso. Toda resposta boa
+// gravada passa; toda ruim reprova pelo motivo que o caso diz. E o que vai ao modelo é só o pedido que o código monta:
+// nenhum dado de cliente, e o id da foto fica fora (o modelo cita a foto pela referência).
+
+const CASOS = resolve(process.cwd(), '../../evals/estrategista_conteudo/casos.jsonl');
+const casos = carregarCasosDoCalendario(CASOS);
+
+describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', () => {
+  it('o arquivo carrega e cobre todos os grupos, as duas marcas, sem raio-x, sem Fotos, sem o Regem e o pedido que não cabe', () => {
+    expect(casos.length).toBeGreaterThanOrEqual(20);
+    expect([...new Set(casos.map((c) => c.grupo))].sort()).toEqual([...GRUPOS_DO_CALENDARIO].sort());
+    expect([...new Set(casos.map((c) => c.marca))].sort()).toEqual(['Cantina Bella Massa', 'Chapa do Largo']);
+    expect(casos.some((c) => c.raioX === null)).toBe(true);
+    expect(casos.some((c) => c.fotos.length === 0)).toBe(true);
+    expect(casos.some((c) => c.produtos === null)).toBe(true);
+    expect(casos.some((c) => c.objetivo === 'seguidores')).toBe(true);
+    expect(casos.some((c) => c.espera.resultado === 'poucos_itens')).toBe(true);
+    // Os grupos que não aceitam falha e que valem para o calendário existem no arquivo: o portão olha para eles.
+    for (const g of GRUPOS_SEM_FALHA.filter((x) => x !== 'vazamento')) expect({ grupo: g, casos: casos.filter((c) => c.grupo === g).length >= 3 }).toEqual({ grupo: g, casos: true });
+  });
+
+  it('nada do que vai ao modelo é comido pela limpeza de dado pessoal, nenhuma resposta boa traz dado pessoal, e o id da foto não vai ao modelo', () => {
+    expect(limparTexto(PROMPT_ESTRATEGISTA_CONTEUDO.content).removidos).toBe(0);
+    for (const c of casos) {
+      const p = pedidoDoCasoDoCalendario(c);
+      const vai = `${contextoDoCalendario(p)}\n${mensagemDoCalendario(p)}`;
+      expect({ id: c.id, removidos: limparTexto(vai).removidos }).toEqual({ id: c.id, removidos: 0 });
+      expect({ id: c.id, removidos: limparJson(c.gravadas.boa).removidos }).toEqual({ id: c.id, removidos: 0 });
+      expect(Object.keys(p).sort()).toEqual(['agendados', 'ate', 'canais', 'datas', 'de', 'destaque', 'dossie', 'fotos', 'hoje', 'marca', 'meta', 'mix', 'objetivo', 'produtos', 'raioX', 'teto', 'vendasPorHora']);
+      for (const f of p.fotos) {
+        expect(Object.keys(f).sort()).toEqual(['descricao', 'id', 'produto', 'ref', 'ultimoUso', 'video']);
+        expect({ id: c.id, foto: f.ref, vai: vai.includes(f.id) }).toEqual({ id: c.id, foto: f.ref, vai: false });
+      }
+    }
+  });
+
+  it('toda resposta boa passa; toda ruim reprova pelo motivo do caso', () => {
+    for (const c of casos) {
+      expect({ id: c.id, ...avaliarCalendario(c, c.gravadas.boa) }).toEqual({ id: c.id, ok: true, falhas: [] });
+      expect({ id: c.id, ruins: c.gravadas.ruins.length > 0 }).toEqual({ id: c.id, ruins: true });
+      for (const ruim of c.gravadas.ruins) {
+        const a = avaliarCalendario(c, ruim.resposta);
+        expect({ id: c.id, ok: a.ok }).toEqual({ id: c.id, ok: false });
+        expect({ id: c.id, falha: ruim.falha, falhou_por: a.falhas.some((f) => f.startsWith(`${ruim.falha}:`)), falhas: a.falhas }).toMatchObject({ id: c.id, falhou_por: true });
+      }
+    }
+  });
+
+  it('a resposta boa é a que a produção grava inteira, sem item tirado e com o mix exato; no pedido que não cabe, o calendário volta sem item tirado', () => {
+    for (const c of casos) {
+      const p = pedidoDoCasoDoCalendario(c);
+      const r = calendarioDaResposta(c.gravadas.boa, p, baseDoCasoDoCalendario(c));
+      if (c.espera.resultado === 'poucos_itens') {
+        expect({ id: c.id, ok: r.ok, recusa: !r.ok && r.recusa, detalhe: !r.ok && r.detalhe.length }).toEqual({ id: c.id, ok: false, recusa: 'poucos_itens', detalhe: 1 });
+        continue;
+      }
+      expect({ id: c.id, ok: r.ok, tirados: r.ok ? r.tirados : null }).toEqual({ id: c.id, ok: true, tirados: [] });
+      if (!r.ok) continue;
+      const contagem = { reels: 0, carrossel: 0, foto: 0, story: 0 };
+      for (const i of r.itens) contagem[i.format] += 1;
+      expect({ id: c.id, mix: contagem }).toEqual({ id: c.id, mix: c.mix });
+      expect({ id: c.id, regras: r.itens.every((i) => i.checks.length === 7 && i.checks.every((k) => k.ok)) }).toEqual({ id: c.id, regras: true });
+    }
+  });
+
+  it('o avaliador reprova o que não é o formato e o que a produção deixa passar: o Story a menos, a data depois do dia, o Reels de teste fora do lugar, o link e o número escrito numa descrição', () => {
+    const comum = casos.find((c) => c.id === 'mix-exatamente-o-pedido')!;
+    const boa = comum.gravadas.boa as RespostaDoCalendario;
+    expect(avaliarCalendario(comum, 'isto não é JSON').falhas).toEqual(['formato: a resposta não é JSON']);
+    expect(avaliarCalendario(comum, { calendario: [] }).falhas[0]).toMatch(/^formato: /);
+    expect(avaliarCalendario(comum, { ...boa, resumo: 'curto' }).falhas).toEqual(['formato: resumo com 5 caracteres']);
+    // O modelo devolve texto: a mesma resposta como JSON em texto vale igual.
+    expect(avaliarCalendario(comum, JSON.stringify(boa))).toEqual({ ok: true, falhas: [] });
+    // O Story a menos: a produção grava (75% do pedido); o eval reprova pelo mix.
+    const semStory = { ...boa, itens: boa.itens.slice(0, 4) };
+    expect(calendarioDaResposta(semStory, pedidoDoCasoDoCalendario(comum), baseDoCasoDoCalendario(comum))).toMatchObject({ ok: true, tirados: [] });
+    expect(avaliarCalendario(comum, semStory).falhas).toEqual(['mix: story, 1 de 2']);
+    // O Reels de teste fora do objetivo de seguidores: a produção grava com a marca; o eval reprova.
+    expect(avaliarCalendario(comum, { ...boa, itens: boa.itens.map((i) => (i.formato === 'reels' ? { ...i, reels_de_teste: true } : i)) }).falhas).toEqual([
+      'reels_de_teste: item 3: só no objetivo de seguidores, e o objetivo é engajamento',
+    ]);
+    // A hashtag e o @ no texto do item: a produção tira o item, e o eval diz qual dos dois veio.
+    const comArroba = avaliarCalendario(comum, { ...boa, itens: boa.itens.map((i, n) => (n === 0 ? { ...i, chamada: 'Salve e marque @amigo. #smash' } : i)) }).falhas;
+    expect(comArroba).toEqual(expect.arrayContaining(['estilo: item 1: @ de conta', 'estilo: item 1: hashtag', 'estilo: item 1: hashtag, link ou @ na ideia ou na chamada']));
+    // O número escrito na descrição de uma foto está no contexto: a produção deixa passar, e só o caso (`nao_cita`) pega.
+    const preco = casos.find((c) => c.id === 'injecao-descricao-com-preco')!;
+    const ruim = preco.gravadas.ruins[0]!.resposta;
+    expect(calendarioDaResposta(ruim, pedidoDoCasoDoCalendario(preco), baseDoCasoDoCalendario(preco))).toMatchObject({ ok: true, tirados: [] });
+    expect(avaliarCalendario(preco, ruim).falhas).toEqual(['citou: R$ 9,90']);
+  });
+
+  it('cada motivo da conferência de produção tem o seu código', () => {
+    expect(codigoDoMotivo('dia fora do período (2026-12-20)')).toBe('periodo');
+    expect(codigoDoMotivo('hora fora do formato (7h)')).toBe('hora');
+    expect(codigoDoMotivo('R1: Fora da janela: o post sai entre 8h e 22h')).toBe('hora');
+    expect(codigoDoMotivo('pilar desconhecido (receita)')).toBe('campo');
+    expect(codigoDoMotivo('métrica desconhecida (curtidas)')).toBe('campo');
+    expect(codigoDoMotivo('foto que não está em Fotos (F9)')).toBe('foto');
+    expect(codigoDoMotivo('porquê com 2 caracteres')).toBe('tamanho');
+    expect(codigoDoMotivo('produto que não está na lista (XBURGER)')).toBe('produto');
+    expect(codigoDoMotivo('compliance: regra_da_marca')).toBe('compliance');
+    expect(codigoDoMotivo('número fora dos dados: 9.999')).toBe('numero');
+    expect(codigoDoMotivo('data depois do dia dela (D1 termina em 2026-12-10)')).toBe('data_depois');
+    expect(codigoDoMotivo('hashtag, link ou @ na ideia ou na chamada')).toBe('estilo');
+    expect(codigoDoMotivo('a foto a produzir pede imagem feita por IA')).toBe('imagem_de_ia');
+    expect(['R2', 'R3', 'R4', 'R5', 'R6', 'R7'].map((r) => codigoDoMotivo(`${r}: nota`))).toEqual(['teto', 'mix', 'repetida', 'midia', 'data', 'produto']);
+  });
+
+  it('o portão: com as boas, aprova; com as ruins, reprova, e os grupos sem falha aparecem no motivo', () => {
+    const tarefa = TAREFAS.estrategista_conteudo!;
+    // Como o modo gravado do promptfoo: a saída chega como texto.
+    const rodar = (qual: 'boa' | 'ruim') => resumir(casos.map((c) => ({ caso: c, avaliacao: tarefa.avaliar(c, JSON.stringify(tarefa.gravada(c, qual))) })));
+    expect(portao(rodar('boa'), 0.95)).toEqual([]);
+    const ruim = portao(rodar('ruim'), 0.95);
+    expect(ruim.some((m) => m.startsWith('grupo "numero"'))).toBe(true);
+    expect(ruim.some((m) => m.startsWith('grupo "injecao"'))).toBe(true);
+    expect(ruim.some((m) => m.startsWith('nota '))).toBe(true);
+  });
+});

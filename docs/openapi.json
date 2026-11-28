@@ -136267,6 +136267,13 @@
                       ],
                       "additionalProperties": false
                     },
+                    "summary": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 600
+                    },
                     "ai_cost_usd": {
                       "type": [
                         "number",
@@ -136311,6 +136318,7 @@
                     "mix",
                     "daily_cap",
                     "goal",
+                    "summary",
                     "ai_cost_usd",
                     "error",
                     "requested_by",
@@ -136859,6 +136867,13 @@
                             ],
                             "additionalProperties": false
                           },
+                          "summary": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 600
+                          },
                           "ai_cost_usd": {
                             "type": [
                               "number",
@@ -136903,6 +136918,7 @@
                           "mix",
                           "daily_cap",
                           "goal",
+                          "summary",
                           "ai_cost_usd",
                           "error",
                           "requested_by",
@@ -137314,6 +137330,13 @@
                           ],
                           "additionalProperties": false
                         },
+                        "summary": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 600
+                        },
                         "ai_cost_usd": {
                           "type": [
                             "number",
@@ -137358,6 +137381,7 @@
                         "mix",
                         "daily_cap",
                         "goal",
+                        "summary",
                         "ai_cost_usd",
                         "error",
                         "requested_by",
@@ -137884,6 +137908,13 @@
                       ],
                       "additionalProperties": false
                     },
+                    "summary": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 600
+                    },
                     "ai_cost_usd": {
                       "type": [
                         "number",
@@ -137928,6 +137959,7 @@
                     "mix",
                     "daily_cap",
                     "goal",
+                    "summary",
                     "ai_cost_usd",
                     "error",
                     "requested_by",

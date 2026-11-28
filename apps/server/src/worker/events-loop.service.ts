@@ -28,6 +28,7 @@ import { DirectAutomaticoLoop } from './direct-automatico.js';
 import { CortesDoSocialLoop } from './cortes-do-social.js';
 import { EstrategistaAgenda, MARCAS_POR_VOLTA } from './estrategista-agenda.js';
 import { EstrategistaLoop } from './estrategista-loop.js';
+import { PlanoDeConteudoLoop } from './plano-de-conteudo-loop.js';
 import { PedidosNoDestino } from './pedidos-no-destino.js';
 import { PedidosQueEsperam } from './pedidos-que-esperam.js';
 import { PerfilLoop } from './perfil-loop.js';
@@ -90,6 +91,7 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
     private readonly propriedadePelaDms: PropriedadePelaDmsRotina,
     private readonly estrategista: EstrategistaLoop,
     private readonly agenda: EstrategistaAgenda,
+    private readonly planoDeConteudo: PlanoDeConteudoLoop,
     private readonly pesquisa: PesquisaLoop,
     private readonly criativo: CriativoLoop,
     private readonly conferencia: ConferenciaDoGasto,
@@ -165,6 +167,8 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
       this.loop('estrategista', 3, 60_000, async (n) => (await this.estrategista.executarLote(n)).length),
       // A rotina de segunda passa por todas as marcas devidas numa volta; repete em 10 minutos.
       this.loop('estrategista-agenda', MARCAS_POR_VOLTA, 600_000, async () => (await this.agenda.agendarLote()).length),
+      // O calendário do plano de conteúdo (PC5, parte 2): a fila dos planos montando, a cada minuto.
+      this.loop('plano-de-conteudo', 2, 60_000, async (n) => (await this.planoDeConteudo.executarLote(n)).length),
       this.loop('pesquisa', 3, 30_000, async (n) => (await this.pesquisa.executarLote(n)).length),
       // Quem pediu as peças está esperando: a fila do Criativo é olhada a cada 5 segundos.
       this.loop('criativo', 3, 5_000, async (n) => (await this.criativo.executarLote(n)).length),

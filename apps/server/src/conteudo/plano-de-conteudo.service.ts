@@ -35,6 +35,7 @@ type LinhaDoPlano = {
   mix: ContentPlan['mix'];
   daily_cap: ContentPlan['daily_cap'];
   goal: ContentPlan['goal'];
+  summary: string | null;
   ai_cost_usd_micros: string | number | null;
   error: string | null;
   requested_by: string | null;
@@ -48,7 +49,7 @@ function problema(status: number, codigo: string, titulo: string, detalhe: strin
 
 const COLUNAS = sql`
   p.id, p.brand_id, p.unit_id, p.status, to_char(p.from_day, 'YYYY-MM-DD') as from_day, to_char(p.to_day, 'YYYY-MM-DD') as to_day,
-  p.objective, p.highlight, p.channels, p.mix, p.daily_cap, p.goal, p.ai_cost_usd_micros::text as ai_cost_usd_micros, p.error,
+  p.objective, p.highlight, p.channels, p.mix, p.daily_cap, p.goal, p.summary, p.ai_cost_usd_micros::text as ai_cost_usd_micros, p.error,
   u.name as requested_by, p.approved_at, p.created_at`;
 
 function paraResposta(l: LinhaDoPlano): ContentPlan {
@@ -65,6 +66,7 @@ function paraResposta(l: LinhaDoPlano): ContentPlan {
     mix: l.mix,
     daily_cap: { ...TETO_PADRAO, ...l.daily_cap },
     goal: l.goal,
+    summary: l.summary,
     ai_cost_usd: l.ai_cost_usd_micros === null ? null : Number(l.ai_cost_usd_micros) / 1_000_000,
     error: l.error,
     requested_by: l.requested_by,
