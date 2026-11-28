@@ -1354,6 +1354,15 @@ A W3, parte 4 (o fim da assinatura), foi aprovada pelo dono em 03/11/2026, como 
 
 ## Plano de conteúdo (`plano-conteudo.md`, aprovado em 28/11/2026)
 
+**PC1, parte 1: a leitura do raio-x do Instagram (28/11/2026; sem migration; a função `plano_conteudo` segue desligada; D-PC-6).** É a leitura de "Do seu Instagram" (a rotina `do-seu-instagram` do worker) ampliada.
+- **Com a função `plano_conteudo`:** a lista pagina (`after`, só com o `next` da Meta) até 300 publicações ou 12 meses, o que vier primeiro. A falha de qualquer página derruba a leitura inteira, porque gravar meia lista apagaria do banco as publicações das páginas que não vieram. Sem a função, a leitura é a de antes: a página das 50 mais novas.
+- **Os números:** até 60 por volta, as mais novas primeiro. Com números ainda por ler, a volta seguinte vem em 1 hora, e a primeira leitura de uma conta grande termina em poucas voltas sem estourar a cota da Meta.
+- **A regra de reler** ganhou um mínimo de 20 horas desde a última leitura. Sem ele, as voltas de hora em hora gastariam o teto relendo as mais novas, e as antigas nunca seriam lidas. As voltas diárias de antes seguem iguais.
+- **A rota de Fotos** ("Do seu Instagram") mostra as 50 mais novas, como sempre; o banco guarda até 300 para o raio-x.
+- **Política 6.1:** a leitura até 300 ou 12 meses com o plano de conteúdo ligado (README jurídico, 28/11/2026).
+- **Testes:** `test/do-seu-instagram.spec.ts` e `test/db/do-seu-instagram.spec.ts`. O Instagram simulado passou a paginar.
+- **A seguir:** a parte 2, os números do raio-x (§5.1) numa rota; a parte 3, a página Minha marca › Raio-x do Instagram (P48, D-PC-30).
+
 **Os protótipos P47, P48 e P49 aprovados, e o ranking ajustado pela D-PC-35 (28/11/2026; sem migration).** O dono aprovou os três protótipos ("aprovados"), com as decisões D-PC-19 a D-PC-49 como recomendadas, registradas no §10 do plano.
 - **Onde ficam:** `mockups/prototipo-plano-conteudo.html` (P47, Planejar conteúdo na Agenda, 29 estados) e `mockups/prototipo-raio-x-biblioteca.html` (P48, o raio-x do Instagram e a biblioteca, 27 estados). O P49 (o Mister com o marketing) vai ao Regem, com o plano da PC11.
 - **O ajuste da D-PC-35:** "apareceu" passa a ser só a legenda de um post; a foto etiquetada que saiu em post entra com a PC3. A foto que só está em Fotos fica como informação (`seen.photos`), sem tirar o destaque "vende bem e nunca apareceu".

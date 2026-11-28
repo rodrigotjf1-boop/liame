@@ -10,8 +10,15 @@ import { METRICAS_DO_INSTAGRAM, type NumerosDoPost, numerosDoInstagram } from '.
 import {
   CAMPOS_DA_LISTA,
   DATASET_DO_INSTAGRAM,
+  ESPERA_COM_NUMEROS_PENDENTES_MIN,
   esperaDaFalhaDoInstagram,
+  inicioDoRaioX,
   INTERVALO_DO_INSTAGRAM_MIN,
+  juntarPagina,
+  NUMEROS_POR_VOLTA,
+  PAGINAS_DA_LISTA_MAX,
+  proximaPagina,
+  PUBLICACOES_DO_RAIO_X,
   type PublicacaoDoInstagram,
   publicacoesDaLista,
   releDosNumeros,
@@ -36,6 +43,8 @@ export type DependenciasDoInstagram = {
   versao: (capacidade: 'instagram_media' | 'instagram_insights') => Promise<string>;
   /** As funções da empresa que a leitura exige (`fotos` e `videos`), conferidas na vez. */
   ligadas: (tenantId: string, brandId: string) => Promise<boolean>;
+  /** A função do plano de conteúdo (`plano_conteudo`): com ela, a leitura do raio-x (até 300 publicações ou 12 meses; D-PC-6). */
+  raioX: (tenantId: string, brandId: string) => Promise<boolean>;
 };
 
 /** Como terminou a vez de uma conta. */
@@ -105,11 +114,12 @@ export class SincronizadorDoInstagram {
         await this.adiar(tx, contaId, tenantId, { ...cursor, proxima: depois(24 * 3_600_000) }, agora);
         return { situacao: 'desligada' as const };
       }
+      const raioX = await this.deps.raioX(tenantId, conta.brand_id);
       const token = await this.token(tx, conta.segredo);
       const guardadas = (
         await tx.execute<LinhaGuardada>(sql`select media_id, published_at, metrics_read_at from liame.instagram_media where connected_account_id = ${contaId}`)
       ).rows;
-      return { situacao: 'ler' as const, conta, cursor, token, guardadas };
+      return { situacao: 'ler' as const, conta, cursor, token, guardadas, raioX };
     }).catch(async (err: unknown) => {
       if (!(err instanceof ErroConector)) throw err;
       // O token que não está mais no cofre: como a autorização revogada.
@@ -118,16 +128,28 @@ export class SincronizadorDoInstagram {
     });
     if (inicio.situacao === 'ignorada' || inicio.situacao === 'desligada') return { conta: contaId, status: inicio.situacao };
     if (inicio.situacao === 'falhou') return { conta: contaId, status: inicio.erro.tipo === 'permissao' ? 'sem_permissao' : 'falhou', erro: inicio.erro.message };
-    const { conta, cursor, token, guardadas } = inicio;
+    const { conta, cursor, token, guardadas, raioX } = inicio;
 
-    // 2. A lista, sem transação aberta.
-    let lista: PublicacaoDoInstagram[];
+    // 2. A lista, sem transação aberta. Sem o raio-x, a página das 50 mais novas; com ele (D-PC-6), as páginas seguintes até
+    // 300 publicações ou 12 meses. A falha de qualquer página derruba a leitura inteira: gravar uma lista pela metade
+    // apagaria do banco as publicações das páginas que não vieram.
+    const lista: PublicacaoDoInstagram[] = [];
     try {
-      const corpo = await this.chamar(conta.external_id, token, await this.deps.versao('instagram_media'), `${conta.external_id}/media`, 'instagram_media', {
-        fields: CAMPOS_DA_LISTA,
-        limit: String(INSTAGRAM_MEDIA_LIMIT),
-      });
-      lista = publicacoesDaLista(corpo);
+      const versaoDaLista = await this.deps.versao('instagram_media');
+      const teto = raioX ? PUBLICACOES_DO_RAIO_X : INSTAGRAM_MEDIA_LIMIT;
+      const desde = raioX ? inicioDoRaioX(agora) : null;
+      let depoisDe: string | null = null;
+      for (let pagina = 0; pagina < PAGINAS_DA_LISTA_MAX; pagina++) {
+        const corpo = await this.chamar(conta.external_id, token, versaoDaLista, `${conta.external_id}/media`, 'instagram_media', {
+          fields: CAMPOS_DA_LISTA,
+          limit: String(INSTAGRAM_MEDIA_LIMIT),
+          ...(depoisDe ? { after: depoisDe } : {}),
+        });
+        const parar = juntarPagina(lista, publicacoesDaLista(corpo), teto, desde);
+        if (parar || !raioX) break;
+        depoisDe = proximaPagina(corpo);
+        if (!depoisDe) break;
+      }
     } catch (err) {
       if (!(err instanceof ErroConector)) throw err;
       this.logger.warn(`conta ${contaId}: a lista do Instagram não veio (${err.tipo}): ${err.message}`);
@@ -141,9 +163,16 @@ export class SincronizadorDoInstagram {
     const lidasAntes = new Map(guardadas.map((g) => [g.media_id, g.metrics_read_at ? iso(g.metrics_read_at) : null]));
     const numeros = new Map<string, NumerosDoPost | null>();
     let semPermissaoDosNumeros = false;
+    // Até 60 números por volta (as mais novas primeiro, que se releem todo dia): o que sobrar fica para a volta de daqui a
+    // 1 hora, e a primeira leitura de uma conta grande termina em poucas voltas sem estourar a cota da Meta.
+    let pendentes = false;
     const versaoDosNumeros = await this.deps.versao('instagram_insights');
     for (const p of lista) {
       if (!releDosNumeros(p.published_at, lidasAntes.get(p.media_id) ?? null, agora)) continue;
+      if (numeros.size >= NUMEROS_POR_VOLTA) {
+        pendentes = true;
+        break;
+      }
       try {
         const corpo = await this.chamar(conta.external_id, token, versaoDosNumeros, `${p.media_id}/insights`, 'instagram_insights', { metric: METRICAS_DO_INSTAGRAM.join(',') });
         numeros.set(p.media_id, numerosDoInstagram(corpo));
@@ -179,7 +208,8 @@ export class SincronizadorDoInstagram {
     });
     await withTenant(db, tenantId, async (tx) => {
       await this.gravar(tx, contaId, tenantId, conta.brand_id, linhas, agora);
-      const proximo: CursorDoInstagram = { proxima: depois(INTERVALO_DO_INSTAGRAM_MIN * 60_000), falhas_seguidas: 0, ...(semPermissaoDosNumeros ? { numeros: 'sem_permissao' } : {}) };
+      const espera = pendentes && !semPermissaoDosNumeros ? ESPERA_COM_NUMEROS_PENDENTES_MIN : INTERVALO_DO_INSTAGRAM_MIN;
+      const proximo: CursorDoInstagram = { proxima: depois(espera * 60_000), falhas_seguidas: 0, ...(semPermissaoDosNumeros ? { numeros: 'sem_permissao' } : {}) };
       await this.marcar(tx, contaId, tenantId, { sucesso: true, erro: null, cursor: proximo }, agora);
     });
     return { conta: contaId, status: 'ok', publicacoes: linhas.length, numeros: [...numeros.values()].filter(Boolean).length };

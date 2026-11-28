@@ -155,6 +155,58 @@ describe.skipIf(!hasDb)('"Do seu Instagram": a leitura e a rota (A6 · Z10, part
     expect(await rota(e)).toMatchObject({ situation: 'sem_conta', items: [] });
   }, 120_000);
 
+  it('o raio-x do plano de conteúdo (D-PC-6): pagina até 12 meses, lê 60 números por volta com a seguinte em 1 hora, e a rota mostra as 50 mais novas', async () => {
+    const e = await empresa('Casa Brasa Do Raio-X');
+    const conta = e.instagram!.externo;
+    // 130 publicações nos últimos dias e 2 de mais de 12 meses (ficam de fora): três páginas de 50 até a data.
+    const recentes: string[] = [];
+    for (let h = 1; h <= 130; h++) recentes.push(ig.publicadoForaDoLiame(conta, { caption: `Post ${h}`, horas: h, like_count: h, comments_count: 0 }));
+    ig.publicadoForaDoLiame(conta, { caption: 'Do ano passado', horas: 400 * 24 });
+    ig.publicadoForaDoLiame(conta, { caption: 'Do ano retrasado', horas: 800 * 24 });
+    for (const id of recentes) ig.numeros.set(id, numerosDoIg(100, 80, 1, 1));
+
+    // Sem a função `plano_conteudo`: a leitura de antes, só a página das 50 mais novas.
+    const agora = new Date();
+    expect(await ler(e, agora)).toEqual([{ conta: e.instagram!.id, status: 'ok', publicacoes: 50, numeros: 50 }]);
+    expect(ig.paginasDaLista).toEqual([0]);
+
+    // Com a função: as páginas até a data (0, 50 e 100: a terceira traz as 30 que faltam e as 2 antigas, que param a
+    // leitura), e até 60 números por volta, com a volta seguinte em 1 hora.
+    await ligarFlagDaEmpresa(api, 'plano_conteudo', e.tenantId, true);
+    try {
+      ig.normalizar();
+      const depois = new Date(agora.getTime() + DIA_MS + 60_000);
+      // As 50 mais novas foram lidas há 24 horas: entram de novo (recentes), e o teto de 60 pega mais 10 das que faltam.
+      expect(await ler(e, depois)).toEqual([{ conta: e.instagram!.id, status: 'ok', publicacoes: 130, numeros: 60 }]);
+      expect(ig.paginasDaLista).toEqual([0, 50, 100]);
+      expect(new Date(String((await estado(e.instagram!.id))!.cursor.proxima)).getTime()).toBe(depois.getTime() + HORA_MS);
+      const guardadas = await ownerQuery<{ n: number; lidas: number }>(
+        `select count(*)::int as n, count(metrics_read_at)::int as lidas from liame.instagram_media where connected_account_id = $1`,
+        [e.instagram!.id],
+      );
+      expect(guardadas[0]).toEqual({ n: 130, lidas: 60 });
+
+      // Uma hora depois: as lidas há menos de 20 horas não se releem; os 60 números vão para as que faltam.
+      ig.normalizar();
+      const umaHora = new Date(depois.getTime() + HORA_MS);
+      expect(await ler(e, umaHora)).toEqual([{ conta: e.instagram!.id, status: 'ok', publicacoes: 130, numeros: 60 }]);
+      // Mais uma: as 10 que faltam; sem pendência, a seguinte volta a ser no dia seguinte.
+      ig.normalizar();
+      const duasHoras = new Date(umaHora.getTime() + HORA_MS);
+      expect(await ler(e, duasHoras)).toEqual([{ conta: e.instagram!.id, status: 'ok', publicacoes: 130, numeros: 10 }]);
+      expect(new Date(String((await estado(e.instagram!.id))!.cursor.proxima)).getTime()).toBe(duasHoras.getTime() + DIA_MS);
+      const todas = await ownerQuery<{ lidas: number }>(`select count(metrics_read_at)::int as lidas from liame.instagram_media where connected_account_id = $1`, [e.instagram!.id]);
+      expect(todas[0]!.lidas).toBe(130);
+
+      // A rota de Fotos mostra as 50 mais novas, como sempre.
+      const r = await rota(e);
+      expect(r.items).toHaveLength(50);
+      expect(new Set(r.items.map((x) => x.id))).toEqual(new Set(recentes.slice(0, 50)));
+    } finally {
+      await ligarFlagDaEmpresa(api, 'plano_conteudo', e.tenantId, false);
+    }
+  }, 180_000);
+
   it('as funções desligadas: a conta espera um dia, sem chamar a Meta, e a rota diz "desligada"', async () => {
     const e = await empresa('Casa Brasa Instagram Desligado');
     ig.publicadoForaDoLiame(e.instagram!.externo, { caption: 'Combo' });
