@@ -348,6 +348,17 @@ export {
   ContentInstagramXray,
   ContentInstagramXrayQuery,
   ContentInstagramXrayResponse,
+  CONTENT_FORMATS,
+  CONTENT_PLAN_CHANNELS,
+  CONTENT_PLAN_MAX_DAYS,
+  CONTENT_PLAN_OBJECTIVES,
+  ContentPlan,
+  ContentPlanCheck,
+  ContentPlanDetailResponse,
+  ContentPlanItem,
+  ContentPlansQuery,
+  ContentPlansResponse,
+  CreateContentPlanRequest,
   ContentTrend,
 } from './conteudo.js';
 export {

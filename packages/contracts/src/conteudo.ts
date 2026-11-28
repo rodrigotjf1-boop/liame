@@ -256,3 +256,114 @@ export const ContentInstagramXrayResponse = z.strictObject({
   generated_at: z.string(),
 });
 export type ContentInstagramXrayResponse = z.infer<typeof ContentInstagramXrayResponse>;
+
+// PC5, parte 1: o plano de conteúdo (seção 2 e 7; P47; D-PC-4, D-PC-15 e D-PC-19 a D-PC-29). A pessoa pede um plano de
+// uma semana a 31 dias; o Estrategista monta o calendário (parte 2); a pessoa aprova o calendário com um clique (D-PC-22) e
+// as peças por semana (parte 3). Nada publica nem gasta por aqui. Sob a função `plano_conteudo`.
+
+export const CONTENT_PLAN_OBJECTIVES = ['marca', 'engajamento', 'seguidores', 'produto', 'sugerir'] as const;
+export const CONTENT_FORMATS = ['reels', 'carrossel', 'foto', 'story'] as const;
+export const CONTENT_PLAN_CHANNELS = ['instagram', 'pagina', 'threads', 'google'] as const;
+/** O intervalo máximo do plano (D-PC-4). */
+export const CONTENT_PLAN_MAX_DAYS = 31;
+
+const Mix = z.strictObject({
+  reels: z.number().int().min(0).max(31),
+  carrossel: z.number().int().min(0).max(31),
+  foto: z.number().int().min(0).max(31),
+  story: z.number().int().min(0).max(93),
+});
+const Teto = z.strictObject({
+  feed: z.number().int().min(1).max(3),
+  stories: z.number().int().min(0).max(5),
+  /** O espaço mínimo entre dois posts do feed, em minutos. */
+  feed_gap_min: z.number().int().min(60).max(720),
+});
+const Destaque = z.strictObject({ kind: z.enum(['produto', 'oferta', 'evento']), ref: z.string().trim().min(1).max(200), label: z.string().trim().min(1).max(200) });
+const Meta = z.strictObject({ metric: Slug, target: z.number().min(0).max(1_000_000) });
+
+export const CreateContentPlanRequest = z.strictObject({
+  brand_id: z.uuid(),
+  unit_id: z.uuid().optional(),
+  /** O primeiro dia (no fuso da loja), de hoje em diante. */
+  from: Dia,
+  /** O último dia, até 31 dias depois do primeiro. */
+  to: Dia,
+  objective: z.enum(CONTENT_PLAN_OBJECTIVES),
+  highlight: Destaque.nullable().optional(),
+  channels: z.array(z.enum(CONTENT_PLAN_CHANNELS)).min(1).max(4),
+  mix: Mix,
+  daily_cap: Teto.optional(),
+  goal: Meta.nullable().optional(),
+});
+export type CreateContentPlanRequest = z.infer<typeof CreateContentPlanRequest>;
+
+export const ContentPlanCheck = z.strictObject({ rule: z.string().regex(/^R[1-7]$/), ok: z.boolean(), note: z.string().max(300) });
+
+export const ContentPlanItem = z.strictObject({
+  id: z.uuid(),
+  position: z.number().int().min(0),
+  day: Dia,
+  time: z.string().regex(/^[0-9]{2}:[0-9]{2}$/),
+  format: Slug,
+  pillar: Slug,
+  metric: Slug,
+  photo_id: z.uuid().nullable(),
+  photo_to_produce: z.strictObject({ what: z.string().max(300), format: Slug, due: Dia }).nullable(),
+  template: z.string().max(60).nullable(),
+  idea: z.string().max(600),
+  cta: z.string().max(300).nullable(),
+  link_url: z.string().max(500).nullable(),
+  product_code: z.string().max(200).nullable(),
+  date_ref: z.string().max(200).nullable(),
+  why: z.string().max(600),
+  trial_reel: z.boolean(),
+  collaborators: z.array(z.string().max(100)).max(3).nullable(),
+  /** `proposto`, `trocado`, `tirado` ou `aprovado`. */
+  status: Slug,
+  /** As regras do código conferidas quando o item foi proposto (R1 a R7). */
+  checks: z.array(ContentPlanCheck).max(10),
+});
+export type ContentPlanItem = z.infer<typeof ContentPlanItem>;
+
+export const ContentPlan = z.strictObject({
+  id: z.uuid(),
+  brand_id: z.uuid(),
+  unit_id: z.uuid().nullable(),
+  /**
+   * `montando` (espera o Estrategista), `proposto` (espera a pessoa), `aprovado`, `recusado`, `falhou`, `encerrado` (o
+   * intervalo passou) ou `cancelado`.
+   */
+  status: Slug,
+  from: Dia,
+  to: Dia,
+  objective: Slug,
+  highlight: Destaque.nullable(),
+  channels: z.array(Slug).max(4),
+  mix: Mix,
+  daily_cap: Teto,
+  goal: Meta.nullable(),
+  /** Quanto a IA custou para montar, em dólar; nulo até o Estrategista montar. */
+  ai_cost_usd: z.number().min(0).nullable(),
+  error: z.string().max(500).nullable(),
+  requested_by: z.string().max(200).nullable(),
+  approved_at: z.string().nullable(),
+  created_at: z.string(),
+});
+export type ContentPlan = z.infer<typeof ContentPlan>;
+
+export const ContentPlansQuery = z.strictObject({ brand_id: z.uuid() });
+export type ContentPlansQuery = z.infer<typeof ContentPlansQuery>;
+
+export const ContentPlansResponse = z.strictObject({
+  brand_id: z.uuid(),
+  /** `disponivel` ou `desligado_pela_liame` (a função `plano_conteudo` desta empresa). */
+  availability: z.strictObject({ status: Slug }),
+  /** Os últimos planos da marca, do mais novo ao mais antigo, até 10. */
+  plans: z.array(ContentPlan).max(10),
+  generated_at: z.string(),
+});
+export type ContentPlansResponse = z.infer<typeof ContentPlansResponse>;
+
+export const ContentPlanDetailResponse = z.strictObject({ plan: ContentPlan, items: z.array(ContentPlanItem).max(200) });
+export type ContentPlanDetailResponse = z.infer<typeof ContentPlanDetailResponse>;
