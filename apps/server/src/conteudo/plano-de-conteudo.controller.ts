@@ -1,4 +1,4 @@
-import { ContentPlan, ContentPlanDetailResponse, ContentPlansQuery, ContentPlansResponse, CreateContentPlanRequest, ProblemDetails } from '@liame/contracts';
+import { ApproveContentPlanRequest, ContentPlan, ContentPlanDetailResponse, ContentPlansQuery, ContentPlansResponse, CreateContentPlanRequest, ProblemDetails } from '@liame/contracts';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -17,8 +17,9 @@ import { Auth, Permissao } from '../auth/access.js';
 import type { AuthContext } from '../context/request-context.js';
 import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
 
-// O plano de conteúdo (PC5, parte 1; P47): pedir, ver e cancelar. Pede quem cria post (`campanhas.operar`, D-PC-19). O
-// calendário do Estrategista e a aprovação entram nas partes 2 e 3.
+// O plano de conteúdo (PC5, partes 1 e 3; P47): pedir, ver, cancelar, aprovar e recusar o calendário, e tirar e voltar item.
+// Pede e mexe nos itens quem cria post (`campanhas.operar`); aprova quem aprova post (`acoes.aprovar`, D-PC-19). O
+// calendário vem do Estrategista (parte 2); trocar um item por uma das 3 alternativas entra na parte 3b.
 
 @ApiTags('conteudo')
 @ApiCookieAuth('liame_sessao')
@@ -80,5 +81,62 @@ export class PlanoDeConteudoController {
   @ApiConflictResponse({ standardSchema: ProblemDetails })
   cancelar(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string): Promise<ContentPlan> {
     return this.planos.cancelar(auth, id);
+  }
+
+  @Post('content/plans/:id/approve')
+  @HttpCode(200)
+  @Permissao('acoes.aprovar')
+  @Auditar('plano_conteudo.aprovar', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Aprovar o calendário do plano de conteúdo',
+    description:
+      'Aprova o calendário com um clique (D-PC-22): não publica nada nem gasta verba. A tela manda o `content_hash` do detalhe que a pessoa viu; se o calendário mudou depois (um item tirado ou de volta), volta 409 `plano-mudou`. Os itens que valem passam a `aprovado`; as peças de cada semana ainda vão a Aprovações num lote com o código do app (D-PC-25). Só o calendário `proposto`; sem item que valha, 409 `plano-vazio`.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  aprovar(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Body({ schema: ApproveContentPlanRequest }) body: ApproveContentPlanRequest): Promise<ContentPlanDetailResponse> {
+    return this.planos.aprovar(auth, id, body);
+  }
+
+  @Post('content/plans/:id/reject')
+  @HttpCode(200)
+  @Permissao('acoes.aprovar')
+  @Auditar('plano_conteudo.recusar', { recurso: 'content_plan' })
+  @ApiOperation({ summary: 'Recusar o calendário do plano de conteúdo', description: 'A pessoa não quer este calendário: o plano passa a `recusado` e outro pode ser pedido. Só o calendário `proposto`; nas outras situações, 409 `plano-nao-recusavel`.' })
+  @ApiOkResponse({ standardSchema: ContentPlan })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  recusar(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string): Promise<ContentPlan> {
+    return this.planos.recusar(auth, id);
+  }
+
+  @Post('content/plans/:id/items/:itemId/remove')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.tirar_item', { recurso: 'content_plan' })
+  @ApiOperation({ summary: 'Tirar um item do calendário', description: 'Tira o item do calendário que espera a aprovação (D-PC-23: sem limite, e se desfaz até aprovar). Devolve o plano com o calendário e o `content_hash` novo.' })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  tirar(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Param('itemId', new ParseUUIDPipe()) itemId: string): Promise<ContentPlanDetailResponse> {
+    return this.planos.mudarItem(auth, id, itemId, 'tirar');
+  }
+
+  @Post('content/plans/:id/items/:itemId/restore')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.voltar_item', { recurso: 'content_plan' })
+  @ApiOperation({ summary: 'Voltar um item ao calendário', description: 'Desfaz o "tirar" de um item, enquanto o calendário espera a aprovação. Devolve o plano com o calendário e o `content_hash` novo.' })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  voltar(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Param('itemId', new ParseUUIDPipe()) itemId: string): Promise<ContentPlanDetailResponse> {
+    return this.planos.mudarItem(auth, id, itemId, 'voltar');
   }
 }

@@ -1354,6 +1354,14 @@ A W3, parte 4 (o fim da assinatura), foi aprovada pelo dono em 03/11/2026, como 
 
 ## Plano de conteúdo (`plano-conteudo.md`, aprovado em 28/11/2026)
 
+**PC5, parte 3a: aprovar o calendário com um clique, recusar, tirar e voltar item (28/11/2026; sem migration; D-PC-20, D-PC-22 e D-PC-23).** O calendário que o Estrategista propõe passa a ser decidido pela pessoa.
+- **Aprovar** (`POST /v1/content/plans/:id/approve`, quem aprova post, `acoes.aprovar`; auditoria `plano_conteudo.aprovar`): com um clique, porque não publica nada nem gasta verba. O detalhe do plano traz o `content_hash` dos itens que valem (os que a pessoa não tirou), e a tela o manda de volta: se o calendário mudou depois de aberto, volta 409 `plano-mudou`. Os itens que valem passam a `aprovado` e o plano guarda o hash e quem aprovou. As peças de cada semana ainda vão a Aprovações num lote com o código do app (D-PC-25, na PC6). Sem item que valha, 409 `plano-vazio`.
+- **Recusar** (`POST /v1/content/plans/:id/reject`, `acoes.aprovar`; auditoria `plano_conteudo.recusar`): o plano passa a `recusado` e outro pode ser pedido.
+- **Tirar e voltar um item** (`POST /v1/content/plans/:id/items/:itemId/remove` e `/restore`, quem cria post, `campanhas.operar`; auditoria `plano_conteudo.tirar_item` e `plano_conteudo.voltar_item`): sem limite, enquanto o calendário espera a aprovação; cada mudança devolve o calendário e o hash novo.
+- **O fim do plano:** a fila do plano de conteúdo encerra o aprovado e o proposto cujo último dia passou, e o próximo pode começar (D-PC-20). O proposto sem resposta não publica nada.
+- **Testes:** `test/db/plano-de-conteudo-aprovacao.spec.ts` (contra Postgres).
+- **A seguir:** a parte 3b, trocar um item por uma de 3 alternativas do Estrategista, até 20 trocas por plano (D-PC-23); a parte 4, a tela da Agenda (P47).
+
 **PC5, parte 2: o Estrategista monta o calendário (28/11/2026; migration `0173_plano_de_conteudo_fila.sql`; a função `plano_conteudo`; D-PC-2, D-PC-21, D-PC-24 e D-PC-29).** O plano pedido na parte 1 ganha o calendário, sem chamar a IA em produção até a rota de modelo existir.
 - **A tarefa nova** `estrategista_conteudo`, com o prompt `estrategista.conteudo` v1 (o Estrategista passa à v3). Sem ferramenta: o código calcula o contexto e manda tudo de uma vez. O contexto (`ai/estrategista/conteudo.ts`) leva:
   - o período com os dias da semana, o objetivo e o que pesa nele, e o destaque;
