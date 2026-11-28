@@ -1,0 +1,256 @@
+import type { ContentInstagramXray } from '@liame/contracts';
+import { describe, expect, it } from 'vitest';
+import {
+  type BaseDaConferencia,
+  calendarioDaResposta,
+  contextoDoCalendario,
+  diasDoPeriodo,
+  fontesDosNumeros,
+  mensagemDoCalendario,
+  type PedidoDoCalendario,
+  prazoDaFoto,
+  type RespostaDoCalendario,
+} from '../src/ai/estrategista/conteudo.js';
+
+// O calendário do plano de conteúdo (PC5, parte 2), sem banco e sem modelo: o contexto que o Estrategista lê (o período,
+// o mix, o teto, o raio-x, os produtos, as datas e as Fotos com a última vez que saíram), a mensagem sem texto livre da
+// pessoa, e a conferência: o item fora do formato, com foto, produto ou data fora das listas, fora das regras R1 a R7,
+// no Compliance ou com número inventado sai; o resumo que falha recusa tudo; com menos de 75% dos pedidos, volta.
+
+const F1 = '019a0000-0000-7000-8000-0000000000f1';
+const F2 = '019a0000-0000-7000-8000-0000000000f2';
+const F3 = '019a0000-0000-7000-8000-0000000000f3';
+const F4 = '019a0000-0000-7000-8000-0000000000f4';
+
+const RAIO_X: ContentInstagramXray = {
+  coverage: { posts: 40, with_metrics: 38, oldest: '2025-12-01T12:00:00Z', newest: '2026-11-30T21:00:00Z', first_read_done: true },
+  formats: [
+    { kind: 'reels', posts: 20, test: false, reach_mean: 1540, reach_median: 1200, views_mean: 3000, shares_per_1000: 3.2, saves_per_1000: 4.1, comments_per_1000: 1 },
+    { kind: 'carrossel', posts: 3, test: true, reach_mean: 900, reach_median: 850, views_mean: null, shares_per_1000: 2, saves_per_1000: 6.5, comments_per_1000: 0.5 },
+    { kind: 'foto', posts: 15, test: false, reach_mean: 700, reach_median: 650, views_mean: null, shares_per_1000: 1, saves_per_1000: 2, comments_per_1000: 0.4 },
+  ],
+  when: {
+    grid: [
+      { weekday: 5, band: 'noite', posts: 6, reach_median: 1900 },
+      { weekday: 3, band: 'fim_da_tarde', posts: 4, reach_median: 1300 },
+      { weekday: 1, band: 'almoco', posts: 1, reach_median: 5000 },
+    ],
+    weekdays_without_posts: [0],
+    gap_days_median: 2,
+  },
+  best: [],
+  worst: [],
+  trend: { last: { from: '2026-11-02', to: '2026-11-29', posts: 6, reach_mean: 1200 }, previous: { from: '2026-10-05', to: '2026-11-01', posts: 8, reach_mean: 900 }, still_counting: 1 },
+  captions: { length_mean: 180, with_question_pct: 25, with_call_pct: 60, hashtags_mean: 3, top_hashtags: [] },
+};
+
+const pedido = (o: Partial<PedidoDoCalendario> = {}): PedidoDoCalendario => ({
+  marca: 'Mister Burgers',
+  dossie: 'MARCA: Mister Burgers\nTOM: direto',
+  hoje: '2026-12-03',
+  de: '2026-12-07',
+  ate: '2026-12-13',
+  objetivo: 'engajamento',
+  destaque: { kind: 'produto', label: 'TRIO 08' },
+  canais: ['instagram', 'pagina'],
+  mix: { reels: 1, carrossel: 1, foto: 1, story: 2 },
+  teto: { feed: 1, stories: 3, feedGapMin: 180 },
+  meta: null,
+  agendados: [{ day: '2026-12-08', time: '19:00', format: 'feed' }],
+  raioX: RAIO_X,
+  vendasPorHora: Array.from({ length: 24 }, (_, h) => (h === 12 ? 95 : h === 20 ? 140 : 0)),
+  produtos: [{ codigo: 'TRIO08', nome: 'TRIO 08', pedidos: 120, tendencia: 'subindo', destaques: ['vende_bem_nunca_apareceu'] }],
+  datas: [{ ref: 'D1', chave: 'pulso:2026-12-10:Dia do Hambúrguer de teste', dia: '2026-12-10', fim: '2026-12-10', nome: 'Dia do Hambúrguer de teste', tipo: 'comida', fonte: 'Pulso', combinaComOCardapio: true }],
+  fotos: [
+    { ref: 'F1', id: F1, video: false, produto: 'TRIO 08', descricao: 'Trio na bandeja', ultimoUso: '2026-11-30' },
+    { ref: 'F2', id: F2, video: true, produto: null, descricao: 'A chapa em ação', ultimoUso: null },
+    { ref: 'F3', id: F3, video: false, produto: 'TRIO 08', descricao: 'Trio de perto', ultimoUso: null },
+    { ref: 'F4', id: F4, video: false, produto: 'TRIO 08', descricao: 'Trio com refri', ultimoUso: '2026-11-01' },
+  ],
+  ...o,
+});
+
+const base = (p: PedidoDoCalendario, o: Partial<BaseDaConferencia> = {}): BaseDaConferencia => ({
+  daMarca: ['gourmet'],
+  nomes: ['Mister Burgers', 'TRIO08', 'TRIO 08'],
+  fontes: fontesDosNumeros(p),
+  quotaLeft: null,
+  ...o,
+});
+
+type Item = RespostaDoCalendario['itens'][number];
+const item = (o: Partial<Item>): Item => ({
+  dia: '2026-12-07',
+  hora: '18:30',
+  formato: 'foto',
+  pilar: 'produto',
+  metrica: 'salvos',
+  foto: 'F3',
+  foto_a_produzir: null,
+  ideia: 'O TRIO 08 de perto, com a pergunta do dia no texto.',
+  chamada: 'Salve para pedir no fim de semana.',
+  produto: 'TRIO08',
+  data: null,
+  porque: 'O TRIO 08 teve 120 pedidos e vende bem e nunca apareceu no Instagram.',
+  reels_de_teste: false,
+  ...o,
+});
+
+const BOA: RespostaDoCalendario = {
+  resumo: 'Uma semana com o TRIO 08 em destaque, carrossel para salvar e Stories na hora do almoço.',
+  itens: [
+    item({}),
+    item({ dia: '2026-12-09', hora: '19:00', formato: 'carrossel', pilar: 'bastidor', metrica: 'envios', foto: null, foto_a_produzir: 'A montagem do trio, de cima, na bancada', produto: null, ideia: 'Os bastidores da montagem do trio.', porque: 'O carrossel ainda é teste: 3 posts.' }),
+    item({ dia: '2026-12-10', hora: '17:00', formato: 'reels', pilar: 'data', metrica: 'alcance', foto: 'F2', produto: null, data: 'D1', ideia: 'A chapa em ação no Dia do Hambúrguer de teste.', porque: 'Reels: alcance médio 1.540.' }),
+    item({ dia: '2026-12-11', hora: '11:00', formato: 'story', pilar: 'oferta', metrica: 'pedidos', foto: 'F4', produto: 'TRIO08', ideia: 'Story com enquete: trio hoje?', chamada: 'Peça pelo link da bio.', porque: 'A loja vende mais perto do almoço: 95 pedidos.' }),
+    item({ dia: '2026-12-12', hora: '20:00', formato: 'story', pilar: 'comunidade', metrica: 'comentarios', foto: null, foto_a_produzir: 'A equipe no balcão, sorrindo', produto: null, ideia: 'Quem faz o seu pedido.', chamada: null, porque: 'À noite o alcance mediano chega a 1.900.' }),
+  ],
+};
+
+describe('O contexto e a mensagem do calendário (PC5, parte 2)', () => {
+  it('traz o período, o mix, o teto, o agendado, o raio-x, os produtos, as datas e as Fotos com a última vez', () => {
+    const c = contextoDoCalendario(pedido());
+    expect(diasDoPeriodo('2026-12-07', '2026-12-13')).toHaveLength(7);
+    expect(c).toContain('Período do plano: de 07/12/2026 a 13/12/2026, 7 dias:');
+    expect(c).toContain('- 2026-12-07 (segunda)');
+    expect(c).toContain('Quantos de cada formato, exatamente (5 itens): Reels 1, carrossel 1, foto 1, Stories 2.');
+    expect(c).toContain('até 1 post(s) no feed');
+    expect(c).toContain('pelo menos 3 h');
+    expect(c).toContain('- 2026-12-08 19:00 · post do feed');
+    expect(c).toContain('carrossel: 3 posts (teste: menos de 5)');
+    expect(c).toContain('alcance médio 1.540');
+    // A célula com um post só não entra nos melhores horários (ruído).
+    expect(c).toContain('sexta noite (20h às 23h): alcance mediano 1.900 em 6 posts');
+    expect(c).not.toContain('5.000');
+    expect(c).toContain('12h 95, 20h 140');
+    expect(c).toContain('- TRIO08 · TRIO 08 · 120 pedidos · subindo · vende bem e nunca apareceu no Instagram');
+    expect(c).toContain('- D1: 2026-12-10 (quinta) · Dia do Hambúrguer de teste · comida · combina com o cardápio · fonte: Pulso');
+    expect(c).toContain('- F1 · foto · TRIO 08 · "Trio na bandeja" · saiu em 30/11/2026');
+    expect(c).toContain('- F2 · vídeo · sem produto · "A chapa em ação" · nunca saiu');
+    expect(mensagemDoCalendario(pedido())).toBe('Monte o calendário do plano de conteúdo de 07/12/2026 a 13/12/2026, com o objetivo "Engajamento" e o destaque "TRIO 08".');
+  });
+
+  it('sem raio-x, sem o Regem, sem datas e sem Fotos, o contexto diz o que fazer', () => {
+    const c = contextoDoCalendario(pedido({ raioX: null, produtos: null, vendasPorHora: null, datas: [], fotos: [] }));
+    expect(c).toContain('a conta ainda tem poucos posts com números');
+    expect(c).toContain('Não cite produto pelo código.');
+    expect(c).toContain('Datas do período: nenhuma no calendário.');
+    expect(c).toContain('Fotos: vazio. Todo item vai como Foto a produzir.');
+  });
+});
+
+describe('A conferência do calendário (PC5, parte 2)', () => {
+  it('o calendário bom passa inteiro, com a foto, a data pela chave, a foto a produzir com o prazo e as regras ok', () => {
+    const p = pedido();
+    const r = calendarioDaResposta(BOA, p, base(p));
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    if (!r.ok) return;
+    expect(r.tirados).toEqual([]);
+    expect(r.itens.map((i) => [i.position, i.day, i.time, i.format])).toEqual([
+      [0, '2026-12-07', '18:30', 'foto'],
+      [1, '2026-12-09', '19:00', 'carrossel'],
+      [2, '2026-12-10', '17:00', 'reels'],
+      [3, '2026-12-11', '11:00', 'story'],
+      [4, '2026-12-12', '20:00', 'story'],
+    ]);
+    expect(r.itens[0]).toMatchObject({ photoId: F3, productCode: 'TRIO08', photoToProduce: null, trialReel: false });
+    expect(r.itens[1]!.photoToProduce).toEqual({ what: 'A montagem do trio, de cima, na bancada', format: 'foto', due: '2026-12-08' });
+    expect(r.itens[2]).toMatchObject({ photoId: F2, dateRef: 'pulso:2026-12-10:Dia do Hambúrguer de teste' });
+    expect(r.itens.every((i) => i.checks.length === 7 && i.checks.every((c) => c.ok))).toBe(true);
+  });
+
+  it('o item fora das listas, das regras, do Compliance ou com número inventado sai, com o motivo', () => {
+    const p = pedido({ mix: { reels: 2, carrossel: 2, foto: 2, story: 2 } });
+    const resposta: RespostaDoCalendario = {
+      resumo: BOA.resumo,
+      itens: [
+        ...BOA.itens,
+        item({ dia: '2026-12-13', hora: '12:00', foto: 'F9' }),
+        item({ dia: '2026-12-13', hora: '12:00', produto: 'XBURGER' }),
+        item({ dia: '2026-12-20', hora: '12:00', foto: null, foto_a_produzir: 'Outra foto' }),
+        item({ dia: '2026-12-13', hora: '12:00', porque: 'Teve 9.999 pedidos.' }),
+        item({ dia: '2026-12-13', hora: '12:00', ideia: 'O trio gourmet da casa.' }),
+        // A F1 saiu em 30/11: no dia 08/12 ainda não passaram 21 dias (R4); e às 20:00 do dia 08 já há post às 19:00 (R2).
+        item({ dia: '2026-12-08', hora: '20:00', foto: 'F1' }),
+        item({ dia: '2026-12-13', hora: '18:00', formato: 'reels', foto: 'F3', reels_de_teste: true, data: 'D7' }),
+        item({ dia: '2026-12-13', hora: '10:00', formato: 'carrossel', pilar: 'prova', foto: null, foto_a_produzir: 'O cardápio na mesa', produto: null, porque: 'Legendas com pergunta: 25% dos posts.' }),
+      ],
+    };
+    const r = calendarioDaResposta(resposta, p, base(p));
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    if (!r.ok) return;
+    expect(r.itens).toHaveLength(6);
+    const motivos = r.tirados.map((t) => t.motivos.join(' | '));
+    expect(motivos[0]).toContain('foto que não está em Fotos (F9)');
+    expect(motivos[1]).toContain('produto que não está na lista (XBURGER)');
+    expect(motivos[2]).toContain('dia fora do período (2026-12-20)');
+    expect(motivos[3]).toContain('número fora dos dados: 9.999');
+    expect(motivos[4]).toContain('compliance: regra_da_marca');
+    expect(motivos.find((m) => m.includes('R4'))).toContain('A mesma foto em menos de 21 dias');
+    expect(motivos.find((m) => m.includes('R2'))).toContain('já há 1 post(s) do feed neste dia');
+    expect(motivos.find((m) => m.includes('R6'))).toContain('A data citada não está no calendário');
+  });
+
+  it('o Reels de teste só fica no Reels e só no objetivo de seguidores', () => {
+    const todos = { ...BOA, itens: BOA.itens.map((i) => ({ ...i, reels_de_teste: true })) };
+    const seguidores = pedido({ objetivo: 'seguidores' });
+    const r = calendarioDaResposta(todos, seguidores, base(seguidores));
+    expect(r.ok && r.itens.filter((i) => i.trialReel).map((i) => i.format)).toEqual(['reels']);
+    const engajamento = pedido();
+    const s = calendarioDaResposta(todos, engajamento, base(engajamento));
+    expect(s.ok && s.itens.filter((i) => i.trialReel)).toEqual([]);
+  });
+
+  it('sai o item da data que já passou, com hashtag, link ou @, ou com foto a produzir feita por IA', () => {
+    const p = pedido();
+    const resposta: RespostaDoCalendario = {
+      resumo: BOA.resumo,
+      itens: [
+        ...BOA.itens,
+        item({ dia: '2026-12-11', hora: '18:00', formato: 'foto', foto: null, foto_a_produzir: 'O trio na chapa', produto: null, data: 'D1', ideia: 'O dia do hambúrguer continua.' }),
+        item({ dia: '2026-12-13', hora: '12:00', formato: 'story', foto: null, foto_a_produzir: 'O balcão', produto: null, ideia: 'Peça já #smash' }),
+        item({ dia: '2026-12-13', hora: '15:00', formato: 'story', foto: null, foto_a_produzir: 'O balcão', produto: null, chamada: 'Veja em www.misterburgers.com.br' }),
+        item({ dia: '2026-12-13', hora: '18:00', formato: 'foto', foto: null, foto_a_produzir: 'Uma imagem do trio gerada por IA', produto: null }),
+      ],
+    };
+    const r = calendarioDaResposta(resposta, p, base(p));
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    if (!r.ok) return;
+    const motivos = r.tirados.map((t) => t.motivos.join(' | '));
+    expect(motivos).toEqual([
+      'data depois do dia dela (D1 termina em 2026-12-10)',
+      'hashtag, link ou @ na ideia ou na chamada',
+      'hashtag, link ou @ na ideia ou na chamada',
+      'a foto a produzir pede imagem feita por IA',
+    ]);
+  });
+
+  it('o número que só está no que a marca nunca diz não vale como fonte', () => {
+    const p = pedido({ dossie: 'MARCA: Mister Burgers\nO QUE É: smash na chapa desde 2019\nNUNCA DIZER: "entrega em 35 minutos"' });
+    const fontes = fontesDosNumeros(p).join('\n');
+    expect(fontes).toContain('2019');
+    expect(fontes).not.toContain('35 minutos');
+    const r = calendarioDaResposta({ ...BOA, itens: [...BOA.itens.slice(0, 4), item({ dia: '2026-12-12', hora: '20:00', formato: 'story', foto: null, foto_a_produzir: 'O motoboy saindo', produto: null, ideia: 'Seu pedido em 35 minutos.' })] }, p, base(p));
+    expect(r.ok && r.tirados.map((t) => t.motivos[0])).toEqual(['número fora dos dados: 35']);
+  });
+
+  it('o resumo que falha recusa tudo; com menos de 75% dos itens, o calendário volta', () => {
+    const p = pedido();
+    expect(calendarioDaResposta({ resumo: 'x', itens: [] }, p, base(p))).toMatchObject({ ok: false, recusa: 'formato' });
+    expect(calendarioDaResposta({ ...BOA, itens: 'nada' }, p, base(p))).toMatchObject({ ok: false, recusa: 'formato' });
+    expect(calendarioDaResposta({ ...BOA, resumo: 'Uma semana gourmet com o TRIO 08 em destaque.' }, p, base(p))).toMatchObject({ ok: false, recusa: 'compliance' });
+    expect(calendarioDaResposta({ ...BOA, resumo: 'Uma semana para chegar a 5.000 seguidores com o TRIO 08.' }, p, base(p))).toMatchObject({ ok: false, recusa: 'numero' });
+    const r = calendarioDaResposta({ ...BOA, itens: BOA.itens.slice(0, 3) }, p, base(p));
+    expect(r).toMatchObject({ ok: false, recusa: 'poucos_itens' });
+    expect(!r.ok && r.detalhe[0]).toBe('3 de 5 itens passaram');
+  });
+});
+
+describe('O prazo da foto a produzir (D-PC-24)', () => {
+  it('a véspera do lote (6 dias antes da segunda da semana); na primeira semana, a véspera do item; nunca antes de hoje', () => {
+    expect(prazoDaFoto('2026-12-16', '2026-12-03')).toBe('2026-12-08');
+    expect(prazoDaFoto('2026-12-09', '2026-12-03')).toBe('2026-12-08');
+    expect(prazoDaFoto('2026-12-04', '2026-12-03')).toBe('2026-12-03');
+    expect(prazoDaFoto('2026-12-03', '2026-12-03')).toBe('2026-12-03');
+  });
+});

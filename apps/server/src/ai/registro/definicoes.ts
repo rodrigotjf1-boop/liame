@@ -8,7 +8,7 @@ import { LIA, PROMPT_CONVERSA_LIA } from '../conversa/prompt.js';
 import { PROMPT_CRIATIVO_GOOGLE } from '../criativo/google.js';
 import { CRIATIVO, PROMPT_CRIATIVO_TEXTO } from '../criativo/prompt.js';
 import { CRM, PROMPT_CRM_MENSAGEM } from '../crm/prompt.js';
-import { ESTRATEGISTA, PROMPT_ESTRATEGISTA } from '../estrategista/prompt.js';
+import { ESTRATEGISTA, PROMPT_ESTRATEGISTA, PROMPT_ESTRATEGISTA_CONTEUDO } from '../estrategista/prompt.js';
 import { ANALISTA, PROMPT_EXPLICAR_RESULTADOS } from '../explicar/prompt.js';
 import { PESQUISADOR, PROMPT_PESQUISADOR } from '../pesquisador/prompt.js';
 import { PROMPT_REVISOR } from '../revisor/prompt.js';
@@ -79,6 +79,7 @@ export const PROMPTS: PromptDef[] = [
   PROMPT_EXPLICAR_RESULTADOS,
   PROMPT_CONVERSA_LIA,
   PROMPT_ESTRATEGISTA,
+  PROMPT_ESTRATEGISTA_CONTEUDO,
   PROMPT_PESQUISADOR,
   PROMPT_REVISOR,
   PROMPT_CRIATIVO_TEXTO,

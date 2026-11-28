@@ -1354,6 +1354,36 @@ A W3, parte 4 (o fim da assinatura), foi aprovada pelo dono em 03/11/2026, como 
 
 ## Plano de conteúdo (`plano-conteudo.md`, aprovado em 28/11/2026)
 
+**PC5, parte 2: o Estrategista monta o calendário (28/11/2026; migration `0173_plano_de_conteudo_fila.sql`; a função `plano_conteudo`; D-PC-2, D-PC-21, D-PC-24 e D-PC-29).** O plano pedido na parte 1 ganha o calendário, sem chamar a IA em produção até a rota de modelo existir.
+- **A tarefa nova** `estrategista_conteudo`, com o prompt `estrategista.conteudo` v1 (o Estrategista passa à v3). Sem ferramenta: o código calcula o contexto e manda tudo de uma vez. O contexto (`ai/estrategista/conteudo.ts`) leva:
+  - o período com os dias da semana, o objetivo e o que pesa nele, e o destaque;
+  - o mix exato, o teto do dia e o que já está agendado;
+  - o raio-x (os formatos, os melhores horários sem a célula de um post só, os dias sem post e a tendência);
+  - os pedidos por hora e os produtos do ranking pelo código;
+  - as datas pela referência (o calendário do Liame e o Pulso);
+  - as Fotos pela referência, com a última vez que cada uma saiu;
+  - o dossiê.
+  A mensagem não leva texto livre da pessoa.
+- **A conferência:** sai o item que falha em qualquer destes pontos:
+  - campo fora do formato;
+  - foto, produto ou data fora das listas, ou dia fora do período;
+  - as regras R1 a R7;
+  - o Compliance, com o que a marca nunca diz;
+  - número no porquê ou na ideia que não está nos dados.
+  O resumo que falha recusa tudo; com menos de 75% dos itens pedidos, o calendário volta. A "Foto a produzir" leva o prazo da D-PC-24. O Reels de teste só fica no Reels. A regra da cota da Meta passou a contar por dia (antes contava o plano inteiro).
+- **A fila** (`worker/plano-de-conteudo-loop.ts`, a cada minuto):
+  - reserva o plano `montando`, com SKIP LOCKED;
+  - chama o modelo só com a flag `ia`, o Estrategista ativo e a função ligada;
+  - sem o raio-x pronto, espera uma hora sem contar tentativa (D-PC-21); com menos de 10 posts com números, usa o padrão do mercado, marcado como teste;
+  - sem o Instagram ou com duas contas, o plano falha de vez com o que fazer;
+  - o calendário recusado conta tentativa (15 min × 2ⁿ) e, na quinta, o plano falha com o motivo;
+  - o plano parado em `montando` depois do primeiro dia falha.
+  Quando o calendário passa, os itens entram numa instrução só e o plano vai a `proposto`, com o resumo (`summary`, novo no contrato), o custo de todas as tentativas somado (D-PC-29) e a auditoria `plano_conteudo.propor` do agente. O serviço de conteúdo passou a aceitar quem lê sem sessão (`QuemLe`), para a rotina ler o raio-x, o ranking e as datas pelas mesmas funções das rotas.
+- **A avaliação gravada** `evals/estrategista_conteudo` e o teste `test/ai-evals-conteudo.spec.ts`, sem modelo de verdade.
+- **Testes:** `test/estrategista-conteudo.spec.ts` (sem banco) e `test/db/plano-de-conteudo-estrategista.spec.ts` (contra Postgres, com o modelo simulado).
+- **Falta para ligar:** a rodada da avaliação com modelo de verdade (duas aprovadas, com o dono) e a migration da rota de modelo de `estrategista_conteudo`. Sem a rota, o plano pedido volta para a fila sem chamar a IA e falha quando o primeiro dia passar.
+- **A seguir:** a parte 3, a aprovação com um clique (D-PC-22), trocar e tirar item (D-PC-23); a parte 4, a tela da Agenda (P47).
+
 **PC5, parte 1: o pedido do plano de conteúdo (28/11/2026; migration `0172_plano_de_conteudo_pedido.sql`; a função `plano_conteudo`; D-PC-4, D-PC-19 e D-PC-20).** O servidor passa a guardar o plano que a pessoa pede, ainda sem o calendário do Estrategista.
 - **As tabelas:** `content_plan` (o intervalo de 1 a 31 dias, o objetivo, o destaque, os canais, quantos de cada formato, o teto por dia, a meta, a situação de `montando` a `encerrado`, quem aprovou e o custo de IA) e `content_plan_item` (o dia, a hora, o formato, o pilar, a foto de Fotos ou a "Foto a produzir", o modelo, a ideia, a chamada, o produto, a data, o porquê e as conferências). Um plano montando ou proposto por marca, pelo índice único `content_plan_um_por_marca`. RLS por empresa; o plano é dado pessoal no ciclo de vida, o item é interno.
 - **As rotas** (`apps/server/src/conteudo/plano-de-conteudo.*`): pedir (`POST /v1/content/plans`, quem cria post, com a auditoria `plano_conteudo.pedir`), a lista dos últimos 10 (`GET /v1/content/plans`), o plano com o calendário (`GET /v1/content/plans/:id`) e cancelar o que ainda não foi aprovado (`POST /v1/content/plans/:id/cancel`, auditoria `plano_conteudo.cancelar`). O pedido começa hoje ou depois, no fuso da loja; o Instagram vai sempre; ao menos um formato; com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta.

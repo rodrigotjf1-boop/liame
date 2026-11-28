@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { indiceDasOrigens } from '../src/ai/conversa/fontes.js';
 import { contextoDoPlano, type DadosDoPlano, fontesDaVerba, mensagemDoPlano, mesesDoPlano, origensDoPlano, permitidoNoContexto } from '../src/ai/estrategista/contexto.js';
 import { contasDaVerba, cuponsAtivos, dinheiroDoPlano, hashDoConteudo, marcarPlano, propostaDoPlano, textosDoPlano, verbaDeHoje } from '../src/ai/estrategista/plano.js';
-import { ESTRATEGISTA, PROMPT_ESTRATEGISTA, TAREFA_ESTRATEGISTA } from '../src/ai/estrategista/prompt.js';
+import { TAREFA_ESTRATEGISTA_CONTEUDO } from '../src/ai/estrategista/conteudo.js';
+import { ESTRATEGISTA, PROMPT_ESTRATEGISTA, PROMPT_ESTRATEGISTA_CONTEUDO, TAREFA_ESTRATEGISTA } from '../src/ai/estrategista/prompt.js';
 import { conferirEdicao, conferirPlano, conteudoDaResposta, type PermitidosNoPlano, respostaDoConteudo } from '../src/ai/estrategista/resposta.js';
 import { conferirRegistro, registroAtual } from '../src/ai/registro/definicoes.js';
 
@@ -297,7 +298,10 @@ describe('o contexto que vai ao Estrategista', () => {
 describe('o Estrategista no registro (A3, I2)', () => {
   it('é um funcionário com as leituras, o prompt da tarefa e nenhuma ferramenta de escrita', () => {
     expect(conferirRegistro(registroAtual())).toEqual([]);
-    expect(ESTRATEGISTA.tarefas).toEqual([{ task: TAREFA_ESTRATEGISTA, prompt: PROMPT_ESTRATEGISTA.key }]);
+    expect(ESTRATEGISTA.tarefas).toEqual([
+      { task: TAREFA_ESTRATEGISTA, prompt: PROMPT_ESTRATEGISTA.key },
+      { task: TAREFA_ESTRATEGISTA_CONTEUDO, prompt: PROMPT_ESTRATEGISTA_CONTEUDO.key },
+    ]);
     const escrita = registroAtual().ferramentas.filter((f) => f.risk !== 'R0').map((f) => f.name);
     expect(ESTRATEGISTA.ferramentas.filter((f) => escrita.includes(f))).toEqual([]);
     expect(PROMPT_ESTRATEGISTA.content).toContain('Nunca use data da sua memória');

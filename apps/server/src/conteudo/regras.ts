@@ -21,7 +21,7 @@ export type ContextoDasRegras = {
   /** O intervalo do plano (AAAA-MM-DD). */
   from: string;
   to: string;
-  /** A cota de publicações da Meta nas últimas 24 horas (o que sobra), ou nula quando não se sabe. */
+  /** A cota de publicações da Meta por 24 horas (o que sobra), conferida dia a dia; nula quando não se sabe. */
   quotaLeft: number | null;
   /** O teto por dia e o espaço mínimo entre posts do feed, em minutos (D-PC-21). */
   cap: { feed: number; stories: number; feedGapMin: number };
@@ -76,7 +76,6 @@ export function conferirItens(itens: readonly ItemProposto[], ctx: ContextoDasRe
   }
   const fotosDoPlano = new Map<string, string>();
   const contagem: Record<ItemProposto['format'], number> = { reels: 0, carrossel: 0, foto: 0, story: 0 };
-  let publicadosNoPlano = 0;
 
   return itens.map((item, index) => {
     const checks: Conferencia[] = [];
@@ -94,7 +93,8 @@ export function conferirItens(itens: readonly ItemProposto[], ctx: ContextoDasRe
       const perto = d.horasDoFeed.find((outra) => Math.abs(outra - h) < ctx.cap.feedGapMin);
       if (perto !== undefined) problemasR2.push(`outro post do feed a menos de ${Math.round(ctx.cap.feedGapMin / 60)} h`);
     } else if (d.stories >= ctx.cap.stories) problemasR2.push(`já há ${d.stories} Story(s) neste dia (o teto é ${ctx.cap.stories})`);
-    if (ctx.quotaLeft !== null && publicadosNoPlano >= ctx.quotaLeft) problemasR2.push('a cota da Meta nas últimas 24 horas acabou');
+    // A cota é por 24 horas: conta o que sai no mesmo dia (o agendado e o que o plano já pôs), nunca o plano inteiro.
+    if (ctx.quotaLeft !== null && d.feed + d.stories >= ctx.quotaLeft) problemasR2.push('a cota da Meta de 24 horas acabou neste dia');
     if (item.hashtags > HASHTAGS_MAX) problemasR2.push(`${item.hashtags} hashtags (o máximo é ${HASHTAGS_MAX})`);
     reg('R2', problemasR2.length === 0, problemasR2.length ? `Fora dos limites: ${problemasR2.join('; ')}` : 'Dentro do teto, da cota e das hashtags');
 
@@ -132,7 +132,6 @@ export function conferirItens(itens: readonly ItemProposto[], ctx: ContextoDasRe
       d.horasDoFeed.push(h);
     } else d.stories += 1;
     porDia.set(item.day, d);
-    publicadosNoPlano += 1;
 
     return { index, checks, ok: checks.every((c) => c.ok) };
   });

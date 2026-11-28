@@ -2,6 +2,7 @@ import { LIA } from '../ai/conversa/prompt.js';
 import { WORKFLOW_DO_CRIATIVO_GOOGLE } from '../ai/criativo/google.js';
 import { CRIATIVO, WORKFLOW_DO_CRIATIVO } from '../ai/criativo/prompt.js';
 import { CRM, WORKFLOW_DO_CRM } from '../ai/crm/prompt.js';
+import { WORKFLOW_DO_CONTEUDO } from '../ai/estrategista/conteudo.js';
 import { ESTRATEGISTA } from '../ai/estrategista/prompt.js';
 import { ANALISTA } from '../ai/explicar/prompt.js';
 import { PESQUISADOR } from '../ai/pesquisador/prompt.js';
@@ -64,7 +65,7 @@ export const EQUIPE: Record<Membro, DefinicaoDoMembro> = {
   analista: { key: 'analista', kind: 'ia', funcionario: ANALISTA, fluxos: ['resultados.explicar', 'atencao.explicar'], desligavel: true },
   relatorios: { key: RELATORIOS, kind: 'regra', funcionario: null, fluxos: ['revisao.semanal', 'relatorio.mensal'], desligavel: true },
   compliance: { key: COMPLIANCE, kind: 'regra', funcionario: null, fluxos: [WORKFLOW_DO_REVISOR], desligavel: false },
-  estrategista: { key: 'estrategista', kind: 'ia', funcionario: ESTRATEGISTA, fluxos: ['estrategista.plano'], desligavel: true },
+  estrategista: { key: 'estrategista', kind: 'ia', funcionario: ESTRATEGISTA, fluxos: ['estrategista.plano', WORKFLOW_DO_CONTEUDO], desligavel: true },
   pesquisador: { key: 'pesquisador', kind: 'ia', funcionario: PESQUISADOR, fluxos: ['pesquisador.pagina'], desligavel: true },
   trafego: { key: GESTOR_DE_TRAFEGO, kind: 'regra', funcionario: null, fluxos: [], desligavel: true },
   // A chave da pausa (`agent_pause`) é a do funcionário no registro: é ela que o serviço das peças confere ao pedir. O

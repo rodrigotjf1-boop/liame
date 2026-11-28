@@ -19,6 +19,7 @@ import {
   type PropostaEmAndamento,
   situacaoDoMembro,
 } from '../src/equipe/numeros.js';
+import { WORKFLOW_DO_CONTEUDO } from '../src/ai/estrategista/conteudo.js';
 import { WORKFLOW as WORKFLOW_DO_ESTRATEGISTA } from '../src/worker/estrategista.service.js';
 import { WORKFLOW as WORKFLOW_DO_PESQUISADOR } from '../src/worker/pesquisa.service.js';
 
@@ -59,7 +60,7 @@ describe('Sua equipe (A3, I13b)', () => {
     expect(EQUIPE.lia.fluxos).toEqual([WORKFLOW_DA_CONVERSA]);
     expect(EQUIPE.analista.fluxos).toEqual([WORKFLOW_DOS_RESULTADOS, WORKFLOW_DO_AVISO]);
     expect(EQUIPE.relatorios.fluxos).toEqual([WORKFLOW_DA_REVISAO, WORKFLOW_DO_RELATORIO]);
-    expect(EQUIPE.estrategista.fluxos).toEqual([WORKFLOW_DO_ESTRATEGISTA]);
+    expect(EQUIPE.estrategista.fluxos).toEqual([WORKFLOW_DO_ESTRATEGISTA, WORKFLOW_DO_CONTEUDO]);
     expect(EQUIPE.pesquisador.fluxos).toEqual([WORKFLOW_DO_PESQUISADOR]);
     // O Compliance segue por regra e não desliga; o fluxo dele é o do revisor de IA (o custo, quando a empresa o tem).
     expect(EQUIPE.compliance).toMatchObject({ kind: 'regra', desligavel: false, fluxos: [WORKFLOW_DO_REVISOR] });

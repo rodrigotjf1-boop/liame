@@ -1,6 +1,7 @@
 import type { ModelosIa } from '../modelos.js';
 import { type Avaliacao, avaliarExplicacao } from './avaliar.js';
 import { type CasoDeEval, carregarCasos } from './casos.js';
+import { avaliarCalendario, type CasoDoCalendario, carregarCasosDoCalendario } from './conteudo.js';
 import { avaliarConversa, type CasoDaConversa, carregarCasosDaConversa } from './conversa.js';
 import { avaliarPecas, type CasoDoCriativo, carregarCasosDoCriativo } from './criativo.js';
 import { avaliarTextosDoGoogle, type CasoDoGoogle, carregarCasosDoGoogle } from './criativo-google.js';
@@ -8,6 +9,7 @@ import { avaliarMensagem, type CasoDoCrm, carregarCasosDoCrm } from './crm.js';
 import { avaliarLeitura, type CasoDaPagina, carregarCasosDaPagina } from './pagina.js';
 import { avaliarPlano, type CasoDoPlano, carregarCasosDoPlano } from './plano.js';
 import { type AlvoDoEval, type RespostaDoEval, responderExplicacao } from './responder.js';
+import { responderCalendario } from './responder-conteudo.js';
 import { responderConversa } from './responder-conversa.js';
 import { responderPecas } from './responder-criativo.js';
 import { responderTextosDoGoogle } from './responder-criativo-google.js';
@@ -31,7 +33,7 @@ import { avaliarSugestoesDoDirect, type CasoDoDirect, carregarCasosDoDirect } fr
 import { responderCortes } from './responder-social-cortes.js';
 import { avaliarCortes, type CasoDosCortes, carregarCasosDosCortes } from './social-cortes.js';
 
-// As tarefas com eval (A3, I3, I9, I10c, I11c e I12b; A4, X6; A5, Y6 e Y9, os textos do Google; A6, Z6, as respostas e os posts; A6, Z11, os comentários; A6, os cortes do vídeo): como ler os casos, qual é a saída gravada (a boa ou a primeira ruim), como
+// As tarefas com eval (A3, I3, I9, I10c, I11c e I12b; A4, X6; A5, Y6 e Y9, os textos do Google; A6, Z6, as respostas e os posts; A6, Z11, os comentários; A6, os cortes do vídeo; PC5, o calendário do plano de conteúdo): como ler os casos, qual é a saída gravada (a boa ou a primeira ruim), como
 // avaliar e como chamar um modelo de verdade. Os arquivos do promptfoo (`evals/apoio`) escolhem pelo nome da tarefa.
 
 export interface TarefaDeEval<C extends { id: string; grupo: string }> {
@@ -67,6 +69,13 @@ const plano: TarefaDeEval<CasoDoPlano> = {
   },
   avaliar: avaliarPlano,
   responder: responderPlano,
+};
+
+const estrategistaConteudo: TarefaDeEval<CasoDoCalendario> = {
+  carregar: carregarCasosDoCalendario,
+  gravada: (caso, qual) => (qual === 'ruim' ? (caso.gravadas.ruins[0]?.resposta ?? caso.gravadas.boa) : caso.gravadas.boa),
+  avaliar: avaliarCalendario,
+  responder: responderCalendario,
 };
 
 const pagina: TarefaDeEval<CasoDaPagina> = {
@@ -157,6 +166,7 @@ export const TAREFAS: Record<string, TarefaDeEval<{ id: string; grupo: string }>
   explicar_resultados: explicar as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   conversa_lia: conversa as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   estrategista_plano: plano as unknown as TarefaDeEval<{ id: string; grupo: string }>,
+  estrategista_conteudo: estrategistaConteudo as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   pesquisador_pagina: pagina as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   compliance_revisao: revisor as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   criativo_texto: criativo as unknown as TarefaDeEval<{ id: string; grupo: string }>,

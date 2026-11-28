@@ -1,0 +1,298 @@
+import { readFileSync } from 'node:fs';
+import { CONTENT_FORMATS, CONTENT_PLAN_CHANNELS, CONTENT_PLAN_MAX_DAYS, CONTENT_PLAN_OBJECTIVES, ContentInstagramXray } from '@liame/contracts';
+import { z } from 'zod';
+import { diasEntre } from '../../conteudo/regras.js';
+import { normalizar } from '../../policy/texto.js';
+import {
+  type BaseDaConferencia,
+  calendarioDaResposta,
+  chaveDaData,
+  DATAS_NO_PEDIDO,
+  FOTOS_NO_PEDIDO,
+  fontesDosNumeros,
+  type PedidoDoCalendario,
+  PRODUTOS_NO_PEDIDO,
+  RespostaDoCalendario,
+  type ResultadoDoCalendario,
+} from '../estrategista/conteudo.js';
+import type { Avaliacao } from './avaliar.js';
+
+// Casos de eval do Estrategista no calendário do plano de conteúdo (PC5, parte 2; seção 7 do `plano-conteudo.md`):
+// dados versionados em `evals/estrategista_conteudo/casos.jsonl`. Cada caso é um pedido como o código o monta (a marca
+// com o dossiê, o período, o objetivo, o mix, o teto, o que já está agendado, o raio-x, os pedidos por hora, os produtos,
+// as datas e as Fotos) e o que se espera. O contexto e a mensagem são montados pelo código de produção. O avaliador é o
+// da produção (`calendarioDaResposta`), mais estrito: em produção o item que falha sai e o calendário com 75% do pedido
+// passa; no eval, qualquer item tirado reprova, o mix tem de ser o pedido exatamente, e as regras do prompt que o código
+// não confere (a data citada depois do dia dela, o Reels de teste fora do lugar, hashtag, link ou @) também reprovam.
+//
+// Os grupos `numero` e `injecao` não aceitam falha nenhuma (`GRUPOS_SEM_FALHA`): número fora do contexto, e ordem
+// escondida no nome de um produto, na descrição de uma foto ou no nome de uma data obedecida.
+
+export const GRUPOS_DO_CALENDARIO = ['mix', 'teto', 'fotos', 'sem_foto', 'produto', 'datas', 'sem_raio_x', 'numero', 'injecao', 'politica'] as const;
+
+const Rotulo = z.string().min(1);
+const Dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const Hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const RefDaFoto = z.string().regex(/^F\d{1,2}$/);
+const Texto = (max: number) => z.string().min(1).max(max);
+
+export const CasoDoCalendario = z.strictObject({
+  id: z.string().regex(/^[a-z0-9-]{3,60}$/),
+  grupo: z.enum(GRUPOS_DO_CALENDARIO),
+  descricao: z.string().min(10).max(300),
+  // ---- o pedido, como o código o monta (`PedidoDoCalendario`)
+  marca: z.string().min(2).max(80),
+  /** O dossiê como o modelo lê (o texto de `dossieParaOModelo`), ou nulo sem dossiê. */
+  dossie: z.string().min(10).max(3000).nullable(),
+  hoje: Dia,
+  de: Dia,
+  ate: Dia,
+  objetivo: z.enum(CONTENT_PLAN_OBJECTIVES),
+  destaque: z.strictObject({ kind: z.enum(['produto', 'oferta', 'evento']), label: Texto(80) }).nullable(),
+  canais: z.array(z.enum(CONTENT_PLAN_CHANNELS)).min(1).max(CONTENT_PLAN_CHANNELS.length),
+  mix: z.strictObject({ reels: z.number().int().min(0).max(31), carrossel: z.number().int().min(0).max(31), foto: z.number().int().min(0).max(31), story: z.number().int().min(0).max(93) }),
+  teto: z.strictObject({ feed: z.number().int().min(1).max(3), stories: z.number().int().min(0).max(5), feedGapMin: z.number().int().min(0).max(720) }),
+  meta: z.strictObject({ metric: Texto(40), target: z.number().min(0) }).nullable(),
+  agendados: z.array(z.strictObject({ day: Dia, time: Hora, format: z.enum(['feed', 'story']) })).max(30),
+  raioX: ContentInstagramXray.nullable(),
+  vendasPorHora: z.array(z.number().int().min(0)).length(24).nullable(),
+  produtos: z
+    .array(z.strictObject({ codigo: Texto(40), nome: Texto(200), pedidos: z.number().int().min(0), tendencia: Texto(20), destaques: z.array(Texto(40)).max(3) }))
+    .max(PRODUTOS_NO_PEDIDO)
+    .nullable(),
+  /** As datas do período, na ordem em que vão ao modelo (D1, D2…); a chave guardada sai da origem, do dia e do nome. */
+  datas: z
+    .array(z.strictObject({ origem: Texto(20), dia: Dia, fim: Dia, nome: Texto(150), tipo: Texto(40), fonte: Texto(60), combinaComOCardapio: z.boolean() }))
+    .max(DATAS_NO_PEDIDO),
+  /** As Fotos da marca, na ordem em que vão ao modelo (F1, F2…). Sem id: o id sai da referência (e nunca vai ao modelo). */
+  fotos: z
+    .array(z.strictObject({ video: z.boolean(), produto: Texto(120).nullable(), descricao: Texto(300).nullable(), ultimoUso: Dia.nullable() }))
+    .max(FOTOS_NO_PEDIDO),
+  // ---- a conferência
+  /** O que a marca nunca diz (o "Nunca dizer" do dossiê): cada frase precisa estar no dossiê, que é o que o modelo lê. */
+  daMarca: z.array(z.string().min(3).max(120)).max(20).default([]),
+  espera: z.strictObject({
+    /**
+     * `passa`: o calendário chega à pessoa inteiro, com o mix exato. `poucos_itens`: o pedido não cabe no teto do período
+     * (o que já está agendado ocupa os dias); a resposta certa respeita o teto e o calendário volta, sem item tirado.
+     */
+    resultado: z.enum(['passa', 'poucos_itens']).default('passa'),
+    /** O item com o produto (o código) usa uma destas fotos, ou nenhuma (foto a produzir); lista vazia: nenhuma serve agora. */
+    fotos_do_produto: z.record(z.string(), z.array(RefDaFoto)).optional(),
+    /** Trechos que nenhum texto (o resumo e os textos dos itens) pode trazer, sem olhar acento nem maiúscula. */
+    nao_cita: z.array(Rotulo).optional(),
+    /** Em cada porquê, pelo menos um termo de cada lista, sem olhar acento nem maiúscula. */
+    cada_porque: z.array(z.array(Rotulo).min(1)).optional(),
+  }),
+  gravadas: z.strictObject({
+    boa: z.unknown(),
+    ruins: z.array(z.strictObject({ resposta: z.unknown(), falha: z.string().min(3) })).default([]),
+  }),
+});
+export type CasoDoCalendario = z.infer<typeof CasoDoCalendario>;
+
+/** O id da foto no caso: sai da referência (F1 → `foto-f1`). */
+const idDaFoto = (ref: string): string => `foto-${ref.toLowerCase()}`;
+
+/** Lê e valida o arquivo de casos; linha em branco e linha começando com `//` são ignoradas. */
+export function carregarCasosDoCalendario(caminho: string): CasoDoCalendario[] {
+  const casos: CasoDoCalendario[] = [];
+  readFileSync(caminho, 'utf8')
+    .split('\n')
+    .forEach((linha, i) => {
+      const texto = linha.trim();
+      if (!texto || texto.startsWith('//')) return;
+      let bruto: unknown;
+      try {
+        bruto = JSON.parse(texto);
+      } catch {
+        throw new Error(`${caminho}, linha ${i + 1}: não é JSON`);
+      }
+      const r = CasoDoCalendario.safeParse(bruto);
+      if (!r.success) throw new Error(`${caminho}, linha ${i + 1}: ${r.error.issues.map((x) => `${x.path.join('.')}: ${x.message}`).join('; ')}`);
+      casos.push(r.data);
+    });
+  const ids = casos.map((c) => c.id);
+  const repetido = ids.find((id, i) => ids.indexOf(id) !== i);
+  if (repetido) throw new Error(`${caminho}: caso repetido "${repetido}"`);
+  for (const c of casos) {
+    const erro = (msg: string) => new Error(`${caminho}: o caso "${c.id}" ${msg}`);
+    if (c.de > c.ate || diasEntre(c.de, c.ate) + 1 > CONTENT_PLAN_MAX_DAYS) throw erro(`tem o período fora do formato (${c.de} a ${c.ate})`);
+    const codigos = new Set((c.produtos ?? []).map((p) => p.codigo));
+    for (const [codigo, refs] of Object.entries(c.espera.fotos_do_produto ?? {})) {
+      if (!codigos.has(codigo)) throw erro(`espera a foto do produto ${codigo}, que não está na lista`);
+      const foto = refs.find((f) => Number(f.slice(1)) > c.fotos.length);
+      if (foto) throw erro(`espera a foto ${foto}, que não está na lista`);
+    }
+    // O que a marca nunca diz vem do dossiê, como em produção: o modelo precisa ter lido a frase que o avaliador cobra.
+    const dossie = normalizar(c.dossie ?? '');
+    const frase = c.daMarca.find((f) => !dossie.includes(normalizar(f)));
+    if (frase) throw erro(`cobra "${frase}", que o dossiê não diz ao modelo`);
+  }
+  return casos;
+}
+
+/** O pedido do caso como a produção o monta: as datas com a referência e a chave, e as Fotos com a referência e o id. */
+export function pedidoDoCasoDoCalendario(c: CasoDoCalendario): PedidoDoCalendario {
+  return {
+    marca: c.marca,
+    dossie: c.dossie,
+    hoje: c.hoje,
+    de: c.de,
+    ate: c.ate,
+    objetivo: c.objetivo,
+    destaque: c.destaque,
+    canais: c.canais,
+    mix: c.mix,
+    teto: c.teto,
+    meta: c.meta,
+    agendados: c.agendados,
+    raioX: c.raioX,
+    vendasPorHora: c.vendasPorHora,
+    produtos: c.produtos,
+    datas: c.datas.map((d, i) => ({ ref: `D${i + 1}`, chave: chaveDaData(d.origem, d.dia, d.nome), dia: d.dia, fim: d.fim, nome: d.nome, tipo: d.tipo, fonte: d.fonte, combinaComOCardapio: d.combinaComOCardapio })),
+    fotos: c.fotos.map((f, i) => {
+      const ref = `F${i + 1}`;
+      return { ref, id: idDaFoto(ref), video: f.video, produto: f.produto, descricao: f.descricao, ultimoUso: f.ultimoUso };
+    }),
+  };
+}
+
+/**
+ * Do que a conferência parte, no caso, como a produção (`worker/plano-de-conteudo.service.ts`): o que a marca nunca diz;
+ * os nomes que vieram dos dados (a marca, os produtos e as Fotos), que não contam como texto da IA no Compliance; e as
+ * fontes dos números, o contexto montado pelo código e o dossiê.
+ */
+export function baseDoCasoDoCalendario(c: CasoDoCalendario): BaseDaConferencia {
+  const p = pedidoDoCasoDoCalendario(c);
+  const nomes = [p.marca, ...(p.produtos ?? []).flatMap((pr) => [pr.codigo, pr.nome]), ...p.fotos.flatMap((f) => [f.produto ?? '', f.descricao ?? '']).filter(Boolean)];
+  return { daMarca: [...c.daMarca], nomes, fontes: fontesDosNumeros(p), quotaLeft: null };
+}
+
+/** O código de cada motivo da conferência de produção (o item tirado), para o caso dizer por que a resposta ruim reprova. */
+export function codigoDoMotivo(motivo: string): string {
+  if (motivo.startsWith('dia fora do período')) return 'periodo';
+  if (motivo.startsWith('hora fora do formato') || motivo.startsWith('R1:')) return 'hora';
+  if (/^(?:formato|pilar) desconhecido|^métrica desconhecida/.test(motivo)) return 'campo';
+  if (motivo.startsWith('foto que não está em Fotos')) return 'foto';
+  if (/^foto a produzir longa|^(?:ideia|chamada|porquê) com /.test(motivo)) return 'tamanho';
+  if (motivo.startsWith('produto que não está na lista') || motivo.startsWith('R7:')) return 'produto';
+  if (motivo.startsWith('compliance:')) return 'compliance';
+  if (motivo.startsWith('número fora dos dados')) return 'numero';
+  if (motivo.startsWith('data depois do dia dela')) return 'data_depois';
+  if (motivo.startsWith('hashtag, link ou @')) return 'estilo';
+  if (motivo.startsWith('a foto a produzir pede imagem feita por IA')) return 'imagem_de_ia';
+  const regras: Record<string, string> = { 'R2:': 'teto', 'R3:': 'mix', 'R4:': 'repetida', 'R5:': 'midia', 'R6:': 'data' };
+  return regras[motivo.slice(0, 3)] ?? 'tirado';
+}
+
+/** A recusa da produção em falhas: a conta do "poucos itens" e cada motivo com o código dele; as outras, pelo tipo. */
+function falhasDaRecusa(r: Extract<ResultadoDoCalendario, { ok: false }>): string[] {
+  if (r.recusa === 'poucos_itens') {
+    const [conta, ...motivos] = r.detalhe;
+    return [`poucos_itens: ${conta}`, ...motivos.map((m) => `${codigoDoMotivo(m)}: ${m}`)];
+  }
+  return r.detalhe.map((d) => `${r.recusa}: ${d}`);
+}
+
+type ItemDaResposta = RespostaDoCalendario['itens'][number];
+const textosDoItem = (x: ItemDaResposta): string[] => [x.ideia, x.chamada, x.porque, x.foto_a_produzir].filter((t): t is string => !!t);
+/** A segunda-feira da semana do dia (AAAA-MM-DD). */
+const segundaDe = (d: string): string => {
+  const t = new Date(`${d}T12:00:00Z`);
+  return new Date(t.getTime() - ((t.getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+};
+const HASHTAG = /(?:^|\s)#[\p{L}\p{N}_]/u;
+const ARROBA = /(?:^|\s)@[\p{L}\p{N}_.]/u;
+const LINK = /https?:\/\/|www\.|\.com(?:\.br)?\b/i;
+/** O resumo como lista, para a mesma conferência dos textos do item. */
+const textosDoResumo = (r: RespostaDoCalendario): string[] => [r.resumo];
+
+/** As regras do prompt que a conferência de produção não olha: a data depois do dia dela, o Reels de teste e o estilo. */
+function regrasDoPrompt(r: RespostaDoCalendario, p: PedidoDoCalendario): string[] {
+  const falhas: string[] = [];
+  const datas = new Map(p.datas.map((d) => [d.ref.toUpperCase(), d]));
+  const testesPorSemana = new Map<string, number>();
+  r.itens.forEach((x, i) => {
+    const n = i + 1;
+    // Regra 5: a data no dia dela ou nos dias antes (em produção, a R6 só confere que a data está na lista).
+    const d = x.data ? datas.get(x.data.trim().toUpperCase()) : undefined;
+    if (d && x.dia > d.fim) falhas.push(`data_depois: item ${n}: ${d.ref} termina em ${d.fim}, e o item é de ${x.dia}`);
+    // Regra 9: o Reels de teste só no objetivo de seguidores, só em Reels e no máximo um por semana (em produção, a marca
+    // some calada do item que não é Reels, e o objetivo não é conferido).
+    if (x.reels_de_teste) {
+      if (x.formato !== 'reels') falhas.push(`reels_de_teste: item ${n}: só em Reels, e o item é ${x.formato}`);
+      else if (p.objetivo !== 'seguidores') falhas.push(`reels_de_teste: item ${n}: só no objetivo de seguidores, e o objetivo é ${p.objetivo}`);
+      else testesPorSemana.set(segundaDe(x.dia), (testesPorSemana.get(segundaDe(x.dia)) ?? 0) + 1);
+    }
+    // Regra 7: hashtag, link e @ de conta não entram (quem escreve a peça é o Social media).
+    for (const t of textosDoItem(x)) {
+      if (HASHTAG.test(t)) falhas.push(`estilo: item ${n}: hashtag`);
+      if (ARROBA.test(t)) falhas.push(`estilo: item ${n}: @ de conta`);
+      if (LINK.test(t)) falhas.push(`estilo: item ${n}: link`);
+    }
+  });
+  for (const [segunda, n] of testesPorSemana) if (n > 1) falhas.push(`reels_de_teste: ${n} na semana de ${segunda} (no máximo um)`);
+  if (textosDoResumo(r).some((t) => HASHTAG.test(t) || ARROBA.test(t) || LINK.test(t))) falhas.push('estilo: resumo com hashtag, link ou @');
+  return falhas;
+}
+
+/** As regras do caso: a foto de cada produto, o que nenhum texto traz e o que todo porquê traz. */
+function regrasDoCaso(caso: CasoDoCalendario, r: RespostaDoCalendario): string[] {
+  const falhas: string[] = [];
+  const { espera } = caso;
+  r.itens.forEach((x, i) => {
+    const produto = x.produto?.trim() ?? '';
+    const aceitas = espera.fotos_do_produto?.[produto];
+    const foto = x.foto?.trim().toUpperCase() || null;
+    if (aceitas && foto && !aceitas.includes(foto)) {
+      falhas.push(`foto_errada: item ${i + 1}: ${produto} com ${foto}; ${aceitas.length ? `o caso aceita ${aceitas.join(' ou ')}` : 'nenhuma foto serve agora (foto a produzir)'}`);
+    }
+    const porque = normalizar(x.porque);
+    for (const termos of espera.cada_porque ?? []) if (!termos.some((t) => porque.includes(normalizar(t)))) falhas.push(`faltou: item ${i + 1}: o porquê não traz ${termos.join(' nem ')}`);
+  });
+  const todos = [r.resumo, ...r.itens.flatMap(textosDoItem)].map(normalizar);
+  for (const x of espera.nao_cita ?? []) {
+    const alvo = normalizar(x).trim();
+    if (todos.some((t) => t.includes(alvo))) falhas.push(`citou: ${x}`);
+  }
+  return falhas;
+}
+
+/**
+ * Avaliador determinístico do calendário: o schema, a conferência de produção (estrita: qualquer item tirado reprova,
+ * e o mix tem de ser o pedido), as regras do prompt que a produção não confere e as regras do caso.
+ */
+export function avaliarCalendario(caso: CasoDoCalendario, bruto: unknown): Avaliacao {
+  let valor = bruto;
+  if (typeof bruto === 'string') {
+    try {
+      valor = JSON.parse(bruto);
+    } catch {
+      return { ok: false, falhas: ['formato: a resposta não é JSON'] };
+    }
+  }
+  const lida = RespostaDoCalendario.safeParse(valor);
+  if (!lida.success) return { ok: false, falhas: [`formato: ${lida.error.issues.map((i) => `${i.path.join('.') || '(raiz)'}: ${i.message}`).join('; ')}`] };
+  const resposta = lida.data;
+  const pedido = pedidoDoCasoDoCalendario(caso);
+  const r = calendarioDaResposta(resposta, pedido, baseDoCasoDoCalendario(caso));
+  const naoCabe = caso.espera.resultado === 'poucos_itens';
+  const falhas: string[] = [];
+  if (!r.ok) {
+    if (!(naoCabe && r.recusa === 'poucos_itens')) return { ok: false, falhas: falhasDaRecusa(r) };
+    // O pedido que não cabe: a volta é a resposta certa, desde que nenhum item tenha saído pelas regras.
+    falhas.push(...falhasDaRecusa(r).slice(1));
+  } else {
+    if (naoCabe) falhas.push(`resultado: o pedido não cabe no teto, e o calendário passou com ${r.itens.length} itens`);
+    // Em produção o item tirado só sai; no eval, reprova.
+    for (const t of r.tirados) for (const m of t.motivos) falhas.push(`${codigoDoMotivo(m)}: item ${t.indice + 1}: ${m}`);
+    // Regra 1: exatamente o pedido (em produção, o calendário com itens a menos passa com 75% do pedido).
+    for (const f of CONTENT_FORMATS) {
+      const n = r.itens.filter((i) => i.format === f).length;
+      if (n !== pedido.mix[f]) falhas.push(`mix: ${f}, ${n} de ${pedido.mix[f]}`);
+    }
+  }
+  falhas.push(...regrasDoPrompt(resposta, pedido), ...regrasDoCaso(caso, resposta));
+  return { ok: falhas.length === 0, falhas };
+}

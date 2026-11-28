@@ -343,8 +343,11 @@ export const ContentPlan = z.strictObject({
   mix: Mix,
   daily_cap: Teto,
   goal: Meta.nullable(),
-  /** Quanto a IA custou para montar, em dólar; nulo até o Estrategista montar. */
+  /** O que o calendário propõe, em uma ou duas frases do Estrategista (PC5, parte 2); nulo até ele montar. */
+  summary: z.string().max(600).nullable(),
+  /** Quanto a IA custou para montar (todas as tentativas), em dólar; nulo até o Estrategista ser chamado. */
   ai_cost_usd: z.number().min(0).nullable(),
+  /** Por que o plano falhou, em palavras para a pessoa (sem o Instagram, as tentativas, o período que começou). */
   error: z.string().max(500).nullable(),
   requested_by: z.string().max(200).nullable(),
   approved_at: z.string().nullable(),

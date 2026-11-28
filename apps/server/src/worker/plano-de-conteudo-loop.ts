@@ -1,0 +1,158 @@
+import { type Database, withSystem } from '@liame/database';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { type SQL, sql } from 'drizzle-orm';
+import { DATABASE } from '../database/database.module.js';
+import { FlagService } from '../flags/flag.service.js';
+import { type JobScope, tenantFilter } from './outbox-publisher.js';
+import { type ItemDoPlanoDeConteudo, PlanoDeConteudoEstrategista, type ResultadoDoPlanoDeConteudo } from './plano-de-conteudo.service.js';
+
+// A fila do plano de conteúdo (PC5, parte 2): reserva os planos `montando` com SKIP LOCKED na mesma linha que a reserva
+// altera (V35), o que espera há mais tempo primeiro, e chama o Estrategista só na empresa com a flag `ia` ligada. Sem
+// IA, sem rota ou sem o raio-x pronto, o plano volta para a fila sem contar tentativa; o calendário recusado conta, com
+// espera crescente; na quinta, o plano falha com o motivo para a pessoa. A rotina também encerra o plano que ficou
+// montando até o primeiro dia dele passar (nada fica parado para sempre). A geração está em `PlanoDeConteudoEstrategista`.
+
+/** O plano reservado volta para a fila depois disto se o worker cair no meio. */
+const RESERVA = '30 minutes';
+/** Depois de tantas recusas, o Estrategista desiste e o plano falha. */
+export const TENTATIVAS_DO_PLANO = 5;
+/** Quando volta o plano que não foi atendido por um motivo que não é falha do Estrategista. */
+const VOLTA: Record<string, string> = {
+  ia_desligada: '1 hour',
+  desligada: '1 hour',
+  travada: '1 hour',
+  funcao_desligada: '6 hours',
+  funcionario_desligado: '6 hours',
+  'sem-rota': '6 hours',
+  teto: '6 hours',
+  primeira_leitura: '1 hour',
+  'limite-usuario': '1 minute',
+};
+
+export const MENSAGEM_DAS_RECUSAS = 'O Estrategista não conseguiu montar um calendário que passe nas regras do Liame. Peça o plano de novo, com outro mix ou outro período.';
+export const MENSAGEM_DO_PRAZO = 'O período do plano começou antes de o calendário ficar pronto. Peça o plano de novo, com outro período.';
+
+export type VezDoPlano = { id: string; tenantId: string; status: ResultadoDoPlanoDeConteudo['status'] | 'falhou'; motivo?: string };
+
+@Injectable()
+export class PlanoDeConteudoLoop {
+  private readonly logger = new Logger('plano-de-conteudo');
+
+  constructor(
+    @Inject(DATABASE) private readonly database: Database | null,
+    private readonly flags: FlagService,
+    private readonly estrategista: PlanoDeConteudoEstrategista,
+  ) {}
+
+  async executarLote(limite = 2, scope: JobScope = {}, agora?: Date): Promise<VezDoPlano[]> {
+    if (!this.database) return [];
+    const ref = agora ? sql`${agora.toISOString()}::timestamptz` : sql`now()`;
+    await this.encerrarOsParados(ref, scope);
+    const reservados = await withSystem(this.database.db, async (tx) => {
+      const r = await tx.execute<{ id: string; tenant_id: string; brand_id: string }>(sql`
+        with devidos as materialized (
+          select p.id
+            from liame.content_plan p
+           where p.status = 'montando' and p.attempts < ${TENTATIVAS_DO_PLANO}
+             and (p.next_attempt_at is null or p.next_attempt_at <= ${ref})
+             ${tenantFilter(scope, sql`p.tenant_id`)}
+           order by coalesce(p.next_attempt_at, p.created_at), p.id
+           limit ${limite}
+           for update of p skip locked
+        )
+        update liame.content_plan p
+           set next_attempt_at = ${ref} + ${RESERVA}::interval
+          from devidos x
+         where p.id = x.id
+        returning p.id, p.tenant_id, p.brand_id`);
+      return r.rows.map((p): ItemDoPlanoDeConteudo => ({ id: p.id, tenantId: p.tenant_id, brandId: p.brand_id }));
+    });
+
+    const vezes: VezDoPlano[] = [];
+    for (const item of reservados) {
+      const vez = { id: item.id, tenantId: item.tenantId };
+      try {
+        if (!(await this.flags.isEnabled('ia', this.flags.context({ tenantId: item.tenantId, brandId: item.brandId })))) {
+          await this.devolver(item, 'ia_desligada', ref);
+          vezes.push({ ...vez, status: 'sem_ia', motivo: 'ia_desligada' });
+          continue;
+        }
+        const r = await this.estrategista.gerar(item, agora);
+        if (r.status === 'sem_ia') await this.devolver(item, r.motivo, r.voltaEm ? sql`greatest(${ref}, ${r.voltaEm.toISOString()}::timestamptz)` : ref);
+        else if (r.status === 'espera') await this.devolver(item, r.motivo, ref);
+        else if (r.status === 'recusado') await this.falhou(item, r.motivo, ref, r.custo);
+        else if (r.status === 'impossivel') await this.impossivel(item, r.motivo, r.mensagem);
+        else if (r.status === 'proposto') this.logger.log(`plano ${item.id}: ${r.itens} itens propostos (${r.tirados} fora das regras)`);
+        vezes.push({ ...vez, status: r.status, ...('motivo' in r ? { motivo: r.motivo } : {}) });
+      } catch (err) {
+        // Falha fora do previsto: conta como tentativa; se nem isso gravar, a reserva vence e o plano volta (LIC-001).
+        this.logger.error(`plano ${item.id}: ${err instanceof Error ? err.message : String(err)}`);
+        try {
+          await this.falhou(item, 'erro', ref, 0);
+        } catch (err2) {
+          this.logger.error(`plano ${item.id}: não foi possível registrar a falha: ${err2 instanceof Error ? err2.message : String(err2)}`);
+        }
+        vezes.push({ ...vez, status: 'falhou' });
+      }
+    }
+    return vezes;
+  }
+
+  /** O plano volta para a fila sem contar tentativa (IA desligada, sem rota, teto, a primeira leitura do Instagram). */
+  private async devolver(item: ItemDoPlanoDeConteudo, motivo: string, base: SQL): Promise<void> {
+    const volta = sql`${base} + ${VOLTA[motivo] ?? '1 hour'}::interval`;
+    await withSystem(this.database!.db, (tx) =>
+      tx.execute(sql`
+        update liame.content_plan set next_attempt_at = ${volta}, last_error = ${motivo}, updated_at = now()
+         where id = ${item.id} and tenant_id = ${item.tenantId} and status = 'montando'`),
+    );
+  }
+
+  /**
+   * Uma tentativa que falhou: espera 15 minutos × 2^tentativas, até um dia, com o custo da chamada somado ao do plano
+   * (D-PC-29). Na última, o plano falha com a mensagem para a pessoa. Na instrução, `attempts` à direita é o de antes.
+   */
+  private async falhou(item: ItemDoPlanoDeConteudo, motivo: string, ref: SQL, custo: number): Promise<void> {
+    await withSystem(this.database!.db, (tx) =>
+      tx.execute(sql`
+        update liame.content_plan
+           set attempts = attempts + 1, last_error = ${motivo.slice(0, 200)},
+               ai_cost_usd_micros = case when ${custo}::bigint > 0 then coalesce(ai_cost_usd_micros, 0) + ${custo}::bigint else ai_cost_usd_micros end,
+               next_attempt_at = case when attempts + 1 >= ${TENTATIVAS_DO_PLANO} then null
+                                      else ${ref} + (least(15 * power(2, attempts), 1440) || ' minutes')::interval end,
+               status = case when attempts + 1 >= ${TENTATIVAS_DO_PLANO} then 'falhou' else status end,
+               error = case when attempts + 1 >= ${TENTATIVAS_DO_PLANO} then ${MENSAGEM_DAS_RECUSAS} else error end,
+               updated_at = now()
+         where id = ${item.id} and tenant_id = ${item.tenantId} and status = 'montando'`),
+    );
+  }
+
+  /** O plano não pode ser montado (sem o Instagram, duas contas): falha de vez, com o que a pessoa faz. */
+  private async impossivel(item: ItemDoPlanoDeConteudo, motivo: string, mensagem: string): Promise<void> {
+    await withSystem(this.database!.db, (tx) =>
+      tx.execute(sql`
+        update liame.content_plan set status = 'falhou', error = ${mensagem}, last_error = ${motivo}, next_attempt_at = null, updated_at = now()
+         where id = ${item.id} and tenant_id = ${item.tenantId} and status = 'montando'`),
+    );
+  }
+
+  /**
+   * O plano que ainda está montando quando o primeiro dia dele já passou (no fuso da loja do plano, ou da primeira loja
+   * da marca) falha com a mensagem: o calendário pronto já não cobriria o período. Uma instrução, para todos.
+   */
+  private async encerrarOsParados(ref: SQL, scope: JobScope): Promise<void> {
+    const r = await withSystem(this.database!.db, (tx) =>
+      tx.execute<{ id: string }>(sql`
+        update liame.content_plan p
+           set status = 'falhou', error = ${MENSAGEM_DO_PRAZO}, last_error = 'prazo', next_attempt_at = null, updated_at = now()
+         where p.status = 'montando'
+           ${tenantFilter(scope, sql`p.tenant_id`)}
+           and p.from_day < (${ref} at time zone coalesce(
+                 (select u.timezone from liame.unit u where u.id = p.unit_id),
+                 (select u.timezone from liame.unit u where u.brand_id = p.brand_id order by u.created_at, u.id limit 1),
+                 'America/Sao_Paulo'))::date
+        returning p.id`),
+    );
+    if (r.rows.length) this.logger.warn(`${r.rows.length} plano(s) de conteúdo parados em montando depois do primeiro dia falharam`);
+  }
+}
