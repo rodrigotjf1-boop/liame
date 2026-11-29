@@ -12,6 +12,8 @@ import { api, chamar, mensagemDe } from '@/lib/api';
 import type { Prova } from '@/lib/chave-de-acesso';
 import { disparar } from '@/lib/disparar';
 import { ApagarDasRedes, type FeitoDoApagar } from './apagar-das-redes';
+import { contagemDoCarrossel, ehCarrossel, fatoDoCarrossel, fotosDoCarrossel, proporcaoDoPost } from './carrossel-do-post';
+import { FotosDoCarrossel } from './fotos-do-carrossel';
 import { oQueOPostTrouxe } from './post-trouxe';
 import { PostTrouxe } from './post-trouxe-secao';
 import { PreviasDoPost } from './previas-do-post';
@@ -24,7 +26,8 @@ import { ehPostComVideo, ehVideoPronto, fatoDoVideo, SEM_PREPARO, videoSemPrepar
 // o texto), o que aconteceu em cada canal e o que dá para fazer: abrir o pedido em Aprovações (o post que espera),
 // cancelar antes de sair (sem o código do app: tira o risco, D-A6-23), mudar a hora (em Aprovações, com o código de novo,
 // D-A6-55), abrir Contas conectadas (o que não saiu), no canal que não saiu, "Tentar de novo" (A6, Z5d; D-A6-54), e, no
-// post no ar, "Apagar das redes", com o código do app (A6, Z5d, parte 7; D-A6-57).
+// post no ar, "Apagar das redes", com o código do app (A6, Z5d, parte 7; D-A6-57). O carrossel (PC7, parte 2): o título
+// e a contagem ("Carrossel · 4 fotos"), a prévia com as fotos e a lista delas na ordem, a capa primeiro.
 
 type Props = {
   post: PostResponse;
@@ -34,6 +37,8 @@ type Props = {
   foto: BrandPhoto | null;
   /** No post com vídeo, a foto escolhida como capa (P37), quando ela está na lista das Fotos. */
   capaFoto?: BrandPhoto | null;
+  /** As Fotos da marca, para as fotos do carrossel (PC7, parte 2). */
+  fotos?: ReadonlyMap<string, BrandPhoto>;
   podeOperar: boolean;
   /** Pode aprovar (`acoes.aprovar`): mudar a hora do post aprovado e apagar das redes pedem o código do app. */
   podeAprovar: boolean;
@@ -57,6 +62,7 @@ export function GavetaPost({
   hoje,
   foto,
   capaFoto = null,
+  fotos,
   podeOperar,
   podeAprovar,
   podeVerContas,
@@ -112,6 +118,10 @@ export function GavetaPost({
   const comVideo = ehPostComVideo(post);
   const video = comVideo && foto && ehVideoPronto(foto) ? foto : null;
   const semPreparo = videoSemPreparo(post, (c) => podeTentarDeNovo(c, agora));
+  // O carrossel (PC7, parte 2): as fotos na ordem e a proporção da primeira no Instagram.
+  const carrossel = ehCarrossel(post) ? fotosDoCarrossel(post, fotos) : null;
+  const proporcao = carrossel ? proporcaoDoPost(post, carrossel[0]?.foto ?? null) : '1:1';
+  const canaisDoPost = post.channels.map((c) => c.channel);
 
   async function cancelar() {
     if (!post.action_id) return;
@@ -207,7 +217,7 @@ export function GavetaPost({
           <div className="dlg-titulo">
             <p className="rotulo-marca">{story ? 'Story' : 'Post'}</p>
             <h2 id={`${ids}-t`}>
-              {story ? 'Story' : comVideo ? 'Post com vídeo' : 'Post'} de {quando(dia, hora, hoje)}
+              {story ? 'Story' : comVideo ? 'Post com vídeo' : carrossel ? 'Carrossel' : 'Post'} de {quando(dia, hora, hoje)}
             </h2>
           </div>
           <button className="btn btn--icon btn--ghost" type="button" ref={fecharBt} onClick={fechar} aria-label="Fechar" disabled={ocupado}>
@@ -232,7 +242,27 @@ export function GavetaPost({
             </p>
           )}
           {trouxe && <PostTrouxe trouxe={trouxe} podeVerResultados={podeVerResultados} podeVerContas={podeVerContas} />}
-          <PreviasDoPost key={post.id} post={post} foto={foto} capaFoto={capaFoto} aoFalharImagem={aoFalharImagem} />
+          {carrossel && (
+            <p className="ag-carrossel ag-carrossel--gaveta">
+              <Icone nome="layers" pequeno />
+              {contagemDoCarrossel(carrossel.length)}
+            </p>
+          )}
+          <PreviasDoPost key={post.id} post={post} foto={foto} capaFoto={capaFoto} fotos={fotos} aoFalharImagem={aoFalharImagem} />
+          {carrossel && (
+            <section aria-labelledby={`${ids}-car`}>
+              <h3 className="rotulo-marca" id={`${ids}-car`}>
+                As fotos, na ordem
+              </h3>
+              <FotosDoCarrossel
+                fotos={carrossel}
+                proporcao={proporcao}
+                comInstagram={canaisDoPost.includes('instagram')}
+                rotulo={`As ${carrossel.length} fotos do carrossel, na ordem`}
+                aoFalharImagem={aoFalharImagem}
+              />
+            </section>
+          )}
           <section aria-labelledby={`${ids}-sit`}>
             <h3 className="rotulo-marca" id={`${ids}-sit`}>
               Em cada canal
@@ -268,6 +298,12 @@ export function GavetaPost({
               <div>
                 <dt>Vídeo</dt>
                 <dd>{fatoDoVideo(post, video, capaFoto)}</dd>
+              </div>
+            )}
+            {carrossel && (
+              <div>
+                <dt>Carrossel</dt>
+                <dd>{fatoDoCarrossel(carrossel.length, proporcao, canaisDoPost)}</dd>
               </div>
             )}
             <div>

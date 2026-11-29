@@ -16,7 +16,8 @@
 .ag-dia-cab .num { font-size: var(--text-lg); font-weight: 600; }
 .ag-dia-cab .ag-hoje { font-size: var(--text-xs); color: var(--link); font-weight: 600; }
 .ag-itens { display: grid; gap: var(--sp-2); list-style: none; margin: 0; padding: 0; }
-.ag-vazio-dia { font-size: var(--text-xs); color: var(--text-subtle); }
+/* "Nada saiu." no dia que passou fica sobre o fundo sutil: com o `--text-subtle` dava 4,42 no tema claro (PC7, parte 2). */
+.ag-vazio-dia { font-size: var(--text-xs); color: var(--text-muted); }
 /* A data do calendário comercial e o item da pauta do Estrategista no dia (P19; A6, Z5d, parte 5). */
 .ag-data { display: flex; gap: 6px; align-items: flex-start; min-width: 0; margin: 0; padding: 6px var(--sp-2); border-radius: var(--radius-sm); background: var(--primary-soft); font-size: var(--text-xs); line-height: 1.4; overflow-wrap: anywhere; }
 .ag-data .ic { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--link); }
@@ -259,3 +260,63 @@
 .po-story-tocar { position: absolute; z-index: 1; inset: 0; margin: auto; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--radius-full); background: color-mix(in srgb, var(--reels-tela) 45%, transparent); color: var(--reels-tinta); pointer-events: none; }
 .po-story-tocar .ic { width: 20px; height: 20px; margin-left: 2px; fill: currentColor; }
 .ag-story { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: var(--radius-full); background: var(--bg-subtle); color: var(--text); font-size: 11px; font-weight: 600; }
+
+/* ===== PC7, parte 2 · O carrossel (sem protótipo próprio: os padrões desta folha e a contagem "1/N" do P47) ===== */
+/* A etiqueta "Carrossel · 4 fotos" no cartão do dia e no topo da gaveta do post. Na coluna estreita da semana ela quebra
+   entre as palavras ("Carrossel ·" / "4 fotos"), com o ícone sozinho na linha se preciso, e só parte a palavra que não
+   cabe na coluna. Em bloco, e não `inline-flex`: no flex, o ícone ao lado tirava o lugar da palavra e o texto partia
+   "Carro/ssel" com espaço sobrando. O `anywhere` (e não o `break-word`) não deixa a palavra alargar a coluna do cartão:
+   com o `break-word`, o texto passava da borda do cartão em 1280 px (V154, V164). */
+.ag-carrossel { display: block; width: fit-content; max-width: 100%; margin: 0 0 2px; padding: 1px 6px; border-radius: var(--radius-sm); background: var(--bg-subtle); color: var(--text); font-size: 11px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.ag-carrossel .ic { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px; }
+.ag-carrossel--gaveta { justify-self: start; margin: 0; padding: 2px 10px; border-radius: var(--radius-full); font-size: var(--text-xs); }
+/* O número do lugar da foto no canto (a contagem do P47), na grade, na ordem e na lista. */
+.po-car-n { position: absolute; z-index: 1; left: 4px; top: 4px; min-width: 20px; padding: 0 5px; border-radius: 4px; background: var(--text); color: var(--bg); font-family: var(--font-mono); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; pointer-events: none; }
+.po-car-op { position: relative; }
+/* A ordem no novo post: a foto inteira com o quadro do recorte (o mesmo `.po-quadro` da foto única), o nome, a régua e
+   subir, descer e tirar; no estreito da gaveta, os botões descem para a linha de baixo. */
+.po-ordem { display: grid; gap: var(--sp-2); container: poordem / inline-size; }
+.po-ordem h3 { margin: 0; }
+.po-ordem-lista { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.po-ordem-item { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-3); align-items: start; padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.po-ordem-item--erro { border-color: color-mix(in srgb, var(--danger) 55%, var(--border)); }
+.po-ordem-caixa { display: block; min-width: 0; }
+.po-ordem-foto { position: relative; display: block; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-subtle); }
+.po-ordem-foto img { display: block; width: 100%; height: auto; }
+.po-ordem-info { display: grid; gap: 4px; min-width: 0; }
+.po-ordem-nome { font-size: var(--text-sm); line-height: 1.4; overflow-wrap: anywhere; }
+.po-ordem-info label { font-size: var(--text-xs); font-weight: 600; }
+.po-ordem-info input[type="range"] { width: 100%; accent-color: var(--primary); }
+.po-ordem-acoes { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+@container poordem (max-width: 400px) {
+  .po-ordem-item { grid-template-columns: 80px minmax(0, 1fr); }
+  .po-ordem-acoes { grid-column: 1 / -1; justify-content: flex-start; }
+}
+/* A prévia do Instagram: uma foto por vez na proporção do carrossel (a caixa num invólucro próprio, V182), escura atrás
+   como na rede, a contagem no canto, os pontos e os botões de passar. */
+.po-car { display: grid; gap: var(--sp-2); }
+.po-car-caixa { display: block; min-width: 0; }
+.po-car-quadro { --reels-tela: rgb(11 13 23); --reels-tinta: rgb(244 242 236); position: relative; display: block; width: 100%; overflow: hidden; border-radius: var(--radius); background: var(--reels-tela); }
+.po-car-quadro img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.po-car-conta { position: absolute; z-index: 1; top: 8px; right: 8px; padding: 1px 7px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--reels-tela) 72%, transparent); color: var(--reels-tinta); font-family: var(--font-mono); font-size: 11px; font-weight: 600; }
+.po-car-nav { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); }
+.po-car-pontos { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 4px; min-width: 0; }
+.po-car-ponto { width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong); }
+.po-car-ponto--atual { background: var(--link); }
+.po-car-falta { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-2); font-size: var(--text-xs); line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
+.po-car-falta .ic { flex: none; width: 14px; height: 14px; margin-top: 1px; }
+.po-car-falta > span { min-width: 0; }
+.po-car-falta--quadro { position: absolute; inset: 0; align-items: center; justify-content: center; text-align: center; color: var(--reels-tinta); }
+/* A prévia da Página: as fotos inteiras, em grade de duas, na ordem. */
+.po-car-pagina { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; align-items: start; margin: 0; padding: 0; list-style: none; }
+.po-car-pagina li { min-width: 0; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-subtle); }
+.po-car-pagina img { display: block; width: 100%; height: auto; }
+/* As fotos na ordem, na gaveta do post e em Aprovações: cada uma no recorte do Instagram (ou inteira, sem ele). */
+.po-car-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(96px, 100%), 1fr)); gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.po-car-item { display: grid; gap: 4px; align-content: start; min-width: 0; }
+.po-car-mini-caixa { display: block; min-width: 0; }
+.po-car-mini { position: relative; display: grid; place-items: center; width: 100%; min-height: 48px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-subtle); color: var(--text-subtle); }
+.po-car-mini img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.po-car-lista--inteiras .po-car-mini img { position: static; height: auto; object-fit: contain; }
+.po-car-legenda { display: grid; gap: 1px; min-width: 0; font-size: var(--text-xs); line-height: 1.35; color: var(--text-muted); overflow-wrap: anywhere; }
+.po-car-legenda b { color: var(--text); font-weight: 600; }

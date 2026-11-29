@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import type { Prova } from '@/lib/chave-de-acesso';
 import { ApagarDasRedes, type FeitoDoApagar } from '@/components/agenda/apagar-das-redes';
+import { contagemDoCarrossel, ehCarrossel, fotosDoCarrossel, PROPORCAO_EM_PALAVRAS, proporcaoDoPost } from '@/components/agenda/carrossel-do-post';
+import { FotosDoCarrossel } from '@/components/agenda/fotos-do-carrossel';
 import { PreviasDoPost } from '@/components/agenda/previas-do-post';
 import { SituacaoDosCanais } from '@/components/agenda/situacao-dos-canais';
 import { ehStory, NOTA_DO_STORY } from '@/components/agenda/story-do-post';
@@ -25,7 +27,8 @@ import { aprovacaoParcial, cabecalhoDe, type Grupo, identidadeDoPlano, prazoDe }
 // app. Decidido: o resultado (agendado, publicando, publicado, em parte, não saiu, cancelado, recusado, expirado), o que
 // aconteceu em cada canal, no agendado "Cancelar o post" (sem o código: tira o risco, D-A6-23) e "Mudar a hora" (com o
 // código de novo, D-A6-55), no canal que não saiu, "Tentar de novo" (A6, Z5d; D-A6-54), e, no post no ar, "Apagar das
-// redes", com o código do app (A6, Z5d, parte 7; D-A6-57). O pedido de apagar também abre aqui, com o que aconteceu.
+// redes", com o código do app (A6, Z5d, parte 7; D-A6-57). O pedido de apagar também abre aqui, com o que aconteceu. O
+// carrossel (PC7, parte 2): a prévia com as fotos e a lista delas na ordem, para quem aprova saber o que aprova.
 
 type Props = {
   acao: AcaoDePost;
@@ -46,6 +49,8 @@ type Props = {
   fotoOriginal?: BrandPhoto | null;
   /** No post com vídeo, a foto escolhida como capa (P37), quando ela está na lista das Fotos. */
   capaFoto?: BrandPhoto | null;
+  /** As Fotos das marcas dos pedidos, para as fotos do carrossel (PC7, parte 2). */
+  fotos?: ReadonlyMap<string, BrandPhoto>;
   titulo: RefObject<HTMLHeadingElement | null>;
   campoCodigo: RefObject<HTMLInputElement | null>;
   aoVoltar: () => void;
@@ -77,6 +82,7 @@ export function DetalhePost({
   foto,
   fotoOriginal = null,
   capaFoto = null,
+  fotos,
   titulo,
   campoCodigo,
   aoVoltar,
@@ -98,10 +104,25 @@ export function DetalhePost({
   // O post com vídeo (P37, parte B): o vídeo da lista das Fotos e o que muda nas frases ("o texto, o vídeo, a capa").
   const comVideo = ehPostComVideo(post);
   const video = comVideo && foto && ehVideoPronto(foto) ? foto : null;
-  const resumoEditada = !comVideo && foto ? resumoDaEdicao(foto) : null;
+  // O carrossel (PC7, parte 2): as fotos na ordem e a proporção da primeira no Instagram; a aprovação vale para elas, e a
+  // editada pelo DMS Graph aparece no que foi conferido, com o lugar dela.
+  const carrossel = ehCarrossel(post) ? fotosDoCarrossel(post, fotos) : null;
+  const proporcao = carrossel ? proporcaoDoPost(post, carrossel[0]?.foto ?? null) : '1:1';
+  const comInstagram = post.channels.some((c) => c.channel === 'instagram');
+  const editadasNoCarrossel = (carrossel ?? []).flatMap((f) => {
+    const r = f.foto ? resumoDaEdicao(f.foto) : null;
+    return r ? [`Foto ${f.posicao}: ${r}`] : [];
+  });
+  const resumoEditada = !comVideo && !carrossel && foto ? resumoDaEdicao(foto) : null;
   const [verOriginal, setVerOriginal] = useState(false);
   const fotoDaPrevia = resumoEditada && verOriginal && fotoOriginal ? fotoOriginal : foto;
-  const oQueMuda = ehStory(post) ? `${comVideo ? 'o vídeo' : 'a foto'} ou os canais` : comVideo ? 'o texto, o vídeo, a capa ou os canais' : 'o texto, a foto ou os canais';
+  const oQueMuda = ehStory(post)
+    ? `${comVideo ? 'o vídeo' : 'a foto'} ou os canais`
+    : comVideo
+      ? 'o texto, o vídeo, a capa ou os canais'
+      : carrossel
+        ? 'o texto, as fotos, a ordem, o recorte ou os canais'
+        : 'o texto, a foto ou os canais';
   const cancelarBt = useRef<HTMLButtonElement>(null);
   const [cancelando, setCancelando] = useState<'nao' | 'confirmando' | 'enviando'>('nao');
   const [erroAoCancelar, setErroAoCancelar] = useState<string | null>(null);
@@ -169,10 +190,24 @@ export function DetalhePost({
     </>
   );
   const previas = (
-    <div className="secao">
-      <p className="rotulo-marca">Como sai</p>
-      <PreviasDoPost key={acao.id} post={post} foto={fotoDaPrevia} capaFoto={capaFoto} aoFalharImagem={aoFalharImagem} />
-    </div>
+    <>
+      <div className="secao">
+        <p className="rotulo-marca">Como sai</p>
+        <PreviasDoPost key={acao.id} post={post} foto={fotoDaPrevia} capaFoto={capaFoto} fotos={fotos} aoFalharImagem={aoFalharImagem} />
+      </div>
+      {carrossel && (
+        <div className="secao">
+          <p className="rotulo-marca">As fotos, na ordem</p>
+          <FotosDoCarrossel
+            fotos={carrossel}
+            proporcao={proporcao}
+            comInstagram={comInstagram}
+            rotulo={`As ${carrossel.length} fotos do carrossel, na ordem`}
+            aoFalharImagem={aoFalharImagem}
+          />
+        </div>
+      )}
+    </>
   );
 
   if (grupo !== 'pendente') {
@@ -345,6 +380,7 @@ export function DetalhePost({
           <div className="lite-chips">
             {ehStory(post) && <span className="lite-chip">{video ? `Vídeo · ${duracaoDoVideo(video)}` : 'Foto'} · 24 h no ar</span>}
             {video && !ehStory(post) && <span className="lite-chip">Vídeo · {duracaoDoVideo(video)}</span>}
+            {carrossel && <span className="lite-chip">{contagemDoCarrossel(carrossel.length)}</span>}
             <span className="risco risco--medio">{ehStory(post) ? 'Story público' : 'Post público'}</span>
             <span className="lite-chip">{prazo}</span>
           </div>
@@ -382,6 +418,25 @@ export function DetalhePost({
             <p className="nota">
               <Icone nome="check-circle" />
               <span>{CABE_NO_REELS(video)}</span>
+            </p>
+          </>
+        ) : carrossel ? (
+          <>
+            <p className="nota">
+              <Icone nome="image" />
+              <span>
+                {editadasNoCarrossel.length
+                  ? `${editadasNoCarrossel.join(' ')} A Meta pode mostrar que a imagem foi editada com IA. As outras são das Fotos da marca, como elas são.`
+                  : 'As fotos são das Fotos da marca, como elas são: sem edição e sem imagem feita por IA.'}
+              </span>
+            </p>
+            <p className="nota">
+              <Icone nome="layers" />
+              <span>
+                {comInstagram ? `No Instagram, as ${carrossel.length} fotos saem em ${PROPORCAO_EM_PALAVRAS[proporcao]}, como a primeira, cada uma no recorte que você vê.` : ''}
+                {comInstagram && post.channels.some((c) => c.channel === 'facebook') ? ' ' : ''}
+                {post.channels.some((c) => c.channel === 'facebook') ? 'Na Página, as fotos vão inteiras, num post só.' : ''}
+              </span>
             </p>
           </>
         ) : resumoEditada ? (

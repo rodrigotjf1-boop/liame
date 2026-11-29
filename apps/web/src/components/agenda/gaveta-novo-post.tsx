@@ -7,7 +7,18 @@ import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
 import { api, chamar, mensagemDe } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
+import { CampoDoCarrossel } from './campo-do-carrossel';
 import { CampoDoVideo } from './campo-do-video';
+import {
+  CARROSSEL_DESLIGADO,
+  campoDaRecusaDoCarrossel,
+  dicaDoCanalNoCarrossel,
+  erroDoCarrossel,
+  type FotoEscolhida,
+  fotosDoNovo,
+  itensNoPedido,
+  proporcaoDaPrimeira,
+} from './carrossel-do-post';
 import { PreviaDoCanal } from './previa-do-canal';
 import { PreviaDoPacote } from './previa-do-pacote';
 import { PreviaDoReels } from './previa-do-reels';
@@ -57,7 +68,13 @@ import {
 // vídeos das Fotos e vídeos, a capa (um quadro do vídeo ou uma das Fotos), os canais com o formato (Reels; na Página, o
 // vídeo comum quando deitado), sem o recorte, e a prévia do Reels. O maior que o Reels do Instagram aceita vai só na
 // Página (a redução é a parte 3b). O pacote do TikTok e do YouTube leva o mesmo vídeo (A6, Z10, parte 4c; D-A6-79): a
-// capa é a do Reels, e só com o pacote marcado ela sai da tela; a prévia do pacote mostra o vídeo.
+// capa é a do Reels, e só com o pacote marcado ela sai da tela; a prévia do pacote mostra o vídeo. O carrossel (PC7, parte
+// 2; sem protótipo próprio, nos padrões desta gaveta e no P47): com a função `plano_conteudo`, "O post leva" ganha
+// Carrossel; de 2 a 10 fotos das Fotos, na ordem, com o recorte de cada uma na proporção da primeira; só no Instagram e
+// na Página, sem Story e sem o pacote. Cada recusa do servidor vai ao campo dela (a de uma foto, à foto daquele lugar).
+
+/** O que o novo post leva: a foto, o vídeo ou o carrossel (PC7, parte 2). */
+type MidiaDoNovo = MidiaDoPost | 'carrossel';
 
 type Props = {
   marca: string;
@@ -65,6 +82,8 @@ type Props = {
   fotos: BrandPhoto[] | null;
   /** A função `videos` ligada para a empresa: o novo post oferece o vídeo (A6, Z10). */
   videosLigados?: boolean;
+  /** A função `plano_conteudo` ligada para a marca (a lista dos planos diz): o novo post oferece o carrossel (PC7, parte 2). */
+  carrosselLigado?: boolean;
   /** A função `stories` ligada para a empresa: o novo post oferece o formato Story (A6, Z13; P41). */
   storiesLigados?: boolean;
   canais: PostChannelAccounts[];
@@ -88,11 +107,32 @@ type Props = {
 /** A ordem dos canais na tela e no pedido: os do Liame, depois os do pacote. */
 const ORDEM: readonly string[] = [...CANAIS_DO_LIAME, ...CANAIS_DO_PACOTE];
 
-export function GavetaNovoPost({ marca, fotos: midias, videosLigados = false, storiesLigados = false, canais, postLink, fuso, hoje, podeVerContas, podeVerFotos, reserva, pauta = null, aoMandar, aoFechar }: Props) {
+export function GavetaNovoPost({
+  marca,
+  fotos: midias,
+  videosLigados = false,
+  carrosselLigado = false,
+  storiesLigados = false,
+  canais,
+  postLink,
+  fuso,
+  hoje,
+  podeVerContas,
+  podeVerFotos,
+  reserva,
+  pauta = null,
+  aoMandar,
+  aoFechar,
+}: Props) {
   // As fotos e os vídeos chegam juntos das Fotos: a lista das fotos fica só com as fotos (o vídeo não é foto de post).
   const fotos = midias === null ? null : midias.filter((f) => f.kind !== 'video');
   const videos = (midias ?? []).filter(ehVideoPronto);
-  const [midia, setMidia] = useState<MidiaDoPost>('foto');
+  const [midia, setMidia] = useState<MidiaDoNovo>('foto');
+  // O carrossel (PC7, parte 2): as fotos na ordem, com o recorte de cada uma; e a recusa do servidor por a função estar
+  // desligada (409 `funcao-desligada`): a opção fica desligada, com o motivo.
+  const [carrossel, setCarrossel] = useState<FotoEscolhida[]>([]);
+  const [carrosselRecusado, setCarrosselRecusado] = useState(false);
+  const comCarrossel = midia === 'carrossel';
   // O formato (P41; A6, Z13): o post de sempre ou o Story (sem texto, 24 horas no ar).
   const [formatoDoPost, setFormatoDoPost] = useState<FormatoDoNovo>('post');
   const story = formatoDoPost === 'story';
@@ -125,15 +165,30 @@ export function GavetaNovoPost({ marca, fotos: midias, videosLigados = false, st
   // A capa é a do Reels (A6, Z10, parte 4c): só com o pacote marcado, ela não vale (e não vai no pedido).
   const soPacote = novo.canais.length > 0 && novo.canais.every(ehDoPacote);
   const comPacote = !soPacote && novo.canais.some(ehDoPacote);
+  // O carrossel (PC7, parte 2): as escolhidas que ainda estão nas Fotos, a proporção da primeira e o que a prévia mostra.
+  const comInstagram = novo.canais.includes('instagram');
+  const doCarrossel = comCarrossel ? carrossel.filter((x) => fotos?.some((f) => f.id === x.id)) : [];
+  const primeiraDoCarrossel = doCarrossel.length ? (fotos?.find((f) => f.id === doCarrossel[0]!.id) ?? null) : null;
+  const proporcaoDoCarrossel = primeiraDoCarrossel ? proporcaoDaPrimeira(primeiraDoCarrossel.width, primeiraDoCarrossel.height) : '1:1';
+  const errosDasFotos = Object.fromEntries(Object.entries(erros).flatMap(([k, v]) => (k.startsWith('carrossel-') ? [[k.slice('carrossel-'.length), v]] : [])));
+  // A opção do carrossel: com a função ligada e fora do Story (o carrossel é post); o "O post leva" aparece com o vídeo ou com ele.
+  const ofereceCarrossel = carrosselLigado && !story;
 
   const mudar = (parcial: Partial<NovoPost>) => setNovo((n) => ({ ...n, ...parcial }));
   const tirarErro = (campo: string) => setErros((e) => (e[campo] ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== campo)) : e));
+
+  /** As fotos do carrossel mudaram: os erros dele saem (o lugar de cada foto pode ter mudado). */
+  function mudarCarrossel(lista: FotoEscolhida[]) {
+    setCarrossel(lista);
+    setErros((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'carrossel' && !k.startsWith('carrossel-'))));
+  }
 
   /** Post ou Story (P41): a escolha recomeça; no Story, só os canais do Liame que estão conectados. */
   function mudarFormato(f: FormatoDoNovo) {
     if (f === formatoDoPost) return;
     setFormatoDoPost(f);
     setMidia('foto');
+    setCarrossel([]);
     setCapa({ modo: 'quadro', quadro: QUADRO_DO_MEIO });
     const doLiame: string[] = CANAIS_DO_LIAME.filter((c) => contas[c]?.conta);
     const ficam = novo.canais.filter((c) => doLiame.includes(c));
@@ -147,14 +202,19 @@ export function GavetaNovoPost({ marca, fotos: midias, videosLigados = false, st
     tirarErro('foto');
   }
 
-  /** Foto ou Vídeo: a escolha recomeça (os canais ficam: o pacote leva o vídeo também). */
-  function mudarMidia(m: MidiaDoPost) {
+  /**
+   * Foto, Vídeo ou Carrossel: a escolha recomeça (os canais ficam: o pacote leva o vídeo também). No carrossel (PC7, parte
+   * 2), só os canais do Liame: o TikTok e o YouTube ficam fora dele, como no Story.
+   */
+  function mudarMidia(m: MidiaDoNovo) {
     if (m === midia) return;
     setMidia(m);
+    setCarrossel([]);
     setCapa({ modo: 'quadro', quadro: QUADRO_DO_MEIO });
-    mudar({ foto: null, recorte: 50 });
-    tirarErro('foto');
-    tirarErro('capa');
+    const doLiame: string[] = CANAIS_DO_LIAME.filter((c) => contas[c]?.conta);
+    const ficam = novo.canais.filter((c) => !ehDoPacote(c));
+    mudar({ foto: null, recorte: 50, ...(m === 'carrossel' ? { canais: ficam.length ? ficam : doLiame } : {}) });
+    setErros((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !['foto', 'capa', 'midia', 'carrossel'].includes(k) && !k.startsWith('carrossel-'))));
   }
 
   /** O vídeo escolhido: o Instagram sai dos canais quando o vídeo passa do que o Reels aceita como está. */
@@ -176,7 +236,15 @@ export function GavetaNovoPost({ marca, fotos: midias, videosLigados = false, st
     if (!e || enviando) return;
     focoPendente.current = null;
     const textoComErro = novo.canais.find((c) => e[`texto-${c}`]);
-    const alvo = e.foto
+    // O carrossel (PC7, parte 2): a escolha do que o post leva, a grade das fotos, ou o "Tirar" da foto recusada.
+    const fotoComErro = Object.keys(e).find((k) => k.startsWith('carrossel-'))?.slice('carrossel-'.length);
+    const alvo = e.midia
+      ? ref.current?.querySelector<HTMLElement>('.po-midia button:not([disabled])')
+      : e.carrossel
+        ? (ref.current?.querySelector<HTMLElement>('.po-car-op:not([disabled])') ?? ref.current?.querySelector<HTMLElement>('[data-car-tirar]'))
+        : fotoComErro
+          ? ref.current?.querySelector<HTMLElement>(`[data-car-tirar="${CSS.escape(fotoComErro)}"]`)
+          : e.foto
       ? ref.current?.querySelector<HTMLElement>('.po-foto-op')
       : e.capa
         ? ref.current?.querySelector<HTMLElement>('.po-capa .po-capa-quadro, .po-capa .seg button')
@@ -209,13 +277,27 @@ export function GavetaNovoPost({ marca, fotos: midias, videosLigados = false, st
       if (e.foto) e.foto = 'Escolha o vídeo do post.';
       if (video && !soPacote && capa.modo === 'foto' && !capa.foto) e.capa = 'Escolha a foto da capa, ou use um quadro do vídeo.';
     }
+    // O carrossel (PC7, parte 2): de 2 a 10 fotos no lugar da foto (o servidor confere de novo).
+    if (comCarrossel) {
+      delete e.foto;
+      const falta = erroDoCarrossel(doCarrossel.length);
+      if (falta) e.carrossel = falta;
+    }
     setErros(e);
     if (Object.keys(e).length) return focarErro(e);
     setEnviando(true);
     const canaisNaOrdem = ORDEM.filter((c) => novo.canais.includes(c));
+    const itens = comCarrossel ? itensNoPedido(doCarrossel, fotos ?? [], comInstagram) : [];
     const r = await chamar(() =>
       api.POST('/v1/posts', {
-        body: story
+        body: comCarrossel
+          ? {
+              brand_id: marca,
+              items: itens,
+              publish_at: instanteNoFuso(novo.dia, novo.hora, fuso).toISOString(),
+              channels: canaisNaOrdem.map((c) => ({ channel: c as 'instagram' | 'facebook', text: (novo.textos[c] ?? '').trim() })),
+            }
+          : story
           ? {
               brand_id: marca,
               format: 'story',
@@ -238,8 +320,18 @@ export function GavetaNovoPost({ marca, fotos: midias, videosLigados = false, st
       aoMandar(r.data, canaisNaOrdem);
       return fechar();
     }
-    const campo = campoDaRecusa(r.problema.code);
     const texto = mensagemDe(r.problema);
+    // O carrossel (PC7, parte 1): a recusa de uma foto vai à foto daquele lugar; a função desligada desliga a opção, com o
+    // motivo; o resto do carrossel, ao campo das fotos ou aos canais.
+    const doServidor = comCarrossel ? campoDaRecusaDoCarrossel(r.problema) : null;
+    if (doServidor) {
+      if (r.problema.code === 'funcao-desligada') setCarrosselRecusado(true);
+      const fotoRecusada = 'item' in doServidor ? itens[doServidor.item]?.photo_id : undefined;
+      const e2 = 'item' in doServidor ? (fotoRecusada ? { [`carrossel-${fotoRecusada}`]: texto } : { carrossel: texto }) : { [doServidor.campo]: texto };
+      setErros(e2);
+      return focarErro(e2);
+    }
+    const campo = campoDaRecusa(r.problema.code);
     if (campo === 'texto') {
       const e2 = { [`texto-${abaAtual}`]: texto };
       setErros(e2);
@@ -291,6 +383,7 @@ export function GavetaNovoPost({ marca, fotos: midias, videosLigados = false, st
         {fora && <span className="campo-dica">{fora}</span>}
         {!fora && noVideo && <span className="campo-dica">{noVideo.dica}</span>}
         {!fora && noStory && <span className="campo-dica">{noStory.fora ?? noStory.dica}</span>}
+        {!fora && comCarrossel && <span className="campo-dica">{dicaDoCanalNoCarrossel(c, primeiraDoCarrossel ? proporcaoDoCarrossel : null)}</span>}
       </div>
     );
   };
@@ -353,24 +446,60 @@ export function GavetaNovoPost({ marca, fotos: midias, videosLigados = false, st
               </span>
             </div>
           )}
-          {videosLigados && (
+          {(videosLigados || ofereceCarrossel) && (
             <div className="campo">
               <span className="rotulo" id={`${ids}-midia-t`}>
                 {story ? 'O Story leva' : 'O post leva'}
               </span>
-              <div className="seg po-midia" role="group" aria-labelledby={`${ids}-midia-t`}>
+              <div
+                className="seg po-midia"
+                role="group"
+                aria-labelledby={`${ids}-midia-t`}
+                aria-describedby={erros.midia ? `${ids}-midia-erro` : comCarrossel || carrosselRecusado ? `${ids}-midia-d` : undefined}              >
                 <button type="button" aria-pressed={midia === 'foto'} onClick={() => mudarMidia('foto')} disabled={enviando}>
                   <Icone nome="image" pequeno />
                   Foto
                 </button>
-                <button type="button" aria-pressed={midia === 'video'} onClick={() => mudarMidia('video')} disabled={enviando}>
-                  <Icone nome="video" pequeno />
-                  Vídeo
-                </button>
+                {videosLigados && (
+                  <button type="button" aria-pressed={midia === 'video'} onClick={() => mudarMidia('video')} disabled={enviando}>
+                    <Icone nome="video" pequeno />
+                    Vídeo
+                  </button>
+                )}
+                {ofereceCarrossel && (
+                  <button type="button" aria-pressed={comCarrossel} onClick={() => mudarMidia('carrossel')} disabled={enviando || carrosselRecusado}>
+                    <Icone nome="layers" pequeno />
+                    Carrossel
+                  </button>
+                )}
               </div>
+              {(comCarrossel || carrosselRecusado) && !erros.midia && (
+                <span className="campo-dica" id={`${ids}-midia-d`}>
+                  {carrosselRecusado ? CARROSSEL_DESLIGADO : 'De 2 a 10 fotos num post só, no Instagram e na Página do Facebook.'}
+                </span>
+              )}
+              {erros.midia && (
+                <span className="campo-erro" id={`${ids}-midia-erro`}>
+                  {erros.midia}
+                </span>
+              )}
             </div>
           )}
-          {midia === 'video' ? (
+          {comCarrossel ? (
+            <CampoDoCarrossel
+              ids={ids}
+              fotos={fotos}
+              escolhidas={carrossel}
+              aoMudar={mudarCarrossel}
+              comInstagram={comInstagram}
+              comPagina={novo.canais.includes('facebook')}
+              erro={erros.carrossel}
+              errosDasFotos={errosDasFotos}
+              enviando={enviando}
+              podeVerFotos={podeVerFotos}
+              primeiro={primeiroCampo}
+            />
+          ) : midia === 'video' ? (
             <CampoDoVideo
               ids={ids}
               videos={videos}
@@ -458,7 +587,7 @@ export function GavetaNovoPost({ marca, fotos: midias, videosLigados = false, st
                 Abrir Contas conectadas
               </Link>
             )}
-            {!story && (
+            {!story && !comCarrossel && (
               <>
                 <p className="po-grupo-t" id={`${ids}-pacote-t`}>
                   Você publica: o Liame monta o pacote
@@ -471,7 +600,9 @@ export function GavetaNovoPost({ marca, fotos: midias, videosLigados = false, st
             <span className="campo-dica" id={`${ids}-pacote-d`}>
               {story
                 ? 'O TikTok e o YouTube não têm Story pela API: ficam no post.'
-                : midia === 'video'
+                : comCarrossel
+                  ? 'O carrossel sai no Instagram e na Página do Facebook: o TikTok e o YouTube ficam fora dele.'
+                  : midia === 'video'
                   ? PACOTE_COM_VIDEO
                   : 'No TikTok e no YouTube, o Liame não publica: ele monta o texto, a foto e a hora, e o pacote aparece na Agenda para você publicar.'}
             </span>
@@ -523,7 +654,7 @@ export function GavetaNovoPost({ marca, fotos: midias, videosLigados = false, st
                 {tamanho.toLocaleString('pt-BR')} de {limite.toLocaleString('pt-BR')}
               </span>
               <span className="campo-dica" id={`${ids}-texto-d`}>
-                {dicaDoTexto(abaAtual, postLink, midia === 'video')}
+                {dicaDoTexto(abaAtual, postLink, midia === 'video', comCarrossel)}
                 {novo.canais.length > 1 ? ` Cada canal tem o seu texto: comece por um e copie para ${novo.canais.length > 2 ? 'os outros' : 'o outro'}.` : ''}
               </span>
               {novo.canais.length > 1 && (
@@ -651,6 +782,23 @@ export function GavetaNovoPost({ marca, fotos: midias, videosLigados = false, st
                   capa={capaNaTela(capa, video, fotos ?? [])}
                 />
               )}
+            </section>
+          )}
+
+          {/* O carrossel (PC7, parte 2): no Instagram, as fotos na proporção da primeira, com os pontos; na Página, inteiras. */}
+          {comCarrossel && doCarrossel.length > 0 && novo.canais.length > 0 && (
+            <section aria-labelledby={`${ids}-previa-t`} className="po-como-sai">
+              <h3 className="rotulo-marca" id={`${ids}-previa-t`}>
+                Como sai
+              </h3>
+              <PreviaDoCanal
+                canal={abaAtual}
+                conta={contas[abaAtual]?.conta?.name ?? null}
+                texto={(novo.textos[abaAtual] ?? '').trim() || '…'}
+                foto={null}
+                recorte={null}
+                carrossel={{ fotos: fotosDoNovo(doCarrossel, fotos ?? [], comInstagram), proporcao: proporcaoDoCarrossel }}
+              />
             </section>
           )}
 

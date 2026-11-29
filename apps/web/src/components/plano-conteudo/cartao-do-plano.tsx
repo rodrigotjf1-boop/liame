@@ -33,9 +33,14 @@ type Props = {
   podeVerMarca: boolean;
   /** O título da Agenda, para onde o foco vai quando quem abriu a gaveta sumiu. */
   reserva: RefObject<HTMLElement | null>;
+  /**
+   * A função `plano_conteudo` da marca, como a lista dos planos diz (PC7, parte 2): a Agenda oferece o carrossel no novo
+   * post só com ela ligada (o servidor confere a mesma função, com o mesmo contexto, ao criar o carrossel).
+   */
+  aoSaberDaFuncao?: (marca: string, ligada: boolean) => void;
 };
 
-export function CartaoDoPlano({ brandId, hoje, podeOperar, podeAprovar, podeVerMarca, reserva }: Props) {
+export function CartaoDoPlano({ brandId, hoje, podeOperar, podeAprovar, podeVerMarca, reserva, aoSaberDaFuncao }: Props) {
   const avisar = useAvisar();
   const [carga, setCarga] = useState<Carga>({ tipo: 'carregando' });
   const [tentativa, setTentativa] = useState(0);
@@ -64,6 +69,10 @@ export function CartaoDoPlano({ brandId, hoje, podeOperar, podeAprovar, podeVerM
   const dados = carga.tipo === 'ok' && carga.marca === brandId ? carga.r : null;
   const estado = dados ? estadoDoCartao(dados) : null;
   const montando = estado?.tipo === 'montando';
+
+  useEffect(() => {
+    if (dados) aoSaberDaFuncao?.(brandId, dados.availability.status === 'disponivel');
+  }, [dados, brandId, aoSaberDaFuncao]);
 
   useEffect(() => {
     if (!montando) return;
