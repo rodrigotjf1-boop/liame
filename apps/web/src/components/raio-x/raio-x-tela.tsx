@@ -1,29 +1,43 @@
 'use client';
 
-import type { BrandResponse, ContentInstagramXrayResponse } from '@liame/contracts';
+import type { BrandResponse, ContentInstagramXrayImagesResponse, ContentInstagramXrayResponse, VisualIdentityResponse } from '@liame/contracts';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { useAvisar } from '@/components/ui/avisos';
 import { Estado } from '@/components/ui/estado';
 import { Icone } from '@/components/ui/icone';
 import { useAgora } from '@/lib/agora';
 import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import { useSessao } from '@/lib/sessao';
+import type { CargaDaIdentidade } from './identidade-visual';
+import type { CargaDasImagens } from './imagens-do-raio-x';
+import { leituraAndando } from './imagens-textos';
 import type { CargaDosProdutos } from './produtos-para-o-conteudo';
 import { RaioXConteudo } from './raio-x-conteudo';
 
 // Minha marca › Raio-x do Instagram (mockups/prototipo-raio-x-biblioteca.html, P48 aprovado em 28/11/2026; plano de
-// conteúdo, PC1, parte 3; D-PC-30): o que a marca já publicou e o que deu resultado, por código, sem IA
-// (`GET /v1/content/instagram-xray`), e o ranking dos produtos do Regem (`GET /v1/content/products`). Veem quem vê Minha
-// marca (`dossie.ver`); a função `plano_conteudo` é liberada pela Liame por empresa. A página só lê: o Liame lê o
-// Instagram uma vez por dia (e de hora em hora na primeira leitura), então ela não fica relendo sozinha.
+// conteúdo, PC1, parte 3, e PC2, parte 3; D-PC-30 a D-PC-32): o que a marca já publicou e o que deu resultado, por código,
+// sem IA (`GET /v1/content/instagram-xray`), as imagens (`GET /v1/content/instagram-xray/images`), a identidade visual
+// (`GET /v1/brand-dossier/visual-identity`) e o ranking dos produtos do Regem (`GET /v1/content/products`), cada leitura
+// com o seu erro. Veem quem vê Minha marca (`dossie.ver`); a função `plano_conteudo` é liberada pela Liame por empresa. O
+// Liame lê o Instagram uma vez por dia, então os números não são relidos sozinhos; as imagens, sim, enquanto a leitura
+// delas anda no worker (de minuto em minuto, até 20 minutos sem mudar), e a identidade quando a leitura termina.
 
 type Carga = { tipo: 'carregando' } | { tipo: 'ok'; marca: string; r: ContentInstagramXrayResponse } | { tipo: 'erro'; marca: string; problema: Problema };
 type CargaProdutos = CargaDosProdutos & { marca?: string };
+type DaMarca<T> = { marca: string; carga: T } | null;
+
+/** A releitura das imagens enquanto a leitura anda: o worker olha a fila a cada minuto e abre a vez a cada 10. */
+const INTERVALO_DAS_IMAGENS_MS = 60_000;
+const ESPERA_DAS_IMAGENS_MS = 20 * 60_000;
+/** O que muda na leitura das imagens (para saber se ela andou). */
+const assinaturaDasImagens = (r: ContentInstagramXrayImagesResponse): string => `${r.reading?.situation ?? ''}:${r.reading?.read ?? 0}:${r.reading?.failed ?? 0}`;
 
 export function RaioXTela() {
   const { pode } = useSessao();
+  const avisar = useAvisar();
   const params = useSearchParams();
   const podeVer = pode('dossie.ver');
   const podeConectar = pode('contas.conectar');
@@ -37,8 +51,17 @@ export function RaioXTela() {
   const [tentativaProdutos, setTentativaProdutos] = useState(0);
   const seq = useRef(0);
   const seqProdutos = useRef(0);
+  const [imagens, setImagens] = useState<DaMarca<CargaDasImagens>>(null);
+  const [identidade, setIdentidade] = useState<DaMarca<CargaDaIdentidade>>(null);
+  const [tentativaImagens, setTentativaImagens] = useState(0);
+  const [tentativaIdentidade, setTentativaIdentidade] = useState(0);
+  const seqImagens = useRef(0);
+  const seqIdentidade = useRef(0);
+  const ultimaDasImagens = useRef<{ marca: string; assinatura: string; andando: boolean } | null>(null);
+  const imagensMudaramEm = useRef(0);
   const agora = useAgora(60_000, carga);
   const marcaPedida = params.get('marca');
+  const partePedida = params.get('parte');
 
   const carregarMarcas = useCallback(async () => {
     setErroMarcas(null);
@@ -86,6 +109,87 @@ export function RaioXTela() {
       }),
     );
   }, [marca, tentativaProdutos]);
+
+  // A identidade visual (PC2, parte 3): a leitura que aparece na tela e a de fundo, que só troca quando dá certo.
+  const lerIdentidade = useCallback(async (brandId: string, deFundo: boolean) => {
+    const id = ++seqIdentidade.current;
+    if (!deFundo) setIdentidade({ marca: brandId, carga: { tipo: 'carregando' } });
+    const r = await chamar(() => api.GET('/v1/brand-dossier/visual-identity', { params: { query: { brand_id: brandId } } }));
+    if (id !== seqIdentidade.current) return;
+    if (r.ok) setIdentidade({ marca: brandId, carga: { tipo: 'ok', r: r.data } });
+    else if (!deFundo) setIdentidade({ marca: brandId, carga: { tipo: 'erro', texto: mensagemDe(r.problema) } });
+  }, []);
+
+  useEffect(() => {
+    if (marca) disparar(lerIdentidade(marca, false));
+  }, [marca, tentativaIdentidade, lerIdentidade]);
+
+  // As imagens: a leitura da tela e a de fundo (enquanto a leitura anda no worker). Quando ela termina, a identidade é lida
+  // de novo: a proposta sai com a leitura pronta.
+  const lerImagens = useCallback(
+    async (brandId: string, deFundo: boolean) => {
+      const id = ++seqImagens.current;
+      if (!deFundo) setImagens({ marca: brandId, carga: { tipo: 'carregando' } });
+      const r = await chamar(() => api.GET('/v1/content/instagram-xray/images', { params: { query: { brand_id: brandId } } }));
+      if (id !== seqImagens.current) return;
+      if (!r.ok) {
+        // Na releitura de fundo, a falha deixa a tela como estava; a próxima volta tenta de novo.
+        if (!deFundo) setImagens({ marca: brandId, carga: { tipo: 'erro', texto: mensagemDe(r.problema) } });
+        return;
+      }
+      const antes = ultimaDasImagens.current?.marca === brandId ? ultimaDasImagens.current : null;
+      const assinatura = assinaturaDasImagens(r.data);
+      const andando = leituraAndando(r.data);
+      if (!antes || antes.assinatura !== assinatura) imagensMudaramEm.current = Date.now();
+      ultimaDasImagens.current = { marca: brandId, assinatura, andando };
+      setImagens({ marca: brandId, carga: { tipo: 'ok', r: r.data } });
+      if (antes?.andando && !andando) disparar(lerIdentidade(brandId, true));
+    },
+    [lerIdentidade],
+  );
+
+  useEffect(() => {
+    if (!marca) return;
+    ultimaDasImagens.current = null;
+    imagensMudaramEm.current = Date.now();
+    disparar(lerImagens(marca, false));
+  }, [marca, tentativaImagens, lerImagens]);
+
+  const imagensDaMarca: CargaDasImagens = imagens && imagens.marca === marca ? imagens.carga : { tipo: 'carregando' };
+  const imagensAndando = imagensDaMarca.tipo === 'ok' && leituraAndando(imagensDaMarca.r);
+  useEffect(() => {
+    if (!imagensAndando || !marca) return;
+    const t = setInterval(() => {
+      if (Date.now() - imagensMudaramEm.current > ESPERA_DAS_IMAGENS_MS) {
+        clearInterval(t);
+        return;
+      }
+      disparar(lerImagens(marca, true));
+    }, INTERVALO_DAS_IMAGENS_MS);
+    return () => clearInterval(t);
+  }, [imagensAndando, marca, lerImagens]);
+
+  const identidadeDaMarca: CargaDaIdentidade = identidade && identidade.marca === marca ? identidade.carga : { tipo: 'carregando' };
+
+  // O link "Abrir no raio-x" da parte Identidade visual (Minha marca) leva ao cartão dela: o foco vai para o título dele a
+  // cada chegada pelo link, quando a identidade estiver na tela (V148: o efeito volta a cada vez que a tela reaparece).
+  const identidadeNaTela = identidadeDaMarca.tipo !== 'carregando' && carga.tipo === 'ok' && carga.marca === marca;
+  useEffect(() => {
+    if (partePedida !== 'identidade' || !identidadeNaTela) return;
+    const t = document.getElementById('rx-identidade-t');
+    if (!t) return;
+    t.scrollIntoView({ block: 'start' });
+    t.focus({ preventScroll: true });
+  }, [partePedida, identidadeNaTela, marca]);
+
+  const mudarIdentidade = useCallback(
+    (r: VisualIdentityResponse) => {
+      // A resposta da confirmação vale mais que qualquer leitura em andamento.
+      seqIdentidade.current += 1;
+      if (marca) setIdentidade({ marca, carga: { tipo: 'ok', r } });
+    },
+    [marca],
+  );
 
   const nomeDaMarca = marcas?.find((m) => m.id === marca)?.name ?? 'sua marca';
   const dados = carga.tipo === 'ok' && carga.marca === marca ? carga.r : null;
@@ -136,7 +240,29 @@ export function RaioXTela() {
       </p>
     );
   } else {
-    corpo = <RaioXConteudo r={dados} produtos={produtosDaMarca} podeConectar={podeConectar} agora={agora} aoTentarProdutos={() => setTentativaProdutos((t) => t + 1)} />;
+    corpo = (
+      <RaioXConteudo
+        r={dados}
+        produtos={produtosDaMarca}
+        podeConectar={podeConectar}
+        agora={agora}
+        aoTentarProdutos={() => setTentativaProdutos((t) => t + 1)}
+        parte={
+          marca
+            ? {
+                brandId: marca,
+                imagens: imagensDaMarca,
+                identidade: identidadeDaMarca,
+                aoTentarImagens: () => setTentativaImagens((t) => t + 1),
+                aoTentarIdentidade: () => setTentativaIdentidade((t) => t + 1),
+                aoMudarIdentidade: mudarIdentidade,
+                aoRelerIdentidade: () => disparar(lerIdentidade(marca, true)),
+                aoAvisar: (texto, tipo = 'ok') => avisar(texto, { tipo }),
+              }
+            : undefined
+        }
+      />
+    );
   }
 
   return (
