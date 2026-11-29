@@ -4,6 +4,14 @@ import {
   type ContentColorContrast,
   type ContentImageTemplate,
   type ContentInstagramXrayImagesResponse,
+  MODEL_INK,
+  MODEL_MIN_CONTRAST,
+  MODEL_WHITE,
+  modelContrast,
+  modelContrastOneDecimal,
+  modelContrastPairs,
+  modelLuminance,
+  modelReadableInk,
   VISUAL_IDENTITY_LIMITS,
   type VisualIdentity,
   type VisualIdentityResponse,
@@ -18,16 +26,21 @@ import { alcance, posts, quandoFoiLido, type Trecho } from './textos';
 // 28/11/2026, estados 1, 2, 7, 11, 12 e 14; plano de conteúdo, PC2, parte 3; D-PC-31 e D-PC-32): os textos e as contas
 // puras, sem React, para a tela e para os testes. Os números vêm prontos do servidor (`GET /v1/content/instagram-xray/images`
 // e `GET /v1/brand-dossier/visual-identity`); aqui, só o que a tela escreve com eles e a conferência do contraste na hora,
-// enquanto a pessoa escolhe as cores na gaveta. A conta do contraste é a MESMA do servidor (`conteudo/imagens.ts`: a
-// luminância da WCAG, o branco e a tinta escura, 4,5:1, uma casa); depois de confirmar, vale a resposta dele.
+// enquanto a pessoa escolhe as cores na gaveta. A conta do contraste é a MESMA do servidor e do vídeo, a do pacote de
+// contratos (`modelContrastPairs`: a luminância da WCAG, o branco e a tinta escura, 4,5:1, uma casa cortada para baixo,
+// e a cor do Liame no papel em que nenhuma tinta se lê); depois de confirmar, vale a resposta dele.
 
-// ---------------------------------------------------------------- as cores e o contraste (a régua do servidor)
+// ---------------------------------------------------------------- as cores e o contraste (a régua única)
 
 /** O branco e a tinta escura dos modelos do Liame: as duas tintas legíveis. */
-export const BRANCO = '#ffffff';
-export const TINTA = '#0b0d17';
+export const BRANCO = MODEL_WHITE;
+export const TINTA = MODEL_INK;
 /** O contraste mínimo para texto (D-PC-32). */
-export const CONTRASTE_MINIMO = 4.5;
+export const CONTRASTE_MINIMO = MODEL_MIN_CONTRAST;
+/** A luminância relativa (WCAG), o contraste (de 1 a 21, o número cheio) e a tinta legível sobre um fundo. */
+export const luminancia = modelLuminance;
+export const contraste = modelContrast;
+export const tintaLegivel = modelReadableInk;
 /** As cores de hoje dos modelos de vídeo e de carrossel do Liame (`packages/video-modelos`), as que saem sem identidade. */
 export const CORES_DE_HOJE: VisualIdentity['colors'] = { background: TINTA, text: TINTA, highlight: '#ffc24b', band: '#ff6b6b' };
 
@@ -45,67 +58,19 @@ export function codigoDaCor(texto: string): string | null {
   return `#${s}`;
 }
 
-const canal = (hex: string, i: number): number => {
-  const v = Number.parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
-  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-};
-
-/** A luminância relativa (WCAG) de uma cor `#rrggbb`. */
-export function luminancia(hex: string): number {
-  return 0.2126 * canal(hex, 0) + 0.7152 * canal(hex, 1) + 0.0722 * canal(hex, 2);
-}
-
-/** O contraste entre duas cores, de 1 a 21 (WCAG). */
-export function contraste(a: string, b: string): number {
-  const [x, y] = [luminancia(a), luminancia(b)].sort((p, q) => q - p);
-  return (x! + 0.05) / (y! + 0.05);
-}
-
-/** A tinta legível sobre um fundo: o branco ou a tinta escura, a que contrastar mais (como o servidor). */
-export function tintaLegivel(fundo: string): string {
-  return contraste(BRANCO, fundo) >= contraste(TINTA, fundo) ? BRANCO : TINTA;
-}
-
-const umaCasaDoContraste = (n: number): number => Math.min(21, Math.max(1, Math.round(n * 10) / 10));
-
 /**
- * O contraste de cada par que o modelo usa (D-PC-32), como o servidor calcula (`contrastesDoModelo`): o texto sobre a
- * faixa (a cor escolhida, se passa de 4,5:1; senão, a tinta legível) e o preço sobre o destaque (o código escolhe a
- * tinta). Nunca barra: avisa. O aviso em palavras sai de `linhasDoContraste`.
+ * O contraste de cada par que o modelo usa (D-PC-32), pela regra única (`modelContrastPairs`, a mesma do servidor e do
+ * vídeo): o texto sobre a faixa (a cor escolhida, se passa de 4,5:1; senão, a tinta legível) e o preço sobre o destaque
+ * (o código escolhe a tinta); quando nem a tinta legível alcança, aquele papel volta à cor de hoje do Liame
+ * (`used_background`). Nunca barra: avisa. O aviso em palavras sai de `linhasDoContraste`.
  */
 export function contrastesDasCores(cores: Pick<VisualIdentity['colors'], 'text' | 'band' | 'highlight'>): ContentColorContrast[] {
-  const texto = contraste(cores.text, cores.band);
-  const alcanca = texto >= CONTRASTE_MINIMO;
-  const tinta = alcanca ? cores.text : tintaLegivel(cores.band);
-  const tintaDoPreco = tintaLegivel(cores.highlight);
-  const preco = contraste(tintaDoPreco, cores.highlight);
-  return [
-    {
-      pair: 'texto_sobre_faixa',
-      foreground: cores.text,
-      background: cores.band,
-      ratio: umaCasaDoContraste(texto),
-      passes: alcanca,
-      used: tinta,
-      used_ratio: umaCasaDoContraste(contraste(tinta, cores.band)),
-      warning: null,
-    },
-    {
-      pair: 'preco_sobre_destaque',
-      foreground: tintaDoPreco,
-      background: cores.highlight,
-      ratio: umaCasaDoContraste(preco),
-      passes: preco >= CONTRASTE_MINIMO,
-      used: tintaDoPreco,
-      used_ratio: umaCasaDoContraste(preco),
-      warning: null,
-    },
-  ];
+  return modelContrastPairs(cores);
 }
 
 const ateUmaCasa = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
-/** "5,6:1", "3:1": o contraste com uma casa, como o servidor escreve. */
-export const razao = (n: number): string => `${ateUmaCasa.format(n)}:1`;
+/** "5,6:1", "2,9:1": o contraste com uma casa, cortada para baixo como o servidor escreve (4,48 sai "4,4:1", nunca "4,5:1"). */
+export const razao = (n: number): string => `${ateUmaCasa.format(modelContrastOneDecimal(n))}:1`;
 /** "o branco" ou "a tinta escura" (o código também, se vier outra). */
 export const nomeDaTinta = (hex: string): string => (hex === BRANCO ? 'o branco' : hex === TINTA ? 'a tinta escura' : hex);
 
@@ -129,25 +94,39 @@ export type LinhaDoContraste = { ok: boolean; texto: string };
 /**
  * As linhas do contraste como a tela escreve, a partir dos números (os do servidor no cartão; os da conta acima na
  * gaveta): o texto sobre a faixa, com a tinta que o modelo vai usar quando a cor escolhida não alcança 4,5:1, e o preço
- * sobre o destaque, com a tinta que o código escolhe.
+ * sobre o destaque, com a tinta que o código escolhe. Quando nem a tinta que mais contrasta alcança 4,5:1 (o papel com
+ * `used_background` diferente da cor da marca), a linha diz que a cor não deixa texto legível e que o vídeo usa a cor do
+ * Liame naquele lugar, com os números medidos.
  */
 export function linhasDoContraste(pares: readonly ContentColorContrast[], nomes: NomesDasCores): LinhaDoContraste[] {
   const out: LinhaDoContraste[] = [];
   for (const p of pares) {
+    const doLiame = p.used_background !== p.background;
     if (p.pair === 'texto_sobre_faixa') {
+      const doTexto = p.foreground !== p.ink ? `o texto (${corComNome(p.foreground, nomes)}) fica em ${razao(p.ratio)} e ` : '';
       out.push(
         p.passes
           ? { ok: true, texto: `Texto sobre a faixa: ${razao(p.ratio)}, passa de 4,5:1.` }
-          : {
-              ok: false,
-              texto: `Texto (${corComNome(p.foreground, nomes)}) sobre a faixa (${corComNome(p.background, nomes)}): ${razao(p.ratio)}, abaixo de 4,5:1. O modelo vai usar ${nomeDaTinta(p.used)} no lugar (${razao(p.used_ratio)}).`,
-            },
+          : doLiame
+            ? {
+                ok: false,
+                texto: `A faixa (${corComNome(p.background, nomes)}) não deixa nenhum texto legível: ${doTexto}${nomeDaTinta(p.ink)}, a tinta que mais contrasta, em ${razao(p.ink_ratio)}, abaixo de 4,5:1. O vídeo usa a cor do Liame neste lugar: a faixa coral, com a tinta escura (${razao(p.used_ratio)}).`,
+              }
+            : {
+                ok: false,
+                texto: `Texto (${corComNome(p.foreground, nomes)}) sobre a faixa (${corComNome(p.background, nomes)}): ${razao(p.ratio)}, abaixo de 4,5:1. O modelo vai usar ${nomeDaTinta(p.used)} no lugar (${razao(p.used_ratio)}).`,
+              },
       );
     } else if (p.pair === 'preco_sobre_destaque') {
       out.push(
         p.passes
           ? { ok: true, texto: `Preço sobre o destaque: ${nomeDaTinta(p.used)}, ${razao(p.used_ratio)} (o código escolhe a tinta).` }
-          : { ok: false, texto: `Preço sobre o destaque (${corComNome(p.background, nomes)}): ${razao(p.used_ratio)} com ${nomeDaTinta(p.used)}, abaixo de 4,5:1 mesmo com a tinta que mais contrasta.` },
+          : doLiame
+            ? {
+                ok: false,
+                texto: `O destaque (${corComNome(p.background, nomes)}) não deixa nenhum preço legível: ${nomeDaTinta(p.ink)}, a tinta que mais contrasta, fica em ${razao(p.ink_ratio)}, abaixo de 4,5:1. O vídeo usa a cor do Liame neste lugar: a pílula âmbar, com a tinta escura (${razao(p.used_ratio)}).`,
+              }
+            : { ok: false, texto: `Preço sobre o destaque (${corComNome(p.background, nomes)}): ${razao(p.used_ratio)} com ${nomeDaTinta(p.used)}, abaixo de 4,5:1 mesmo com a tinta que mais contrasta.` },
       );
     } else {
       // Um par novo que o contrato venha a ter: o número, sem inventar o nome (V23).
@@ -157,10 +136,29 @@ export function linhasDoContraste(pares: readonly ContentColorContrast[], nomes:
   return out;
 }
 
-/** As cores que a prévia do modelo pinta: o fundo, a faixa e o destaque como escolhidos, e as tintas legíveis medidas. */
-export function coresDaPrevia(cores: VisualIdentity['colors']): { fundo: string; faixa: string; texto: string; destaque: string; tintaDoPreco: string } {
+/**
+ * As cores que a prévia do modelo pinta, pela regra única: o fundo, a faixa e o destaque como escolhidos (ou a cor de hoje
+ * do Liame no papel em que nenhuma tinta se lê, como o vídeo), e as tintas legíveis medidas.
+ */
+export function coresDaPrevia(cores: VisualIdentity['colors']): {
+  fundo: string;
+  faixa: string;
+  texto: string;
+  destaque: string;
+  tintaDoPreco: string;
+  faixaDoLiame: boolean;
+  destaqueDoLiame: boolean;
+} {
   const [texto, preco] = contrastesDasCores(cores);
-  return { fundo: cores.background, faixa: cores.band, texto: texto!.used, destaque: cores.highlight, tintaDoPreco: preco!.used };
+  return {
+    fundo: cores.background,
+    faixa: texto!.used_background,
+    texto: texto!.used,
+    destaque: preco!.used_background,
+    tintaDoPreco: preco!.used,
+    faixaDoLiame: texto!.used_background !== texto!.background,
+    destaqueDoLiame: preco!.used_background !== preco!.background,
+  };
 }
 
 // ---------------------------------------------------------------- os papéis e os modelos em palavras

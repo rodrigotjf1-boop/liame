@@ -1,6 +1,6 @@
 import type { VideoRenderProps } from '@liame/contracts';
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
-import { COR, entrada, entradaESaida, escala } from '../estilo';
+import { coresDoPedido, entrada, entradaESaida, escala } from '../estilo';
 import { Chamada, Foto, Logo, Preco, Titulo } from '../partes';
 
 // "Combo com preço" (P43; D-A6-133): de 2 a 4 fotos, uma de cada vez nos primeiros 70% do vídeo, cada uma com zoom lento
@@ -23,21 +23,22 @@ export function Combo(p: VideoRenderProps) {
   const inicioDaFoto = k * pedaco;
   const zoom = 1 + 0.06 * Math.min(1, Math.max(0, (t - inicioDaFoto) / pedaco));
   const foto = p.media[k];
+  const cores = coresDoPedido(p);
   return (
-    <AbsoluteFill style={{ backgroundColor: COR.tinta }}>
+    <AbsoluteFill style={{ backgroundColor: cores.fundo }}>
       {foto ? <Foto url={foto.url} zoom={zoom} extra={fim ? { filter: 'brightness(0.55)' } : undefined} /> : null}
-      <Titulo s={s} altura={height} estilo={entradaESaida(quadro, fps, 0.05 * D, PARTE_DAS_FOTOS * D, s)}>
+      <Titulo s={s} cores={cores} altura={height} estilo={entradaESaida(quadro, fps, 0.05 * D, PARTE_DAS_FOTOS * D, s)}>
         {p.title}
       </Titulo>
       {p.price_line ? (
-        <Preco s={s} baixo="40%" centro estilo={entrada(quadro, fps, PARTE_DAS_FOTOS * D, s)}>
+        <Preco s={s} cores={cores} baixo="40%" centro estilo={entrada(quadro, fps, PARTE_DAS_FOTOS * D, s)}>
           {p.price_line}
         </Preco>
       ) : null}
-      <Chamada s={s} altura={height} estilo={entrada(quadro, fps, 0.8 * D, s)}>
+      <Chamada s={s} cores={cores} altura={height} estilo={entrada(quadro, fps, 0.8 * D, s)}>
         {p.cta}
       </Chamada>
-      {p.logo_url ? <Logo s={s} url={p.logo_url} topo="3%" /> : null}
+      {p.logo_url ? <Logo s={s} cores={cores} url={p.logo_url} topo="3%" /> : null}
     </AbsoluteFill>
   );
 }

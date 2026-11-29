@@ -25,7 +25,9 @@ import { hasDb, OWNER_URL } from './env.js';
 //   - o dado pessoal e o lugar do texto fora da lista (400, com os campos); a sugestão que não existe (404);
 //   - duas pessoas ao mesmo tempo (409 e a mescla); salvar o dossiê inteiro não muda a identidade;
 //   - o Gestor e a Aprovadora veem e não confirmam (403); a marca de outra empresa (404);
-//   - a leitura única das cores para os modelos; e as regras novas da tabela (V119).
+//   - a leitura única das cores para os modelos; e as regras novas da tabela (V119);
+//   - `used_by_models` (PC2, as cores nos modelos): verdadeiro com a identidade confirmada e a função ligada; com a
+//     função desligada, falso, e a identidade confirmada continua.
 
 const META = 'https://scontent-gru2-1.cdninstagram.com';
 const LAYOUT = '7f8080'.repeat(16);
@@ -134,7 +136,7 @@ describe.skipIf(!hasDb)('a identidade visual no dossiê (PC2, parte 2)', () => {
     expect(dossie.body.model_text_hash).toBe(hashDaV1);
     expect((await api.call('GET', `/v1/brand-dossier/versions/1?brand_id=${brandId}`, { cookie })).body.content.visual).toBeNull();
     const r = await ler();
-    expect(r).toMatchObject({ brand_id: brandId, version: { version: 1 }, confirmed: null, confirmed_in: null, proposal: null, can_edit: true });
+    expect(r).toMatchObject({ brand_id: brandId, version: { version: 1 }, confirmed: null, confirmed_in: null, used_by_models: false, proposal: null, can_edit: true });
     expect(await cores()).toBeNull();
     expect(await sugestoesDaIdentidade()).toEqual([]);
     // Como as outras escritas do plano de conteúdo, confirmar nasce desligado com a função.
@@ -198,6 +200,8 @@ describe.skipIf(!hasDb)('a identidade visual no dossiê (PC2, parte 2)', () => {
       ['preco_sobre_destaque', true, null],
     ]);
     expect(b.confirmed_in).toMatchObject({ version: 2, created_by: { name: 'Pessoa de Teste' } });
+    // Com a função ligada, os vídeos montados passam a usar a identidade confirmada (PC2, as cores nos modelos).
+    expect(b.used_by_models).toBe(true);
     // A proposta é a confirmada: nenhuma espera.
     expect(b.proposal).toBeNull();
     const [linha] = await ownerQuery<{ content_version: number; text_hash: string; source: string; visual: unknown }>(
@@ -247,6 +251,13 @@ describe.skipIf(!hasDb)('a identidade visual no dossiê (PC2, parte 2)', () => {
     expect(c.avisos).toHaveLength(1);
     // A proposta do raio-x (a verde) é a que a pessoa já decidiu: não volta.
     expect(b.proposal).toBeNull();
+    // A função desligada (PC2, as cores nos modelos): os vídeos voltam às cores de hoje, e a identidade confirmada fica.
+    await ligarFlagDaEmpresa(api, 'plano_conteudo', tenantId, false);
+    const desligada = await ler();
+    expect(desligada).toMatchObject({ used_by_models: false, confirmed: { colors: { band: { hex: '#ffd54f' } } } });
+    expect(await cores()).toMatchObject({ faixa: '#ffd54f' });
+    await ligarFlagDaEmpresa(api, 'plano_conteudo', tenantId, true);
+    expect((await ler()).used_by_models).toBe(true);
   });
 
   it('descartar a proposta: ela não volta enquanto o raio-x propuser a mesma', async () => {

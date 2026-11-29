@@ -36,9 +36,11 @@ export class FlagService implements OnModuleInit {
   private snapshot: Snapshot | null = null;
   private loading: Promise<Snapshot> | null = null;
 
+  // Da configuração, só o ambiente: o serviço de montagem do vídeo, que não carrega a configuração inteira, cria o serviço
+  // com ele (`render.module.ts`).
   constructor(
     @Inject(DATABASE) private readonly database: Database | null,
-    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'env'>,
   ) {}
 
   async onModuleInit(): Promise<void> {

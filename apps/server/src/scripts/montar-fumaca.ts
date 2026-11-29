@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { VideoRenderProps } from '@liame/contracts';
+import type { VideoModelColors, VideoRenderProps } from '@liame/contracts';
 import { carregarSharp } from '../fotos/processar.js';
 import { configDoMontador, MontadorRemotion, type VideoMontadoNoDisco } from '../video/montador.js';
 
@@ -13,6 +13,34 @@ import { configDoMontador, MontadorRemotion, type VideoMontadoNoDisco } from '..
 // da casa" com o vídeo que o destaque acabou de montar (servido por um servidor local, como o endereço assinado do
 // armazenamento); e "Os melhores momentos" (Z16) com dois cortes desse vídeo. Confere o MP4, a capa e as medidas. Prova que o Chrome Headless Shell, as bibliotecas do Linux, as
 // fontes, o vídeo de entrada e os modelos empacotados estão na imagem. Sem banco e sem rede de fora.
+// As cores da marca (plano de conteúdo, PC2): o destaque sai sem elas (a pílula no âmbar de hoje do Liame); o combo e a
+// novidade, com as cores de uma marca (a pílula do preço azul e a faixa verde). A capa de cada um (o quadro aos 86%, com
+// tudo na tela) é conferida pelos pixels: a cor da marca está lá, e a de hoje do Liame não.
+
+/** As cores de uma marca para a fumaça: longe das cores das imagens geradas aqui e das de hoje do Liame. */
+const CORES_DA_MARCA: VideoModelColors = { background: '#1c1a17', band: '#2e7d32', band_text: '#ffffff', highlight: '#1f4fbf', highlight_text: '#ffffff' };
+/** As de hoje do Liame: a pílula âmbar e a faixa coral. */
+const AMBAR = '#ffc24b';
+const CORAL = '#ff6b6b';
+
+/** Quantos pixels da capa (JPEG) ficam perto da cor, com a folga da compressão. */
+async function pixelsDaCor(capa: Buffer, hex: string, folga = 16): Promise<number> {
+  const sharp = await carregarSharp();
+  const { data } = await sharp(capa).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const alvo = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+  let n = 0;
+  for (let i = 0; i + 2 < data.length; i += 3) {
+    if (Math.abs(data[i]! - alvo[0]!) <= folga && Math.abs(data[i + 1]! - alvo[1]!) <= folga && Math.abs(data[i + 2]! - alvo[2]!) <= folga) n++;
+  }
+  return n;
+}
+
+/** A capa tem a cor (pelo menos `minimo` pixels) e não tem a outra (no máximo um punhado, da compressão). */
+async function conferirCores(nome: string, capa: Buffer, tem: string, minimo: number, naoTem: string): Promise<void> {
+  const [sim, nao] = [await pixelsDaCor(capa, tem), await pixelsDaCor(capa, naoTem)];
+  console.log(`fumaça do vídeo (${nome}): ${sim} pixels de ${tem} e ${nao} de ${naoTem} na capa`);
+  if (sim < minimo || nao > 100) throw new Error(`a capa da fumaça (${nome}) não saiu com as cores esperadas`);
+}
 
 async function imagem(cor: string, forma: string): Promise<string> {
   const sharp = await carregarSharp();
@@ -59,21 +87,45 @@ async function principal(): Promise<void> {
       await pasta(),
       { largura: 1080, altura: 1920 },
     );
+    // Sem as cores da marca: a pílula do preço no âmbar de hoje do Liame.
+    await conferirCores('destaque', destaque.capa, AMBAR, 10_000, CORES_DA_MARCA.highlight);
     const outras = [await imagem('#2b4a1d', '<rect x="380" y="300" width="320" height="480" rx="30" fill="#f2c94c"/>'), await imagem('#1d2b4a', '<rect x="420" y="260" width="240" height="560" rx="60" fill="#c0392b"/>')];
-    await montar(
+    const combo = await montar(
       'combo',
-      { ...base, template: 'combo', format: '4x5', media: [foto, ...outras].map((url) => ({ url, kind: 'foto' as const })), title: 'Sexta é dia de combo', price_line: 'R$ 39,90', cta: 'Já escolheu o seu?' },
+      {
+        ...base,
+        template: 'combo',
+        format: '4x5',
+        media: [foto, ...outras].map((url) => ({ url, kind: 'foto' as const })),
+        title: 'Sexta é dia de combo',
+        price_line: 'R$ 39,90',
+        cta: 'Já escolheu o seu?',
+        colors: CORES_DA_MARCA,
+      },
       await pasta(),
       { largura: 1080, altura: 1350 },
     );
+    // Com as cores da marca: a pílula do preço (ao centro, no fim do combo) no azul dela, e nada do âmbar.
+    await conferirCores('combo', combo.capa, CORES_DA_MARCA.highlight, 10_000, AMBAR);
     const servido = await servir(destaque.arquivo);
     servidor = servido.servidor;
-    await montar(
+    const novidade = await montar(
       'novidade',
-      { ...base, template: 'novidade', format: '1x1', media: [{ url: servido.url, kind: 'video' }], title: 'Smash duplo, direto da chapa', price_line: null, cta: 'Peça pelo link da bio' },
+      {
+        ...base,
+        template: 'novidade',
+        format: '1x1',
+        media: [{ url: servido.url, kind: 'video' }],
+        title: 'Smash duplo, direto da chapa',
+        price_line: null,
+        cta: 'Peça pelo link da bio',
+        colors: CORES_DA_MARCA,
+      },
       await pasta(),
       { largura: 1080, altura: 1080 },
     );
+    // A faixa "Novidade" no verde da marca, e nada da coral.
+    await conferirCores('novidade', novidade.capa, CORES_DA_MARCA.band, 8_000, CORAL);
     // "Os melhores momentos" (A6 · Z16): dois cortes do mesmo vídeo, em sequência, com a legenda de cada um; o vídeo dura
     // a soma dos cortes (2,5 s + 3 s), não os segundos do pedido.
     await montar(

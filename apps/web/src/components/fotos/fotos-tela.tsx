@@ -765,7 +765,18 @@ export function FotosTela() {
               </label>
             )}
             {podeMontar && (
-              <button className="btn" type="button" data-vm-montar aria-haspopup="dialog" aria-expanded={Boolean(montar)} onClick={() => setMontar({ pedido: null })}>
+              <button
+                className="btn"
+                type="button"
+                data-vm-montar
+                aria-haspopup="dialog"
+                aria-expanded={Boolean(montar)}
+                onClick={() => {
+                  setMontar({ pedido: null });
+                  // Lê de novo ao abrir: as cores da marca da prévia (e o limite do dia) como estão agora.
+                  disparar(lerMontagens());
+                }}
+              >
                 <Icone nome="video" />
                 Montar um vídeo
               </button>
@@ -862,6 +873,7 @@ export function FotosTela() {
           fotos={fotos}
           temLogo={montagens.has_logo}
           momentos={montagens.moments_enabled}
+          cores={montagens.colors}
           hoje={montagens.today}
           pedido={montar.pedido}
           reserva={titulo}

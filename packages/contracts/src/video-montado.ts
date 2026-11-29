@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { modelLegibleOrLiame } from './contraste-do-modelo.js';
 
 // O vídeo montado pelo Liame (A6 · Z15, parte 2a; P43 aprovado em 11/11/2026; D-A6-133 a D-A6-138): a pessoa escolhe o
 // modelo, as fotos ou o vídeo de Fotos, o formato, os textos (conferidos pelo Compliance), a logo, a duração e o som; o
@@ -112,6 +113,99 @@ export const VideoMontageResponse = z.strictObject({
 });
 export type VideoMontageResponse = z.infer<typeof VideoMontageResponse>;
 
+// ---------------------------------------------------------------- as cores da marca nos modelos (plano de conteúdo, PC2)
+
+/** O código de uma cor dos modelos: `#rrggbb`, em minúsculas, como a identidade visual guarda. */
+const CorDoModelo = z.string().regex(/^#[0-9a-f]{6}$/);
+
+/**
+ * As cores da marca para os modelos do vídeo montado (plano de conteúdo, PC2; D-PC-11 e D-PC-32), tiradas da identidade
+ * visual confirmada em Minha marca, com os nomes dos papéis dela: o fundo, a faixa e as letras sobre ela, o destaque e o
+ * preço sobre ele. As letras já vêm na tinta que a identidade mandou: a cor da marca quando o par alcança 4,5:1; senão, a
+ * tinta legível (o branco ou a tinta escura), e o modelo nunca sai com texto ilegível. Onde cada uma entra no modelo:
+ * `videoPalette`.
+ */
+export const VideoModelColors = z.strictObject({
+  /** O fundo da identidade: o fundo do quadro, atrás da foto ou do vídeo. */
+  background: CorDoModelo,
+  /** A faixa da identidade: a faixa "Novidade". */
+  band: CorDoModelo,
+  /** As letras sobre a faixa: o texto da identidade, ou a tinta legível quando o par não alcança 4,5:1. */
+  band_text: CorDoModelo,
+  /** O destaque e preço da identidade: a pílula do preço. */
+  highlight: CorDoModelo,
+  /** O preço sobre a pílula: a tinta legível sobre o destaque, que o código escolhe. */
+  highlight_text: CorDoModelo,
+});
+export type VideoModelColors = z.infer<typeof VideoModelColors>;
+
+/** A cor de cada parte do modelo do vídeo montado (os nomes de `packages/video-modelos`). */
+export type VideoPalette = {
+  /** A caixa do título, o selo da logo e as letras da chamada e da legenda. */
+  claro: string;
+  /** As letras do título e a caixa da chamada e da legenda. */
+  tinta: string;
+  /** O fundo do quadro, atrás da foto ou do vídeo. */
+  fundo: string;
+  /** A faixa "Novidade". */
+  faixa: string;
+  /** As letras sobre a faixa. */
+  faixaTinta: string;
+  /** A pílula do preço. */
+  preco: string;
+  /** O preço sobre a pílula. */
+  precoTinta: string;
+};
+
+/** As cores de hoje dos modelos do Liame (P43), as mesmas desde a Z15: o vídeo sem as cores da marca sai com elas. */
+export const VIDEO_LIAME_PALETTE: Readonly<VideoPalette> = Object.freeze({
+  claro: '#FFFFFF',
+  tinta: '#0B0D17',
+  fundo: '#0B0D17',
+  faixa: '#FF6B6B',
+  faixaTinta: '#0B0D17',
+  preco: '#FFC24B',
+  precoTinta: '#0B0D17',
+});
+
+/**
+ * A paleta do modelo: o ÚNICO lugar onde cada papel da identidade visual vira a cor de uma parte do modelo. O modelo do
+ * Remotion (`packages/video-modelos`) e a prévia na tela (`apps/web`) usam esta função, e por isso a prévia mostra as
+ * mesmas cores que o vídeo vai ter.
+ *
+ * - o fundo da identidade (`background`) → o fundo do quadro, atrás da foto ou do vídeo;
+ * - a faixa (`band`) → a faixa "Novidade", com as letras na tinta que a identidade mandou (`band_text`: o texto da marca,
+ *   ou a tinta legível quando o par não alcança 4,5:1);
+ * - o destaque e preço (`highlight`) → a pílula do preço, com o preço na tinta legível (`highlight_text`);
+ * - o título (a caixa clara com a tinta escura), a chamada e a legenda (a caixa escura com as letras claras) e o selo da
+ *   logo ficam no par do Liame: são caixas de leitura que levam a própria cor de fundo e a própria tinta (19:1), e nenhum
+ *   texto do modelo fica direto sobre uma cor da marca sem a tinta que ela mandou.
+ *
+ * Cada papel com texto passa pela regra do contraste (`modelLegibleOrLiame`, a mesma da lista do contraste da
+ * identidade): a faixa ou a pílula cuja tinta não alcança 4,5:1 (a cor de meio-tom em que nem o branco nem a tinta escura
+ * se leem) volta à cor de hoje do Liame só nesse papel, com a tinta escura. O servidor já manda assim; a conferência aqui
+ * garante o mesmo no vídeo e na prévia para qualquer pedido.
+ *
+ * Sem as cores (o pedido sem a identidade confirmada, ou com a função `plano_conteudo` desligada), as de hoje do Liame:
+ * o modelo sai exatamente como antes. As cores valem inteiras ou não valem: uma que falte ou fuja de `#rrggbb` descarta
+ * as cinco (nunca a faixa da marca com a tinta do Liame, que pode sumir sobre ela).
+ */
+export function videoPalette(colors: unknown): VideoPalette {
+  const c = VideoModelColors.safeParse(colors);
+  if (!c.success) return { ...VIDEO_LIAME_PALETTE };
+  const faixa = modelLegibleOrLiame('band', c.data.band, c.data.band_text);
+  const pilula = modelLegibleOrLiame('highlight', c.data.highlight, c.data.highlight_text);
+  return {
+    claro: VIDEO_LIAME_PALETTE.claro,
+    tinta: VIDEO_LIAME_PALETTE.tinta,
+    fundo: c.data.background,
+    faixa: faixa.liame ? VIDEO_LIAME_PALETTE.faixa : faixa.background,
+    faixaTinta: faixa.liame ? VIDEO_LIAME_PALETTE.faixaTinta : faixa.ink,
+    preco: pilula.liame ? VIDEO_LIAME_PALETTE.preco : pilula.background,
+    precoTinta: pilula.liame ? VIDEO_LIAME_PALETTE.precoTinta : pilula.ink,
+  };
+}
+
 export const VideoMontageListQuery = z.strictObject({ brand_id: z.uuid() });
 export type VideoMontageListQuery = z.infer<typeof VideoMontageListQuery>;
 
@@ -124,6 +218,13 @@ export const VideoMontageListResponse = z.strictObject({
   today: z.strictObject({ used: z.int().min(0), limit: z.int().min(1), resets_at: z.iso.datetime({ offset: true }) }),
   /** Minha marca tem a logo do restaurante: a opção da logo fica disponível. */
   has_logo: z.boolean(),
+  /**
+   * As cores da marca que os modelos usam agora (plano de conteúdo, PC2): as da identidade visual confirmada em Minha
+   * marca, com a função `plano_conteudo` ligada, e as letras na tinta que a identidade mandou. A prévia usa estas; o
+   * serviço de montagem lê de novo, pela mesma regra, na hora de montar. Nula sem a identidade confirmada, com a função
+   * desligada ou com o vídeo montado desligado: os modelos saem com as cores de hoje do Liame.
+   */
+  colors: VideoModelColors.nullable(),
   /** Os pedidos mais recentes da marca (até 20). */
   items: z.array(VideoMontageResponse),
 });
@@ -293,6 +394,11 @@ export type VideoRenderProps = {
    * fim em milissegundos e a legenda já conferida. O vídeo dura a soma dos cortes. Ausente nos outros modelos.
    */
   cuts?: { media: number; start_ms: number; end_ms: number; caption: string }[];
+  /**
+   * As cores da marca (plano de conteúdo, PC2), lidas pelo serviço de montagem na hora de montar. Ausente: as cores de
+   * hoje do Liame. O modelo confere o formato (`videoPalette`).
+   */
+  colors?: VideoModelColors;
 };
 
 /** As medidas de cada formato, em pixels, e os quadros por segundo do vídeo montado. */

@@ -1,6 +1,14 @@
 'use client';
 
-import { type BrandPhoto, VIDEO_TEMPLATE_RULES, type VideoFormat, type VideoMontageResponse, type VideoTemplate, type VideoTextsResponse } from '@liame/contracts';
+import {
+  type BrandPhoto,
+  VIDEO_TEMPLATE_RULES,
+  type VideoFormat,
+  type VideoModelColors,
+  type VideoMontageResponse,
+  type VideoTemplate,
+  type VideoTextsResponse,
+} from '@liame/contracts';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
@@ -42,6 +50,8 @@ type Props = {
   temLogo: boolean;
   /** A função `video_momentos` ligada: "Os melhores momentos" entram como o 4º modelo. */
   momentos: boolean;
+  /** As cores da marca para a prévia (`colors` da lista dos vídeos); nulas, as de hoje do Liame. */
+  cores: VideoModelColors | null;
   hoje: { used: number; limit: number };
   /** O pedido aberto pelo cartão da fila em Fotos: a gaveta mostra o andamento dele; nulo, a gaveta de um pedido novo. */
   pedido: VideoMontageResponse | null;
@@ -512,6 +522,7 @@ export function GavetaMontarVideo(p: Props) {
                 chamada={textos.chamada}
                 logo={logo ? p.iniciais : null}
                 somOriginal={som === 'original' && comVideo}
+                cores={p.cores}
               />
             </div>
           )}

@@ -183,8 +183,8 @@ export async function provasDoSistema(brandId: string, fuso: string, agora: Date
 /**
  * As cores que os modelos de vídeo e de carrossel usam (PC2, parte 2; D-PC-11 e D-PC-32), pela versão atual do dossiê:
  * as confirmadas, com a tinta legível no par que não alcança 4,5:1. Sem identidade confirmada, nula: o modelo segue com
- * as cores de hoje do Liame. A leitura única para os modelos (a parte seguinte da PC2 a usa). Roda na transação de quem
- * chama (`currentTx`).
+ * as cores de hoje do Liame. Não olha a função `plano_conteudo`: os modelos leem por `coresDosModelosEmUso`, que a confere.
+ * Roda na transação de quem chama (`currentTx`).
  */
 export async function coresDosModelosDaMarca(brandId: string): Promise<CoresDosModelos | null> {
   const r = await currentTx().execute<{ id: string; visual: unknown; content_version: number }>(sql`
@@ -201,6 +201,20 @@ export async function coresDosModelosDaMarca(brandId: string): Promise<CoresDosM
     return null;
   }
   return coresParaOsModelos(v.data);
+}
+
+/**
+ * As cores que os modelos usam AGORA (plano de conteúdo, PC2, as cores nos modelos; D-PC-11): as da identidade confirmada
+ * (`coresDosModelosDaMarca`), com a função `plano_conteudo` ligada para a marca; desligada, nulas, e os modelos voltam às
+ * cores de hoje do Liame (desligar desfaz o efeito no vídeo seguinte e na prévia; a identidade confirmada fica guardada
+ * no dossiê). A função é conferida a cada leitura, nunca guardada. A regra única: o serviço de montagem do vídeo, a prévia
+ * na tela (a lista dos vídeos montados) e a tela da identidade (`used_by_models`) leem por aqui. Roda na transação da
+ * empresa de quem chama (`currentTx`); a função, pelo cache do `FlagService`.
+ */
+export async function coresDosModelosEmUso(flags: FlagService, alvo: { tenantId: string; brandId: string; userId: string | null }): Promise<CoresDosModelos | null> {
+  const ligada = await flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, flags.context({ tenantId: alvo.tenantId, userId: alvo.userId, brandId: alvo.brandId }));
+  if (!ligada) return null;
+  return coresDosModelosDaMarca(alvo.brandId);
 }
 
 @Injectable()
@@ -379,11 +393,14 @@ export class MarcaService {
     const confirmada = atual?.content.visual ?? null;
     const proposta = await this.propostaDaIdentidade(auth, marca, atual, agora);
     const daProposta = proposta ? VisualIdentity.safeParse(proposta.proposal) : null;
+    // Os vídeos montados usam a identidade agora? A mesma leitura do serviço de montagem e da prévia do vídeo.
+    const emUso = confirmada ? await coresDosModelosEmUso(this.flags, { tenantId: marca.tenantId, brandId, userId: auth.userId }) : null;
     return {
       brand_id: brandId,
       version: atual?.meta ?? null,
       confirmed: confirmada ? vistaDaIdentidade(confirmada) : null,
       confirmed_in: confirmada ? await this.confirmadaEm(brandId) : null,
+      used_by_models: emUso !== null,
       proposal:
         proposta && daProposta?.success
           ? {
@@ -441,7 +458,7 @@ export class MarcaService {
                decided_by = ${auth.userId}, decided_at = ${agora}, updated_at = now()
          where id = ${body.suggestion_id} and status = 'pendente'`);
     }
-    const contraste = vistaDaIdentidade(identidade).contrast.map((c) => ({ pair: c.pair, ratio: c.ratio, passes: c.passes, used: c.used }));
+    const contraste = vistaDaIdentidade(identidade).contrast.map((c) => ({ pair: c.pair, ratio: c.ratio, passes: c.passes, used: c.used, used_background: c.used_background }));
     auditDetail({
       ...(id ? { resourceId: id } : {}),
       after: { brand_id: body.brand_id, version: versao, changes: mudou, suggestion_id: body.suggestion_id ?? null, contrast: contraste },

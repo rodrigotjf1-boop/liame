@@ -168,7 +168,8 @@ describe('a identidade como a tela mostra (D-PC-32)', () => {
     const v = vistaDaIdentidade({ colors: { background: '#1c1a17', text: '#f2b233', highlight: '#f2b233', band: '#c8232c' }, templates: [], notes: '' });
     expect(v.colors.band).toEqual({ hex: '#c8232c', name: 'vermelho' });
     expect(v.contrast[0]).toMatchObject({ pair: 'texto_sobre_faixa', foreground: '#f2b233', passes: false, used: '#ffffff' });
-    expect(v.contrast[0]!.warning).toBe('O texto (mostarda) sobre a faixa (vermelho) fica em 3:1, abaixo de 4,5:1: o modelo usa o branco (5,6:1).');
+    // 2,998:1 com uma casa cortada para baixo: "2,9:1" (PC2, as cores nos modelos: o número nunca parece passar).
+    expect(v.contrast[0]!.warning).toBe('O texto (mostarda) sobre a faixa (vermelho) fica em 2,9:1, abaixo de 4,5:1: o modelo usa o branco (5,6:1).');
     expect(v.contrast[1]).toMatchObject({ pair: 'preco_sobre_destaque', used: '#0b0d17', passes: true, warning: null });
   });
 });
@@ -221,5 +222,20 @@ describe('as cores para os modelos', () => {
     expect(c.textoDoDestaque).toBe('#ffffff');
     expect(c.avisos).toHaveLength(1);
     expect(c.avisos[0]).toMatch(/^O texto \(branco\) sobre a faixa \(.+\) fica em 1,\d:1, abaixo de 4,5:1: o modelo usa a tinta escura \(\d+,\d:1\)\.$/);
+  });
+
+  it('a cor de meio-tom em que nenhuma tinta se lê: aquele papel vai na cor de hoje do Liame, com o aviso e o número (PC2, as cores nos modelos)', () => {
+    const c = coresParaOsModelos({ ...proposta(), colors: { background: '#1c1a17', text: '#ffffff', highlight: '#c8551a', band: '#777777' } })!;
+    expect(c).toMatchObject({ fundo: '#1c1a17', faixa: '#ff6b6b', textoDaFaixa: '#0b0d17', destaque: '#ffc24b', textoDoDestaque: '#0b0d17' });
+    expect(c.avisos).toHaveLength(2);
+    expect(c.avisos[0]).toMatch(/^A faixa \(.+\) não deixa nenhum texto legível: o branco, a tinta que mais contrasta, em 4,4:1, abaixo de 4,5:1\. O vídeo usa a cor do Liame neste lugar/);
+    expect(c.avisos[1]).toMatch(/^O destaque \(.+\) não deixa nenhum preço legível: .+, a tinta que mais contrasta, fica em 4,4:1, abaixo de 4,5:1\. O vídeo usa a cor do Liame neste lugar/);
+    // A identidade continua como a pessoa escolheu: a tela mostra a cor dela, e o fundo usado diz onde vai a do Liame.
+    const v = vistaDaIdentidade({ ...proposta(), colors: { background: '#1c1a17', text: '#ffffff', highlight: '#c8551a', band: '#777777' } });
+    expect(v.colors.band.hex).toBe('#777777');
+    expect(v.contrast.map((p) => [p.background, p.used_background])).toEqual([
+      ['#777777', '#ff6b6b'],
+      ['#c8551a', '#ffc24b'],
+    ]);
   });
 });

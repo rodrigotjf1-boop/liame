@@ -6,6 +6,7 @@ import { type Database, runMigrations } from '@liame/database';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DATABASE } from '../../src/database/database.module.js';
+import { FlagService } from '../../src/flags/flag.service.js';
 import { chaveDaMiniatura } from '../../src/fotos/conferencia.js';
 import { carregarSharp } from '../../src/fotos/processar.js';
 import { ARMAZEM_DE_IMAGENS, type ArmazemNaMemoria } from '../../src/imagens/armazem.js';
@@ -22,7 +23,9 @@ import { hasDb, OWNER_URL } from './env.js';
 // a montagem de verdade tem a fumaça no job `imagem` do CI): a fila de todas as marcas, na ordem de chegada; o pronto em
 // Fotos (`montage_id`, o MP4 e a capa no armazenamento, a auditoria) e que não entra de novo numa montagem; o que falha,
 // a foto que saiu antes, o pedido parado no meio, o devolvido à fila quando o serviço para; e o vídeo montado apagado em
-// Fotos, que a rotina tira sem travar (0145).
+// Fotos, que a rotina tira sem travar (0145). E as cores da marca (plano de conteúdo, PC2): o modelo recebe as da
+// identidade confirmada, as mesmas que a lista manda para a prévia, só com a função `plano_conteudo` ligada na hora de
+// montar; sem a identidade ou com a função desligada, nenhuma (as de hoje do Liame), e a identidade fica no dossiê.
 
 type Empresa = { cookie: string; tenantId: string; brandId: string; userId: string };
 
@@ -66,7 +69,7 @@ describe.skipIf(!hasDb)('o serviço de montagem do vídeo (Z15, parte 2b)', () =
     armazem = api.app.get(ARMAZEM_DE_IMAGENS) as ArmazemNaMemoria;
     const database = api.app.get(DATABASE) as Database;
     montador = new MontadorDeMentira();
-    montagem = new MontagemDoVideo(database, armazem, montador);
+    montagem = new MontagemDoVideo(database, armazem, montador, api.app.get(FlagService));
     fotosLoop = new FotosLoop(database, armazem);
   }, 120_000);
   beforeEach(async () => {
@@ -262,9 +265,88 @@ describe.skipIf(!hasDb)('o serviço de montagem do vídeo (Z15, parte 2b)', () =
     expect(montador.pedidos).toHaveLength(1);
   }, 120_000);
 
+  it('as cores da marca (PC2): com a identidade confirmada e a função ligada, o modelo recebe as da lista; sem ela ou com a função desligada, as de hoje', async () => {
+    const e = await empresa('Brasa Montagem Cores');
+    const f = await fotoGuardada(e, armazem, { largura: 1080, altura: 1080 });
+    const lista = async () => {
+      const r = await api.call('GET', `/v1/video-montages?brand_id=${e.brandId}`, { cookie: e.cookie });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      return r.body as { colors: unknown };
+    };
+    const ultimo = () => montador.pedidos.at(-1)!;
+    const auditoriaDoPronto = async (id: string) =>
+      (
+        await ownerQuery<{ after: { colors: unknown } }>(`select after from liame.audit_event where tenant_id = $1 and action = 'video_montado.pronto' and resource_id = $2`, [
+          e.tenantId,
+          id,
+        ])
+      )[0]!.after.colors;
+    try {
+      // Com a função ligada e sem a identidade confirmada: nenhuma cor, na lista (a prévia) e no pedido do modelo.
+      await ligarFlagDaEmpresa(api, 'plano_conteudo', e.tenantId, true);
+      expect((await lista()).colors).toBeNull();
+      const semIdentidade = await pedir(e, [f.id]);
+      expect(await montagem.vez(escopo(e))).toEqual({ id: semIdentidade, situacao: 'pronto' });
+      expect(ultimo()).not.toHaveProperty('colors');
+      expect(await auditoriaDoPronto(semIdentidade)).toBeNull();
+
+      // A identidade confirmada: a faixa amarela com o texto branco (1,4:1, não alcança: a tinta escura no lugar) e o
+      // destaque azul (o branco alcança). A lista e o modelo recebem as mesmas cores, com a tinta que a identidade mandou.
+      const conf = await api.call('PUT', '/v1/brand-dossier/visual-identity', {
+        cookie: e.cookie,
+        body: { brand_id: e.brandId, base_version: 1, identity: { colors: { background: '#F4E9D8', text: '#ffffff', highlight: '#1f4fbf', band: '#ffd54f' } } },
+      });
+      expect(conf.status, JSON.stringify(conf.body)).toBe(200);
+      expect(conf.body.used_by_models).toBe(true);
+      const esperadas = { background: '#f4e9d8', band: '#ffd54f', band_text: '#0b0d17', highlight: '#1f4fbf', highlight_text: '#ffffff' };
+      expect((await lista()).colors).toEqual(esperadas);
+      const comIdentidade = await pedir(e, [f.id]);
+      expect(await montagem.vez(escopo(e))).toEqual({ id: comIdentidade, situacao: 'pronto' });
+      expect(ultimo().colors).toEqual(esperadas);
+      // A auditoria do pronto guarda as cores com que o vídeo saiu (o pedido não as guarda).
+      expect(await auditoriaDoPronto(comIdentidade)).toEqual(esperadas);
+
+      // Pedido com a função ligada e montado depois que ela desligou: a montagem confere na hora e sai com as de hoje.
+      const antesDeDesligar = await pedir(e, [f.id]);
+      await ligarFlagDaEmpresa(api, 'plano_conteudo', e.tenantId, false);
+      expect((await lista()).colors).toBeNull();
+      expect(await montagem.vez(escopo(e))).toEqual({ id: antesDeDesligar, situacao: 'pronto' });
+      expect(ultimo()).not.toHaveProperty('colors');
+      // A identidade fica guardada no dossiê, e a tela sabe que os vídeos não a usam agora.
+      const identidade = await api.call('GET', `/v1/brand-dossier/visual-identity?brand_id=${e.brandId}`, { cookie: e.cookie });
+      expect(identidade.body).toMatchObject({ confirmed: { colors: { band: { hex: '#ffd54f' } } }, used_by_models: false });
+
+      // Ligada de novo: as cores voltam sem confirmar outra vez.
+      await ligarFlagDaEmpresa(api, 'plano_conteudo', e.tenantId, true);
+      expect((await lista()).colors).toEqual(esperadas);
+
+      // As cores de meio-tom em que nenhuma tinta se lê (D-PC-32): o cinza #777777 na faixa e o laranja queimado #c8551a
+      // no destaque. A confirmação não é barrada; a lista (a prévia) e o pedido do modelo levam a cor de hoje do Liame
+      // nesses dois papéis, com a tinta escura, e o fundo da marca fica.
+      const meio = await api.call('PUT', '/v1/brand-dossier/visual-identity', {
+        cookie: e.cookie,
+        body: { brand_id: e.brandId, base_version: 2, identity: { colors: { background: '#f4e9d8', text: '#ffffff', highlight: '#c8551a', band: '#777777' } } },
+      });
+      expect(meio.status, JSON.stringify(meio.body)).toBe(200);
+      expect(meio.body.confirmed.contrast.map((c: { background: string; used_background: string; ink_ratio: number }) => [c.background, c.used_background, c.ink_ratio])).toEqual([
+        ['#777777', '#ff6b6b', 4.4],
+        ['#c8551a', '#ffc24b', 4.4],
+      ]);
+      const doLiame = { background: '#f4e9d8', band: '#ff6b6b', band_text: '#0b0d17', highlight: '#ffc24b', highlight_text: '#0b0d17' };
+      expect((await lista()).colors).toEqual(doLiame);
+      const meioTom = await pedir(e, [f.id]);
+      expect(await montagem.vez(escopo(e))).toEqual({ id: meioTom, situacao: 'pronto' });
+      expect(ultimo().colors).toEqual(doLiame);
+    } finally {
+      await ligarFlagDaEmpresa(api, 'plano_conteudo', e.tenantId, false);
+    }
+  }, 120_000);
+
   it('o módulo do serviço resolve as dependências (com o montador de mentira no lugar do Remotion)', async () => {
     const m = await Test.createTestingModule({ imports: [RenderModule] }).overrideProvider(MONTADOR).useValue(new MontadorDeMentira()).overrideProvider(LacoDaMontagem).useValue({}).compile();
     expect(m.get(MontagemDoVideo)).toBeInstanceOf(MontagemDoVideo);
+    // As funções sem a configuração inteira da API (o serviço só tem as variáveis da fila): só o ambiente do processo.
+    expect(m.get(FlagService).context({ tenantId: null }).environment).toMatch(/^(development|test|production)$/);
     await m.close();
   }, 60_000);
 });

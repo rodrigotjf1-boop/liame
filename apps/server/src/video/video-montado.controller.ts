@@ -41,7 +41,7 @@ export class VideoMontadoController {
   @ApiOperation({
     summary: 'Os vídeos montados da marca',
     description:
-      'Os pedidos mais recentes da marca (até 20), cada um com a situação (`na_fila`, `montando`, `pronto`, `nao_deu` com o porquê), o andamento e, na fila, quantos vídeos estão na frente (de todas as marcas: o serviço de montagem faz um por vez); se a função `video_montado` está ligada; quantos vídeos de hoje contam no limite (10 por marca; o que não deu não conta) e quando o limite volta; e se Minha marca tem a logo do restaurante.',
+      'Os pedidos mais recentes da marca (até 20), cada um com a situação (`na_fila`, `montando`, `pronto`, `nao_deu` com o porquê), o andamento e, na fila, quantos vídeos estão na frente (de todas as marcas: o serviço de montagem faz um por vez); se a função `video_montado` está ligada; quantos vídeos de hoje contam no limite (10 por marca; o que não deu não conta) e quando o limite volta; se Minha marca tem a logo do restaurante; e as cores da marca que os modelos usam agora (`colors`: as da identidade visual confirmada em Minha marca, com a função `plano_conteudo` ligada, as letras na tinta legível que a identidade mandou; nulas, as cores de hoje do Liame). A prévia da tela usa estas cores; o serviço de montagem lê de novo, pela mesma regra, na hora de montar.',
   })
   @ApiOkResponse({ standardSchema: VideoMontageListResponse })
   @ApiBadRequestResponse({ standardSchema: ProblemDetails })

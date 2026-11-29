@@ -1,7 +1,7 @@
 'use client';
 
-import { VIDEO_TEMPLATE_RULES, type VideoFormat, type VideoTemplate } from '@liame/contracts';
-import { useEffect, useRef, useState } from 'react';
+import { VIDEO_TEMPLATE_RULES, type VideoFormat, type VideoModelColors, type VideoTemplate, videoPalette } from '@liame/contracts';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { Icone } from '@/components/ui/icone';
 import { corteNoTempo, segundosTxt, totalMs } from './momentos';
 import { duracaoTxt, FORMATOS, rotuloDaPrevia } from './textos';
@@ -11,6 +11,10 @@ import { duracaoTxt, FORMATOS, rotuloDaPrevia } from './textos';
 // movimento reduzido, o quadro fica parado num momento em que tudo já entrou. É aproximada: o vídeo final sai igual ao
 // modelo. "Os melhores momentos" (P46): os cortes em sequência, cada um com a capa do vídeo dele e a legenda embaixo, no
 // tempo da soma dos cortes.
+// As cores (plano de conteúdo, PC2): as que o servidor manda na lista dos vídeos (`colors`: a identidade visual
+// confirmada, com a função `plano_conteudo` ligada; nulas, as de hoje do Liame), pela MESMA paleta do modelo do Remotion
+// (`videoPalette`): o fundo, a faixa e a pílula do preço com a tinta de cada uma. A cor da marca é dado: entra por
+// variável no estilo do quadro, nunca por token.
 
 export type MidiaDaPrevia = { id: string; url: string; video: boolean; produto: string };
 export type CorteDaPrevia = { media: number; start_ms: number; end_ms: number; caption: string };
@@ -28,7 +32,23 @@ type Props = {
   somOriginal: boolean;
   /** Os cortes dos "Melhores momentos", na ordem (`media` é a posição em `midias`). */
   cortes?: CorteDaPrevia[];
+  /** As cores da marca que o servidor mandou (`colors` da lista dos vídeos); nulas, as de hoje do Liame. */
+  cores?: VideoModelColors | null;
 };
+
+/** As variáveis de cor do quadro da prévia, pela paleta do modelo: as mesmas cores que o vídeo vai ter. */
+export function estiloDasCores(cores: VideoModelColors | null | undefined): CSSProperties {
+  const p = videoPalette(cores);
+  return {
+    '--vm-claro': p.claro,
+    '--vm-tinta': p.tinta,
+    '--vm-fundo': p.fundo,
+    '--vm-faixa': p.faixa,
+    '--vm-faixa-tinta': p.faixaTinta,
+    '--vm-preco': p.preco,
+    '--vm-preco-tinta': p.precoTinta,
+  } as CSSProperties;
+}
 
 const reduzido = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mmss = (s: number) => `0:${String(Math.floor(s)).padStart(2, '0')}`;
@@ -103,8 +123,10 @@ export function PreviaDoVideo(p: Props) {
       </>
     ) : (
       <span className="vm-vazio">
-        <Icone nome="video" />
-        <span>Escolha de 1 a 4 vídeos para ver a prévia</span>
+        <span className="vm-vazio-caixa">
+          <Icone nome="video" />
+          <span>Escolha de 1 a 4 vídeos para ver a prévia</span>
+        </span>
       </span>
     );
   } else {
@@ -117,16 +139,24 @@ export function PreviaDoVideo(p: Props) {
         ),
       )
     ) : (
+      // O aviso numa caixa escura própria: sem foto, o que aparece atrás é o fundo, que pode ser a cor clara da marca.
       <span className="vm-vazio">
-        <Icone nome="image" />
-        <span>Escolha {regra.min > 1 ? `de ${regra.min} a ${regra.max} fotos` : regra.video ? 'uma foto ou um vídeo' : 'uma foto'} para ver a prévia</span>
+        <span className="vm-vazio-caixa">
+          <Icone nome="image" />
+          <span>Escolha {regra.min > 1 ? `de ${regra.min} a ${regra.max} fotos` : regra.video ? 'uma foto ou um vídeo' : 'uma foto'} para ver a prévia</span>
+        </span>
       </span>
     );
   }
   return (
     <div className="vm-lado">
       <p className="rotulo-marca">Prévia</p>
-      <div className={`vm-quadro vm-quadro--${p.formato} vm-quadro--${p.modelo}${q.fim && !momentos ? ' vm-quadro--combo-fim' : ''}`} role="img" aria-label={rotulo}>
+      <div
+        className={`vm-quadro vm-quadro--${p.formato} vm-quadro--${p.modelo}${q.fim && !momentos ? ' vm-quadro--combo-fim' : ''}`}
+        style={estiloDasCores(p.cores)}
+        role="img"
+        aria-label={rotulo}
+      >
         {cenas}
         {p.modelo === 'novidade' && <span className={`vm-v vm-v-faixa${vis(q.faixa)}`} aria-hidden="true">Novidade</span>}
         {!momentos && p.titulo && <span className={`vm-v vm-v-titulo${vis(q.titulo)}`} aria-hidden="true">{p.titulo}</span>}
@@ -173,6 +203,7 @@ export function PreviaDoVideo(p: Props) {
         </p>
       )}
       <p className="campo-dica">A prévia é aproximada: o vídeo final sai igual ao modelo.</p>
+      {p.cores && <p className="campo-dica">Com as cores da identidade visual confirmada em Minha marca.</p>}
       <p className="campo-dica">
         {fmt.nome} · {momentos && cortes.length ? `${segundosTxt(totalMs(cortes))} de ${p.dur} segundos` : duracaoTxt(p.dur)} · {fmt.w.toLocaleString('pt-BR')} × {fmt.h.toLocaleString('pt-BR')} px ·{' '}
         {p.somOriginal ? (momentos ? 'com o som original de cada corte' : 'com o som do vídeo') : 'sem música'}

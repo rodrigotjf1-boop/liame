@@ -2,7 +2,7 @@ import type { BrandDossierVersionMeta, ContentInstagramXrayImagesResponse, Conte
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { CartaoIdentidadeVisualVista } from '@/components/minha-marca/cartao-identidade-visual';
+import { CartaoIdentidadeVisualVista, notaDosVideos } from '@/components/minha-marca/cartao-identidade-visual';
 import { GavetaIdentidade } from '@/components/raio-x/gaveta-identidade';
 import { type CargaDaIdentidade, IdentidadeVisual } from '@/components/raio-x/identidade-visual';
 import { type CargaDasImagens, ImagensDoRaioX } from '@/components/raio-x/imagens-do-raio-x';
@@ -11,6 +11,7 @@ import {
   codigoDaCor,
   contraste,
   contrastesDasCores,
+  coresDaPrevia,
   CORES_DE_HOJE,
   errosDoRascunho,
   errosDoServidor,
@@ -41,8 +42,9 @@ import { ModoProvider } from '@/lib/modo';
 // estados 1, 2, 7, 11, 12 e 14; plano de conteúdo, PC2, parte 3; D-PC-31 e D-PC-32), sem servidor: a conta do contraste
 // igual à do servidor (os números que o teste dele confere), o código da cor, as frases das imagens, o rascunho da gaveta
 // e o que ela recusa antes de mandar, as recusas do servidor em palavras, e cada estado dos cartões (lendo, pronto no Lite
-// e no Pro, falhou, sem posts, erro; a proposta, a confirmada, quem só vê) e da parte em Minha marca. Nada promete que os
-// modelos já usam as cores nem que os funcionários de IA leem a identidade. As horas saem do relógio local (V113).
+// e no Pro, falhou, sem posts, erro; a proposta, a confirmada, quem só vê) e da parte em Minha marca. Os vídeos montados
+// pelo Liame "já saem com estas cores" só quando o servidor diz (`used_by_models`: a confirmada e a função ligada; PC2, as
+// cores nos modelos), e nada promete que os funcionários de IA leem a identidade. As horas saem do relógio local (V113).
 
 const local = (a: number, m: number, d: number, h = 12, min = 0) => new Date(a, m - 1, d, h, min).toISOString();
 const AGORA = new Date(2026, 10, 28, 10, 5);
@@ -172,17 +174,20 @@ function identidade(extra: Partial<VisualIdentityResponse> = {}): VisualIdentity
     version: VERSAO,
     confirmed: null,
     confirmed_in: null,
+    used_by_models: false,
     proposal: { suggestion_id: SUGESTAO, based_on_version: 6, created_at: local(2026, 11, 28, 7, 45), identity: vista(), items: ITENS },
     can_edit: true,
     generated_at: AGORA.toISOString(),
     ...extra,
   };
 }
+// A confirmada com a função ligada: os vídeos montados usam (`used_by_models`), como o servidor diz.
 const confirmada = (extra: Partial<VisualIdentityResponse> = {}) =>
   identidade({
     proposal: null,
     confirmed: vista(CORES, 'Fotos de perto do lanche, sobre fundo escuro.'),
     confirmed_in: { version: 7, created_by: { id: PESSOA, name: 'Rodrigo' }, created_at: local(2026, 11, 28, 10, 2) },
+    used_by_models: true,
     ...extra,
   });
 
@@ -195,16 +200,19 @@ const texto = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 describe('o contraste como o servidor calcula (D-PC-32)', () => {
   it('a mesma conta e os mesmos números do teste do servidor (`test/marca-identidade-visual.spec.ts`)', () => {
-    // A mostarda sobre o vermelho: 3:1, abaixo de 4,5:1, e o modelo vai usar o branco (5,6:1).
+    // A mostarda sobre o vermelho: 2,998:1, que sai "2,9:1" (uma casa cortada para baixo), abaixo de 4,5:1, e o modelo vai
+    // usar o branco (5,6:1).
     const [faixa, preco] = contrastesDasCores({ text: '#f2b233', band: '#c8232c', highlight: '#f2b233' });
-    expect(faixa).toMatchObject({ pair: 'texto_sobre_faixa', foreground: '#f2b233', background: '#c8232c', ratio: 3, passes: false, used: BRANCO, used_ratio: 5.6 });
-    expect(preco).toMatchObject({ pair: 'preco_sobre_destaque', used: TINTA, passes: true });
-    // O P48, estado 11: o creme sobre a faixa mostarda não alcança; o modelo vai usar a tinta escura.
+    expect(faixa).toMatchObject({ pair: 'texto_sobre_faixa', foreground: '#f2b233', background: '#c8232c', ratio: 2.9, passes: false, used: BRANCO, used_background: '#c8232c', used_ratio: 5.6 });
+    expect(preco).toMatchObject({ pair: 'preco_sobre_destaque', used: TINTA, used_background: '#f2b233', passes: true });
+    // O P48, estado 11: o creme sobre a faixa mostarda (1,56:1) não alcança; o modelo vai usar a tinta escura.
     const [creme] = contrastesDasCores({ text: '#f4e9d8', band: '#f2b233', highlight: '#c8232c' });
-    expect(creme).toMatchObject({ ratio: 1.6, passes: false, used: TINTA, used_ratio: 10.3 });
+    expect(creme).toMatchObject({ ratio: 1.5, passes: false, used: TINTA, used_ratio: 10.3 });
     // As cores de hoje do Liame passam nos dois pares.
     expect(contrastesDasCores(CORES_DE_HOJE).every((c) => c.passes)).toBe(true);
     expect([razao(3), razao(5.6), razao(21)]).toEqual(['3:1', '5,6:1', '21:1']);
+    // O número escrito nunca arredonda para cima: 4,48 sai "4,4:1", nunca "4,5:1" (o branco sobre o cinza #777777).
+    expect([razao(4.48), razao(contraste('#ffffff', '#777777')), razao(2.9982)]).toEqual(['4,4:1', '4,4:1', '2,9:1']);
     expect(contraste('#000000', '#ffffff')).toBeCloseTo(21, 5);
     expect([tintaLegivel('#ffffff'), tintaLegivel('#0b0d17'), tintaLegivel('#c8232c')]).toEqual([TINTA, BRANCO, BRANCO]);
   });
@@ -212,13 +220,49 @@ describe('o contraste como o servidor calcula (D-PC-32)', () => {
   it('as linhas da lista: o número que decide e a tinta que o modelo vai usar, sem barrar', () => {
     const nomes = nomesDasCores(PALETA, []);
     const ruim = linhasDoContraste(contrastesDasCores({ text: '#f4e9d8', band: '#f2b233', highlight: '#c8232c' }), nomes);
-    expect(ruim[0]).toEqual({ ok: false, texto: 'Texto (creme (#f4e9d8)) sobre a faixa (mostarda (#f2b233)): 1,6:1, abaixo de 4,5:1. O modelo vai usar a tinta escura no lugar (10,3:1).' });
+    expect(ruim[0]).toEqual({ ok: false, texto: 'Texto (creme (#f4e9d8)) sobre a faixa (mostarda (#f2b233)): 1,5:1, abaixo de 4,5:1. O modelo vai usar a tinta escura no lugar (10,3:1).' });
     expect(ruim[1]).toEqual({ ok: true, texto: 'Preço sobre o destaque: o branco, 5,6:1 (o código escolhe a tinta).' });
     const bom = linhasDoContraste(contrastesDasCores(CORES), nomes);
     expect(bom[0]).toEqual({ ok: true, texto: 'Texto sobre a faixa: 5,6:1, passa de 4,5:1.' });
     // A cor que a tela não conhece vira "outra cor", com o código; o par novo do contrato fica com o número (V23).
     expect(linhasDoContraste(contrastesDasCores({ text: '#123456', band: '#123457', highlight: '#ffffff' }), new Map())[0]!.texto).toContain('Texto (outra cor (#123456))');
     expect(linhasDoContraste([{ ...contrastesDasCores(CORES)[0]!, pair: 'selo_sobre_foto' }], nomes)[0]!.texto).toBe('selo_sobre_foto: 5,6:1.');
+  });
+
+  it('a cor de meio-tom em que nenhuma tinta se lê: a linha diz que o vídeo usa a cor do Liame naquele lugar, com o número medido', () => {
+    const nomes = new Map([
+      ['#777777', 'cinza'],
+      ['#c8551a', 'laranja'],
+    ]);
+    // O cinza #777777 na faixa (o branco a 4,478:1, a tinta escura a 4,325:1) e o laranja queimado #c8551a no destaque.
+    const pares = contrastesDasCores({ text: '#ffffff', band: '#777777', highlight: '#c8551a' });
+    expect(pares.map((p) => [p.background, p.used_background, p.used, p.ink, p.ink_ratio, p.passes])).toEqual([
+      ['#777777', '#ff6b6b', TINTA, BRANCO, 4.4, false],
+      ['#c8551a', '#ffc24b', TINTA, BRANCO, 4.4, false],
+    ]);
+    expect(linhasDoContraste(pares, nomes)).toEqual([
+      {
+        ok: false,
+        texto: 'A faixa (cinza (#777777)) não deixa nenhum texto legível: o branco, a tinta que mais contrasta, em 4,4:1, abaixo de 4,5:1. O vídeo usa a cor do Liame neste lugar: a faixa coral, com a tinta escura (6,9:1).',
+      },
+      {
+        ok: false,
+        texto: 'O destaque (laranja (#c8551a)) não deixa nenhum preço legível: o branco, a tinta que mais contrasta, fica em 4,4:1, abaixo de 4,5:1. O vídeo usa a cor do Liame neste lugar: a pílula âmbar, com a tinta escura (12:1).',
+      },
+    ]);
+    // Com o texto da marca diferente da melhor tinta, a linha diz os dois números.
+    const creme = linhasDoContraste(contrastesDasCores({ text: '#f4e9d8', band: '#777777', highlight: '#1f4fbf' }), nomes)[0]!.texto;
+    expect(creme).toMatch(/^A faixa \(cinza \(#777777\)\) não deixa nenhum texto legível: o texto \(outra cor \(#f4e9d8\)\) fica em \d,\d:1 e o branco, a tinta que mais contrasta, em 4,4:1/);
+    // A prévia do modelo pinta a cor do Liame só no papel que não se lê (o destaque azul fica).
+    expect(coresDaPrevia({ background: '#1c1a17', text: '#ffffff', highlight: '#1f4fbf', band: '#777777' })).toEqual({
+      fundo: '#1c1a17',
+      faixa: '#ff6b6b',
+      texto: TINTA,
+      destaque: '#1f4fbf',
+      tintaDoPreco: BRANCO,
+      faixaDoLiame: true,
+      destaqueDoLiame: false,
+    });
   });
 
   it('o código da cor como a pessoa escreve, sem expressão regular', () => {
@@ -331,30 +375,51 @@ describe('a identidade visual no raio-x', () => {
     expect(h).toContain('--c:#c8232c');
     expect(texto(h)).toContain('A faixa vermelha Fundo preto, texto embaixo, com preço');
     expect(h).toContain('O raio-x por código não escreve observações: acrescente em Corrigir.');
-    // As duas prévias: as cores de hoje do Liame (o que os modelos usam hoje) e as da marca, com a tinta legível medida.
+    // As duas prévias: as cores de hoje do Liame (o que os vídeos usam hoje) e as da marca, com a tinta legível medida.
     expect(h).toContain('Hoje: as cores do Liame');
-    expect(h).toContain('O que os modelos usam hoje');
+    expect(h).toContain('O que os vídeos usam hoje');
+    expect(h).toContain('O que sai depois de confirmar');
     expect(h).toContain('--q-faixa:#ff6b6b');
     expect(h).toContain('--q-faixa:#c8232c;--q-texto:#ffffff;--q-preco:#f2b233;--q-preco-tinta:#0b0d17');
     expect(h).toContain('Texto sobre a faixa: 5,6:1, passa de 4,5:1.');
     expect(h).toContain('Confirmar a identidade');
     expect(h).toContain('Corrigir');
     expect(h).toContain('Descartar a proposta');
-    // Verdade sobre hoje (anotado no andamento): nada promete que os modelos já usam nem que a IA lê a identidade.
-    expect(h).not.toMatch(/já usam|funcionários de IA leem|D-PC-11/);
+    // Confirmar leva as cores aos vídeos montados (PC2, as cores nos modelos; a proposta só existe com a função ligada);
+    // nada diz que já usam (ainda não confirmou), nem que a IA lê a identidade, nem fala do carrossel montado por código.
+    expect(h).toContain('como uma versão nova, e os vídeos montados pelo Liame passam a sair com estas cores.');
+    expect(h).not.toMatch(/já usam|já saem|funcionários de IA leem|D-PC-11|carrossel passa/);
   });
 
-  it('a confirmada (estado 12): a versão, quem e quando, e o que os modelos ainda fazem', () => {
+  it('a confirmada (estado 12): a versão, quem e quando, e o que os vídeos montados fazem com ela', () => {
     const h = cartaoIdentidade({ tipo: 'ok', r: confirmada() });
     expect(h).toContain('Identidade visual <span class="st st--concluido">');
     expect(h).toContain('Confirmada por Rodrigo hoje às 10:02, na versão 7.');
-    expect(h).toContain('Os modelos de vídeo e de carrossel ainda saem com as cores de hoje do Liame: passam a usar estas quando o Liame ligar as cores da marca nos modelos.');
+    // Com a função ligada (`used_by_models`): os vídeos já saem com estas cores, e os montados antes não mudam.
+    expect(h).toContain('Os vídeos montados pelo Liame já saem com estas cores; os que já foram montados não mudam.');
+    expect(h).not.toContain('quando o Liame ligar as cores');
     expect(h).toContain('Fotos de perto do lanche, sobre fundo escuro.');
-    expect(h).toContain('A identidade confirmada');
+    expect(h).toContain('Antes: as cores do Liame');
+    expect(h).toContain('O que saía até a confirmação');
+    expect(h).toContain('O que sai a partir de agora');
     expect(h).toContain('href="/marca"');
     expect(h).toContain('Corrigir');
     expect(h).not.toContain('Confirmar a identidade');
-    expect(h).not.toMatch(/já usam/);
+    // Com a função desligada pelo Liame: os vídeos voltam às cores de hoje, e a identidade fica guardada.
+    const desligada = cartaoIdentidade({ tipo: 'ok', r: confirmada({ used_by_models: false }) });
+    expect(desligada).toContain('Os vídeos montados pelo Liame saem com as cores de hoje do Liame enquanto o plano de conteúdo estiver desligado para esta empresa; a identidade confirmada fica guardada.');
+    expect(desligada).not.toMatch(/já saem|a partir de agora/);
+    expect(desligada).toContain('Hoje: as cores do Liame');
+    expect(desligada).toContain('A identidade confirmada');
+    // As cores de meio-tom em que nenhuma tinta se lê (o cinza #777777 na faixa, o laranja queimado #c8551a no destaque):
+    // a confirmada fica como a pessoa escolheu, a prévia "com as cores da marca" pinta a cor do Liame nesses papéis, e a
+    // lista diz o porquê com o número medido.
+    const meio = cartaoIdentidade({ tipo: 'ok', r: confirmada({ confirmed: vista({ background: '#1c1a17', text: '#ffffff', highlight: '#c8551a', band: '#777777' }) }) });
+    expect(meio).toContain('--q-faixa:#ff6b6b;--q-texto:#0b0d17;--q-preco:#ffc24b;--q-preco-tinta:#0b0d17');
+    expect(meio).toContain('faixa coral do Liame com o texto na tinta escura, preço sobre o âmbar do Liame');
+    expect(texto(meio)).toMatch(/A faixa \(.+ \(#777777\)\) não deixa nenhum texto legível: o branco, a tinta que mais contrasta, em 4,4:1, abaixo de 4,5:1\. O vídeo usa a cor do Liame neste lugar: a faixa coral, com a tinta escura \(6,9:1\)\./);
+    expect(texto(meio)).toMatch(/O destaque \(.+ \(#c8551a\)\) não deixa nenhum preço legível: o branco, a tinta que mais contrasta, fica em 4,4:1, abaixo de 4,5:1\. O vídeo usa a cor do Liame neste lugar: a pílula âmbar, com a tinta escura \(12:1\)\./);
+    expect(meio).not.toContain('4,5:1)');
     // A confirmada com uma proposta nova: a proposta na frente, com a de hoje anotada.
     const nova = cartaoIdentidade({ tipo: 'ok', r: identidade({ confirmed: vista({ ...CORES, band: '#2e7d32' }), confirmed_in: { version: 5, created_by: null, created_at: local(2026, 11, 20, 18) } }) });
     expect(nova).toContain('Em uso em Minha marca: a identidade confirmada por uma pessoa que saiu da empresa em 20/11 às 18:00, na versão 5.');
@@ -514,7 +579,7 @@ describe('a gaveta "Corrigir a identidade"', () => {
     expect(new Set([...h.matchAll(/ id="([^"]+)"/g)].map((m) => m[1])).size).toBe([...h.matchAll(/ id="([^"]+)"/g)].length);
     expect(h).toContain('Cor<span class="sr-only"> da faixa</span>');
     expect(h).toContain('aria-label="mostarda #f2b233"');
-    expect(h).toContain('Texto (creme (#f4e9d8)) sobre a faixa (mostarda (#f2b233)): 1,6:1, abaixo de 4,5:1. O modelo vai usar a tinta escura no lugar (10,3:1).');
+    expect(h).toContain('Texto (creme (#f4e9d8)) sobre a faixa (mostarda (#f2b233)): 1,5:1, abaixo de 4,5:1. O modelo vai usar a tinta escura no lugar (10,3:1).');
     expect(h).toContain('aria-live="polite"');
     expect(h).toContain('Agora: creme (#f4e9d8)');
     expect(h).toContain('Nome do modelo');
@@ -547,13 +612,23 @@ describe('a parte "Identidade visual" em Minha marca', () => {
     expect(conf).toContain(`href="/marca/raio-x?marca=${MARCA}&amp;parte=identidade"`);
     expect(conf).toContain('Abrir no raio-x');
     expect(conf).toContain('Versões');
-    expect(conf).toContain('Os funcionários de IA não leem esta parte.');
+    expect(conf).toContain('Os funcionários de IA não leem esta parte. Os vídeos montados pelo Liame já saem com estas cores.');
     const prop = cartao(identidade());
     expect(prop).toContain('Proposta pelo raio-x');
     expect(prop).toContain('Conferir no raio-x');
     expect(prop).toContain('Elas só valem depois que o Dono ou o Administrador confirmam no raio-x.');
+    expect(prop).toContain('Os vídeos montados pelo Liame seguem com as cores de hoje do Liame até a confirmação.');
     expect(cartao(identidade({ can_edit: false }))).toContain('Abrir no raio-x');
     expect(cartao({ ...confirmada(), proposal: identidade().proposal })).toContain('Proposta nova do raio-x');
     expect(cartao(identidade({ proposal: null }))).toBe('');
+  });
+
+  it('o que os vídeos montados fazem com a identidade, pelo que o servidor diz (PC2, as cores nos modelos)', () => {
+    expect(notaDosVideos({ confirmed: confirmada().confirmed, used_by_models: true })).toBe('Os vídeos montados pelo Liame já saem com estas cores.');
+    // A confirmada com a função desligada pelo Liame: Minha marca mostra a identidade, e os vídeos voltam às cores de hoje.
+    expect(cartao(confirmada({ used_by_models: false }))).toContain(
+      'Os vídeos montados pelo Liame saem com as cores de hoje do Liame enquanto o plano de conteúdo estiver desligado para esta empresa.',
+    );
+    expect(notaDosVideos({ confirmed: null, used_by_models: false })).toBe('Os vídeos montados pelo Liame seguem com as cores de hoje do Liame até a confirmação.');
   });
 });

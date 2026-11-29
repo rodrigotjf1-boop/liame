@@ -1,7 +1,13 @@
-import type { ContentBrandColor, ContentColorContrast, ContentImagesXray, ContentImageTemplate, ContentInstagramXrayImagesResponse } from '@liame/contracts';
+import {
+  type ContentBrandColor,
+  type ContentColorContrast,
+  type ContentImagesXray,
+  type ContentImageTemplate,
+  type ContentInstagramXrayImagesResponse,
+  modelContrastPairs,
+} from '@liame/contracts';
 import {
   BRANCO,
-  CONTRASTE_MINIMO,
   contraste,
   type CorDaImagem,
   croma,
@@ -283,43 +289,30 @@ export function textoNaArte(imagens: readonly ImagemDaPublicacao[], alcanceDaCon
   };
 }
 
-const umaCasaDoContraste = (n: number): number => Math.min(21, Math.max(1, Math.round(n * 10) / 10));
 const nomeDaTinta = (hex: string): string => (hex === BRANCO ? 'o branco' : 'a tinta escura');
 
+/** O aviso do par em palavras, com os números como a resposta os leva (uma casa, cortada para baixo); nulo quando passa. */
+function avisoDoPar(p: ContentColorContrast): string | null {
+  if (p.passes) return null;
+  const doLiame = p.used_background !== p.background;
+  if (p.pair === 'texto_sobre_faixa') {
+    if (!doLiame) {
+      return `O texto (${nomeDaCor(p.foreground)}) sobre a faixa (${nomeDaCor(p.background)}) fica em ${numero(p.ratio)}:1, abaixo de 4,5:1: o modelo usa ${nomeDaTinta(p.used)} (${numero(p.used_ratio)}:1).`;
+    }
+    const doTexto = p.foreground !== p.ink ? `o texto (${nomeDaCor(p.foreground)}) fica em ${numero(p.ratio)}:1 e ` : '';
+    return `A faixa (${nomeDaCor(p.background)}) não deixa nenhum texto legível: ${doTexto}${nomeDaTinta(p.ink)}, a tinta que mais contrasta, em ${numero(p.ink_ratio)}:1, abaixo de 4,5:1. O vídeo usa a cor do Liame neste lugar (a faixa coral, com a tinta escura, ${numero(p.used_ratio)}:1).`;
+  }
+  return `O destaque (${nomeDaCor(p.background)}) não deixa nenhum preço legível: ${nomeDaTinta(p.ink)}, a tinta que mais contrasta, fica em ${numero(p.ink_ratio)}:1, abaixo de 4,5:1. O vídeo usa a cor do Liame neste lugar (a pílula âmbar, com a tinta escura, ${numero(p.used_ratio)}:1).`;
+}
+
 /**
- * O contraste de cada par que o modelo usa (D-PC-32): o texto sobre a faixa (a cor da marca, se passa de 4,5:1; senão, a
- * tinta legível, com o aviso) e o preço sobre o destaque (o código escolhe a tinta). Nunca barra: avisa.
+ * O contraste de cada par que o modelo usa (D-PC-32), pela regra única (`modelContrastPairs`, em `@liame/contracts`, a
+ * mesma do vídeo e da tela): o texto sobre a faixa (a cor da marca, se passa de 4,5:1; senão, a tinta legível) e o preço
+ * sobre o destaque (o código escolhe a tinta); quando nem a tinta legível alcança 4,5:1, aquele papel volta à cor de hoje
+ * do Liame (`used_background`). Os números com uma casa, cortados para baixo. Nunca barra: avisa, com o número medido.
  */
 export function contrastesDoModelo(cores: { text: string; band: string; highlight: string }): ContentColorContrast[] {
-  const texto = contraste(cores.text, cores.band);
-  const passa = texto >= CONTRASTE_MINIMO;
-  const tinta = passa ? cores.text : tintaLegivel(cores.band);
-  const tintaDoPreco = tintaLegivel(cores.highlight);
-  const preco = contraste(tintaDoPreco, cores.highlight);
-  return [
-    {
-      pair: 'texto_sobre_faixa',
-      foreground: cores.text,
-      background: cores.band,
-      ratio: umaCasaDoContraste(texto),
-      passes: passa,
-      used: tinta,
-      used_ratio: umaCasaDoContraste(contraste(tinta, cores.band)),
-      warning: passa
-        ? null
-        : `O texto (${nomeDaCor(cores.text)}) sobre a faixa (${nomeDaCor(cores.band)}) fica em ${numero(umaCasaDoContraste(texto))}:1, abaixo de 4,5:1: o modelo usa ${nomeDaTinta(tinta)} (${numero(umaCasaDoContraste(contraste(tinta, cores.band)))}:1).`,
-    },
-    {
-      pair: 'preco_sobre_destaque',
-      foreground: tintaDoPreco,
-      background: cores.highlight,
-      ratio: umaCasaDoContraste(preco),
-      passes: preco >= CONTRASTE_MINIMO,
-      used: tintaDoPreco,
-      used_ratio: umaCasaDoContraste(preco),
-      warning: preco >= CONTRASTE_MINIMO ? null : `O preço sobre o destaque (${nomeDaCor(cores.highlight)}) fica em ${numero(umaCasaDoContraste(preco))}:1, abaixo de 4,5:1.`,
-    },
-  ];
+  return modelContrastPairs(cores).map((p) => ({ ...p, warning: avisoDoPar(p) }));
 }
 
 /** Os modelos que a marca já usa, na identidade proposta: os 3 maiores que se repetem (a mesma imagem de novo não conta). */
