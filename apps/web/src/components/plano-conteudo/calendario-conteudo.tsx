@@ -10,6 +10,8 @@ import { Icone } from '@/components/ui/icone';
 import { quandoComHora } from '@/lib/formato';
 import { useDetalhes } from '@/lib/modo';
 import { ItemDoCalendario } from './item-do-calendario';
+import { type CargaDasPecas, LotesDoPlano } from './lotes-do-plano';
+import { type FotoDoItem, fotoDoItem, pecasPorItem } from './pecas-textos';
 import {
   canaisEmPalavras,
   contagemDosFormatos,
@@ -35,7 +37,9 @@ import {
 // a situação, as faixas (montando, falhou, recusado, cancelado, encerrado, o calendário que mudou e quem não decide), o
 // resumo do plano e do pedido, "O que o sistema conferiu", o calendário semana a semana, "Foto a produzir" e a aprovação
 // com um clique (D-PC-22). Quem aprova é quem aprova post (`acoes.aprovar`); quem troca e tira, quem cria post
-// (`campanhas.operar`). As ações chegam de fora (a tela faz as chamadas).
+// (`campanhas.operar`). As ações chegam de fora (a tela faz as chamadas). No calendário aprovado (PC6, parte 2), "As peças,
+// semana a semana" com a situação do lote de cada semana e o caminho para as peças, e, em "Foto a produzir", a situação da
+// foto pela peça e "Marcar a foto que chegou" para quem cria post.
 
 export type AcaoDoCalendario = 'aprovar' | 'recusar' | 'cancelar';
 
@@ -66,6 +70,12 @@ type Props = {
   aoPerguntar: (a: 'recusar' | 'cancelar') => void;
   aoConfirmar: (a: 'recusar' | 'cancelar') => void;
   aoDesistir: () => void;
+  /** As peças do plano aprovado (PC6, parte 2); nulo antes da aprovação (o cartão dos lotes não aparece). */
+  pecas?: CargaDasPecas | null;
+  aoTentarPecas?: () => void;
+  /** A gaveta "Marcar a foto que chegou" do item está aberta. */
+  marcandoFoto?: string | null;
+  aoMarcarFoto?: (itemId: string) => void;
 };
 
 export function CalendarioConteudo(props: Props) {
@@ -82,6 +92,10 @@ export function CalendarioConteudo(props: Props) {
   const produzir = valem.filter((i) => i.photo_to_produce);
   const custo = custoDeIa(p.ai_cost_usd);
   const podeCancelar = podeOperar && (p.status === 'montando' || proposto);
+  const pecas = props.pecas ?? null;
+  const pecaDoItem = pecas?.tipo === 'ok' ? pecasPorItem(pecas.r.weeks) : null;
+  // A foto que chegou só se marca no calendário aprovado (o servidor recusa fora dele, `plano-nao-aprovado`).
+  const podeMarcarFoto = podeOperar && p.status === 'aprovado' && !!props.aoMarcarFoto;
 
   const faixas: ReactNode[] = [];
   if (mudou) {
@@ -178,6 +192,7 @@ export function CalendarioConteudo(props: Props) {
       <div className="p47">
         {faixas}
         <ResumoDoPlano d={d} valem={valem.length} contagem={contagemDosFormatos(valem)} produzir={produzir.length} custo={custo} />
+        {pecas && <LotesDoPlano plano={p} carga={pecas} podeAprovar={podeAprovar} agora={agora} aoTentar={props.aoTentarPecas ?? (() => {})} />}
         {d.items.length > 0 && <RegrasConferidas d={d} />}
         {d.items.length > 0 && (
           <section className="card p47-card" aria-labelledby="p47-cal-t">
@@ -249,12 +264,18 @@ export function CalendarioConteudo(props: Props) {
                     {produzir.length} {produzir.length === 1 ? 'item' : 'itens'}
                   </span>
                 </h2>
-                <p className="card-sub">O que o plano precisa e Fotos ainda não tem. Nada é gerado por IA: a foto é da loja (R5).</p>
+                <p className="card-sub">
+                  O que o plano precisa e Fotos ainda não tem. Nada é gerado por IA: a foto é da loja (R5).
+                  {podeMarcarFoto ? ' Quando ela chegar em Fotos, marque aqui: a peça entra no lote sozinha.' : ''}
+                </p>
               </div>
             </div>
             <ul className="p47-produzir">
               {produzir.map((i) => {
                 const f = fotoAProduzir(i.photo_to_produce!, hoje);
+                const peca = pecaDoItem?.get(i.id);
+                const foto: FotoDoItem | null = peca ? fotoDoItem(peca) : null;
+                const marcar = podeMarcarFoto && foto?.estado === 'falta';
                 return (
                   <li key={i.id} className="p47-prod">
                     <span className="p47-mini p47-mini--produzir" aria-hidden="true">
@@ -266,18 +287,53 @@ export function CalendarioConteudo(props: Props) {
                       <span>
                         {f.tipo === 'vídeo' ? 'Vídeo' : 'Foto'} para {formatoDoItem(i).nome} de {diaCurto(i.day)}, {i.time}: {i.idea}
                       </span>
-                      <span>
-                        Prazo: <b>{f.prazo}</b>
-                        {f.venceu ? ' (já passou)' : ''}
-                      </span>
+                      {foto && foto.estado !== 'falta' ? (
+                        <span>{foto.texto}</span>
+                      ) : (
+                        <span>
+                          Prazo: <b>{foto?.estado === 'falta' && foto.prazo ? foto.prazo : f.prazo}</b>
+                          {!foto && f.venceu ? ' (já passou)' : ''}
+                        </span>
+                      )}
                     </div>
-                    {podeMexer && (
+                    {(podeMexer || foto?.estado === 'chegou' || foto?.estado === 'falta') && (
                       <div className="p47-prod-acoes">
-                        <button className="btn btn--sm" type="button" aria-haspopup="dialog" aria-expanded={trocando === i.id} onClick={() => props.aoTrocar(i.id)} disabled={ocupado !== null}>
-                          <Icone nome="swap" pequeno />
-                          Trocar
-                          <span className="sr-only"> o item de {diaCurto(i.day)}, {i.time}</span>
-                        </button>
+                        {foto?.estado === 'chegou' && (
+                          <span className="st st--concluido" tabIndex={-1} data-p47-chegou={i.id}>
+                            <span className="dot" />
+                            Chegou
+                          </span>
+                        )}
+                        {foto?.estado === 'falta' && (
+                          <span className="st st--aguardando">
+                            <span className="dot" />
+                            Falta
+                          </span>
+                        )}
+                        {marcar && (
+                          <button
+                            className="btn btn--sm"
+                            type="button"
+                            data-p47-foto={i.id}
+                            aria-haspopup="dialog"
+                            aria-expanded={props.marcandoFoto === i.id}
+                            onClick={() => props.aoMarcarFoto?.(i.id)}
+                          >
+                            <Icone nome="camera" pequeno />
+                            {f.tipo === 'vídeo' ? 'Marcar o vídeo que chegou' : 'Marcar a foto que chegou'}
+                            <span className="sr-only">
+                              {' '}
+                              para o item de {diaCurto(i.day)}, {i.time}
+                            </span>
+                          </button>
+                        )}
+                        {podeMexer && (
+                          <button className="btn btn--sm" type="button" aria-haspopup="dialog" aria-expanded={trocando === i.id} onClick={() => props.aoTrocar(i.id)} disabled={ocupado !== null}>
+                            <Icone nome="swap" pequeno />
+                            Trocar
+                            <span className="sr-only"> o item de {diaCurto(i.day)}, {i.time}</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </li>

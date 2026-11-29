@@ -1,6 +1,6 @@
 'use client';
 
-import type { ContentPlan, ContentPlanDetailResponse } from '@liame/contracts';
+import type { ContentPlan, ContentPlanDetailResponse, ContentPlanPiecesResponse } from '@liame/contracts';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -13,15 +13,20 @@ import { disparar } from '@/lib/disparar';
 import { paraSeletor } from '@/lib/formato';
 import { useSessao } from '@/lib/sessao';
 import { CalendarioConteudo } from './calendario-conteudo';
+import { GavetaFotoQueChegou, useFotoQueChegou } from './foto-que-chegou';
 import { GavetaDoItem } from './gaveta-do-item';
 import { GavetaTrocar } from './gaveta-trocar';
+import type { CargaDasPecas } from './lotes-do-plano';
+import { juntarSemanas } from './pecas-textos';
 import { erroDaAcao, semanaInicial, TROCAS_POR_PLANO } from './textos';
 
 // Agenda › Calendário de conteúdo (mockups/prototipo-plano-conteudo.html, P47 aprovado em 28/11/2026; PC5, parte 4): o
 // plano pelo endereço (`?plano=`, lido dentro de um Suspense, V47), com `GET /v1/content/plans/:id`. Quem vê a Agenda vê o
 // plano (`campanhas.ver`); quem cria post tira, volta e troca item (`campanhas.operar`); quem aprova post aprova ou recusa
 // (`acoes.aprovar`). A aprovação manda o `content_hash` do detalhe que está na tela; se o calendário mudou, o servidor
-// recusa (409 `plano-mudou`) e a página lê de novo e avisa.
+// recusa (409 `plano-mudou`) e a página lê de novo e avisa. No calendário aprovado (PC6, parte 2), as peças de cada semana
+// (`GET /v1/content/plans/:id/pieces`): a situação do lote, o caminho para a página das peças e a "Foto a produzir" com
+// "Marcar a foto que chegou" (`POST /v1/content/plans/:id/items/:itemId/photo`, quem cria post).
 
 /** Enquanto o Estrategista monta o calendário, o plano é lido de novo a cada 30 segundos (a fila dele roda a cada minuto). */
 const RELER_MONTANDO_MS = 30_000;
@@ -43,6 +48,7 @@ export function CalendarioTela() {
   const podeOperar = pode('campanhas.operar');
   const podeAprovar = pode('acoes.aprovar');
   const podeVerMarca = pode('dossie.ver');
+  const podeVerFotos = pode('fotos.ver');
   const avisar = useAvisar();
   const titulo = useRef<HTMLHeadingElement>(null);
   const reservaTroca = useRef<HTMLElement | null>(null);
@@ -57,7 +63,11 @@ export function CalendarioTela() {
   const [erroDaTroca, setErroDaTroca] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState<'recusar' | 'cancelar' | null>(null);
   const [nomes, setNomes] = useState<{ marca: string; mapa: Map<string, string> } | null>(null);
+  /** As peças do plano aprovado, pelo plano (PC6, parte 2). */
+  const [pecas, setPecas] = useState<{ id: string; carga: CargaDasPecas } | null>(null);
+  const [tentativaPecas, setTentativaPecas] = useState(0);
   const seq = useRef(0);
+  const seqPecas = useRef(0);
   /** O que recebe o foco depois do próximo desenho (V82: o botão que some ao ser clicado). */
   const focarEm = useRef<string | null>(null);
   const agora = useAgora(60_000, carga);
@@ -75,6 +85,7 @@ export function CalendarioTela() {
     setErroDoPlano(null);
     setErroDaTroca(null);
     setConfirmando(null);
+    setPecas(null);
   }
 
   const ler = useCallback(async (id: string, silencioso: boolean) => {
@@ -104,6 +115,35 @@ export function CalendarioTela() {
   const montando = d?.plan.status === 'montando';
   const buscando = !!d?.items.some((i) => i.alternatives_status === 'pedido');
   const marca = d?.plan.brand_id ?? null;
+  // As peças só existem no calendário aprovado (e ficam para consulta depois que o plano termina).
+  const comPecas = d?.plan.status === 'aprovado' || d?.plan.status === 'encerrado';
+
+  const lerPecas = useCallback(async (id: string, silencioso: boolean) => {
+    const vez = ++seqPecas.current;
+    if (!silencioso) setPecas((c) => (c?.id === id && c.carga.tipo === 'ok' ? c : { id, carga: { tipo: 'carregando' } }));
+    const r = await chamar(() => api.GET('/v1/content/plans/{id}/pieces', { params: { path: { id } } }));
+    if (vez !== seqPecas.current) return;
+    setPecas({ id, carga: r.ok ? { tipo: 'ok', r: r.data } : { tipo: 'erro', problema: r.problema } });
+  }, []);
+
+  useEffect(() => {
+    if (comPecas && planoId) disparar(lerPecas(planoId, false));
+  }, [comPecas, planoId, tentativaPecas, lerPecas]);
+
+  // A foto marcada: a semana do item, como o servidor devolveu, entra no lugar dela, e o foco vai ao "Chegou" do item.
+  const marcouFoto = useCallback(
+    (r: ContentPlanPiecesResponse, itemId: string) => {
+      focarEm.current = `[data-p47-chegou="${itemId}"]`;
+      seqPecas.current += 1;
+      setPecas((c) => (c && c.id === r.plan_id && c.carga.tipo === 'ok' ? { id: c.id, carga: { tipo: 'ok', r: { ...c.carga.r, plan_status: r.plan_status, weeks: juntarSemanas(c.carga.r.weeks, r.weeks) } } } : c));
+      avisar('Foto marcada. A peça volta para a fila do Social media e entra no lote sozinha.');
+    },
+    [avisar],
+  );
+  const relerPecas = useCallback(() => {
+    if (planoId) disparar(lerPecas(planoId, true));
+  }, [planoId, lerPecas]);
+  const foto = useFotoQueChegou({ planoId, marca, podeVerFotos, aoMarcou: marcouFoto, aoReler: relerPecas });
 
   useEffect(() => {
     if (!montando || !planoId) return;
@@ -153,7 +193,9 @@ export function CalendarioTela() {
     if (!alvo) return;
     focarEm.current = null;
     const el = alvo === 'titulo' ? titulo.current : document.querySelector<HTMLElement>(alvo);
-    (el ?? titulo.current)?.focus({ preventScroll: alvo === 'titulo' });
+    if (el) return el.focus({ preventScroll: alvo === 'titulo' });
+    // O alvo ainda não foi desenhado (o que fica no lugar do botão): mais um quadro antes da reserva.
+    requestAnimationFrame(() => (document.querySelector<HTMLElement>(alvo) ?? titulo.current)?.focus());
   });
 
   async function mudarItem(id: string, acao: 'tirar' | 'voltar') {
@@ -372,12 +414,17 @@ export function CalendarioTela() {
           focarEm.current = confirmando === 'recusar' ? '[data-p47-recusar]' : '[data-p47-cancelar]';
           setConfirmando(null);
         }}
+        pecas={comPecas ? (pecas && pecas.id === d.plan.id ? pecas.carga : { tipo: 'carregando' }) : null}
+        aoTentarPecas={() => setTentativaPecas((t) => t + 1)}
+        marcandoFoto={foto.aberto}
+        aoMarcarFoto={foto.abrir}
       />
     );
   }
 
   const itemAberto = d && aberto ? (d.items.find((i) => i.id === aberto) ?? null) : null;
   const itemTrocando = d && trocando ? (d.items.find((i) => i.id === trocando) ?? null) : null;
+  const itemDaFoto = d && foto.aberto ? (d.items.find((i) => i.id === foto.aberto) ?? null) : null;
   const podeMexer = podeOperar && d?.plan.status === 'proposto';
 
   return (
@@ -418,6 +465,19 @@ export function CalendarioTela() {
           }}
           aoPedir={() => pedirAlternativas(itemTrocando.id)}
           aoTrocar={(alt) => trocar(itemTrocando.id, alt)}
+        />
+      )}
+      {d && itemDaFoto && (
+        <GavetaFotoQueChegou
+          key={`foto-${itemDaFoto.id}`}
+          item={itemDaFoto}
+          fotos={foto.fotos}
+          ocupado={foto.ocupado}
+          erro={foto.erro}
+          reserva={titulo}
+          aoFechar={foto.aoFechar}
+          aoTentar={foto.tentar}
+          aoMarcar={foto.marcar}
         />
       )}
     </section>

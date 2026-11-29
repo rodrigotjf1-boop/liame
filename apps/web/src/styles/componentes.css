@@ -142,7 +142,8 @@
 .dialogo--lado:not([open]) { opacity: 0; transform: translateX(28px); }
 @starting-style { .dialogo--lado[open] { opacity: 0; transform: translateX(28px); } }
 .dlg-titulo { display: grid; gap: 2px; min-width: 0; }
-.dlg-titulo h2 { overflow-wrap: anywhere; }
+/* o subtítulo também: com uma palavra comprida (a ideia de um item, o nome de um produto), ele alargava a coluna e a gaveta rolava de lado */
+.dlg-titulo h2, .dlg-titulo p { overflow-wrap: anywhere; }
 
 /* toast */
 .toast { display: flex; align-items: center; gap: var(--sp-3); padding: 11px var(--sp-3) 11px var(--sp-4); border-radius: var(--radius-lg); background: var(--text); color: var(--bg); box-shadow: var(--shadow-lg); font-size: var(--text-sm); animation: entrar var(--dur) var(--ease); }
