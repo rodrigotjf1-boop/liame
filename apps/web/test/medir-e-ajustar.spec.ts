@@ -292,9 +292,11 @@ describe('o resultado de cada item (P47, estados 23 e 24; D-PC-27)', () => {
   });
 
   it('cada motivo do servidor em palavras (sem número e sem a base), com o singular e o plural do formato', () => {
-    expect(['sem_dados', 'sem_permissao', 'sem_conta', 'sem_leitura', 'sem_alcance', 'sem_link', 'metrica_nao_lida', 'post_apagado', 'outro'].map(motivoSemNumero)).toEqual([
+    expect(['sem_dados', 'sem_permissao', 'poucas_pessoas', 'sem_conta', 'sem_leitura', 'sem_alcance', 'sem_link', 'metrica_nao_lida', 'post_apagado', 'outro'].map(motivoSemNumero)).toEqual([
       'A Meta não deu os números deste post.',
       'A autorização da Meta não permite ler os números deste post.',
+      // O Story visto por poucas pessoas (PC8, arremate; ERR-260): o motivo próprio, sem falar de autorização.
+      'Poucas pessoas viram o post, e a Meta não mostra os números nesse caso.',
       'A conta do Instagram não está mais conectada.',
       'A leitura dos números não chegou a tempo.',
       'O post não alcançou ninguém, e a taxa por mil alcançados não tem conta.',

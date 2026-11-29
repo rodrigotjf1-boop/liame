@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lerDepreciacao, lerRetryAfter, lerUsoMeta } from '../src/connectors/cabecalhos.js';
-import { classificar, enderecoLiberado } from '../src/connectors/cliente-http.js';
+import { classificar, ehPoucasPessoas, enderecoLiberado } from '../src/connectors/cliente-http.js';
 
 describe('cabeçalhos das plataformas', () => {
   it('uso de cota da Meta: maior porcentagem entre as cotas e a espera pedida', () => {
@@ -64,6 +64,20 @@ describe('classificação dos erros das plataformas', () => {
     expect(classificar('meta_ads', 400, { error: { code: 200, message: 'Permissions error' } }, h, null).tipo).toBe('permissao');
     expect(classificar('meta_ads', 500, { error: { code: 2, message: 'Service temporarily unavailable' } }, h, null).tipo).toBe('transitorio');
     expect(classificar('meta_ads', 400, { error: { code: 100, message: 'Invalid parameter' } }, h, null).tipo).toBe('definitivo');
+  });
+  it('Meta: o código 10 do Story visto por poucas pessoas não é falta de permissão (PC8, arremate; ERR-260)', () => {
+    // A referência de Media Insights da v27.0 (lida em 29/11/2026, base §2.2): "(#10) Not enough viewers for the media to
+    // show insights". A página não diz o status HTTP: vale com o 403 da falta de permissão e com o 400.
+    const poucas = { error: { code: 10, message: '(#10) Not enough viewers for the media to show insights', type: 'OAuthException' } };
+    for (const status of [403, 400]) {
+      const e = classificar('meta_ads', status, poucas, h, null);
+      expect([e.tipo, e.codigoProvider, ehPoucasPessoas(e)]).toEqual(['definitivo', '10', true]);
+    }
+    // O mesmo código com o texto da falta de permissão segue permissão (conectar de novo resolve), e não é "poucas pessoas".
+    const semPermissao = classificar('meta_ads', 403, { error: { code: 10, message: '(#10) Application does not have permission for this action' } }, h, null);
+    expect([semPermissao.tipo, ehPoucasPessoas(semPermissao)]).toEqual(['permissao', false]);
+    // O "definitivo" de outro código não é "poucas pessoas".
+    expect(ehPoucasPessoas(classificar('meta_ads', 400, { error: { code: 100, message: 'Invalid parameter' } }, h, null))).toBe(false);
   });
   it('Google', () => {
     expect(classificar('google_ads', 429, { error: { status: 'RESOURCE_EXHAUSTED' } }, h, null).tipo).toBe('limite');

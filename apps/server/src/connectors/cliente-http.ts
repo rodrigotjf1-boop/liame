@@ -266,8 +266,24 @@ export function erroDoAsaas(corpo: unknown, h: Headers): { codigo: string | null
 }
 
 /**
+ * O texto com que a Meta recusa os números do Story visto por poucas pessoas (o código 10 "Not enough viewers for the
+ * media to show insights"; referência de Media Insights da v27.0, lida em 29/11/2026, base §2.2). Comparado sem
+ * diferença de maiúsculas, por trecho de texto (sem expressão regular).
+ */
+const POUCAS_PESSOAS_DA_META = 'not enough viewers';
+
+/**
+ * A recusa por poucas pessoas para mostrar os números (o código 10 com "Not enough viewers"): `definitivo` com o código
+ * 10, que só sai assim nesse caso (o 10 de falta de permissão é `permissao`). Quem lê os números decide por aqui, não
+ * pelo texto (PC8, arremate).
+ */
+export const ehPoucasPessoas = (err: ErroConector): boolean => err.tipo === 'definitivo' && err.codigoProvider === '10';
+
+/**
  * Classifica o erro pelo status e pelo corpo de cada plataforma. Meta: `error.code` 4, 17, 32, 613 e
- * 80000–80014 são limite; 190 é token inválido; 10 e 200–299 são permissão (base §2.1). Google:
+ * 80000–80014 são limite; 190 é token inválido; 10 e 200–299 são permissão (base §2.1), menos o 10 do Story visto por
+ * poucas pessoas ("Not enough viewers…", base §2.2), que é `definitivo`: a Meta não mostra o número, e conectar de novo
+ * não resolve (PC8, arremate). Google:
  * RESOURCE_EXHAUSTED (429) é limite, e no Search Console também o 403 com motivo de cota no formato antigo
  * (`limiteDoGoogle`); UNAUTHENTICATED (401); PERMISSION_DENIED (403). Asaas: o código e o texto em `errors[0]`, e a
  * espera do 429 no `RateLimit-Reset` (`erroDoAsaas`).
@@ -308,6 +324,11 @@ export function classificar(provider: string, status: number, corpo: unknown, h:
   }
   if (status === 401 || cod === 190 || statusGoogle === 'UNAUTHENTICATED') {
     return new ErroConector('autenticacao', provider, mensagem, status, null, codigoDoErro, detalhe);
+  }
+  // O Story visto por poucas pessoas: o mesmo código 10 da falta de permissão, com o texto próprio (a página não traz
+  // subcódigo nem o status HTTP: vale para qualquer status). Antes da regra da permissão.
+  if (cod === 10 && mensagem.toLowerCase().includes(POUCAS_PESSOAS_DA_META)) {
+    return new ErroConector('definitivo', provider, mensagem, status, null, codigoDoErro, detalhe);
   }
   if (status === 403 || cod === 10 || (cod >= 200 && cod <= 299) || statusGoogle === 'PERMISSION_DENIED') {
     return new ErroConector('permissao', provider, mensagem, status, null, codigoDoErro, detalhe);

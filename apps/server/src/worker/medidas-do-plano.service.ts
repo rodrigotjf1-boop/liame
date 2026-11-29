@@ -21,13 +21,14 @@ import {
   NUMEROS_VAZIOS,
   type NumerosDaMedida,
   pedeANumerosDaMeta,
+  voltaDaMedida,
 } from '../conteudo/medida.js';
 import { diaNoFuso } from '../conteudo/pecas.js';
 import { type PublicacaoDoRaioX, raioX } from '../conteudo/raio-x.js';
 import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
-import { horaDosNumeros } from '../posts/numeros-do-post.js';
+import { horaDosNumerosOuDaConferencia, poucasPessoasNaUltimaConferencia } from '../posts/numeros-do-post.js';
 import { pedidosDosPosts } from '../results/post-do-pedido.js';
 import { naOrdemDaFila, vezNaFila } from './ordem-da-fila.js';
 import { type JobScope, tenantFilter } from './outbox-publisher.js';
@@ -39,9 +40,13 @@ import { type JobScope, tenantFilter } from './outbox-publisher.js';
 //     de 24 horas), uma por item e janela (o índice único), enquanto o prazo da janela não passou;
 //   - a vez de cada medida, na marca da janela: os números são os da rotina dos números dos posts
 //     (`social_post_channel.metrics`, lidos de 24 em 24 horas). Se a última leitura é de antes da marca, a medida pede a
-//     leitura na hora (`metrics_next_at` = agora) e volta em 20 minutos; o Story assim é lido antes de sumir. O número vale
+//     leitura na hora (`metrics_next_at` = agora) e volta em 20 minutos; o Story assim é lido antes de sumir. Se a leitura
+//     ainda não veio (a Meta fora do ar, o limite), a medida espaça os pedidos (20 minutos, 1 hora, 3 horas) e pede uma
+//     última vez a 20 minutos do prazo (`voltaDaMedida`; PC8, arremate). O número vale
 //     só se foi lido depois da marca (`lidos_em`): a leitura que volta vazia guarda o número de antes, e a medida não o
-//     toma; espera a próxima leitura da rotina, sem pedir outra, e no prazo fica "sem número" (ERR-256). Os pedidos
+//     toma; espera a próxima leitura da rotina, sem pedir outra, e no prazo fica "sem número" (ERR-256). O Story visto por
+//     poucas pessoas (a Meta não mostra o número) fica "sem número" com o motivo próprio, `poucas_pessoas`, e não por
+//     permissão (ERR-260). Os pedidos
 //     pelo link do post são os confirmados até a marca. A base é a do raio-x (a mediana do alcance e a média por mil
 //     alcançados do formato, sem o próprio post) ou, no Story e nos pedidos, a das medidas anteriores da marca. Sem o
 //     número até o prazo da janela, a medida fica "sem número", com o motivo; nunca se inventa número.
@@ -190,21 +195,25 @@ export class MedidasDoPlanoService {
     // A conferência (a rotina dos números leu a Meta, com ou sem número) e a hora dos próprios números são coisas
     // diferentes (ERR-256): a leitura que volta vazia não apaga o número de antes e só anda a hora da conferência. O número
     // vale só se FOI LIDO depois da marca (`lidos_em`); sem esse campo (o canal lido antes dele existir), vale a hora da
-    // conferência, como antes.
+    // conferência, como antes, se há número guardado.
     const conferidoDepois = m.metrics_read_at !== null && new Date(m.metrics_read_at).getTime() >= vence.getTime();
-    const lidosEm = horaDosNumeros(m.metrics) ?? (m.metrics_read_at ? new Date(m.metrics_read_at) : null);
+    const lidosEm = horaDosNumerosOuDaConferencia(m.metrics, m.metrics_read_at);
     const numerosDepois = conferidoDepois && lidosEm !== null && lidosEm.getTime() >= vence.getTime();
     const semAcesso = m.metrics_status === 'sem_permissao' || m.metrics_status === 'sem_conta';
+    // A última conferência foi a do Story visto por poucas pessoas (a marca da rotina dos números; PC8, arremate).
+    const poucasPessoas = poucasPessoasNaUltimaConferencia(m.metrics, m.metrics_read_at);
     if (pedeANumerosDaMeta(m.metric)) {
       if (conferidoDepois && semAcesso) return this.gravarSemNumero(id, m.metrics_status!, agora, vez);
       if (!numerosDepois) {
         if (agora.getTime() < prazo.getTime()) {
           if (!conferidoDepois) {
             // A última conferência é de antes da marca: pede a leitura agora à rotina dos números e volta em 20 minutos.
+            // Se a leitura não veio (a Meta fora do ar), a volta seguinte é em 1 hora e, depois, em 3 horas, com o último
+            // pedido a 20 minutos do prazo (PC8, arremate).
             await tx.execute(sql`
               update liame.social_post_channel set metrics_next_at = ${agora.toISOString()}::timestamptz
                where id = ${m.canal} and metrics_next_at is not null and metrics_next_at > ${agora.toISOString()}::timestamptz`);
-            await this.esperar(id, new Date(Math.min(agora.getTime() + MINUTOS_DE_ESPERA_DA_MEDIDA * 60_000, Math.max(prazo.getTime(), agora.getTime() + 60_000))), agora);
+            await this.esperar(id, voltaDaMedida(vence, prazo, agora), agora);
             return vez('esperando');
           }
           // A Meta já foi lida depois da marca e não deu número: a medida não pede outra leitura (nada de ler a Meta em
@@ -213,7 +222,13 @@ export class MedidasDoPlanoService {
           await this.esperar(id, new Date(Math.min(prazo.getTime(), Math.max(agora.getTime() + MINUTOS_DE_ESPERA_DA_MEDIDA * 60_000, proxima))), agora);
           return vez('esperando');
         }
-        const motivo = semAcesso ? m.metrics_status! : conferidoDepois || m.metrics_status === 'sem_dados' ? 'sem_dados' : 'sem_leitura';
+        const motivo = semAcesso
+          ? m.metrics_status!
+          : poucasPessoas
+            ? 'poucas_pessoas'
+            : conferidoDepois || m.metrics_status === 'sem_dados'
+              ? 'sem_dados'
+              : 'sem_leitura';
         return this.gravarSemNumero(id, motivo, agora, vez);
       }
     }

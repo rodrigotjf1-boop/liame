@@ -215,4 +215,53 @@ describe.skipIf(!hasDb)('os números de cada post nas redes (A6 · Z7, parte c)'
     expect(ig.chamadas.filter((x) => x.caminho.endsWith(`${midia}/insights`)).map((x) => x.params.metric)).toEqual(['views,reach,shares']);
     expect(ig.defeitos).toEqual([]);
   }, 120_000);
+
+  it('o Story visto por poucas pessoas (PC8, arremate; ERR-260): não é falta de permissão, e a Agenda não pede para conectar', async () => {
+    const e = await empresaComCanais(api, 'Casa Brasa Números Poucas Pessoas', { pagina: false, token: TOKEN_DO_INSTAGRAM });
+    const post = randomUUID();
+    const id = randomUUID();
+    const midia = `1793${Date.now()}`.slice(0, 17);
+    const saiu = new Date(Date.now() - 3 * HORA_MS).toISOString();
+    await ownerQuery(`insert into liame.social_post (id, tenant_id, brand_id, kind, format, photo_sha256, publish_at) values ($1, $2, $3, 'post', 'story', $4, $5)`, [post, e.tenantId, e.brandId, 'c'.repeat(64), saiu]);
+    await ownerQuery(
+      `insert into liame.social_post_channel (id, tenant_id, post_id, channel, connected_account_id, body, status, external_id, published_at, metrics_next_at)
+       values ($1, $2, $3, 'instagram', $4, '', 'publicado', $5, $6, now() - interval '1 minute')`,
+      [id, e.tenantId, post, e.instagram!.id, midia, saiu],
+    );
+    // A Meta recusa com o código 10 da referência ("Not enough viewers…"), no 403 da falta de permissão (o pior caso, V125).
+    ig.midiasDeStory.add(midia);
+    ig.storiesComPoucasPessoas.add(midia);
+    const agora = new Date();
+    expect((await ler(e, agora)).find((v) => v.canal === id)?.situacao).toBe('poucas_pessoas');
+    let c = await canal(id);
+    // A tabela guarda "sem dados" (a regra da 0092), com a marca da conferência nos números; a próxima leitura segue a fila.
+    expect([c.metrics_status, c.metrics, new Date(c.metrics_read_at!).getTime(), new Date(c.metrics_next_at!).getTime()]).toEqual([
+      'sem_dados',
+      { poucas_pessoas_em: agora.toISOString() },
+      agora.getTime(),
+      agora.getTime() + DIA_MS,
+    ]);
+    // A Agenda recebe `poucas_pessoas`, sem números (só a marca não é número), em vez de `sem_permissao`.
+    const dia = (n: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(Date.now() + n * DIA_MS));
+    const daAgenda = async () => {
+      const lista = await api.call('GET', `/v1/posts?brand_id=${e.brandId}&from=${dia(-1)}&to=${dia(0)}`, { cookie: e.cookie });
+      expect(lista.status, JSON.stringify(lista.body)).toBe(200);
+      return (lista.body.items as Array<{ id: string; channels: Array<{ channel: string; metrics: unknown; metrics_status: string }> }>).find((x) => x.id === post)!.channels[0]!;
+    };
+    expect(await daAgenda()).toMatchObject({ channel: 'instagram', metrics: null, metrics_status: 'poucas_pessoas' });
+    // A leitura seguinte com número tira a marca: lido, como sempre.
+    ig.storiesComPoucasPessoas.delete(midia);
+    ig.numeros.set(midia, [metrica('views', 40), metrica('reach', 30), metrica('shares', 0)]);
+    const depois = new Date(agora.getTime() + DIA_MS);
+    expect((await ler(e, depois)).find((v) => v.canal === id)?.situacao).toBe('lido');
+    c = await canal(id);
+    expect([c.metrics_status, c.metrics]).toEqual(['lido', { views: 40, reach: 30, shares: 0, likes: null, comments: null, saves: null, clicks: null, reactions: null, lidos_em: depois.toISOString() }]);
+    expect(await daAgenda()).toMatchObject({ metrics: { views: 40, reach: 30 }, metrics_status: 'lido' });
+    // A falta de permissão de verdade (o mesmo código 10, com o texto da permissão) continua `sem_permissao`.
+    ig.semPermissaoDeNumeros = true;
+    expect((await ler(e, new Date(agora.getTime() + 2 * DIA_MS))).find((v) => v.canal === id)?.situacao).toBe('sem_permissao');
+    expect((await canal(id)).metrics_status).toBe('sem_permissao');
+    expect(await daAgenda()).toMatchObject({ metrics_status: 'sem_permissao' });
+    expect(ig.defeitos).toEqual([]);
+  }, 120_000);
 });

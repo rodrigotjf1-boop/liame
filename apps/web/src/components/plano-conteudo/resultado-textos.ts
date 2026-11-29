@@ -47,6 +47,8 @@ export function motivoSemNumero(motivo: string | null): string {
       return 'A Meta não deu os números deste post.';
     case 'sem_permissao':
       return 'A autorização da Meta não permite ler os números deste post.';
+    case 'poucas_pessoas':
+      return 'Poucas pessoas viram o post, e a Meta não mostra os números nesse caso.';
     case 'sem_conta':
       return 'A conta do Instagram não está mais conectada.';
     case 'sem_leitura':

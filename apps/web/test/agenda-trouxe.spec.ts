@@ -129,6 +129,12 @@ describe('os números de cada rede, como apoio', () => {
       'A Meta não mandou números deste post da Página. Página com menos de 100 curtidas não tem números de post. O Liame confere de novo em 04/11, às 13:02.',
     );
     expect(r('instagram', { metrics_status: 'sem_permissao', metrics_read_at: lidoAs }).falta).toMatchObject({ atencao: true, texto: expect.stringContaining('A autorização da Meta não deixa ler os números do Instagram') });
+    // O Story visto por poucas pessoas (PC8, arremate; ERR-260): não é falta de permissão, e nada pede para conectar de novo.
+    const poucas = r('instagram', { metrics_status: 'poucas_pessoas', metrics_read_at: lidoAs });
+    expect(poucas.falta).toEqual({ icone: 'info', texto: 'Poucas pessoas viram este post, e a Meta não mostra os números nesse caso. Não é preciso fazer nada.', atencao: false });
+    expect(poucas.lido).toBe('conferido hoje, às 13:02');
+    const comPoucas = oQueOPostTrouxe(post({}, [canal('instagram', { metrics_status: 'poucas_pessoas', metrics_read_at: lidoAs })]), AGORA, SP)!;
+    expect(comPoucas.conectar).toBe(false);
     const semConta = r('facebook', { metrics: FB_M, metrics_status: 'sem_conta', metrics_read_at: lidoAs });
     expect(semConta.lido).toBe('última leitura hoje, às 13:02');
     expect(semConta.numeros).toHaveLength(4);

@@ -107,7 +107,50 @@ export function numerosParaGuardar(n: NumerosDoPost, lidosEm: Date): NumerosDoPo
  * mede usa, então, a hora da conferência, como antes).
  */
 export function horaDosNumeros(guardados: Record<string, unknown> | null): Date | null {
-  const v = guardados?.lidos_em;
+  return instanteGuardado(guardados?.lidos_em);
+}
+
+/** Os campos de número de `NumerosDoPost` (o que não é número, como as horas guardadas junto, fica de fora). */
+const CAMPOS_DE_NUMERO = ['views', 'reach', 'likes', 'comments', 'shares', 'saves', 'clicks', 'reactions'] as const;
+
+/** Os números guardados têm algum número (e não só as horas e as marcas que andam junto). */
+export function temNumeros(guardados: Record<string, unknown> | null): boolean {
+  return !!guardados && CAMPOS_DE_NUMERO.some((k) => typeof guardados[k] === 'number');
+}
+
+/**
+ * A hora dos números guardados para quem mede numa marca: `lidos_em`; sem ele, a hora da conferência, só se há número
+ * guardado (o canal lido antes do campo existir, ERR-256). Só a marca de poucas pessoas, sem número, não tem hora.
+ */
+export function horaDosNumerosOuDaConferencia(guardados: Record<string, unknown> | null, conferidoEm: Date | string | null): Date | null {
+  const lidos = horaDosNumeros(guardados);
+  if (lidos) return lidos;
+  return temNumeros(guardados) && conferidoEm !== null ? new Date(conferidoEm) : null;
+}
+
+/**
+ * A marca, guardada junto dos números, da conferência em que a Meta não deu os números porque poucas pessoas viram o
+ * post (o código 10 "Not enough viewers", do Story; PC8, arremate). A tabela só aceita `lido`, `sem_dados`,
+ * `sem_permissao` e `sem_conta` na situação (migration 0092): a situação fica `sem_dados`, e a marca diz o porquê, sem
+ * migration. O número lido depois apaga a marca (os números novos trocam o objeto inteiro).
+ */
+export function marcaDePoucasPessoas(em: Date): { poucas_pessoas_em: string } {
+  return { poucas_pessoas_em: em.toISOString() };
+}
+
+/**
+ * A última conferência (`metrics_read_at`) foi a de poucas pessoas: a marca é dela (a mesma hora, ou depois). A
+ * conferência que veio depois, vazia ou com número, tira a razão da marca.
+ */
+export function poucasPessoasNaUltimaConferencia(guardados: Record<string, unknown> | null, conferidoEm: Date | string | null): boolean {
+  const marca = instanteGuardado(guardados?.poucas_pessoas_em);
+  if (!marca || conferidoEm === null) return false;
+  const conferido = new Date(conferidoEm);
+  return !Number.isNaN(conferido.getTime()) && marca.getTime() >= conferido.getTime();
+}
+
+/** O instante guardado como texto ISO; nulo quando não é um. */
+function instanteGuardado(v: unknown): Date | null {
   if (typeof v !== 'string') return null;
   const d = new Date(v);
   return Number.isNaN(d.getTime()) ? null : d;

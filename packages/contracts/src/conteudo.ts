@@ -669,7 +669,9 @@ export const ContentPlanMeasure = z.strictObject({
   result: Slug.nullable(),
   /**
    * O porquê do `sem_media` (`poucos_posts_no_formato`, `poucos_medidos`, `media_zero`, `sem_raio_x`) e do `sem_numero`
-   * (`sem_dados`, `sem_permissao`, `sem_conta`, `sem_leitura`, `sem_alcance`, `sem_link`, `metrica_nao_lida`, `post_apagado`).
+   * (`sem_dados`, `poucas_pessoas`, `sem_permissao`, `sem_conta`, `sem_leitura`, `sem_alcance`, `sem_link`,
+   * `metrica_nao_lida`, `post_apagado`). `poucas_pessoas`: poucas pessoas viram o Story, e a Meta não mostra os números
+   * (não é falta de permissão).
    */
   reason: Slug.nullable(),
   /** Os números lidos (contagens): o alcance, as vezes vistas, as curtidas, os comentários, os envios, os salvos e os pedidos pelo link. */

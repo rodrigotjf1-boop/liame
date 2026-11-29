@@ -4,14 +4,17 @@ import {
   baseDoRaioX,
   baseVemDoRaioX,
   contaDaMedida,
+  ESPERAS_DA_MEDIDA_MIN,
   fraseDaMedida,
   HORAS_DA_JANELA,
   janelasDoFormato,
   medidaFinal,
+  motivoSemNumero,
   NUMEROS_VAZIOS,
   type NumerosDaMedida,
   selo,
   valorDaMetrica,
+  voltaDaMedida,
 } from '../src/conteudo/medida.js';
 import type { RaioX } from '../src/conteudo/raio-x.js';
 
@@ -176,5 +179,57 @@ describe('a conta inteira e a frase', () => {
     expect(fraseDaMedida({ ...base, metric: 'seguidores', span: '7d', result: 'sem_numero', value: null, baseline: null, diff_pct: null, reason: 'metrica_nao_lida' })).toBe(
       'Sem número em 7 dias: o Liame ainda não lê os seguidores ganhos por post.',
     );
+    // O Story visto por poucas pessoas (PC8, arremate; ERR-260): o motivo próprio, sem falar de autorização.
+    expect(fraseDaMedida({ ...base, format: 'story', span: '24h', result: 'sem_numero', value: null, baseline: null, diff_pct: null, reason: 'poucas_pessoas' })).toBe(
+      'Sem número antes de 24 horas: poucas pessoas viram o post, e a Meta não mostra os números nesse caso.',
+    );
+    expect(motivoSemNumero('poucas_pessoas')).not.toContain('autoriza');
+  });
+});
+
+describe('a volta da medida que pede a leitura e não a recebe (PC8, arremate)', () => {
+  const H = 3_600_000;
+  const saiu = new Date('2026-12-07T15:00:00Z');
+  const em = (horas: number, minutos = 0) => new Date(saiu.getTime() + horas * H + minutos * 60_000);
+  /** Os pedidos, um atrás do outro, sempre na volta marcada, da marca ao prazo. */
+  const pedidos = (vence: number, ate: number): string[] => {
+    const lista: string[] = [];
+    let agora = em(vence);
+    while (agora.getTime() < em(ate).getTime()) {
+      lista.push(agora.toISOString());
+      agora = voltaDaMedida(em(vence), em(ate), agora);
+    }
+    return lista;
+  };
+
+  it('as esperas crescem: 20 minutos, 1 hora e, depois, 3 horas de cada vez', () => {
+    expect(ESPERAS_DA_MEDIDA_MIN).toEqual([20, 60, 180]);
+    expect(voltaDaMedida(em(48), em(72), em(48)).toISOString()).toBe(em(48, 20).toISOString());
+    expect(voltaDaMedida(em(48), em(72), em(48, 20)).toISOString()).toBe(em(49, 20).toISOString());
+    expect(voltaDaMedida(em(48), em(72), em(49, 20)).toISOString()).toBe(em(52, 20).toISOString());
+    expect(voltaDaMedida(em(48), em(72), em(52, 20)).toISOString()).toBe(em(55, 20).toISOString());
+    // A medida que rodou atrasada (o worker parado) já cai na espera do tempo que passou.
+    expect(voltaDaMedida(em(48), em(72), em(48, 30)).toISOString()).toBe(em(49, 30).toISOString());
+  });
+
+  it('o Story: o último pedido a 20 minutos do prazo (22h40), antes de sumir às 24 horas; depois, a volta é no prazo', () => {
+    const story = pedidos(HORAS_DA_JANELA['24h'].vence, HORAS_DA_JANELA['24h'].ate);
+    expect(story).toEqual([em(20), em(20, 20), em(21, 20), em(22, 40)].map((d) => d.toISOString()));
+    expect(voltaDaMedida(em(20), em(23), em(22, 40)).toISOString()).toBe(em(23).toISOString());
+    // Pedida já nos últimos 40 minutos, é a última: volta no prazo.
+    expect(voltaDaMedida(em(20), em(23), em(22, 21)).toISOString()).toBe(em(23).toISOString());
+    expect(voltaDaMedida(em(20), em(23), em(22, 19)).toISOString()).toBe(em(22, 40).toISOString());
+  });
+
+  it('48 horas e 7 dias: onze pedidos em 24 horas (antes, um a cada 20 minutos: 72), nunca a menos de 20 minutos um do outro, o último antes do prazo', () => {
+    for (const janela of ['48h', '7d'] as const) {
+      const { vence, ate } = HORAS_DA_JANELA[janela];
+      const lista = pedidos(vence, ate);
+      expect(lista).toHaveLength(11);
+      expect(lista.at(-1)).toBe(em(ate, -20).toISOString());
+      const intervalos = lista.slice(1).map((t, i) => (new Date(t).getTime() - new Date(lista[i]!).getTime()) / 60_000);
+      expect(Math.min(...intervalos)).toBeGreaterThanOrEqual(20);
+      expect(lista.every((t) => new Date(t).getTime() < em(ate).getTime())).toBe(true);
+    }
   });
 });

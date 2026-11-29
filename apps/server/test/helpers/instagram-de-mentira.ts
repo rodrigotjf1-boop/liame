@@ -228,6 +228,13 @@ export class InstagramDeMentira {
   readonly numeros = new Map<string, unknown[]>();
   /** As mídias do Instagram que são Story (`media_product_type` STORY): os números delas só têm as métricas do Story. */
   readonly midiasDeStory = new Set<string>();
+  /**
+   * Os Stories vistos por poucas pessoas (PC8, arremate): a referência de Media Insights da v27.0, lida em 29/11/2026
+   * (base §2.2), diz que a métrica do Story com valor abaixo de 5 volta o código 10 com "(#10) Not enough viewers for the
+   * media to show insights". A página não diz o status HTTP nem o subcódigo [NC]: aqui, o pior caso (V125), o 403 da falta
+   * de permissão, sem subcódigo.
+   */
+  readonly storiesComPoucasPessoas = new Set<string>();
   /** A autorização sem a permissão de ler os números do Instagram (`instagram_manage_insights`): a recusa (#10). */
   semPermissaoDeNumeros = false;
   /** A autorização sem a permissão de apagar no Instagram (`instagram_manage_contents`): a recusa (#10). */
@@ -308,6 +315,7 @@ export class InstagramDeMentira {
     this.perderARespostaDaFoto = false;
     this.semPermissaoDeNumeros = false;
     this.midiasDeStory.clear();
+    this.storiesComPoucasPessoas.clear();
     this.semPermissaoDeApagar = false;
     this.videoDaPaginaAoTerminar = 'publicado';
     this.perderARespostaDoVideo = false;
@@ -1007,6 +1015,8 @@ export class InstagramDeMentira {
         // a chamada inteira recusada.
         const fora = params.metric.split(',').find((m) => !METRICAS_QUE_O_STORY_TEM.has(m));
         if (fora) return erro(400, 100, `(#100) The Media Insights API does not support the ${fora} metric for this media product type`);
+        // O Story visto por poucas pessoas (PC8, arremate): o código 10 com o texto da referência, no status do pior caso.
+        if (this.storiesComPoucasPessoas.has(id!)) return erro(403, 10, '(#10) Not enough viewers for the media to show insights');
       }
       return { status: 200, corpo: { data: this.numeros.get(id!) ?? [], paging: {} } };
     }

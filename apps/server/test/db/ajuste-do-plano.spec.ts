@@ -428,6 +428,22 @@ describe.skipIf(!hasDb)('o ajuste da semana do plano de conteúdo e o aviso do f
       expect(aviso!.title).toContain(`${fim.slice(8, 10)}/${fim.slice(5, 7)}, e não há o próximo`);
       expect(aviso!.detail).toContain(`Para a semana de ${somarDias(fim, 1).slice(8, 10)}/${somarDias(fim, 1).slice(5, 7)} ter peças a tempo`);
       expect(await doDetalhe()).toEqual({ ends_on: fim, next_day: somarDias(fim, 1), title: aviso!.title, detail: aviso!.detail });
+      // Quem não cria post (sem `campanhas.operar`) lê que o pedido é de quem cria os posts, como na faixa do calendário
+      // (V128; PC8, arremate): nada de "toque em Planejar o próximo", que não aparece para ele. O detalhe do plano segue o
+      // mesmo (a tela escolhe o texto de quem não cria).
+      await ownerQuery(`insert into liame.role_permission (tenant_id, role_key, permission) select $1, 'dono', p from unnest(array['empresa.ver', 'marcas.ver', 'vendas.ver', 'campanhas.ver']) as p`, [empresa]);
+      try {
+        const [deQuemVe] = await avisos();
+        expect(deQuemVe).toMatchObject({
+          title: aviso!.title,
+          detail: `As peças de cada semana ficam prontas até 5 dias antes. Para a semana de ${somarDias(fim, 1).slice(8, 10)}/${somarDias(fim, 1).slice(5, 7)} ter peças a tempo, quem cria os posts pede o próximo plano.`,
+          action: 'Quem cria os posts pede o próximo plano em "Planejar o próximo", no cartão do plano de conteúdo da Agenda.',
+        });
+        expect(await doDetalhe()).toEqual({ ends_on: fim, next_day: somarDias(fim, 1), title: aviso!.title, detail: aviso!.detail });
+      } finally {
+        await ownerQuery(`delete from liame.role_permission where tenant_id = $1`, [empresa]);
+      }
+      expect((await avisos())[0]!.action).toBe('Na Agenda, toque em "Planejar o próximo" no cartão do plano de conteúdo.');
       // Com a função desligada, não.
       await ligarFlagDaEmpresa(api, 'plano_conteudo', empresa, false);
       expect(await avisos()).toEqual([]);
@@ -495,6 +511,23 @@ describe.skipIf(!hasDb)('o ajuste da semana do plano de conteúdo e o aviso do f
         brand_id: marca,
         content_plan: { id: plano, adjustment_id: ajuste },
       });
+      // O Resumo ("Precisa de você") lê a Atenção por quem lê, como a tela da Atenção (PC8, arremate): o mesmo aviso, com o
+      // caminho da página do ajuste e "a sua decisão" para quem aprova post.
+      const doResumo = async () => {
+        const r = await api.call('GET', `/v1/summary?brand_id=${marca}`, { cookie: s.cookie });
+        expect(r.status, JSON.stringify(r.body)).toBe(200);
+        return (r.body.needs_you.items as Aviso[]).filter((i) => i.kind === 'plano_conteudo_ajuste');
+      };
+      expect(await doResumo()).toEqual([aviso]);
+      // Quem só vê as vendas (sem ver o plano nem aprovar post): o aviso sem o caminho, com "espera uma decisão" (V128).
+      await ownerQuery(`insert into liame.role_permission (tenant_id, role_key, permission) select $1, 'dono', p from unnest(array['empresa.ver', 'marcas.ver', 'vendas.ver']) as p`, [empresa]);
+      try {
+        const [semCaminho] = await doResumo();
+        expect(semCaminho).toMatchObject({ title: 'O ajuste da semana do plano de conteúdo espera uma decisão', action: 'Quem aprova os posts decide o ajuste; as mudanças ficam na página do ajuste, na Agenda.' });
+        expect(semCaminho!.content_plan).toBeUndefined();
+      } finally {
+        await ownerQuery(`delete from liame.role_permission where tenant_id = $1`, [empresa]);
+      }
       // Com a função desligada, não.
       await ligarFlagDaEmpresa(api, 'plano_conteudo', empresa, false);
       expect(await avisos()).toEqual([]);

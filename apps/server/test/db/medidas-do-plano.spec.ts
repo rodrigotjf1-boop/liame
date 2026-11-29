@@ -377,6 +377,140 @@ describe.skipIf(!hasDb)('a medida de cada item do plano de conteúdo (PC8, parte
     }
   }, 120_000);
 
+  /**
+   * Um item do plano numa empresa própria, com a rotina dos números de verdade contra o Instagram de mentira (o caminho de
+   * produção, V158): o canal nasce na fila da primeira leitura, uma hora depois de sair. Quem chama desliga o Instagram.
+   */
+  async function comALeitura(nome: string, formato: 'story' | 'reels', saiu: Date) {
+    const ig = new InstagramDeMentira();
+    await ig.ligar();
+    const e2 = await empresaComCanais(api, nome, { pagina: false, token: TOKEN_DO_INSTAGRAM });
+    await ligarFlagDaEmpresa(api, 'plano_conteudo', e2.tenantId, true);
+    const vault = api.app.get(VaultService);
+    const leitor = new LeitorDosNumeros(
+      database,
+      {
+        lerSegredo: (tx, id) => vault.readSecret(tx, id),
+        cliente: () => new ClienteConector(database.db, { enderecos: { meta_ads: [ig.base] }, tentativas: 1, balde: { capacidade: 10_000, porSegundo: 1_000 } }),
+        graphUrl: ig.base,
+        appSecret: SEGREDO_DO_APP,
+        versao: (capacidade) => versaoRegistrada(database.db, 'meta_ads', capacidade),
+      },
+      api.app.get(FlagService),
+    );
+    const plano = randomUUID();
+    const item = randomUUID();
+    const post = randomUUID();
+    const canal = randomUUID();
+    const midia = `1794${randomUUID().replace(/\D/g, '').slice(0, 13)}`;
+    const mix = { reels: formato === 'reels' ? 1 : 0, carrossel: 0, foto: 0, story: formato === 'story' ? 1 : 0 };
+    await ownerQuery(
+      `insert into liame.content_plan (id, tenant_id, brand_id, status, from_day, to_day, objective, channels, mix, content_hash, approved_by, approved_at, created_by, summary)
+       values ($1, $2, $3, 'aprovado', $4::date, $5::date, 'engajamento', '["instagram"]'::jsonb, $6::jsonb, $7, $8, $9::timestamptz, $8, 'Plano do teste.')`,
+      [plano, e2.tenantId, e2.brandId, SEG, dia(13), JSON.stringify(mix), 'c'.repeat(64), e2.userId, as(somarDias(SEG, -3), '10:00').toISOString()],
+    );
+    await ownerQuery(`insert into liame.social_post (id, tenant_id, brand_id, kind, format, photo_sha256, publish_at) values ($1, $2, $3, 'post', $4, $5, $6)`, [
+      post,
+      e2.tenantId,
+      e2.brandId,
+      formato === 'story' ? 'story' : 'post',
+      'c'.repeat(64),
+      saiu.toISOString(),
+    ]);
+    await ownerQuery(
+      `insert into liame.social_post_channel (id, tenant_id, post_id, channel, connected_account_id, body, status, external_id, published_at, metrics_next_at)
+       values ($1, $2, $3, 'instagram', $4, 'Texto.', 'publicado', $5, $6, $7)`,
+      [canal, e2.tenantId, post, e2.instagram!.id, midia, saiu.toISOString(), mais(saiu, 1).toISOString()],
+    );
+    await ownerQuery(
+      `insert into liame.content_plan_item (id, tenant_id, plan_id, position, day, time_local, format, pillar, metric, idea, why, status, checks, piece_status, piece_done_at, post_id)
+       values ($1, $2, $3, 0, $4::date, $5::time, $6, 'produto', 'alcance', 'O smash da casa, de perto', 'O objetivo pede alcance.', 'aprovado', '[]'::jsonb, 'pronta', $7, $8)`,
+      [item, e2.tenantId, plano, diaNoFuso(saiu, SP), new Intl.DateTimeFormat('en-GB', { timeZone: SP, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(saiu), formato, saiu.toISOString(), post],
+    );
+    if (formato === 'story') ig.midiasDeStory.add(midia);
+    const doCanal = async () =>
+      (
+        await ownerQuery<{ metrics: Record<string, unknown> | null; metrics_status: string | null; metrics_read_at: Date | null; metrics_next_at: Date | null }>(
+          `select metrics, metrics_status, metrics_read_at, metrics_next_at from liame.social_post_channel where id = $1`,
+          [canal],
+        )
+      )[0]!;
+    return {
+      ig,
+      e2,
+      item,
+      midia,
+      doCanal,
+      lerNumeros: (agora: Date) => leitor.executarLote(20, { tenantIds: [e2.tenantId] }, agora),
+      abrir2: (agora: Date) => servico.abrir(200, agora, { tenantIds: [e2.tenantId] }),
+      medir2: (agora: Date) => servico.executarLote(20, { tenantIds: [e2.tenantId] }, agora),
+    };
+  }
+
+  it('o Story visto por poucas pessoas: sem número com o motivo próprio, não por permissão (PC8, arremate; ERR-260)', async () => {
+    const saiu = as(dia(10), '12:00');
+    const x = await comALeitura('Brasa Medidas Poucas Pessoas', 'story', saiu);
+    try {
+      expect(await x.abrir2(mais(saiu, 1))).toBe(1);
+      // Na marca (20 horas), a medida pede a leitura; a Meta responde o código 10 "Not enough viewers" (no 403 do pior caso).
+      x.ig.storiesComPoucasPessoas.add(x.midia);
+      expect(await x.medir2(mais(saiu, 20, 1))).toMatchObject([{ situacao: 'esperando' }]);
+      expect((await x.lerNumeros(mais(saiu, 20, 2))).map((v) => v.situacao)).toEqual(['poucas_pessoas']);
+      expect((await x.doCanal()).metrics_status).toBe('sem_dados');
+      // Conferida depois da marca, sem número: a medida não pede a Meta de novo e espera até o prazo (23 horas).
+      expect(await x.medir2(mais(saiu, 20, 21))).toMatchObject([{ situacao: 'esperando' }]);
+      expect(new Date((await medidas(x.item))[0]!.next_at!).toISOString()).toBe(mais(saiu, 23).toISOString());
+      // No prazo: sem número, com o motivo próprio (e não `sem_permissao` nem `sem_dados`); a Meta foi chamada uma vez só.
+      expect(await x.medir2(mais(saiu, 23))).toMatchObject([{ situacao: 'feito', resultado: 'sem_numero' }]);
+      expect((await medidas(x.item))[0]).toMatchObject({ span: '24h', status: 'feito', result: 'sem_numero', reason: 'poucas_pessoas', value: null });
+      expect(x.ig.contar('insights')).toBe(1);
+    } finally {
+      await x.ig.desligar();
+      await ligarFlagDaEmpresa(api, 'plano_conteudo', x.e2.tenantId, false);
+    }
+  }, 120_000);
+
+  it('a Meta fora do ar: a medida espaça os pedidos (20 minutos, 1 hora, 3 horas) e pede uma última vez antes do prazo (PC8, arremate)', async () => {
+    const saiu = as(dia(11), '12:00');
+    const x = await comALeitura('Brasa Medidas Meta Fora', 'story', saiu);
+    try {
+      expect(await x.abrir2(mais(saiu, 1))).toBe(1);
+      // A Meta fora do ar (503) em toda leitura até as 22h40.
+      const foraDoAr = { status: 503, corpo: { error: { message: 'Service temporarily unavailable', code: 2 } } };
+      x.ig.falhas.set('insights', [foraDoAr, foraDoAr, foraDoAr]);
+      const voltas: string[] = [];
+      // Cada vez: a medida pede a leitura e marca a volta; a rotina dos números lê um minuto depois e falha.
+      for (const [h, min] of [
+        [20, 1],
+        [20, 21],
+        [21, 21],
+      ] as const) {
+        expect(await x.medir2(mais(saiu, h, min))).toMatchObject([{ situacao: 'esperando' }]);
+        voltas.push(new Date((await medidas(x.item))[0]!.next_at!).toISOString());
+        expect((await x.lerNumeros(mais(saiu, h, min + 1))).map((v) => v.situacao)).toEqual(['adiado']);
+      }
+      // 20 minutos, depois 1 hora; a de 3 horas passaria do prazo (23 horas): a última chamada fica a 20 minutos dele.
+      expect(voltas).toEqual([mais(saiu, 20, 21), mais(saiu, 21, 21), mais(saiu, 22, 40)].map((d) => d.toISOString()));
+      // A última chamada, às 22h40: a medida volta no prazo, e a Meta, de volta, dá o número a tempo (antes das 24 horas).
+      expect(await x.medir2(mais(saiu, 22, 40))).toMatchObject([{ situacao: 'esperando' }]);
+      expect(new Date((await medidas(x.item))[0]!.next_at!).toISOString()).toBe(mais(saiu, 23).toISOString());
+      // A leitura do canal está devida (a medida pediu agora, ou a rotina já a marcou para antes).
+      expect(new Date((await x.doCanal()).metrics_next_at!).getTime()).toBeLessThanOrEqual(mais(saiu, 22, 40).getTime());
+      x.ig.numeros.set(x.midia, [
+        { name: 'views', period: 'lifetime', values: [{ value: 420 }] },
+        { name: 'reach', period: 'lifetime', values: [{ value: 300 }] },
+      ]);
+      expect((await x.lerNumeros(mais(saiu, 22, 41))).map((v) => v.situacao)).toEqual(['lido']);
+      expect(await x.medir2(mais(saiu, 23))).toMatchObject([{ situacao: 'feito', resultado: 'sem_media' }]);
+      expect((await medidas(x.item))[0]).toMatchObject({ result: 'sem_media', value: 300 });
+      // Quatro leituras em 3 horas (antes, uma a cada 20 minutos: nove).
+      expect(x.ig.contar('insights')).toBe(4);
+    } finally {
+      await x.ig.desligar();
+      await ligarFlagDaEmpresa(api, 'plano_conteudo', x.e2.tenantId, false);
+    }
+  }, 120_000);
+
   it('as regras da tabela da medida (V119): cada uma recusa o caso de fora e aceita o certo', async () => {
     const x = await publicado({ day: dia(8), time: '18:00', format: 'foto', metric: 'alcance' });
     const certo = {
