@@ -1,0 +1,427 @@
+'use client';
+
+import type { ContentPlan, ContentPlanDetailResponse } from '@liame/contracts';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { useAvisar } from '@/components/ui/avisos';
+import { Estado } from '@/components/ui/estado';
+import { Icone } from '@/components/ui/icone';
+import { useAgora } from '@/lib/agora';
+import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
+import { disparar } from '@/lib/disparar';
+import { paraSeletor } from '@/lib/formato';
+import { useSessao } from '@/lib/sessao';
+import { CalendarioConteudo } from './calendario-conteudo';
+import { GavetaDoItem } from './gaveta-do-item';
+import { GavetaTrocar } from './gaveta-trocar';
+import { erroDaAcao, semanaInicial, TROCAS_POR_PLANO } from './textos';
+
+// Agenda › Calendário de conteúdo (mockups/prototipo-plano-conteudo.html, P47 aprovado em 28/11/2026; PC5, parte 4): o
+// plano pelo endereço (`?plano=`, lido dentro de um Suspense, V47), com `GET /v1/content/plans/:id`. Quem vê a Agenda vê o
+// plano (`campanhas.ver`); quem cria post tira, volta e troca item (`campanhas.operar`); quem aprova post aprova ou recusa
+// (`acoes.aprovar`). A aprovação manda o `content_hash` do detalhe que está na tela; se o calendário mudou, o servidor
+// recusa (409 `plano-mudou`) e a página lê de novo e avisa.
+
+/** Enquanto o Estrategista monta o calendário, o plano é lido de novo a cada 30 segundos (a fila dele roda a cada minuto). */
+const RELER_MONTANDO_MS = 30_000;
+/**
+ * Enquanto uma troca espera as alternativas (`pedido`), o plano é lido a cada 3 segundos no primeiro minuto (a fila das
+ * trocas roda a cada 5 segundos) e depois a cada 15. A fila devolve a troca com o motivo se nada vier em uma hora (V135):
+ * a página só para de ler quando o item sai de `pedido`.
+ */
+const RELER_TROCA_MS = 3_000;
+const RELER_TROCA_DEPOIS_MS = 15_000;
+
+type Carga = { tipo: 'carregando' } | { tipo: 'ok'; id: string; d: ContentPlanDetailResponse } | { tipo: 'erro'; id: string; problema: Problema };
+
+export function CalendarioTela() {
+  const { pode } = useSessao();
+  const params = useSearchParams();
+  const planoId = params.get('plano');
+  const podeVer = pode('campanhas.ver');
+  const podeOperar = pode('campanhas.operar');
+  const podeAprovar = pode('acoes.aprovar');
+  const podeVerMarca = pode('dossie.ver');
+  const avisar = useAvisar();
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const reservaTroca = useRef<HTMLElement | null>(null);
+  const [carga, setCarga] = useState<Carga>({ tipo: 'carregando' });
+  const [tentativa, setTentativa] = useState(0);
+  const [semana, setSemana] = useState<number | null>(null);
+  const [aberto, setAberto] = useState<string | null>(null);
+  const [trocando, setTrocando] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [mudou, setMudou] = useState(false);
+  const [erroDoPlano, setErroDoPlano] = useState<string | null>(null);
+  const [erroDaTroca, setErroDaTroca] = useState<string | null>(null);
+  const [confirmando, setConfirmando] = useState<'recusar' | 'cancelar' | null>(null);
+  const [nomes, setNomes] = useState<{ marca: string; mapa: Map<string, string> } | null>(null);
+  const seq = useRef(0);
+  /** O que recebe o foco depois do próximo desenho (V82: o botão que some ao ser clicado). */
+  const focarEm = useRef<string | null>(null);
+  const agora = useAgora(60_000, carga);
+  const hoje = paraSeletor(agora.toISOString());
+
+  // Cada chegada pelo endereço vale (V148): outro plano começa do zero, sem a gaveta, a semana ou o aviso do anterior.
+  const [idDoEndereco, setIdDoEndereco] = useState(planoId);
+  if (planoId !== idDoEndereco) {
+    setIdDoEndereco(planoId);
+    setSemana(null);
+    setAberto(null);
+    setTrocando(null);
+    setOcupado(null);
+    setMudou(false);
+    setErroDoPlano(null);
+    setErroDaTroca(null);
+    setConfirmando(null);
+  }
+
+  const ler = useCallback(async (id: string, silencioso: boolean) => {
+    const vez = ++seq.current;
+    if (!silencioso) setCarga((c) => (c.tipo === 'ok' && c.id === id ? c : { tipo: 'carregando' }));
+    const r = await chamar(() => api.GET('/v1/content/plans/{id}', { params: { path: { id } } }));
+    // Só a leitura mais nova vale (V64): a resposta de uma ação (aprovar, tirar) também conta como a mais nova.
+    if (vez !== seq.current) return;
+    setCarga(r.ok ? { tipo: 'ok', id, d: r.data } : { tipo: 'erro', id, problema: r.problema });
+  }, []);
+
+  /** A resposta de uma ação vale como a leitura mais nova: a releitura que estava indo é descartada. */
+  const aplicar = useCallback((d: ContentPlanDetailResponse) => {
+    seq.current += 1;
+    setCarga({ tipo: 'ok', id: d.plan.id, d });
+  }, []);
+  const aplicarPlano = useCallback((p: ContentPlan) => {
+    seq.current += 1;
+    setCarga((c) => (c.tipo === 'ok' && c.id === p.id ? { ...c, d: { ...c.d, plan: p } } : c));
+  }, []);
+
+  useEffect(() => {
+    if (podeVer && planoId) disparar(ler(planoId, false));
+  }, [podeVer, planoId, tentativa, ler]);
+
+  const d = carga.tipo === 'ok' && carga.id === planoId ? carga.d : null;
+  const montando = d?.plan.status === 'montando';
+  const buscando = !!d?.items.some((i) => i.alternatives_status === 'pedido');
+  const marca = d?.plan.brand_id ?? null;
+
+  useEffect(() => {
+    if (!montando || !planoId) return;
+    const t = setInterval(() => disparar(ler(planoId, true)), RELER_MONTANDO_MS);
+    return () => clearInterval(t);
+  }, [montando, planoId, ler]);
+
+  useEffect(() => {
+    if (!buscando || !planoId) return;
+    let vivo = true;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const inicio = Date.now();
+    const agendar = () => {
+      t = setTimeout(
+        () =>
+          disparar(
+            ler(planoId, true).then(() => {
+              if (vivo) agendar();
+            }),
+          ),
+        Date.now() - inicio < 60_000 ? RELER_TROCA_MS : RELER_TROCA_DEPOIS_MS,
+      );
+    };
+    agendar();
+    return () => {
+      vivo = false;
+      clearTimeout(t);
+    };
+  }, [buscando, planoId, ler]);
+
+  // Os nomes dos produtos do ranking (quem vê Minha marca): o item mostra o nome junto do código do Regem. Sem eles, o código.
+  useEffect(() => {
+    if (!marca || !podeVerMarca) return;
+    let vale = true;
+    disparar(
+      chamar(() => api.GET('/v1/content/products', { params: { query: { brand_id: marca } } })).then((r) => {
+        if (vale && r.ok && r.data.ranking) setNomes({ marca, mapa: new Map(r.data.ranking.products.map((p) => [p.code, p.name])) });
+      }),
+    );
+    return () => {
+      vale = false;
+    };
+  }, [marca, podeVerMarca]);
+
+  useEffect(() => {
+    const alvo = focarEm.current;
+    if (!alvo) return;
+    focarEm.current = null;
+    const el = alvo === 'titulo' ? titulo.current : document.querySelector<HTMLElement>(alvo);
+    (el ?? titulo.current)?.focus({ preventScroll: alvo === 'titulo' });
+  });
+
+  async function mudarItem(id: string, acao: 'tirar' | 'voltar') {
+    if (!d || ocupado) return;
+    setOcupado(`${acao}:${id}`);
+    const path = { id: d.plan.id, itemId: id };
+    const r =
+      acao === 'tirar'
+        ? await chamar(() => api.POST('/v1/content/plans/{id}/items/{itemId}/remove', { params: { path } }))
+        : await chamar(() => api.POST('/v1/content/plans/{id}/items/{itemId}/restore', { params: { path } }));
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data);
+      setMudou(false);
+      // O botão clicado vira o outro ("Tirar" ↔ "Voltar ao calendário"): o foco vai para ele, na lista ou na gaveta.
+      const naGaveta = aberto === id;
+      focarEm.current = acao === 'tirar' ? (naGaveta ? '[data-p47-g-voltar]' : `[data-p47-voltar="${id}"]`) : naGaveta ? '[data-p47-g-tirar]' : `[data-p47-tirar="${id}"]`;
+      avisar(acao === 'tirar' ? 'Item tirado do calendário. Dá para voltar até aprovar.' : 'Item de volta ao calendário.');
+      return;
+    }
+    const e = erroDaAcao(r.problema);
+    avisar(e.texto, { tipo: 'perigo' });
+    if (e.reler) disparar(ler(d.plan.id, true));
+  }
+
+  async function pedirAlternativas(id: string) {
+    if (!d || ocupado) return;
+    setOcupado(`alternativas:${id}`);
+    setErroDaTroca(null);
+    const r = await chamar(() => api.POST('/v1/content/plans/{id}/items/{itemId}/alternatives', { params: { path: { id: d.plan.id, itemId: id } } }));
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data);
+      return;
+    }
+    const e = erroDaAcao(r.problema);
+    setErroDaTroca(e.texto);
+    if (e.reler) disparar(ler(d.plan.id, true));
+  }
+
+  async function trocar(id: string, alternativa: number): Promise<boolean> {
+    if (!d || ocupado) return false;
+    setOcupado(`trocar:${id}`);
+    setErroDaTroca(null);
+    const r = await chamar(() => api.POST('/v1/content/plans/{id}/items/{itemId}/swap', { params: { path: { id: d.plan.id, itemId: id } }, body: { alternative: alternativa } }));
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data);
+      setMudou(false);
+      avisar(`Item trocado. Trocas usadas neste plano: ${r.data.plan.swaps_used} de ${TROCAS_POR_PLANO}.`);
+      return true;
+    }
+    const e = erroDaAcao(r.problema);
+    setErroDaTroca(e.texto);
+    if (e.reler) disparar(ler(d.plan.id, true));
+    return false;
+  }
+
+  async function aprovar() {
+    if (!d || ocupado) return;
+    setOcupado('aprovar');
+    setErroDoPlano(null);
+    const r = await chamar(() => api.POST('/v1/content/plans/{id}/approve', { params: { path: { id: d.plan.id } }, body: { content_hash: d.content_hash } }));
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data);
+      setMudou(false);
+      focarEm.current = 'titulo';
+      avisar('Calendário aprovado. Nada foi publicado nem gasto.');
+      return;
+    }
+    if (r.problema.code === 'plano-mudou') {
+      // O calendário que a pessoa viu não é mais o de agora: a página lê de novo e a faixa pede para conferir.
+      setMudou(true);
+      focarEm.current = 'titulo';
+      disparar(ler(d.plan.id, true));
+      return;
+    }
+    const e = erroDaAcao(r.problema);
+    setErroDoPlano(e.texto);
+    if (e.reler) disparar(ler(d.plan.id, true));
+  }
+
+  async function confirmar(a: 'recusar' | 'cancelar') {
+    if (!d || (ocupado && ocupado !== a)) return;
+    setOcupado(a);
+    setErroDoPlano(null);
+    const path = { id: d.plan.id };
+    const r = a === 'recusar' ? await chamar(() => api.POST('/v1/content/plans/{id}/reject', { params: { path } })) : await chamar(() => api.POST('/v1/content/plans/{id}/cancel', { params: { path } }));
+    setOcupado(null);
+    setConfirmando(null);
+    if (r.ok) {
+      aplicarPlano(r.data);
+      setMudou(false);
+      focarEm.current = 'titulo';
+      avisar(a === 'recusar' ? 'Calendário recusado. Nada foi publicado.' : 'Plano cancelado. Nada foi publicado.');
+      return;
+    }
+    const e = erroDaAcao(r.problema);
+    setErroDoPlano(e.texto);
+    focarEm.current = a === 'recusar' ? '[data-p47-recusar]' : '[data-p47-cancelar]';
+    if (e.reler) disparar(ler(d.plan.id, true));
+  }
+
+  function abrirTroca(id: string) {
+    reservaTroca.current = document.querySelector<HTMLElement>(`[data-p47-trocar="${id}"]`) ?? titulo.current;
+    setAberto(null);
+    setErroDaTroca(null);
+    setTrocando(id);
+  }
+
+  const cabecalhoSimples = (
+    <div className="p47-cab">
+      <div>
+        <h1 id="h-plano" ref={titulo} tabIndex={-1}>
+          Calendário de conteúdo
+        </h1>
+      </div>
+    </div>
+  );
+
+  let corpo: ReactNode;
+  if (!podeVer) {
+    corpo = (
+      <>
+        {cabecalhoSimples}
+        <div className="card">
+          <Estado icone="lock" titulo="Esta tela é de quem acompanha as campanhas">
+            O seu nível nesta empresa não mostra a Agenda nem o plano de conteúdo. Se precisar, peça ao dono da conta.
+          </Estado>
+        </div>
+      </>
+    );
+  } else if (!planoId || (carga.tipo === 'erro' && carga.id === planoId && (carga.problema.status === 404 || carga.problema.status === 400))) {
+    corpo = (
+      <>
+        {cabecalhoSimples}
+        <div className="card">
+          <Estado
+            icone="calendar"
+            titulo="Não encontramos este plano"
+            acao={
+              <div className="vazio-acoes">
+                <Link className="btn" href="/agenda">
+                  Ir para a Agenda
+                </Link>
+              </div>
+            }
+          >
+            O endereço não leva a um plano desta empresa. Os planos de cada marca ficam no cartão do plano de conteúdo, na Agenda.
+          </Estado>
+        </div>
+      </>
+    );
+  } else if (carga.tipo === 'erro' && carga.id === planoId) {
+    corpo = (
+      <>
+        {cabecalhoSimples}
+        <div className="card">
+          <Estado
+            icone="alert-circle"
+            titulo="Não deu para abrir o calendário"
+            perigo
+            acao={
+              <div className="vazio-acoes">
+                <button className="btn" type="button" onClick={() => setTentativa((t) => t + 1)}>
+                  <Icone nome="refresh" />
+                  Tentar de novo
+                </button>
+              </div>
+            }
+          >
+            {mensagemDe(carga.problema)} Nada foi perdido.
+          </Estado>
+        </div>
+      </>
+    );
+  } else if (!d) {
+    corpo = (
+      <>
+        {cabecalhoSimples}
+        <p className="lite-frase" role="status">
+          Abrindo o calendário…
+        </p>
+      </>
+    );
+  } else {
+    corpo = (
+      <CalendarioConteudo
+        d={d}
+        hoje={hoje}
+        agora={agora}
+        podeOperar={podeOperar}
+        podeAprovar={podeAprovar}
+        nomesDosProdutos={nomes && nomes.marca === d.plan.brand_id ? nomes.mapa : SEM_NOMES}
+        semana={semana ?? semanaInicial(d.plan, hoje)}
+        titulo={titulo}
+        ocupado={ocupado}
+        mudou={mudou}
+        erroDoPlano={erroDoPlano}
+        confirmando={confirmando}
+        aberto={aberto}
+        trocando={trocando}
+        aoSemana={setSemana}
+        aoAbrir={setAberto}
+        aoTrocar={abrirTroca}
+        aoTirar={(id) => disparar(mudarItem(id, 'tirar'))}
+        aoVoltar={(id) => disparar(mudarItem(id, 'voltar'))}
+        aoAprovar={() => disparar(aprovar())}
+        aoPerguntar={(a) => {
+          setErroDoPlano(null);
+          setConfirmando(a);
+        }}
+        aoConfirmar={(a) => disparar(confirmar(a))}
+        aoDesistir={() => {
+          focarEm.current = confirmando === 'recusar' ? '[data-p47-recusar]' : '[data-p47-cancelar]';
+          setConfirmando(null);
+        }}
+      />
+    );
+  }
+
+  const itemAberto = d && aberto ? (d.items.find((i) => i.id === aberto) ?? null) : null;
+  const itemTrocando = d && trocando ? (d.items.find((i) => i.id === trocando) ?? null) : null;
+  const podeMexer = podeOperar && d?.plan.status === 'proposto';
+
+  return (
+    <section aria-labelledby="h-plano">
+      <Link className="btn btn--sm btn--ghost p47-volta" href="/agenda">
+        <Icone nome="chevron-left" pequeno />
+        Agenda
+      </Link>
+      {corpo}
+      {d && itemAberto && (
+        <GavetaDoItem
+          key={`gaveta-${itemAberto.id}`}
+          item={itemAberto}
+          plano={d.plan}
+          hoje={hoje}
+          nomesDosProdutos={nomes && nomes.marca === d.plan.brand_id ? nomes.mapa : SEM_NOMES}
+          podeMexer={podeMexer}
+          podeAprovar={podeAprovar}
+          reserva={titulo}
+          aoFechar={() => setAberto(null)}
+          aoTrocar={abrirTroca}
+          aoTirar={(id) => disparar(mudarItem(id, 'tirar'))}
+          aoVoltar={(id) => disparar(mudarItem(id, 'voltar'))}
+        />
+      )}
+      {d && itemTrocando && podeMexer && (
+        <GavetaTrocar
+          key={`trocar-${itemTrocando.id}`}
+          item={itemTrocando}
+          plano={d.plan}
+          hoje={hoje}
+          ocupado={ocupado === `alternativas:${itemTrocando.id}` ? 'alternativas' : ocupado === `trocar:${itemTrocando.id}` ? 'trocar' : null}
+          erro={erroDaTroca}
+          reserva={reservaTroca}
+          aoFechar={() => {
+            setTrocando(null);
+            setErroDaTroca(null);
+          }}
+          aoPedir={() => pedirAlternativas(itemTrocando.id)}
+          aoTrocar={(alt) => trocar(itemTrocando.id, alt)}
+        />
+      )}
+    </section>
+  );
+}
+
+const SEM_NOMES: ReadonlyMap<string, string> = new Map();

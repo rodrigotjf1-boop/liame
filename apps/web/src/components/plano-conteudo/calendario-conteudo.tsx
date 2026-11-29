@@ -1,0 +1,463 @@
+'use client';
+
+import type { ContentPlanDetailResponse } from '@liame/contracts';
+import Link from 'next/link';
+import type { ReactNode, RefObject } from 'react';
+import { ddmm } from '@/components/agenda/textos';
+import { Faixa } from '@/components/ui/faixa';
+import { ConfirmaNaLinha } from '@/components/ui/confirma-na-linha';
+import { Icone } from '@/components/ui/icone';
+import { quandoComHora } from '@/lib/formato';
+import { useDetalhes } from '@/lib/modo';
+import { ItemDoCalendario } from './item-do-calendario';
+import {
+  canaisEmPalavras,
+  contagemDosFormatos,
+  custoDeIa,
+  destaqueEmPalavras,
+  diaCurto,
+  diaLongo,
+  fotoAProduzir,
+  formatoDoItem,
+  itemVale,
+  mixEmPalavras,
+  nomeDoObjetivo,
+  periodoEmPalavras,
+  resumoDasRegras,
+  semanaDoDia,
+  semanasDoPlano,
+  situacaoDoPlano,
+  TROCAS_POR_PLANO,
+  tetoEmPalavras,
+} from './textos';
+
+// O corpo da página do calendário (P47, estados 12, 13, 15 e 17; PC5, parte 4), já com o detalhe do plano: o cabeçalho com
+// a situação, as faixas (montando, falhou, recusado, cancelado, encerrado, o calendário que mudou e quem não decide), o
+// resumo do plano e do pedido, "O que o sistema conferiu", o calendário semana a semana, "Foto a produzir" e a aprovação
+// com um clique (D-PC-22). Quem aprova é quem aprova post (`acoes.aprovar`); quem troca e tira, quem cria post
+// (`campanhas.operar`). As ações chegam de fora (a tela faz as chamadas).
+
+export type AcaoDoCalendario = 'aprovar' | 'recusar' | 'cancelar';
+
+type Props = {
+  d: ContentPlanDetailResponse;
+  hoje: string;
+  agora: Date;
+  podeOperar: boolean;
+  podeAprovar: boolean;
+  nomesDosProdutos: ReadonlyMap<string, string>;
+  semana: number;
+  titulo?: RefObject<HTMLHeadingElement | null>;
+  /** A ação de um item que está indo ("tirar:<id>", "voltar:<id>"), ou a do plano. */
+  ocupado: string | null;
+  /** O calendário mudou depois de aberto (409 `plano-mudou`): a faixa pede para conferir de novo. */
+  mudou: boolean;
+  /** A recusa da aprovação, da recusa ou do cancelamento. */
+  erroDoPlano: string | null;
+  confirmando: 'recusar' | 'cancelar' | null;
+  aberto: string | null;
+  trocando: string | null;
+  aoSemana: (n: number) => void;
+  aoAbrir: (id: string) => void;
+  aoTrocar: (id: string) => void;
+  aoTirar: (id: string) => void;
+  aoVoltar: (id: string) => void;
+  aoAprovar: () => void;
+  aoPerguntar: (a: 'recusar' | 'cancelar') => void;
+  aoConfirmar: (a: 'recusar' | 'cancelar') => void;
+  aoDesistir: () => void;
+};
+
+export function CalendarioConteudo(props: Props) {
+  const { d, hoje, agora, podeOperar, podeAprovar, nomesDosProdutos, semana, titulo, ocupado, mudou, erroDoPlano, confirmando, aberto, trocando } = props;
+  const p = d.plan;
+  const proposto = p.status === 'proposto';
+  const podeMexer = podeOperar && proposto;
+  const valem = d.items.filter(itemVale);
+  const tirados = d.items.length - valem.length;
+  const situacao = situacaoDoPlano(p.status, podeAprovar);
+  const semanas = semanasDoPlano(p);
+  const daSemana = d.items.filter((i) => semanaDoDia(p, i.day) === semana);
+  const dias = [...new Set(daSemana.map((i) => i.day))].sort();
+  const produzir = valem.filter((i) => i.photo_to_produce);
+  const custo = custoDeIa(p.ai_cost_usd);
+  const podeCancelar = podeOperar && (p.status === 'montando' || proposto);
+
+  const faixas: ReactNode[] = [];
+  if (mudou) {
+    faixas.push(
+      <Faixa key="mudou" tipo="atencao" icone={<Icone nome="alert" />} titulo="O calendário mudou desde que você abriu" texto="Alguém tirou, voltou ou trocou um item. A página já mostra o calendário de agora: confira de novo e aprove." />,
+    );
+  }
+  if (p.status === 'montando') {
+    faixas.push(
+      <Faixa
+        key="montando"
+        tipo="acao"
+        icone={<span className="girando" />}
+        titulo="O Estrategista está montando o calendário"
+        texto={`${nomeDoObjetivo(p.objective)}, ${periodoEmPalavras(p)}. Leva alguns minutos. Esta página lê de novo sozinha; você também pode sair e voltar depois.`}
+      />,
+    );
+  } else if (p.status === 'falhou') {
+    faixas.push(
+      <Faixa
+        key="falhou"
+        tipo="perigo"
+        icone={<Icone nome="alert-circle" />}
+        titulo="Não deu para montar o plano"
+        texto={`${p.error ?? 'O Estrategista não conseguiu montar o calendário.'} Nada foi publicado nem marcado.${podeOperar ? ' Peça de novo na Agenda.' : ''}`}
+        acao={
+          podeOperar ? (
+            <Link className="btn btn--sm" href="/agenda">
+              Ir para a Agenda
+            </Link>
+          ) : undefined
+        }
+      />,
+    );
+  } else if (p.status === 'recusado' || p.status === 'cancelado' || p.status === 'encerrado') {
+    const titulos: Record<string, string> = { recusado: 'O calendário foi recusado', cancelado: 'O plano foi cancelado', encerrado: 'O plano terminou' };
+    faixas.push(
+      <Faixa
+        key="fim"
+        icone={<Icone nome="info" />}
+        titulo={titulos[p.status]!}
+        texto={p.status === 'encerrado' ? 'O período do plano passou. O calendário fica aqui para consulta.' : `Nada deste calendário vai ao ar.${podeOperar ? ' Peça outro plano na Agenda quando quiser.' : ''}`}
+      />,
+    );
+  }
+  if (proposto && !podeAprovar) {
+    faixas.push(
+      <Faixa
+        key="quem"
+        tipo="acao"
+        icone={<Icone nome="eye" />}
+        titulo={podeOperar ? 'Você troca e tira itens, mas não aprova' : 'Você vê o plano, mas não muda nem aprova'}
+        texto={podeOperar ? 'Quem aprova os posts aprova o calendário.' : 'Trocar e tirar itens é de quem cria os posts; aprovar é de quem aprova os posts.'}
+      />,
+    );
+  }
+
+  return (
+    <>
+      <div className="p47-cab">
+        <div>
+          <h1 id="h-plano" ref={titulo} tabIndex={-1}>
+            Calendário de conteúdo
+          </h1>
+          <p>
+            Pedido por {p.requested_by ?? 'alguém da equipe'}, {quandoComHora(p.created_at, agora)}.
+            {p.approved_at ? ` Aprovado ${quandoComHora(p.approved_at, agora)}.` : ''}
+            {proposto ? ' Aprovar não publica nada: cada peça só sai depois de aprovada.' : ''}
+          </p>
+        </div>
+        <div className="p47-acoes">
+          <span className={`st ${situacao.classe}`}>
+            <span className="dot" />
+            {situacao.rotulo}
+          </span>
+          {podeCancelar &&
+            (confirmando === 'cancelar' ? (
+              <ConfirmaNaLinha
+                texto="Cancelar o plano? Nada foi publicado."
+                rotulo="Cancelar o plano"
+                rotuloOcupado="Cancelando…"
+                voltar="Manter"
+                ocupado={ocupado === 'cancelar'}
+                aoConfirmar={() => props.aoConfirmar('cancelar')}
+                aoCancelar={props.aoDesistir}
+              />
+            ) : (
+              <button className="btn btn--sm btn--ghost" type="button" data-p47-cancelar onClick={() => props.aoPerguntar('cancelar')} disabled={ocupado !== null}>
+                Cancelar o plano
+              </button>
+            ))}
+        </div>
+      </div>
+      <div className="p47">
+        {faixas}
+        <ResumoDoPlano d={d} valem={valem.length} contagem={contagemDosFormatos(valem)} produzir={produzir.length} custo={custo} />
+        {d.items.length > 0 && <RegrasConferidas d={d} />}
+        {d.items.length > 0 && (
+          <section className="card p47-card" aria-labelledby="p47-cal-t">
+            <div className="p47-card-cab">
+              <div>
+                <h2 id="p47-cal-t">
+                  <Icone nome="calendar" />O calendário, semana a semana
+                </h2>
+                <p className="card-sub">
+                  Cada item com a mídia, a ideia, a chamada e o porquê.{podeMexer ? ' Troque ou tire o que quiser antes de aprovar.' : ''}
+                </p>
+              </div>
+            </div>
+            {semanas.length > 1 && (
+              <div className="p47-semanas">
+                <div className="seg" role="group" aria-label="Semana do plano">
+                  {semanas.map((s) => (
+                    <button key={s.n} type="button" aria-pressed={semana === s.n} onClick={() => props.aoSemana(s.n)}>
+                      Semana {s.n} · {ddmm(s.de)} a {ddmm(s.ate)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {dias.length ? (
+              <div className="p47-dias">
+                {dias.map((dia) => (
+                  <div key={dia} className="p47-dia">
+                    <div className="p47-dia-cab">
+                      <h3>{diaLongo(dia)}</h3>
+                    </div>
+                    <ul className="p47-itens" aria-label={`Itens de ${diaLongo(dia)}`}>
+                      {daSemana
+                        .filter((i) => i.day === dia)
+                        .map((i) => (
+                          <ItemDoCalendario
+                            key={i.id}
+                            item={i}
+                            plano={p}
+                            hoje={hoje}
+                            nomesDosProdutos={nomesDosProdutos}
+                            podeMexer={podeMexer}
+                            ocupado={ocupado === `tirar:${i.id}` ? 'tirar' : ocupado === `voltar:${i.id}` ? 'voltar' : null}
+                            aberto={aberto === i.id}
+                            trocando={trocando === i.id}
+                            aoAbrir={props.aoAbrir}
+                            aoTrocar={props.aoTrocar}
+                            aoTirar={props.aoTirar}
+                            aoVoltar={props.aoVoltar}
+                          />
+                        ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="lite-frase">Nenhum item nesta semana.</p>
+            )}
+          </section>
+        )}
+        {produzir.length > 0 && (
+          <section className="card p47-card" aria-labelledby="p47-prod-t">
+            <div className="p47-card-cab">
+              <div>
+                <h2 id="p47-prod-t">
+                  <Icone nome="camera" />
+                  Foto a produzir{' '}
+                  <span className="st st--aguardando">
+                    {produzir.length} {produzir.length === 1 ? 'item' : 'itens'}
+                  </span>
+                </h2>
+                <p className="card-sub">O que o plano precisa e Fotos ainda não tem. Nada é gerado por IA: a foto é da loja (R5).</p>
+              </div>
+            </div>
+            <ul className="p47-produzir">
+              {produzir.map((i) => {
+                const f = fotoAProduzir(i.photo_to_produce!, hoje);
+                return (
+                  <li key={i.id} className="p47-prod">
+                    <span className="p47-mini p47-mini--produzir" aria-hidden="true">
+                      <Icone nome="camera" />
+                      <span>A produzir</span>
+                    </span>
+                    <div className="p47-prod-txt">
+                      <b>{f.oQue}</b>
+                      <span>
+                        {f.tipo === 'vídeo' ? 'Vídeo' : 'Foto'} para {formatoDoItem(i).nome} de {diaCurto(i.day)}, {i.time}: {i.idea}
+                      </span>
+                      <span>
+                        Prazo: <b>{f.prazo}</b>
+                        {f.venceu ? ' (já passou)' : ''}
+                      </span>
+                    </div>
+                    {podeMexer && (
+                      <div className="p47-prod-acoes">
+                        <button className="btn btn--sm" type="button" aria-haspopup="dialog" aria-expanded={trocando === i.id} onClick={() => props.aoTrocar(i.id)} disabled={ocupado !== null}>
+                          <Icone nome="swap" pequeno />
+                          Trocar
+                          <span className="sr-only"> o item de {diaCurto(i.day)}, {i.time}</span>
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+        {proposto && podeAprovar && (
+          <section className="p47-aprovar" aria-labelledby="p47-apr-t">
+            <h3 id="p47-apr-t">Aprovar o calendário</h3>
+            <p>
+              {valem.length} {valem.length === 1 ? 'item' : 'itens'}
+              {tirados ? ` (${tirados} ${tirados === 1 ? 'tirado' : 'tirados'})` : ''}. Aprovar não publica nada nem gasta verba: aprova o que está nesta página. Cada peça só sai depois de aprovada.
+            </p>
+            <div className="p47-acoes">
+              <button className="btn btn--primary" type="button" data-p47-aprovar onClick={props.aoAprovar} disabled={ocupado !== null || valem.length === 0} aria-busy={ocupado === 'aprovar' || undefined} aria-describedby={valem.length === 0 ? 'p47-apr-vazio' : undefined}>
+                <Icone nome="check" />
+                {ocupado === 'aprovar' ? 'Aprovando…' : 'Aprovar o calendário'}
+              </button>
+              {confirmando === 'recusar' ? (
+                <ConfirmaNaLinha
+                  texto="Recusar este calendário? Outro plano pode ser pedido depois."
+                  rotulo="Recusar"
+                  rotuloOcupado="Recusando…"
+                  voltar="Manter"
+                  ocupado={ocupado === 'recusar'}
+                  aoConfirmar={() => props.aoConfirmar('recusar')}
+                  aoCancelar={props.aoDesistir}
+                />
+              ) : (
+                <button className="btn" type="button" data-p47-recusar onClick={() => props.aoPerguntar('recusar')} disabled={ocupado !== null}>
+                  Recusar o calendário
+                </button>
+              )}
+            </div>
+            {valem.length === 0 && (
+              <p className="campo-dica" id="p47-apr-vazio">
+                Todos os itens foram tirados. Volte algum ao calendário ou recuse e peça outro plano.
+              </p>
+            )}
+            {erroDoPlano && (
+              <p className="campo-erro" role="alert">
+                {erroDoPlano}
+              </p>
+            )}
+          </section>
+        )}
+        {!(proposto && podeAprovar) && erroDoPlano && (
+          <p className="campo-erro" role="alert">
+            {erroDoPlano}
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** O resumo do plano: os números, o que o Estrategista propõe e, em "Ver detalhes" no Lite, o pedido inteiro. */
+function ResumoDoPlano({ d, valem, contagem, produzir, custo }: { d: ContentPlanDetailResponse; valem: number; contagem: string; produzir: number; custo: string | null }) {
+  const { pro, aberto, mostraPro, alternar } = useDetalhes();
+  const p = d.plan;
+  const destaque = destaqueEmPalavras(p.highlight);
+  const pedido: Array<[string, string]> = [
+    ['Período', periodoEmPalavras(p)],
+    ['Objetivo', nomeDoObjetivo(p.objective)],
+    ['Destaque', destaque ?? 'nenhum'],
+    ['Onde sai', canaisEmPalavras(p.channels)],
+    ['Quantos de cada formato', mixEmPalavras(p.mix)],
+    ['Teto por dia', tetoEmPalavras(p.daily_cap)],
+  ];
+  return (
+    <section className="card p47-card" aria-labelledby="p47-resumo-t">
+      <div className="p47-card-cab">
+        <div>
+          <h2 id="p47-resumo-t">
+            <Icone nome="target" />O plano
+          </h2>
+          <p className="card-sub">
+            {nomeDoObjetivo(p.objective)} · {periodoEmPalavras(p)} · {canaisEmPalavras(p.channels)}
+            {destaque ? ` · destaque: ${destaque}` : ''}
+          </p>
+        </div>
+      </div>
+      {d.items.length > 0 && (
+        <ul className="p47-nums">
+          <li className="p47-num">
+            <span className="p47-num-o">Itens</span>
+            <span className="p47-num-v">{valem}</span>
+            <span className="p47-num-o">{contagem || 'nenhum item no calendário'}</span>
+          </li>
+          <li className="p47-num">
+            <span className="p47-num-o">Foto a produzir</span>
+            <span className="p47-num-v">{produzir}</span>
+            <span className="p47-num-o">{produzir ? 'com o prazo de cada uma' : 'tudo com mídia de Fotos'}</span>
+          </li>
+          <li className="p47-num">
+            <span className="p47-num-o">Trocas usadas</span>
+            <span className="p47-num-v">
+              {p.swaps_used} <small>de {TROCAS_POR_PLANO}</small>
+            </span>
+            <span className="p47-num-o">cada pedido de 3 alternativas conta uma</span>
+          </li>
+          <li className="p47-num">
+            <span className="p47-num-o">Custo de IA até aqui</span>
+            <span className="p47-num-v">{custo ?? '—'}</span>
+            <span className="p47-num-o">{custo ? 'o calendário e as trocas' : 'o Estrategista ainda não foi chamado'}</span>
+          </li>
+        </ul>
+      )}
+      {p.summary && (
+        <p className="p47-ia">
+          <Icone nome="sparkles" pequeno />
+          <span>
+            <b>O que o Estrategista propõe:</b> {p.summary}
+          </span>
+        </p>
+      )}
+      <div id="p47-pedido" hidden={!mostraPro}>
+        <h3 className="p47-sub-t">O pedido</h3>
+        <dl className="p47-item-linhas">
+          {pedido.map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      {!pro && (
+        <div>
+          <button className="detalhes-bt" type="button" onClick={alternar} aria-expanded={aberto} aria-controls="p47-pedido">
+            <span>{aberto ? 'Ocultar o pedido' : 'Ver o pedido'}</span>
+            <Icone nome="chevron-down" pequeno />
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** "O que o sistema conferiu": cada regra, quantos itens passaram e as notas que importam (a falha, o aviso). */
+function RegrasConferidas({ d }: { d: ContentPlanDetailResponse }) {
+  const { pro } = useDetalhes();
+  const regras = resumoDasRegras(d.items);
+  return (
+    <section className="card p47-card" aria-labelledby="p47-regras-t">
+      <div className="p47-card-cab">
+        <div>
+          <h2 id="p47-regras-t">
+            <Icone nome="shield" />O que o sistema conferiu
+          </h2>
+          <p className="card-sub">A IA propõe; o código decide o que pode. Cada item passou pelas 7 regras antes de chegar aqui.</p>
+        </div>
+      </div>
+      <ul className="p47-regras">
+        {regras.map((r) => {
+          const falhou = r.ok < r.total;
+          return (
+            <li key={r.regra} className={`p47-regra${falhou ? ' p47-regra--falha' : r.notas.length ? ' p47-regra--ajuste' : ''}`}>
+              <Icone nome={falhou ? 'alert' : 'check-circle'} />
+              <span>
+                <b>
+                  {pro ? `${r.regra} · ` : ''}
+                  {r.nome}
+                </b>
+                <small>{r.texto}</small>
+                {r.notas.map((n) => (
+                  <small key={n} className="p47-regra-nota">
+                    {n}
+                  </small>
+                ))}
+              </span>
+              <span className={`st ${falhou ? 'st--perigo' : r.total ? 'st--concluido' : 'st--espera'}`}>
+                {!r.total ? 'Sem itens' : falhou ? `Não passa em ${r.total - r.ok}` : r.total === 1 ? 'Confere no item' : `Confere nos ${r.total}`}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
