@@ -23,8 +23,8 @@ import {
 // O que sai do raio-x das imagens, para a marca inteira (plano de conteúdo, PC2, parte 1; seção 5.2 e 5.4; D-PC-7 e
 // D-PC-32; P48, estados 1, 2 e 7 e o bloco "As imagens"). Contas puras sobre o que o worker guardou de cada imagem:
 // a paleta da marca, os modelos que se repetem, o texto na arte contra o alcance da conta, e a identidade proposta (só
-// a proposta: confirmar e corrigir ficam para a parte seguinte, D-PC-31). Sem IA; as frases saem do código, com os
-// números.
+// a proposta: ela vira a sugestão do sistema para a parte "Identidade visual" de Minha marca, que a pessoa confirma ou
+// corrige, na parte 2, `marca/identidade-visual.ts`; D-PC-31). Sem IA; as frases saem do código, com os números.
 
 /** A imagem lida de uma publicação, como o serviço lê do banco (com o alcance da publicação, quando a PC1 já leu). */
 export type ImagemDaPublicacao = {
@@ -221,6 +221,9 @@ export function modelosRepetidos(imagens: readonly ImagemDaPublicacao[], alcance
   return grupos.sort((a, b) => b.posts - a.posts || (a.kind === 'modelo' ? -1 : 1) - (b.kind === 'modelo' ? -1 : 1)).slice(0, GRUPOS_MAX);
 }
 
+/** O preço escrito na arte da maioria dos posts de um grupo (a metade conta). */
+export const precoNaMaioria = (comPreco: number, posts: number): boolean => comPreco > 0 && comPreco * 2 >= posts;
+
 function grupoDe(kind: 'modelo' | 'repetido', posts: readonly ImagemDaPublicacao[], alcanceDaConta: number | null): ContentImageTemplate {
   const comTexto = posts.filter((p) => p.text_grid.includes('1')).length;
   const comPreco = posts.filter((p) => p.has_price).length;
@@ -231,7 +234,7 @@ function grupoDe(kind: 'modelo' | 'repetido', posts: readonly ImagemDaPublicacao
   );
   const cores = coresJuntas(posts).slice(0, 3).map((c) => c.hex);
   const fundo = cores[0] ? nomeDaCor(cores[0]) : null;
-  const comPrecoNaMaioria = comPreco * 2 >= posts.length && comPreco > 0;
+  const comPrecoNaMaioria = precoNaMaioria(comPreco, posts.length);
   const descricao =
     kind === 'repetido'
       ? `A mesma imagem de novo${fundo ? `, fundo ${fundo}` : ''}, ${FRASE_DO_LUGAR[lugar] ?? 'sem texto'}`
@@ -319,6 +322,11 @@ export function contrastesDoModelo(cores: { text: string; band: string; highligh
   ];
 }
 
+/** Os modelos que a marca já usa, na identidade proposta: os 3 maiores que se repetem (a mesma imagem de novo não conta). */
+export function modelosDaIdentidade(modelos: readonly ContentImageTemplate[]): ContentImageTemplate[] {
+  return modelos.filter((m) => m.kind === 'modelo').slice(0, 3);
+}
+
 type Papel = NonNullable<ContentImagesXray['identity']>['roles']['background'];
 const daPaleta = (c: ContentBrandColor): Papel => ({ hex: c.hex, name: c.name, source: 'paleta', weight_pct: c.weight_pct });
 const padrao = (hex: string): Papel => ({ hex, name: nomeDaCor(hex), source: 'padrao', weight_pct: null });
@@ -355,10 +363,7 @@ export function identidadeProposta(paleta: readonly ContentBrandColor[], modelos
     status: 'proposta',
     roles,
     contrast: contrastesDoModelo({ text: roles.text.hex, band: roles.band.hex, highlight: roles.highlight.hex }),
-    templates: modelos
-      .filter((m) => m.kind === 'modelo')
-      .slice(0, 3)
-      .map((m) => m.description),
+    templates: modelosDaIdentidade(modelos).map((m) => m.description),
   };
 }
 

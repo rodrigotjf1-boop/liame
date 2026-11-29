@@ -57,7 +57,8 @@ export function grupoDaAcao(acao: string): Grupo | null {
   if (area === 'parada') return 'parada';
   if (area === 'cobranca') return 'cobranca';
   if (acao === 'dados.exportar') return 'exportou';
-  if (area === 'empresa' || area === 'marca') return verbo === 'dossie_salvar' || verbo === 'dossie_voltar' || verbo.startsWith('sugestao_') ? 'outras' : 'conta';
+  // Mudar Minha marca (o dossiê: salvar, voltar, a identidade visual; as sugestões) é "outras"; arquivar a marca é "conta".
+  if (area === 'empresa' || area === 'marca') return verbo.startsWith('dossie_') || verbo.startsWith('sugestao_') ? 'outras' : 'conta';
   return 'outras';
 }
 

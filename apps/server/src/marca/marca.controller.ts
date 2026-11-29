@@ -11,7 +11,9 @@ import {
   ResourceId,
   RestoreBrandDossierRequest,
   SaveBrandDossierRequest,
+  SaveVisualIdentityRequest,
   UseBrandDossierSuggestionRequest,
+  VisualIdentityResponse,
 } from '@liame/contracts';
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 import {
@@ -171,7 +173,10 @@ export class MarcaController {
   @HttpCode(204)
   @Auditar('marca.sugestao_descartar', { recurso: 'brand_dossier_suggestion' })
   @Permissao('dossie.editar')
-  @ApiOperation({ summary: 'Descartar uma sugestão', description: 'A sugestão sai da lista e os itens dela não voltam por 30 dias.' })
+  @ApiOperation({
+    summary: 'Descartar uma sugestão',
+    description: 'A sugestão sai da lista e os itens dela não voltam por 30 dias. A proposta da identidade visual descartada não volta enquanto o raio-x das imagens propuser a mesma.',
+  })
   @ApiNoContentResponse({ description: 'Sugestão descartada' })
   @ApiBadRequestResponse({ standardSchema: ProblemDetails })
   @ApiForbiddenResponse({ standardSchema: ProblemDetails })
@@ -179,5 +184,42 @@ export class MarcaController {
   @ApiConflictResponse({ standardSchema: ProblemDetails })
   async discard(@Auth() auth: AuthContext, @Param('id', { schema: ResourceId }) id: string): Promise<void> {
     await this.marca.descartarSugestao(auth, id);
+  }
+
+  // A identidade visual (plano de conteúdo, PC2, parte 2; D-PC-31 e D-PC-32; P48, estados 11 e 12): uma parte a mais de
+  // Minha marca, fora do texto dos funcionários de IA. Ver: quem vê Minha marca; confirmar e corrigir: o Dono e o
+  // Administrador (`dossie.editar`), sem o código do app, como as outras partes.
+
+  @Get('visual-identity')
+  @Permissao('dossie.ver')
+  @ApiOperation({
+    summary: 'A identidade visual da marca',
+    description:
+      'A identidade visual confirmada na versão atual do dossiê (as cores por papel: fundo, texto, destaque e preço, faixa; os modelos que a marca usa e as observações de estilo), com o contraste de cada par que o modelo usa medido pelo código (o texto sobre a faixa e o preço sobre o destaque, 4,5:1; a cor que não alcança fica, e o modelo usa a tinta legível, com o aviso), a versão em que ela foi confirmada (quem e quando) e a proposta do raio-x das imagens que espera a conferência. A proposta é a sugestão do sistema para esta parte, refeita aqui pelo raio-x de agora (com a função `plano_conteudo` e a leitura das imagens pronta): quando ela muda, a pendente anterior sai; igual à confirmada ou à última que a pessoa decidiu, ela não volta. Sem confirmação, `confirmed` vem nulo e os modelos seguem com as cores de hoje do Liame. A identidade não entra no texto que os funcionários de IA leem.',
+  })
+  @ApiOkResponse({ standardSchema: VisualIdentityResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  visualIdentity(@Auth() auth: AuthContext, @Query({ schema: BrandDossierQuery }) query: BrandDossierQuery): Promise<VisualIdentityResponse> {
+    return this.marca.identidadeVisual(auth, query.brand_id);
+  }
+
+  @Put('visual-identity')
+  @Auditar('marca.dossie_identidade_visual', { recurso: 'brand_dossier_version' })
+  @Permissao('dossie.editar')
+  @ApiOperation({
+    summary: 'Confirmar ou corrigir a identidade visual',
+    description:
+      'Salva a identidade visual a partir da versão que a pessoa abriu (`base_version`; 0 quando o dossiê estava vazio): a proposta do raio-x como veio ou corrigida (as cores, os modelos e as observações). Nasce a versão seguinte do dossiê, só com a identidade mudada, com o que mudou e a auditoria; sem mudança, nada nasce. Com `suggestion_id` (a proposta de onde a pessoa partiu), a sugestão fica como usada, e a versão nasce `sugestao` quando a identidade é a proposta como veio. Se outra pessoa salvou depois, volta 409 e a pessoa junta as mudanças na versão nova (`merged`). O contraste nunca barra: a resposta traz cada par medido e a tinta que o modelo vai usar onde a cor não alcança 4,5:1. Dado pessoal no nome ou na descrição de um modelo ou nas observações, ou o lugar do texto fora da lista: 400, com os campos. Com a função `plano_conteudo` desligada: 409 (`funcao-desligada`); a leitura segue valendo.',
+  })
+  @ApiOkResponse({ standardSchema: VisualIdentityResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  saveVisualIdentity(@Auth() auth: AuthContext, @Body({ schema: SaveVisualIdentityRequest }) body: SaveVisualIdentityRequest): Promise<VisualIdentityResponse> {
+    return this.marca.confirmarIdentidade(auth, body);
   }
 }

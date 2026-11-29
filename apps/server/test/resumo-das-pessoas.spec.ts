@@ -41,6 +41,8 @@ describe('o resumo da semana das pessoas: os grupos', () => {
       ['marca.arquivar', 'conta'],
       ['empresa.encerrar', 'conta'],
       ['marca.dossie_salvar', 'outras'],
+      ['marca.dossie_identidade_visual', 'outras'],
+      ['marca.sugestao_descartar', 'outras'],
       ['post.publicar', 'outras'],
       ['acao.pedir', 'outras'],
       ['sessao.abrir', null],
