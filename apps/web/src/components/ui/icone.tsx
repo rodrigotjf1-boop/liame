@@ -390,6 +390,27 @@ const DESENHOS = {
       <circle cx="12" cy="13" r="3" />
     </>
   ),
+  // O plano de conteúdo (P47; PC5, parte 4): o carrossel, o Story, o Reels de teste e trocar um item (os desenhos do protótipo).
+  layers: (
+    <>
+      <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
+      <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" />
+      <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
+    </>
+  ),
+  story: (
+    <>
+      <circle cx="12" cy="12" r="9" strokeDasharray="3 2.2" />
+      <circle cx="12" cy="12" r="4" />
+    </>
+  ),
+  flask: (
+    <>
+      <path d="M10 2v7.31L4.2 19.04A2 2 0 0 0 5.94 22h12.12a2 2 0 0 0 1.74-2.96L14 9.31V2" />
+      <path d="M8.5 2h7M7 16h10" />
+    </>
+  ),
+  swap: <path d="m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16" />,
 } satisfies Record<string, ReactNode>;
 
 export type NomeIcone = keyof typeof DESENHOS;

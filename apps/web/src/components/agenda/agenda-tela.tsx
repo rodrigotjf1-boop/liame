@@ -11,6 +11,7 @@ import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import { formasDeConfirmar } from '@/lib/chave-de-acesso';
 import { useSessao } from '@/lib/sessao';
+import { CartaoDoPlano } from '@/components/plano-conteudo/cartao-do-plano';
 import { GavetaNovoPost } from './gaveta-novo-post';
 import { GavetaPacote } from './gaveta-pacote';
 import { GavetaPost } from './gaveta-post';
@@ -39,6 +40,8 @@ export function AgendaTela() {
   const podeVerFotos = pode('fotos.ver');
   // O atalho "Ver em Resultados", na gaveta do post que já saiu (P33).
   const podeVerResultados = pode('vendas.ver');
+  // O destaque do plano de conteúdo (P47): os produtos do ranking e as ofertas de Minha marca.
+  const podeVerMarca = pode('dossie.ver');
   const titulo = useRef<HTMLHeadingElement>(null);
   const seguinte = useRef<HTMLButtonElement>(null);
   const [marcas, setMarcas] = useState<BrandResponse[] | null>(null);
@@ -356,6 +359,8 @@ export function AgendaTela() {
           </label>
         </div>
       )}
+      {/* O plano de conteúdo (P47; PC5, parte 4): o cartão some com a função desligada pela Liame. */}
+      {marca && <CartaoDoPlano key={`plano-${marca}`} brandId={marca} hoje={hoje} podeOperar={podeOperar} podeAprovar={podeAprovar} podeVerMarca={podeVerMarca} reserva={titulo} />}
       {corpo}
       {postAberto && carga.tipo === 'ok' && ehPacote(postAberto) && (
         <GavetaPacote

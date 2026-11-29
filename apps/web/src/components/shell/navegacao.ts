@@ -115,6 +115,8 @@ const SUBTELAS: Record<string, { titulo: string; modos: boolean }> = {
   '/marca/regiao': { titulo: 'Minha marca · Região', modos: true },
   // O raio-x do Instagram (P48, D-PC-30): abaixo de Minha marca, com Lite e Pro, como a Região.
   '/marca/raio-x': { titulo: 'Minha marca · Raio-x do Instagram', modos: true },
+  // O calendário do plano de conteúdo (P47; PC5, parte 4): abaixo da Agenda, que é uma tela só, mas com Lite e Pro.
+  '/agenda/plano': { titulo: 'Agenda · Calendário de conteúdo', modos: true },
 };
 
 export function tituloDa(caminho: string): string {
