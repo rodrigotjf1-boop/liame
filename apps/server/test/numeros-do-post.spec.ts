@@ -2,14 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { tokenDaPagina } from '../src/connectors/meta/publicacao.js';
 import {
   horaDosNumeros,
+  horaDosNumerosOuDaConferencia,
   METRICAS_DA_PAGINA,
   METRICAS_DO_INSTAGRAM,
   METRICAS_DO_STORY,
+  marcaDePoucasPessoas,
   metricasDoInstagram,
   numerosDaPagina,
   numerosDoInstagram,
   numerosParaGuardar,
+  poucasPessoasNaUltimaConferencia,
   proximaLeitura,
+  temNumeros,
 } from '../src/posts/numeros-do-post.js';
 
 // A6 · Z7, parte c, sem banco: a leitura das respostas da Meta (as páginas oficiais conferidas em 29/10/2026: a lista
@@ -50,6 +54,28 @@ describe('os números de cada post (A6 · Z7, parte c)', () => {
     expect(horaDosNumeros({ reach: 800, lidos_em: 'ontem' })).toBeNull();
     expect(horaDosNumeros({ reach: 800, lidos_em: 20 })).toBeNull();
     expect(horaDosNumeros(null)).toBeNull();
+  });
+
+  it('a marca do Story visto por poucas pessoas (PC8, arremate; ERR-260): vale enquanto for a última conferência e não é número', () => {
+    const conferiu = new Date('2026-12-03T23:01:00Z');
+    const marca = marcaDePoucasPessoas(conferiu);
+    expect(marca).toEqual({ poucas_pessoas_em: '2026-12-03T23:01:00.000Z' });
+    // A última conferência foi a de poucas pessoas (a mesma hora); a conferência que veio depois tira a razão da marca.
+    expect(poucasPessoasNaUltimaConferencia(marca, conferiu)).toBe(true);
+    expect(poucasPessoasNaUltimaConferencia(marca, conferiu.toISOString())).toBe(true);
+    expect(poucasPessoasNaUltimaConferencia(marca, new Date(conferiu.getTime() + DIA))).toBe(false);
+    expect(poucasPessoasNaUltimaConferencia({ reach: 300, lidos_em: conferiu.toISOString() }, conferiu)).toBe(false);
+    expect(poucasPessoasNaUltimaConferencia({ poucas_pessoas_em: 'ontem' }, conferiu)).toBe(false);
+    expect(poucasPessoasNaUltimaConferencia(marca, null)).toBe(false);
+    expect(poucasPessoasNaUltimaConferencia(null, conferiu)).toBe(false);
+    // Só a marca não é número: sem hora dos números, nem a da conferência (a regra do canal antigo vale só com número).
+    expect(temNumeros(marca)).toBe(false);
+    expect(temNumeros({ ...marca, reach: 0 })).toBe(true);
+    expect(temNumeros(null)).toBe(false);
+    expect(horaDosNumerosOuDaConferencia(marca, conferiu)).toBeNull();
+    expect(horaDosNumerosOuDaConferencia({ reach: 800 }, conferiu)?.toISOString()).toBe(conferiu.toISOString());
+    expect(horaDosNumerosOuDaConferencia({ reach: 800, lidos_em: '2026-12-02T21:05:00.000Z' }, conferiu)?.toISOString()).toBe('2026-12-02T21:05:00.000Z');
+    expect(horaDosNumerosOuDaConferencia({ reach: 800 }, null)).toBeNull();
   });
 
   it('a Página: as vezes vistas, as pessoas, os cliques e as reações somadas por tipo', () => {

@@ -74,13 +74,17 @@ type LinhaLoja = {
 };
 
 /**
- * Quem lê a Atenção pela tela (A4, X3). Com ele, cada sugestão do Gestor de tráfego leva a recomendação por trás dela:
- * como pedir a mudança e o pedido que já nasceu dela, conforme o que a pessoa pode. Sem ele (a revisão da semana, a
- * leitura da IA), as sugestões vão só com o texto.
+ * Quem lê a Atenção pela tela (A4, X3): a tela da Atenção e o Resumo (PC8, arremate). Com ele, cada sugestão do Gestor de
+ * tráfego leva a recomendação por trás dela: como pedir a mudança e o pedido que já nasceu dela, conforme o que a pessoa
+ * pode; e os avisos do ritmo, do teste e do ajuste do plano levam o caminho de cada um. Sem ele (a revisão da semana, a
+ * leitura da IA), os avisos vão só com o texto.
  */
 export interface LeitorDaAtencao {
   userId: string;
-  /** Pode pedir ação em campanha (`campanhas.operar`): só então a resposta diz como pedir. */
+  /**
+   * Pode pedir ação em campanha (`campanhas.operar`): só então a resposta diz como pedir. É também quem cria post e pede o
+   * plano de conteúdo: só para ele o aviso do fim do plano manda tocar em "Planejar o próximo" (PC8, arremate).
+   */
   podePedir: boolean;
   /** Vê os pedidos de ação (`campanhas.ver`). */
   vePedidos: boolean;
@@ -89,6 +93,20 @@ export interface LeitorDaAtencao {
    * "a sua decisão" (V128).
    */
   podeAprovar?: boolean;
+}
+
+/**
+ * Quem lê a Atenção, pelas permissões da sessão: a mesma régua na rota da Atenção e no Resumo (PC8, arremate), para que
+ * os caminhos dos avisos e as frases de "quem decide" sigam a pessoa nas duas telas.
+ */
+export function leitorDaAtencao(auth: AuthContext): LeitorDaAtencao {
+  return {
+    userId: auth.userId,
+    podePedir: auth.permissions.has('campanhas.operar'),
+    vePedidos: auth.permissions.has('campanhas.ver'),
+    // Quem aprova post decide o ajuste da semana do plano de conteúdo (PC8, parte 2): o aviso dele diz "a sua decisão".
+    podeAprovar: auth.permissions.has('acoes.aprovar'),
+  };
 }
 
 @Injectable()
@@ -407,7 +425,10 @@ export class AtencaoCicloService {
       planoLigado.set(marca, ligada);
       return ligada;
     };
-    for (const p of await planosNoFimDasMarcas(tx, marcas, instante)) {
+    // Quem pede o próximo plano é quem cria post (`campanhas.operar`, o mesmo `podePedir`): só para ele o aviso manda tocar
+    // em "Planejar o próximo"; os outros, e a leitura sem pessoa, leem que o pedido é de quem cria os posts (V128; PC8,
+    // arremate).
+    for (const p of await planosNoFimDasMarcas(tx, marcas, instante, leitor ? leitor.podePedir === true : null)) {
       if (await ligadoNaMarca(p.marca)) noFim.push({ marca: p.marca, aviso: { ...p.aviso, connected_account_id: null, campaign_id: null, provider: null } });
     }
     // O ajuste da semana que espera a decisão (PC8, parte 2; D-PC-28): do ajuste guardado, só na marca com a função ligada;

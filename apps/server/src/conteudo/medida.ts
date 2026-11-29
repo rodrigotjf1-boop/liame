@@ -27,6 +27,35 @@ export const HORAS_DA_JANELA: Readonly<Record<Janela, { vence: number; ate: numb
 export const DIFERENCA_DO_SELO = 20;
 /** A medida que espera a leitura volta depois disto. */
 export const MINUTOS_DE_ESPERA_DA_MEDIDA = 20;
+/**
+ * As esperas da medida que pede a leitura e ainda não a tem (PC8, arremate): 20 minutos, 1 hora e, depois, 3 horas de
+ * cada vez. Com a Meta fora do ar (ou no limite), a leitura que a medida pede falha, e ela pedia de novo a cada 20
+ * minutos até o prazo; a rotina dos números já tenta de novo em 1 hora por conta própria (`NOVA_TENTATIVA_MIN`).
+ */
+export const ESPERAS_DA_MEDIDA_MIN = [20, 60, 180] as const;
+
+/**
+ * Quando a medida que acabou de pedir a leitura volta (PC8, arremate): a espera cresce com o tempo desde a marca (20
+ * minutos, 1 hora, 3 horas), sem passar do prazo da janela e sem deixar de pedir a leitura uma última vez antes dele, a
+ * 20 minutos do prazo (o Story, às 22h40, antes de sumir às 24 horas). Pedida já nos últimos 40 minutos, esta é a última:
+ * a medida volta no prazo, para medir ou ficar sem número. Entre um pedido e o seguinte, nunca menos de 20 minutos.
+ */
+export function voltaDaMedida(vence: Date, prazo: Date, agora: Date): Date {
+  const minuto = 60_000;
+  const ultimaChamada = prazo.getTime() - MINUTOS_DE_ESPERA_DA_MEDIDA * minuto;
+  if (agora.getTime() >= ultimaChamada - MINUTOS_DE_ESPERA_DA_MEDIDA * minuto) return prazo;
+  const passou = Math.max(0, agora.getTime() - vence.getTime());
+  let acumulado = 0;
+  let espera: number = ESPERAS_DA_MEDIDA_MIN[ESPERAS_DA_MEDIDA_MIN.length - 1]!;
+  for (const e of ESPERAS_DA_MEDIDA_MIN) {
+    if (passou < (acumulado + e) * minuto) {
+      espera = e;
+      break;
+    }
+    acumulado += e;
+  }
+  return new Date(Math.min(agora.getTime() + espera * minuto, ultimaChamada));
+}
 /** Com a função `plano_conteudo` desligada, a medida volta depois disto. */
 export const HORAS_DE_ESPERA_DESLIGADA = 6;
 /** Quantas medidas anteriores da marca fazem a base do Story e dos pedidos (as mais novas). */
@@ -282,6 +311,8 @@ export function motivoSemNumero(motivo: string): string {
       return 'a Meta não deu os números deste post';
     case 'sem_permissao':
       return 'a autorização da Meta não permite ler os números deste post';
+    case 'poucas_pessoas':
+      return 'poucas pessoas viram o post, e a Meta não mostra os números nesse caso';
     case 'sem_conta':
       return 'a conta do Instagram não está mais conectada';
     case 'sem_leitura':

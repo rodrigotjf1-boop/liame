@@ -269,6 +269,25 @@ describe('o aviso do fim do plano (D-PC-28)', () => {
     expect(avisoDoFimDoPlano({ ate: '2026-12-27', hoje: '2026-12-27' })!.title).toBe('O plano de conteúdo termina hoje, e não há o próximo');
     expect(avisoDoFimDoPlano({ ate: '2026-12-27', hoje: '2026-12-28' })).toBeNull();
   });
+
+  it('quem não cria post (e a leitura sem pessoa) lê que o pedido é de quem cria os posts, como na faixa do calendário (V128; PC8, arremate)', () => {
+    const deQuemCria = avisoDoFimDoPlano({ ate: '2026-12-27', hoje: '2026-12-22', podeCriar: true })!;
+    expect(deQuemCria).toEqual(avisoDoFimDoPlano({ ate: '2026-12-27', hoje: '2026-12-22' }));
+    expect(deQuemCria.action).toBe('Na Agenda, toque em "Planejar o próximo" no cartão do plano de conteúdo.');
+    for (const podeCriar of [false, null]) {
+      const aviso = avisoDoFimDoPlano({ ate: '2026-12-27', hoje: '2026-12-22', podeCriar })!;
+      expect(aviso).toEqual({
+        kind: 'plano_conteudo_no_fim',
+        severity: 'atencao',
+        title: 'O plano de conteúdo termina no domingo, 27/12, e não há o próximo',
+        detail: 'As peças de cada semana ficam prontas até 5 dias antes. Para a semana de 28/12 ter peças a tempo, quem cria os posts pede o próximo plano.',
+        action: 'Quem cria os posts pede o próximo plano em "Planejar o próximo", no cartão do plano de conteúdo da Agenda.',
+      });
+      expect(aviso.action).not.toContain('toque');
+      expect(aviso.detail).not.toContain('peça o próximo');
+    }
+    expect(avisoDoFimDoPlano({ ate: '2026-12-27', hoje: '2026-12-21', podeCriar: false })).toBeNull();
+  });
 });
 
 describe('o ajuste que espera a decisão, na Atenção (PC8, parte 2; D-PC-28)', () => {

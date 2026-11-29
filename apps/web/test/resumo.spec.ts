@@ -360,6 +360,27 @@ describe('Resumo: precisa de você', () => {
     expect(textoCorrido(precisaDe(resumo({ needs_you: { critical: 0, attention: 0, items: [], approvals: { actions: 1, plans: 0, autonomy: 0 } } }), true, true, TUDO)[0]!.sub)).toBe('Nada vai ao ar sem você.');
   });
 
+  it('o ajuste da semana do plano de conteúdo leva à página do ajuste na Agenda, como na Atenção (PC8, arremate)', () => {
+    const plano = '0190d2b0-0000-7000-8000-0000000000c1';
+    const doAjuste = (extra: Partial<AttentionItem>) =>
+      precisaDe(
+        resumo({
+          needs_you: {
+            critical: 0,
+            attention: 1,
+            items: [aviso({ kind: 'plano_conteudo_ajuste', severity: 'atencao', title: 'O ajuste da semana do plano de conteúdo espera a sua decisão', campaign_id: null, connected_account_id: null, provider: null, ...extra })],
+            approvals: { actions: 0, plans: 0, autonomy: 0 },
+          },
+        }),
+        true,
+        true,
+        NADA,
+      )[0]!;
+    expect(doAjuste({ content_plan: { id: plano, adjustment_id: '0190d2b0-0000-7000-8000-0000000000c2' } }).botao).toMatchObject({ rotulo: 'Ver o ajuste', href: `/agenda/plano/ajuste?plano=${plano}` });
+    // Sem o caminho (quem não vê o plano), vai para a lista de avisos, como os outros.
+    expect(doAjuste({}).botao).toMatchObject({ rotulo: 'Ver', href: '/atencao' });
+  });
+
   it('o pedido de decisão junta as ações e os planos do Estrategista que a pessoa pode decidir', () => {
     const r = resumo({ needs_you: { critical: 0, attention: 0, items: [], approvals: { actions: 2, plans: 1, autonomy: 0 } } });
     const juntos = precisaDe(r, true, true, TUDO);

@@ -4,6 +4,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import { naoTerminouDePreparar, pedeUmPostNovo } from '../actions/post-publicacao.js';
 import { linkComRastreio } from '../links/construtor.js';
 import { pedidosDosPosts } from '../results/post-do-pedido.js';
+import { poucasPessoasNaUltimaConferencia, temNumeros } from './numeros-do-post.js';
 import { novaTentativa, recursoDoPost, situacaoDoApagar, situacaoDoPacote, situacaoDoPost } from './post-plano.js';
 
 // A leitura dos posts como as telas os veem (a Agenda e o pedido em Aprovações, A6, Z5c): o post, os canais com a conta
@@ -62,9 +63,12 @@ const isoOuNulo = (d: Date | string | null) => (d ? iso(d) : null);
 /** Um número guardado: inteiro não negativo, ou nulo (o que veio fora do formato não passa para a tela). */
 const numeroGuardado = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
 
-/** Os números do canal como o contrato os mostra (A6, Z7, parte c); nulo antes da primeira leitura. */
+/**
+ * Os números do canal como o contrato os mostra (A6, Z7, parte c); nulo antes da primeira leitura e quando só há a marca
+ * de poucas pessoas, sem número (PC8, arremate).
+ */
 function numerosDoCanal(m: Record<string, unknown> | null): PostMetrics | null {
-  if (!m) return null;
+  if (!m || !temNumeros(m)) return null;
   return {
     views: numeroGuardado(m.views),
     reach: numeroGuardado(m.reach),
@@ -205,7 +209,9 @@ export async function lerPosts(tx: Tx, tenantId: string, filtro: SQL, prefixoDaR
         published_at: isoOuNulo(x.published_at),
         removed_at: isoOuNulo(x.removed_at),
         metrics: numerosDoCanal(x.metrics),
-        metrics_status: x.metrics_status,
+        // O Story visto por poucas pessoas fica `sem_dados` na tabela, com a marca nos números (PC8, arremate): a tela
+        // recebe `poucas_pessoas` enquanto a última conferência for essa, e não pede para conectar de novo.
+        metrics_status: poucasPessoasNaUltimaConferencia(x.metrics, x.metrics_read_at) ? 'poucas_pessoas' : x.metrics_status,
         metrics_read_at: isoOuNulo(x.metrics_read_at),
         retry_until: tentativa?.ok && tentativa.canais.includes(x.channel) ? tentativa.ate.toISOString() : null,
       })),

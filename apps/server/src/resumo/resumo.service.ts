@@ -7,7 +7,7 @@ import { type AuthContext, currentTx } from '../context/request-context.js';
 import { pecasQueEsperam } from '../criativo/consultas.js';
 import { AppProblem } from '../errors/problems.js';
 import { MediaService } from '../media/media.service.js';
-import { AtencaoCicloService } from '../results/atencao-ciclo.service.js';
+import { AtencaoCicloService, leitorDaAtencao } from '../results/atencao-ciclo.service.js';
 import { diaNoFuso, menosDias } from '../results/fora-do-normal.js';
 import { ResultsService } from '../results/results.service.js';
 import { avisosQuePrecisam, campanhasDoVeredito, dinheiroDoResumo, pedidosDoResumo, plataformasDoResumo } from './resumo.js';
@@ -49,9 +49,11 @@ export class ResumoService {
     const state =
       Number(contas.regem) === 0 ? 'sem_regem' : contas.primeira !== null && new Date(contas.primeira) > new Date(contas.inicio) ? 'primeira_semana' : 'ok';
 
-    // O que precisa da pessoa: os avisos (os de mídia só para quem acompanha as campanhas) e o que espera decisão.
+    // O que precisa da pessoa: os avisos (os de mídia só para quem acompanha as campanhas) e o que espera decisão. A
+    // Atenção é lida por quem lê o Resumo, com a régua da tela da Atenção (PC8, arremate): os avisos do ritmo, do teste e do
+    // ajuste do plano chegam com o caminho de cada um, e as frases de quem decide seguem a pessoa (V128).
     const midia = auth.permissions.has('campanhas.ver') ? (await this.media.atencao(brandId, agora)).items : [];
-    const doCiclo = (await this.ciclo.atencao(brandId, agora)).items;
+    const doCiclo = (await this.ciclo.atencao(brandId, agora, leitorDaAtencao(auth))).items;
     const pendentes = (
       await tx.execute<{ acoes: number; planos: number; autonomia: number }>(sql`
         select (select count(*) from liame.action_request

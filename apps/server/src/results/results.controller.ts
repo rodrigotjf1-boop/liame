@@ -37,7 +37,7 @@ import {
 import { Auditar } from '../audit/auditar.js';
 import { Auth, Permissao } from '../auth/access.js';
 import type { AuthContext } from '../context/request-context.js';
-import { AtencaoCicloService } from './atencao-ciclo.service.js';
+import { AtencaoCicloService, leitorDaAtencao } from './atencao-ciclo.service.js';
 import { ComoTeAchamService } from './como-te-acham.service.js';
 import { DesempenhoService } from './desempenho.service.js';
 import { RelatorioService } from './relatorio.service.js';
@@ -119,14 +119,9 @@ export class ResultsController {
   @ApiForbiddenResponse({ standardSchema: ProblemDetails })
   @ApiNotFoundResponse({ standardSchema: ProblemDetails })
   attention(@Auth() auth: AuthContext, @Query({ schema: ClosedLoopAttentionQuery }) query: ClosedLoopAttentionQuery): Promise<ClosedLoopAttentionResponse> {
-    // Quem lê decide o que a recomendação de cada sugestão mostra: como pedir (quem opera campanhas) e o pedido já feito (quem os vê).
-    return this.ciclo.atencao(query.brand_id, undefined, {
-      userId: auth.userId,
-      podePedir: auth.permissions.has('campanhas.operar'),
-      vePedidos: auth.permissions.has('campanhas.ver'),
-      // Quem aprova post decide o ajuste da semana do plano de conteúdo (PC8, parte 2): o aviso dele diz "a sua decisão".
-      podeAprovar: auth.permissions.has('acoes.aprovar'),
-    });
+    // Quem lê decide o que a recomendação de cada sugestão mostra: como pedir (quem opera campanhas) e o pedido já feito
+    // (quem os vê); e as frases de quem decide (a mesma régua do Resumo, `leitorDaAtencao`).
+    return this.ciclo.atencao(query.brand_id, undefined, leitorDaAtencao(auth));
   }
 
   @Post('recommendations/:id/dismiss')

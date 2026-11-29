@@ -3,11 +3,12 @@ import { type Database, type Tx, withSystem, withTenant } from '@liame/database'
 import { Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { contaConectada } from '../connections/conectada.js';
-import { type ClienteConector, ErroConector } from '../connectors/cliente-http.js';
+import { type ClienteConector, ErroConector, ehPoucasPessoas } from '../connectors/cliente-http.js';
 import { FLAG_DOS_POSTS, tokenDaPagina } from '../connectors/meta/publicacao.js';
 import type { FlagService } from '../flags/flag.service.js';
 import {
   METRICAS_DA_PAGINA,
+  marcaDePoucasPessoas,
   metricasDoInstagram,
   NOVA_TENTATIVA_MIN,
   type NumerosDoPost,
@@ -24,8 +25,10 @@ import { type JobScope, tenantFilter } from './outbox-publisher.js';
 // dia (V106). No Instagram, o token da autorização lê `GET /{ig-media-id}/insights`; na Página, o token dela (pela lista
 // das Páginas da autorização, de quem pode ANALYZE) lê `GET /{page-post-id}/insights`. O que vem fica como o último
 // número lido, com a hora em que veio (`lidos_em`, dentro dos números); o que não vem não apaga o que já havia, e só a
-// hora da conferência anda (PC8, parte 2; ERR-256). O Story pede só as métricas que ele tem (ERR-257). Os tokens nunca
-// vão para log nem para o banco.
+// hora da conferência anda (PC8, parte 2; ERR-256). O Story pede só as métricas que ele tem (ERR-257). O Story visto por
+// poucas pessoas volta o código 10, o mesmo da falta de permissão ("Not enough viewers"): não é permissão nem conta, e
+// fica "sem dados" com a marca dessa conferência nos números (PC8, arremate; ERR-260). Os tokens nunca vão para log nem
+// para o banco.
 
 const META = 'meta_ads';
 /** Reserva da leitura: se o worker cair no meio, o canal volta para a fila depois disto. */
@@ -41,7 +44,7 @@ export type DependenciasDosNumeros = {
 };
 
 /** Como terminou a vez de um canal. */
-export type VezDosNumeros = { canal: string; situacao: 'lido' | 'sem_dados' | 'sem_permissao' | 'sem_conta' | 'desligado' | 'adiado' | 'fora' };
+export type VezDosNumeros = { canal: string; situacao: 'lido' | 'sem_dados' | 'poucas_pessoas' | 'sem_permissao' | 'sem_conta' | 'desligado' | 'adiado' | 'fora' };
 
 type LinhaDoCanal = {
   id: string;
@@ -146,6 +149,13 @@ export class LeitorDosNumeros {
         await this.gravar(tx, c.id, { situacao: 'sem_permissao', proxima, agora });
         return { canal: id, situacao: 'sem_permissao' };
       }
+      if (ehPoucasPessoas(err)) {
+        // O Story visto por poucas pessoas (o código 10 "Not enough viewers"; base §2.2): a Meta não mostra os números, e
+        // conectar de novo não resolve. A situação fica "sem dados" (o que a tabela aceita), com a marca desta conferência
+        // nos números: a medida e a Agenda dizem o porquê, sem pedir para conectar. A próxima leitura segue a fila.
+        await this.gravar(tx, c.id, { situacao: 'sem_dados', poucasPessoas: true, proxima, agora });
+        return { canal: id, situacao: 'poucas_pessoas' };
+      }
       if (err.tipo === 'definitivo') {
         // A Meta não tem o número deste post (a Página com menos de 100 curtidas, o post que ela não acha): tenta amanhã.
         this.logger.warn(`canal ${c.id}: a Meta não deu os números (HTTP ${err.status ?? '?'}, código ${err.codigoProvider ?? '?'}): ${err.message}`);
@@ -199,13 +209,15 @@ export class LeitorDosNumeros {
 
   /**
    * Grava o resultado: os números com a hora em que vieram (o que não veio não apaga o que já havia), a situação, a hora da
-   * conferência e a próxima leitura.
+   * conferência e a próxima leitura. Com `poucasPessoas`, a marca dessa conferência entra junto dos números que havia.
    */
-  private async gravar(tx: Tx, id: string, o: { situacao?: string; numeros?: NumerosDoPost; proxima: Date | null; agora?: Date }): Promise<void> {
+  private async gravar(tx: Tx, id: string, o: { situacao?: string; numeros?: NumerosDoPost; poucasPessoas?: boolean; proxima: Date | null; agora?: Date }): Promise<void> {
     const numeros = o.numeros && o.agora ? JSON.stringify(numerosParaGuardar(o.numeros, o.agora)) : null;
+    const marca = o.poucasPessoas && o.agora ? JSON.stringify(marcaDePoucasPessoas(o.agora)) : null;
     await tx.execute(sql`
       update liame.social_post_channel
-         set metrics = coalesce(${numeros}::jsonb, metrics),
+         set metrics = case when ${marca}::jsonb is not null then coalesce(metrics, '{}'::jsonb) || ${marca}::jsonb
+                            else coalesce(${numeros}::jsonb, metrics) end,
              metrics_status = case when ${o.situacao ?? null}::text is null then metrics_status
                                    when ${o.situacao ?? null}::text = 'sem_dados' and metrics is not null then metrics_status
                                    else ${o.situacao ?? null}::text end,

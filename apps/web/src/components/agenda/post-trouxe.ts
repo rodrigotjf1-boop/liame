@@ -125,6 +125,10 @@ export function redeDoPost(c: PostChannelResponse, agora: Date, fuso: string, ho
     falta = novo
       ? { icone: 'clock', texto: `A Página atualiza os números uma vez por dia: eles aparecem na próxima leitura${proxima ? `, ${proxima}` : ''}.`, atencao: false }
       : { icone: 'info', texto: `A Meta não mandou números deste post da Página. Página com menos de 100 curtidas não tem números de post.${deNovo}`, atencao: false };
+  } else if (st === 'poucas_pessoas') {
+    // A Meta recusou os números porque poucas pessoas viram o Story ("Not enough viewers"; PC8, arremate): não é falta de
+    // permissão, e conectar de novo não resolve.
+    falta = { icone: 'info', texto: 'Poucas pessoas viram este post, e a Meta não mostra os números nesse caso. Não é preciso fazer nada.', atencao: false };
   } else if (st === 'sem_permissao') {
     falta = {
       icone: 'alert-circle',

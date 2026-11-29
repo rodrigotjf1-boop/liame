@@ -201,8 +201,10 @@ export const PostChannelResponse = z.strictObject({
   metrics: PostMetrics.nullable(),
   /**
    * A situação da leitura: `lido`, `sem_dados` (a rede ainda não tem o número, ou não tem para este post: a Página com
-   * menos de 100 curtidas), `sem_permissao` (a autorização não permite ler os números) ou `sem_conta` (a conta saiu da
-   * marca ou a autorização venceu); nulo antes da primeira leitura. A lista pode crescer.
+   * menos de 100 curtidas), `poucas_pessoas` (a última leitura do Instagram voltou "Not enough viewers": poucas pessoas
+   * viram o Story, e a Meta não mostra os números; não é falta de permissão), `sem_permissao` (a autorização não permite
+   * ler os números) ou `sem_conta` (a conta saiu da marca ou a autorização venceu); nulo antes da primeira leitura. A
+   * lista pode crescer.
    */
   metrics_status: z.string().regex(/^[a-z_]{2,30}$/).nullable(),
   metrics_read_at: z.iso.datetime().nullable(),
