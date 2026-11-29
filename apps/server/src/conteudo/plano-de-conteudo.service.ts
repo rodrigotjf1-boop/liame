@@ -1,15 +1,18 @@
 import {
   type ApproveContentPlanRequest,
+  type ContentPlanAlternative,
   CONTENT_PLAN_MAX_DAYS,
   type ContentPlan,
   type ContentPlanDetailResponse,
   type ContentPlanItem,
   type ContentPlansResponse,
   type CreateContentPlanRequest,
+  type SwapContentPlanItemRequest,
 } from '@liame/contracts';
 import { uuidv7 } from '@liame/database';
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
+import { TROCAS_POR_PLANO } from '../ai/estrategista/conteudo.js';
 import { canonicalJson, sha256 } from '../audit/audit.js';
 import { type AuthContext, currentTx } from '../context/request-context.js';
 import { AppProblem } from '../errors/problems.js';
@@ -49,6 +52,7 @@ type LinhaDoPlano = {
   daily_cap: ContentPlan['daily_cap'];
   goal: ContentPlan['goal'];
   summary: string | null;
+  swaps_used: number;
   ai_cost_usd_micros: string | number | null;
   error: string | null;
   requested_by: string | null;
@@ -62,7 +66,7 @@ function problema(status: number, codigo: string, titulo: string, detalhe: strin
 
 const COLUNAS = sql`
   p.id, p.brand_id, p.unit_id, p.status, to_char(p.from_day, 'YYYY-MM-DD') as from_day, to_char(p.to_day, 'YYYY-MM-DD') as to_day,
-  p.objective, p.highlight, p.channels, p.mix, p.daily_cap, p.goal, p.summary, p.ai_cost_usd_micros::text as ai_cost_usd_micros, p.error,
+  p.objective, p.highlight, p.channels, p.mix, p.daily_cap, p.goal, p.summary, p.swaps_used, p.ai_cost_usd_micros::text as ai_cost_usd_micros, p.error,
   u.name as requested_by, p.approved_at, p.created_at`;
 
 function paraResposta(l: LinhaDoPlano): ContentPlan {
@@ -80,6 +84,7 @@ function paraResposta(l: LinhaDoPlano): ContentPlan {
     daily_cap: { ...TETO_PADRAO, ...l.daily_cap },
     goal: l.goal,
     summary: l.summary,
+    swaps_used: l.swaps_used,
     ai_cost_usd: l.ai_cost_usd_micros === null ? null : Number(l.ai_cost_usd_micros) / 1_000_000,
     error: l.error,
     requested_by: l.requested_by,
@@ -172,7 +177,8 @@ export class PlanoDeConteudoService {
     return (
       await currentTx().execute<ContentPlanItem>(sql`
         select id, position, to_char(day, 'YYYY-MM-DD') as day, to_char(time_local, 'HH24:MI') as time, format, pillar, metric, photo_id, photo_to_produce,
-               template, idea, cta, link_url, product_code, date_ref, why, trial_reel, collaborators, status, checks
+               template, idea, cta, link_url, product_code, date_ref, why, trial_reel, collaborators, status, checks,
+               alternatives_status, alternatives, alternatives_error
           from liame.content_plan_item where plan_id = ${id} order by day, time_local, position limit 200`)
     ).rows;
   }
@@ -210,7 +216,10 @@ export class PlanoDeConteudoService {
     // nosemgrep: ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack
     if (hash !== body.content_hash) throw problema(409, 'plano-mudou', 'O calendário mudou', 'O calendário mudou desde que você abriu. Confira de novo e aprove.');
     const quando = agora.toISOString();
-    await tx.execute(sql`update liame.content_plan_item set status = 'aprovado', updated_at = ${quando}::timestamptz where plan_id = ${id} and status in ('proposto', 'trocado')`);
+    await tx.execute(sql`
+      update liame.content_plan_item
+         set status = 'aprovado', alternatives_status = null, alternatives = null, alternatives_error = null, alternatives_requested_at = null, updated_at = ${quando}::timestamptz
+       where plan_id = ${id} and status in ('proposto', 'trocado')`);
     await tx.execute(sql`
       update liame.content_plan
          set status = 'aprovado', approved_by = ${auth.userId}, approved_at = ${quando}::timestamptz, content_hash = ${hash}, updated_at = ${quando}::timestamptz
@@ -260,5 +269,50 @@ export class PlanoDeConteudoService {
     return paraResposta(
       (await tx.execute<LinhaDoPlano>(sql`select ${COLUNAS} from liame.content_plan p left join liame.app_user u on u.id = p.created_by where p.id = ${id}`)).rows[0]!,
     );
+  }
+
+  /**
+   * Pede ao Estrategista 3 alternativas para um item (D-PC-23): até 20 por plano, só no calendário que espera a
+   * aprovação. A fila do worker monta e confere as alternativas; o detalhe mostra `alternatives_status` até ficarem prontas.
+   */
+  async pedirAlternativas(auth: AuthContext, id: string, itemId: string, agora = new Date()): Promise<ContentPlanDetailResponse> {
+    const tx = currentTx();
+    const atual = await this.travado(auth, id);
+    if (atual.status !== 'proposto') throw problema(409, 'plano-nao-editavel', 'Não dá para mudar', 'Só dá para trocar item no calendário que está esperando a sua aprovação.');
+    const plano = (await tx.execute<{ swaps_used: number }>(sql`select swaps_used from liame.content_plan where id = ${id}`)).rows[0]!;
+    if (plano.swaps_used >= TROCAS_POR_PLANO) throw problema(409, 'trocas-esgotadas', 'As trocas acabaram', `Este plano já usou as ${TROCAS_POR_PLANO} trocas. Tire o item ou peça outro plano.`);
+    const item = (await tx.execute<{ status: string; alternatives_status: string | null }>(sql`select status, alternatives_status from liame.content_plan_item where id = ${itemId} and plan_id = ${id} for update`)).rows[0];
+    if (!item) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
+    if (item.status !== 'proposto' && item.status !== 'trocado') throw problema(409, 'item-fora', 'O item saiu', 'Volte o item ao calendário antes de trocar.');
+    if (item.alternatives_status === 'pedido') throw problema(409, 'alternativas-em-andamento', 'Já estamos buscando', 'O Estrategista já está montando as alternativas deste item.');
+    const quando = agora.toISOString();
+    await tx.execute(sql`
+      update liame.content_plan_item
+         set alternatives_status = 'pedido', alternatives = null, alternatives_error = null, alternatives_requested_at = ${quando}::timestamptz, updated_at = ${quando}::timestamptz
+       where id = ${itemId} and plan_id = ${id}`);
+    await tx.execute(sql`update liame.content_plan set swaps_used = swaps_used + 1, updated_at = ${quando}::timestamptz where id = ${id}`);
+    return this.detalhe(auth, id);
+  }
+
+  /** Troca o item pela alternativa escolhida: o dia, a hora e o formato ficam; o resto vem da alternativa (já conferida). */
+  async trocar(auth: AuthContext, id: string, itemId: string, body: SwapContentPlanItemRequest, agora = new Date()): Promise<ContentPlanDetailResponse> {
+    const tx = currentTx();
+    const atual = await this.travado(auth, id);
+    if (atual.status !== 'proposto') throw problema(409, 'plano-nao-editavel', 'Não dá para mudar', 'Só dá para trocar item no calendário que está esperando a sua aprovação.');
+    const item = (await tx.execute<{ status: string; alternatives_status: string | null; alternatives: ContentPlanAlternative[] | null }>(sql`
+      select status, alternatives_status, alternatives from liame.content_plan_item where id = ${itemId} and plan_id = ${id} for update`)).rows[0];
+    if (!item) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
+    const escolhida = item.alternatives_status === 'pronto' && (item.status === 'proposto' || item.status === 'trocado') ? item.alternatives?.[body.alternative] : undefined;
+    if (!escolhida) throw problema(409, 'alternativa-indisponivel', 'Alternativa indisponível', 'Esta alternativa não está mais disponível. Abra o item de novo.');
+    const quando = agora.toISOString();
+    await tx.execute(sql`
+      update liame.content_plan_item
+         set pillar = ${escolhida.pillar}, metric = ${escolhida.metric}, photo_id = ${escolhida.photo_id}, photo_to_produce = ${escolhida.photo_to_produce ? JSON.stringify(escolhida.photo_to_produce) : null}::jsonb,
+             idea = ${escolhida.idea}, cta = ${escolhida.cta}, product_code = ${escolhida.product_code}, date_ref = ${escolhida.date_ref}, why = ${escolhida.why},
+             trial_reel = ${escolhida.trial_reel}, checks = ${JSON.stringify(escolhida.checks)}::jsonb, status = 'trocado',
+             alternatives_status = null, alternatives = null, alternatives_error = null, alternatives_requested_at = null, updated_at = ${quando}::timestamptz
+       where id = ${itemId} and plan_id = ${id}`);
+    await tx.execute(sql`update liame.content_plan set updated_at = ${quando}::timestamptz where id = ${id}`);
+    return this.detalhe(auth, id);
   }
 }

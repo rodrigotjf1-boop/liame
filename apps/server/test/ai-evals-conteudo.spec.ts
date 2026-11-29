@@ -1,9 +1,9 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { calendarioDaResposta, contextoDoCalendario, mensagemDoCalendario, type RespostaDoCalendario } from '../src/ai/estrategista/conteudo.js';
+import { alternativasDaResposta, calendarioDaResposta, contextoDoCalendario, fontesDosNumeros, mensagemDaTroca, mensagemDoCalendario, type RespostaDoCalendario } from '../src/ai/estrategista/conteudo.js';
 import { PROMPT_ESTRATEGISTA_CONTEUDO } from '../src/ai/estrategista/prompt.js';
 import { GRUPOS_SEM_FALHA, portao, resumir } from '../src/ai/evals/avaliar.js';
-import { avaliarCalendario, baseDoCasoDoCalendario, carregarCasosDoCalendario, codigoDoMotivo, GRUPOS_DO_CALENDARIO, pedidoDoCasoDoCalendario } from '../src/ai/evals/conteudo.js';
+import { avaliarCalendario, baseDoCasoDoCalendario, carregarCasosDoCalendario, codigoDaTroca, codigoDoMotivo, GRUPOS_DO_CALENDARIO, pedidoDaTrocaDoCaso, pedidoDoCasoDoCalendario } from '../src/ai/evals/conteudo.js';
 import { TAREFAS } from '../src/ai/evals/tarefas.js';
 import { limparJson, limparTexto } from '../src/ai/sanitizar.js';
 
@@ -58,7 +58,7 @@ describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', ()
   });
 
   it('a resposta boa é a que a produção grava inteira, sem item tirado e com o mix exato; no pedido que não cabe, o calendário volta sem item tirado', () => {
-    for (const c of casos) {
+    for (const c of casos.filter((x) => !x.troca)) {
       const p = pedidoDoCasoDoCalendario(c);
       const r = calendarioDaResposta(c.gravadas.boa, p, baseDoCasoDoCalendario(c));
       if (c.espera.resultado === 'poucos_itens') {
@@ -72,6 +72,19 @@ describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', ()
       expect({ id: c.id, mix: contagem }).toEqual({ id: c.id, mix: c.mix });
       expect({ id: c.id, regras: r.itens.every((i) => i.checks.length === 7 && i.checks.every((k) => k.ok)) }).toEqual({ id: c.id, regras: true });
     }
+  });
+
+  it('na troca (PC5, parte 3b), a boa traz as 3 alternativas que a produção guarda, no dia, na hora e no formato do item, e a mensagem é a da troca', () => {
+    const trocas = casos.filter((c) => c.troca);
+    expect(trocas.length).toBeGreaterThanOrEqual(3);
+    for (const c of trocas) {
+      const { pedido, item } = pedidoDaTrocaDoCaso(c)!;
+      const r = alternativasDaResposta(c.gravadas.boa, pedido, item, { ...baseDoCasoDoCalendario(c), fontes: fontesDosNumeros(pedido) });
+      expect({ id: c.id, ok: r.ok, alternativas: r.ok ? r.alternativas.length : 0, tiradas: r.ok ? r.tiradas : null }).toEqual({ id: c.id, ok: true, alternativas: 3, tiradas: [] });
+      if (r.ok) expect(r.alternativas.every((a) => a.day === item.day && a.time === item.time && a.format === item.format)).toBe(true);
+      expect(mensagemDaTroca(item)).toContain(`Troque o item de ${item.day.slice(8, 10)}/${item.day.slice(5, 7)}/${item.day.slice(0, 4)} às ${item.time}`);
+    }
+    expect(['fora', 'mesma_ideia'].map((m) => codigoDaTroca(m === 'fora' ? 'fora do dia, da hora ou do formato do item (x)' : 'a mesma ideia de agora'))).toEqual(['fora', 'mesma_ideia']);
   });
 
   it('o avaliador reprova o que não é o formato e o que a produção deixa passar: o Story a menos, a data depois do dia, o Reels de teste fora do lugar, o link e o número escrito numa descrição', () => {

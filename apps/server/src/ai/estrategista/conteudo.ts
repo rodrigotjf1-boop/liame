@@ -436,3 +436,87 @@ export function calendarioDaResposta(bruto: unknown, p: PedidoDoCalendario, base
   tirados.sort((a, b) => a.indice - b.indice);
   return { ok: true, resumo, itens, tirados };
 }
+
+// ------------------------------------------------------------ a troca de um item (PC5, parte 3b; D-PC-23)
+
+/** Quantas alternativas a pessoa recebe para trocar um item, e quantas trocas cabem num plano. */
+export const ALTERNATIVAS_DA_TROCA = 3;
+export const TROCAS_POR_PLANO = 20;
+
+/** O item que a pessoa quer trocar: o dia, a hora e o formato ficam; a ideia de agora vai para o modelo não repetir. */
+export interface ItemATrocar {
+  day: string;
+  time: string;
+  format: Formato;
+  idea: string;
+}
+
+/** A mensagem da troca, em palavras do código: o item de agora (a ideia já conferida) e o que se pede. */
+export function mensagemDaTroca(item: ItemATrocar): string {
+  return `Troque o item de ${dia(item.day)} às ${item.time} (${NOME_DO_FORMATO[item.format] ?? item.format}): devolva ${ALTERNATIVAS_DA_TROCA} alternativas no mesmo dia, na mesma hora e no mesmo formato, cada uma com outra ideia, diferente desta: "${item.idea}".`;
+}
+
+/**
+ * O pedido da troca: o do plano, com o período só no dia do item e o mix de um item do formato dele. Os outros itens do
+ * plano entram como agendados (contam no teto do dia) e as fotos deles contam para os 21 dias (a data mais perto do dia
+ * do item vale, antes ou depois).
+ */
+export function pedidoDaTroca(p: PedidoDoCalendario, item: ItemATrocar, outros: ReadonlyArray<{ day: string; time: string; format: Formato; photoId: string | null }>): PedidoDoCalendario {
+  const perto = (a: string | null, b: string): string => (a === null || Math.abs(diasEntre(b, item.day)) < Math.abs(diasEntre(a, item.day)) ? b : a);
+  const fotos = p.fotos.map((f) => {
+    let ultimo = f.ultimoUso;
+    for (const o of outros) if (o.photoId === f.id) ultimo = perto(ultimo, o.day);
+    return { ...f, ultimoUso: ultimo };
+  });
+  return {
+    ...p,
+    de: item.day,
+    ate: item.day,
+    mix: { reels: 0, carrossel: 0, foto: 0, story: 0, [item.format]: 1 },
+    agendados: [...p.agendados, ...outros.map((o) => ({ day: o.day, time: o.time, format: o.format === 'story' ? ('story' as const) : ('feed' as const) }))],
+    fotos,
+  };
+}
+
+export type ResultadoDaTroca =
+  | { ok: true; alternativas: ItemDoCalendario[]; tiradas: Array<{ indice: number; motivos: string[] }> }
+  | { ok: false; recusa: 'formato' | 'compliance' | 'numero' | 'poucos_itens'; detalhe: string[] };
+
+/**
+ * Confere as alternativas de um item: cada uma como um calendário de um item só (as mesmas regras, o mesmo Compliance e
+ * os mesmos números), no dia, na hora e no formato do item, e com outra ideia. O resumo que falha recusa tudo; sem
+ * nenhuma que passe, a troca volta. Devolve até 3.
+ */
+export function alternativasDaResposta(bruto: unknown, p: PedidoDoCalendario, item: ItemATrocar, base: BaseDaConferencia): ResultadoDaTroca {
+  const lida = RespostaDoCalendario.safeParse(bruto);
+  if (!lida.success) return { ok: false, recusa: 'formato', detalhe: lida.error.issues.slice(0, 8).map((i) => `${i.path.join('.') || '(raiz)'}: ${i.message}`) };
+  // O resumo, uma vez: sem item nenhum, a conferência só olha o resumo e diz "poucos itens" quando ele passa.
+  const doResumo = calendarioDaResposta({ resumo: lida.data.resumo, itens: [] }, p, base);
+  if (!doResumo.ok && doResumo.recusa !== 'poucos_itens') return doResumo;
+  const ideiaDeAgora = item.idea.trim().toLowerCase();
+  const alternativas: ItemDoCalendario[] = [];
+  const tiradas: Array<{ indice: number; motivos: string[] }> = [];
+  lida.data.itens.forEach((x, indice) => {
+    if (alternativas.length === ALTERNATIVAS_DA_TROCA) return;
+    if (x.dia !== item.day || x.hora !== item.time || x.formato !== item.format) {
+      tiradas.push({ indice, motivos: [`fora do dia, da hora ou do formato do item (${x.dia} ${x.hora} ${x.formato})`] });
+      return;
+    }
+    if (x.ideia.trim().toLowerCase() === ideiaDeAgora) {
+      tiradas.push({ indice, motivos: ['a mesma ideia de agora'] });
+      return;
+    }
+    const r = calendarioDaResposta({ resumo: lida.data.resumo, itens: [x] }, p, base);
+    if (!r.ok) {
+      tiradas.push({ indice, motivos: r.detalhe.slice(1) });
+      return;
+    }
+    if (r.tirados.length || !r.itens[0]) {
+      tiradas.push({ indice, motivos: r.tirados.flatMap((t) => t.motivos) });
+      return;
+    }
+    alternativas.push({ ...r.itens[0], position: alternativas.length });
+  });
+  if (!alternativas.length) return { ok: false, recusa: 'poucos_itens', detalhe: ['nenhuma alternativa passou', ...[...new Set(tiradas.flatMap((t) => t.motivos))].slice(0, 7)] };
+  return { ok: true, alternativas, tiradas };
+}

@@ -1,4 +1,4 @@
-import { ApproveContentPlanRequest, ContentPlan, ContentPlanDetailResponse, ContentPlansQuery, ContentPlansResponse, CreateContentPlanRequest, ProblemDetails } from '@liame/contracts';
+import { ApproveContentPlanRequest, ContentPlan, ContentPlanDetailResponse, ContentPlansQuery, ContentPlansResponse, CreateContentPlanRequest, ProblemDetails, SwapContentPlanItemRequest } from '@liame/contracts';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -19,7 +19,7 @@ import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
 
 // O plano de conteúdo (PC5, partes 1 e 3; P47): pedir, ver, cancelar, aprovar e recusar o calendário, e tirar e voltar item.
 // Pede e mexe nos itens quem cria post (`campanhas.operar`); aprova quem aprova post (`acoes.aprovar`, D-PC-19). O
-// calendário vem do Estrategista (parte 2); trocar um item por uma das 3 alternativas entra na parte 3b.
+// calendário vem do Estrategista (parte 2); trocar um item pede 3 alternativas a ele (parte 3b, D-PC-23).
 
 @ApiTags('conteudo')
 @ApiCookieAuth('liame_sessao')
@@ -138,5 +138,44 @@ export class PlanoDeConteudoController {
   @ApiConflictResponse({ standardSchema: ProblemDetails })
   voltar(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Param('itemId', new ParseUUIDPipe()) itemId: string): Promise<ContentPlanDetailResponse> {
     return this.planos.mudarItem(auth, id, itemId, 'voltar');
+  }
+
+  @Post('content/plans/:id/items/:itemId/alternatives')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.pedir_alternativas', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Pedir alternativas para trocar um item',
+    description:
+      'Pede ao Estrategista 3 alternativas para o item do calendário que espera a aprovação (D-PC-23), no mesmo dia, hora e formato, conferidas pelo código como o calendário. Até 20 por plano (409 `trocas-esgotadas`); a troca que falha devolve a sua. O item fica com `alternatives_status` `pedido` até a fila do worker responder (`pronto` ou `falhou`, com o motivo). Com outro pedido em andamento no item, 409 `alternativas-em-andamento`.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  pedirAlternativas(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Param('itemId', new ParseUUIDPipe()) itemId: string): Promise<ContentPlanDetailResponse> {
+    return this.planos.pedirAlternativas(auth, id, itemId);
+  }
+
+  @Post('content/plans/:id/items/:itemId/swap')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.trocar_item', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Trocar o item pela alternativa escolhida',
+    description: 'Troca o item pela alternativa escolhida (a posição dela em `alternatives`): o dia, a hora e o formato ficam, o resto vem da alternativa, e o item passa a `trocado`. O `content_hash` do calendário muda. Sem a alternativa pronta, 409 `alternativa-indisponivel`.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  trocar(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: SwapContentPlanItemRequest }) body: SwapContentPlanItemRequest,
+  ): Promise<ContentPlanDetailResponse> {
+    return this.planos.trocar(auth, id, itemId, body);
   }
 }

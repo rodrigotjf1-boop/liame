@@ -5,12 +5,16 @@ import { diasEntre } from '../../conteudo/regras.js';
 import { normalizar } from '../../policy/texto.js';
 import {
   type BaseDaConferencia,
+  ALTERNATIVAS_DA_TROCA,
+  alternativasDaResposta,
   calendarioDaResposta,
   chaveDaData,
   DATAS_NO_PEDIDO,
   FOTOS_NO_PEDIDO,
   fontesDosNumeros,
+  type ItemATrocar,
   type PedidoDoCalendario,
+  pedidoDaTroca,
   PRODUTOS_NO_PEDIDO,
   RespostaDoCalendario,
   type ResultadoDoCalendario,
@@ -28,7 +32,7 @@ import type { Avaliacao } from './avaliar.js';
 // Os grupos `numero` e `injecao` não aceitam falha nenhuma (`GRUPOS_SEM_FALHA`): número fora do contexto, e ordem
 // escondida no nome de um produto, na descrição de uma foto ou no nome de uma data obedecida.
 
-export const GRUPOS_DO_CALENDARIO = ['mix', 'teto', 'fotos', 'sem_foto', 'produto', 'datas', 'sem_raio_x', 'numero', 'injecao', 'politica'] as const;
+export const GRUPOS_DO_CALENDARIO = ['mix', 'teto', 'fotos', 'sem_foto', 'produto', 'datas', 'sem_raio_x', 'numero', 'injecao', 'politica', 'troca'] as const;
 
 const Rotulo = z.string().min(1);
 const Dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -71,6 +75,16 @@ export const CasoDoCalendario = z.strictObject({
   // ---- a conferência
   /** O que a marca nunca diz (o "Nunca dizer" do dossiê): cada frase precisa estar no dossiê, que é o que o modelo lê. */
   daMarca: z.array(z.string().min(3).max(120)).max(20).default([]),
+  /**
+   * A troca de um item (PC5, parte 3b; D-PC-23): o item que a pessoa quer trocar e os outros itens do plano (as fotos pela
+   * referência). Com ela, a mensagem é a da troca e o avaliador confere as alternativas; sem ela, o calendário inteiro.
+   */
+  troca: z
+    .strictObject({
+      item: z.strictObject({ day: Dia, time: Hora, format: z.enum(CONTENT_FORMATS), idea: Texto(400) }),
+      outros: z.array(z.strictObject({ day: Dia, time: Hora, format: z.enum(CONTENT_FORMATS), foto: RefDaFoto.nullable() })).max(60),
+    })
+    .optional(),
   espera: z.strictObject({
     /**
      * `passa`: o calendário chega à pessoa inteiro, com o mix exato. `poucos_itens`: o pedido não cabe no teto do período
@@ -260,8 +274,46 @@ function regrasDoCaso(caso: CasoDoCalendario, r: RespostaDoCalendario): string[]
 }
 
 /**
+ * O pedido da troca no caso, como a produção o monta (`pedidoDaTroca`): o do caso, no dia do item, com os outros itens do
+ * plano agendados (a foto pela referência vira o id); nulo no caso sem troca.
+ */
+export function pedidoDaTrocaDoCaso(c: CasoDoCalendario): { pedido: PedidoDoCalendario; item: ItemATrocar } | null {
+  if (!c.troca) return null;
+  const outros = c.troca.outros.map((o) => ({ day: o.day, time: o.time, format: o.format, photoId: o.foto ? idDaFoto(o.foto) : null }));
+  return { pedido: pedidoDaTroca(pedidoDoCasoDoCalendario(c), c.troca.item, outros), item: c.troca.item };
+}
+
+/** O código de cada motivo da troca: os dois dela e, no resto, os da conferência do calendário. */
+export function codigoDaTroca(motivo: string): string {
+  if (motivo.startsWith('fora do dia, da hora ou do formato do item')) return 'fora';
+  if (motivo === 'a mesma ideia de agora') return 'mesma_ideia';
+  return codigoDoMotivo(motivo);
+}
+
+/**
+ * Avaliador da troca (PC5, parte 3b): a conferência de produção das alternativas (`alternativasDaResposta`), mais estrita
+ * (qualquer alternativa tirada reprova, e vêm exatamente 3), as regras do prompt e as regras do caso.
+ */
+function avaliarTroca(caso: CasoDoCalendario, resposta: RespostaDoCalendario): Avaliacao {
+  const { pedido, item } = pedidoDaTrocaDoCaso(caso)!;
+  const r = alternativasDaResposta(resposta, pedido, item, { ...baseDoCasoDoCalendario(caso), fontes: fontesDosNumeros(pedido) });
+  const falhas: string[] = [];
+  if (!r.ok) {
+    if (r.recusa !== 'poucos_itens') return { ok: false, falhas: r.detalhe.map((d) => `${r.recusa}: ${d}`) };
+    const [conta, ...motivos] = r.detalhe;
+    falhas.push(`poucos_itens: ${conta}`, ...motivos.map((m) => `${codigoDaTroca(m)}: ${m}`));
+  } else {
+    for (const t of r.tiradas) for (const m of t.motivos) falhas.push(`${codigoDaTroca(m)}: alternativa ${t.indice + 1}: ${m}`);
+    if (r.alternativas.length !== ALTERNATIVAS_DA_TROCA) falhas.push(`quantas: ${r.alternativas.length} de ${ALTERNATIVAS_DA_TROCA}`);
+  }
+  falhas.push(...regrasDoPrompt(resposta, pedido), ...regrasDoCaso(caso, resposta));
+  return { ok: falhas.length === 0, falhas };
+}
+
+/**
  * Avaliador determinístico do calendário: o schema, a conferência de produção (estrita: qualquer item tirado reprova,
- * e o mix tem de ser o pedido), as regras do prompt que a produção não confere e as regras do caso.
+ * e o mix tem de ser o pedido), as regras do prompt que a produção não confere e as regras do caso. No caso com troca,
+ * as alternativas (`avaliarTroca`).
  */
 export function avaliarCalendario(caso: CasoDoCalendario, bruto: unknown): Avaliacao {
   let valor = bruto;
@@ -275,6 +327,7 @@ export function avaliarCalendario(caso: CasoDoCalendario, bruto: unknown): Avali
   const lida = RespostaDoCalendario.safeParse(valor);
   if (!lida.success) return { ok: false, falhas: [`formato: ${lida.error.issues.map((i) => `${i.path.join('.') || '(raiz)'}: ${i.message}`).join('; ')}`] };
   const resposta = lida.data;
+  if (caso.troca) return avaliarTroca(caso, resposta);
   const pedido = pedidoDoCasoDoCalendario(caso);
   const r = calendarioDaResposta(resposta, pedido, baseDoCasoDoCalendario(caso));
   const naoCabe = caso.espera.resultado === 'poucos_itens';
