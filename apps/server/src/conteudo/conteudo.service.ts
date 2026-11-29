@@ -1,4 +1,4 @@
-import type { ContentDatesQuery, ContentDatesResponse, ContentInstagramXrayResponse, ContentProductsResponse } from '@liame/contracts';
+import type { ContentDatesQuery, ContentDatesResponse, ContentInstagramXrayImagesResponse, ContentInstagramXrayResponse, ContentProductsResponse } from '@liame/contracts';
 import type { Database } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { type SQL, sql } from 'drizzle-orm';
@@ -15,6 +15,7 @@ import { diaNoFuso } from '../results/fora-do-normal.js';
 import { assuntosEmAlta, type DataComercial, datasDoPeriodo, DIAS_NO_PERIODO_MAXIMO } from './datas.js';
 import { type Aparicoes, janelasDoRanking, type LinhaDoProduto, type LinhaSemCodigo, NOMES_SEM_CODIGO, type NomeDoProduto, rankingDeProdutos } from './produtos.js';
 import { type PublicacaoDoRaioX, raioX } from './raio-x.js';
+import { type ImagemDaPublicacao, raioXDasImagens, situacaoDasImagens } from './raio-x-imagens.js';
 import { PROVEDOR_INSTAGRAM } from '../connectors/meta/publicacao.js';
 import { DATASET_DO_INSTAGRAM } from '../fotos/do-seu-instagram.js';
 import { situacaoDaLeitura } from '../fotos/do-seu-instagram.service.js';
@@ -40,6 +41,8 @@ const DIA_MS = 24 * 60 * 60 * 1000;
 /** O que o Pulso respondeu fica na memória do processo por uma hora (dado público, igual para todas as empresas). */
 const MEMORIA_DO_PULSO_MS = 60 * 60 * 1000;
 const MEMORIA_DO_PULSO_TETO = 500;
+/** Quantas publicações o raio-x das imagens lê (a leitura do Instagram guarda até 300 com a função; como a do raio-x). */
+const PUBLICACOES_DAS_IMAGENS = 400;
 
 function marcaNaoEncontrada(): AppProblem {
   return new AppProblem(404, 'nao-encontrado', 'Não encontramos', 'Marca não encontrada nesta empresa.');
@@ -349,6 +352,90 @@ export class ConteudoService {
       },
       xray: raioX(publicacoes, fuso, hoje, agora),
       sales_by_hour: vendasPorHora,
+    };
+  }
+
+  /**
+   * O raio-x das imagens (PC2, parte 1; seção 5.2 e 5.4; D-PC-7 e D-PC-32): a situação da leitura das imagens que o
+   * worker faz (na fila, lendo com quantas de quantas, pronta, falhou), a medida de cada imagem, e o que sai dela: a
+   * paleta da marca, os modelos que se repetem, o texto na arte contra o alcance da conta e, com a leitura pronta, a
+   * identidade proposta. Só leitura, na transação da requisição; sem a função, sem a conta ou com duas, só a
+   * disponibilidade.
+   */
+  async imagensDoRaioX(auth: QuemLe, brandId: string, agora = new Date()): Promise<ContentInstagramXrayImagesResponse> {
+    this.quem(auth);
+    const tx = currentTx();
+    const marca = await tx.execute<{ id: string }>(sql`select id from liame.brand where id = ${brandId} and archived_at is null`);
+    if (!marca.rows[0]) throw marcaNaoEncontrada();
+    const base = { brand_id: brandId, generated_at: agora.toISOString() };
+    const vazio = (status: string): ContentInstagramXrayImagesResponse => ({ ...base, availability: { status }, reading: null, images: null });
+    if (!(await this.ligada(auth, brandId))) return vazio('desligado_pela_liame');
+    const contas = (
+      await tx.execute<{ id: string }>(sql`
+        select a.id from liame.connected_account a
+         where a.brand_id = ${brandId} and a.provider = ${PROVEDOR_INSTAGRAM} and ${contaConectada('a')}
+         order by a.connected_at, a.id`)
+    ).rows;
+    if (contas.length === 0) return vazio('sem_conta');
+    if (contas.length > 1) return vazio('duas_contas');
+    const conta = contas[0]!.id;
+    // As publicações da conta (as que a leitura do Instagram guarda), com a leitura da imagem de cada uma, quando houver.
+    const linhas = (
+      await tx.execute<{
+        id: string;
+        permalink: string | null;
+        published_at: string | Date;
+        reach: string | number | null;
+        metrics_read_at: string | Date | null;
+        status: string | null;
+        reason: string | null;
+        read_at: string | Date | null;
+        took_ms: number | null;
+        rss_mb: number | null;
+        colors: Array<{ hex: string; weight: number }> | null;
+        phash: string | null;
+        layout: string | null;
+        text_grid: string | null;
+        text_pct: string | number | null;
+        has_price: boolean | null;
+      }>(sql`
+        select m.media_id as id, m.permalink, m.published_at, m.reach, m.metrics_read_at,
+               i.status, i.reason, i.read_at, i.took_ms, i.rss_mb, i.colors, i.phash, i.layout, i.text_grid, i.text_pct, i.has_price
+          from liame.instagram_media m
+          left join liame.instagram_media_image i on i.connected_account_id = m.connected_account_id and i.media_id = m.media_id
+         where m.connected_account_id = ${conta}
+         order by m.published_at desc, m.media_id
+         limit ${PUBLICACOES_DAS_IMAGENS}`)
+    ).rows;
+    const alcance = (l: (typeof linhas)[number]) => (l.metrics_read_at !== null && l.reach !== null ? Number(l.reach) : null);
+    const alcancesDaConta = linhas.map(alcance).filter((r): r is number => r !== null).sort((a, b) => a - b);
+    const meio = Math.floor(alcancesDaConta.length / 2);
+    const alcanceDaConta = alcancesDaConta.length ? (alcancesDaConta.length % 2 ? alcancesDaConta[meio]! : (alcancesDaConta[meio - 1]! + alcancesDaConta[meio]!) / 2) : null;
+    const reading = situacaoDasImagens(
+      linhas.length,
+      linhas
+        .filter((l) => l.status !== null)
+        .map((l) => ({ status: l.status!, reason: l.reason, read_at: l.read_at ? new Date(l.read_at).toISOString() : null, took_ms: l.took_ms, rss_mb: l.rss_mb })),
+    );
+    const imagens: ImagemDaPublicacao[] = linhas
+      .filter((l) => l.status === 'lido' && l.colors && l.phash && l.layout && l.text_grid)
+      .map((l) => ({
+        id: l.id,
+        permalink: l.permalink,
+        published_at: new Date(l.published_at).toISOString(),
+        reach: alcance(l),
+        colors: l.colors!,
+        phash: l.phash!,
+        layout: l.layout!,
+        text_grid: l.text_grid!,
+        text_pct: Number(l.text_pct ?? 0),
+        has_price: l.has_price === true,
+      }));
+    return {
+      ...base,
+      availability: { status: 'disponivel' },
+      reading,
+      images: imagens.length ? raioXDasImagens(imagens, alcanceDaConta, reading.situation === 'pronta') : null,
     };
   }
 }

@@ -5,6 +5,7 @@ import { CambioService } from '../../src/worker/cambio.service.js';
 import { EstrategistaAgenda } from '../../src/worker/estrategista-agenda.js';
 import { EstrategistaLoop } from '../../src/worker/estrategista-loop.js';
 import { EstrategistaService } from '../../src/worker/estrategista.service.js';
+import { ImagensDoRaioXService } from '../../src/worker/imagens-do-raio-x.service.js';
 import { PesquisaLoop } from '../../src/worker/pesquisa-loop.js';
 import { PesquisadorService } from '../../src/worker/pesquisa.service.js';
 import { QueueService } from '../../src/worker/queue.service.js';
@@ -38,6 +39,8 @@ describe.skipIf(!hasDb)('módulo do worker: todas as dependências se resolvem',
       // O câmbio de referência (D-A3-14) roda pela fila agendada: a fila precisa achar o serviço.
       expect(modulo.get(CambioService)).toBeInstanceOf(CambioService);
       expect(modulo.get(QueueService)).toBeInstanceOf(QueueService);
+      // O raio-x das imagens (PC2, parte 1): a rotina e o que ela usa (a função e o banco).
+      expect(modulo.get(ImagensDoRaioXService)).toBeInstanceOf(ImagensDoRaioXService);
     } finally {
       await modulo.close();
     }

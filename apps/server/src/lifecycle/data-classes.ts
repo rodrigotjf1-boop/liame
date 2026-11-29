@@ -276,6 +276,10 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   // marca, com a legenda, o endereço, a miniatura no endereço da Meta e os números. É o que a própria loja publicou, sem
   // arquivo guardado; a lista espelha a conta a cada leitura (o que sai de lá sai daqui), como os números do Search Console.
   instagram_media: { class: 'CONFIDENTIAL', retention: 'com a conta conectada' },
+  // A leitura da imagem de cada publicação do Instagram da marca (plano de conteúdo, PC2, parte 1; migration 0178): as
+  // cores, a impressão digital, onde há texto na arte, se há preço escrito e a medida da leitura. A imagem nunca é
+  // guardada (o worker baixa, calcula e descarta), nem o texto lido. Sai com a publicação (a chave estrangeira).
+  instagram_media_image: { class: 'INTERNAL', retention: 'com a publicação do Instagram (sai com ela e com a conta conectada)' },
   // Os comentários dos posts da marca (A6, Z11, parte 1, migration 0123; D-A6-86): o post de onde vêm (a legenda, o
   // endereço e a miniatura no endereço da Meta, sem arquivo) e cada comentário, com o texto, o @ ou o nome de quem
   // comentou, a hora, as curtidas e se está oculto; sem a foto do perfil. O texto é de terceiro: sai 90 dias depois de

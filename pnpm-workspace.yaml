@@ -47,6 +47,12 @@ catalog:
   # binário vem pronto por plataforma (`@img/sharp-*`, glibc no contêiner), sem script de instalação; a LGPL do libvips
   # já é aceita no CI. A mesma versão que o Next já traz no web.
   sharp: 0.35.5
+  # A leitura de texto das miniaturas do raio-x das imagens (plano de conteúdo, PC2, parte 1; `plano-conteudo.md` §12): o
+  # Tesseract em WebAssembly (Apache-2.0), sem binário nativo; os dados do português vêm no pacote (`4.0.0_best_int`, os do
+  # próprio tessdata, Apache-2.0), nunca da internet na hora. Escolhido pela medida de 29/11/2026 contra o PaddleOCR em
+  # ONNX: 0,1 s e 130 MB de pico por miniatura de 640 px, contra 0,36 s e 600 MB, e uns 55 MB na imagem contra uns 370.
+  tesseract.js: 7.0.0
+  '@tesseract.js-data/por': 1.0.0
   # As chaves de acesso (passkeys; A7, W9; D-A7-87; base §17.7): a verificação WebAuthn no servidor (MIT; Node 22+), a
   # biblioteca de referência do guia do Google e do GitHub. As duas pontas (servidor e navegador) na mesma linha 14.
   '@simplewebauthn/server': 14.0.3
@@ -95,11 +101,14 @@ catalog:
 # - @scarf/scarf: rastreador de instalação (vem do swagger-ui-dist).
 # - esbuild (12/11/2026, vem do @remotion/bundler): o script só confere o binário da plataforma, que já chega pela
 #   dependência opcional (`@esbuild/<plataforma>`) do lockfile; o build dos modelos do vídeo empacota sem ele.
+# - tesseract.js (29/11/2026, a leitura de texto do raio-x das imagens): o `postinstall` só chama o
+#   `opencollective-postinstall` (a mensagem de doação); o WebAssembly e o português já vêm nos pacotes.
 allowBuilds:
   '@swc/core': false
   protobufjs: false
   '@scarf/scarf': false
   esbuild: false
+  tesseract.js: false
 
 # Versão com menos de 1 dia não entra, nem por exceção automática: o install falha e alguém decide.
 minimumReleaseAgeStrict: true

@@ -1,6 +1,8 @@
 import {
   ContentDatesQuery,
   ContentDatesResponse,
+  ContentInstagramXrayImagesQuery,
+  ContentInstagramXrayImagesResponse,
   ContentInstagramXrayQuery,
   ContentInstagramXrayResponse,
   ContentProductsQuery,
@@ -77,5 +79,20 @@ export class ConteudoController {
   @ApiNotFoundResponse({ standardSchema: ProblemDetails })
   raioX(@Auth() auth: AuthContext, @Query({ schema: ContentInstagramXrayQuery }) query: ContentInstagramXrayQuery): Promise<ContentInstagramXrayResponse> {
     return this.conteudo.raioXDoInstagram(auth, query.brand_id);
+  }
+
+  @Get('content/instagram-xray/images')
+  @Permissao('dossie.ver')
+  @ApiOperation({
+    summary: 'O raio-x das imagens do Instagram da marca',
+    description:
+      'O raio-x das imagens por código, sem IA (plano de conteúdo, PC2, parte 1; seção 5.2 e 5.4; D-PC-7 e D-PC-32), das publicações que a leitura de "Do seu Instagram" guarda: o worker baixa a miniatura de cada uma só do endereço da Meta, calcula e descarta (a imagem e o texto lido não são guardados). `reading`: a situação (`na_fila`, `lendo`, `pronta`, `falhou` ou `sem_publicacoes`), quantas lidas, quantas falharam (com o motivo) e quantas esperam, a última leitura e a medida de cada imagem no worker (o tempo e a memória). `images`: a paleta da marca (as 5 ou 6 cores que mais se repetem, com o código e o peso), os modelos que se repetem (o mapa de cores e o lugar do texto na arte; e a mesma imagem de novo, pelo pHash), com quantos posts, a mediana do alcance e a nota, o texto na arte (com texto, mais de um terço, com preço escrito, e o alcance de cada grupo contra a conta) e, com a leitura pronta, a identidade proposta (as cores por papel e o contraste de cada par que o modelo usa, 4,5:1; só a proposta, sem confirmar). Com a função `plano_conteudo` desligada, sem a conta do Instagram ou com duas, `availability.status` diz o motivo e o resto vem nulo.',
+  })
+  @ApiOkResponse({ standardSchema: ContentInstagramXrayImagesResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  imagensDoRaioX(@Auth() auth: AuthContext, @Query({ schema: ContentInstagramXrayImagesQuery }) query: ContentInstagramXrayImagesQuery): Promise<ContentInstagramXrayImagesResponse> {
+    return this.conteudo.imagensDoRaioX(auth, query.brand_id);
   }
 }
