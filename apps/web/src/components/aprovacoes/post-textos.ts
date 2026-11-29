@@ -1,5 +1,6 @@
 import type { ActionResponse } from '@liame/contracts';
 import { ANTECEDENCIA_MINIMA_MIN, DIAS_DE_ANTECEDENCIA, ehDia, instanteNoFuso, NO_CANAL, noFuso, podeTentarDeNovo, quando, situacaoDoPost, situacaoNaTela } from '@/components/agenda/textos';
+import { ehCarrossel } from '@/components/agenda/carrossel-do-post';
 import { ehStory } from '@/components/agenda/story-do-post';
 import { ehPostComVideo, PREPARANDO, SEM_PREPARO, videoSemPreparo } from '@/components/agenda/video-do-post';
 import { type PedidoApresentado, recusaDe } from './textos';
@@ -145,6 +146,18 @@ export function postApresentado(a: AcaoDePost, agora: Date): PedidoApresentado {
       depoisDeAprovar: `O Story sai ${quandoSaiAprovado(post, agora)} e fica no ar por 24 horas.`,
     };
   }
+  // O carrossel (PC7, parte 2): o título e a frase dizem que é um carrossel, com quantas fotos.
+  if (ehCarrossel(post)) {
+    const n = post.items?.length ?? 0;
+    return {
+      titulo: `Carrossel de ${quando}`,
+      resumo: `Você vai publicar um carrossel de ${n} ${n === 1 ? 'foto' : 'fotos'} ${ondeSai(post)}, ${quando}. Ele é público e sai em nome da empresa. Se você aprovar, o Liame publica na hora marcada, com as fotos nesta ordem.`,
+      impacto: null,
+      mudancas: [],
+      desfazer: DESFAZER_DO_POST,
+      depoisDeAprovar: `O carrossel sai ${quandoSaiAprovado(post, agora)}.`,
+    };
+  }
   // O post com vídeo (P37, parte B): o título e a frase dizem que é um vídeo.
   const video = ehPostComVideo(post);
   return {
@@ -214,7 +227,7 @@ export function resultadoDoPost(a: AcaoDePost, agora: Date): ResultadoDoPost {
     case 'publicando':
       // O vídeo (P37, parte B): a Meta prepara antes de publicar.
       if (ehPostComVideo(post)) return { tom: 'espera', icone: 'clock', titulo: PREPARANDO.titulo, texto: PREPARANDO.texto };
-      return { tom: 'espera', icone: 'clock', titulo: 'Publicando…', texto: 'O Liame manda a foto e o texto para cada canal, uma vez só em cada um.' };
+      return { tom: 'espera', icone: 'clock', titulo: 'Publicando…', texto: `O Liame manda ${ehCarrossel(post) ? 'as fotos' : 'a foto'} e o texto para cada canal, uma vez só em cada um.` };
     case 'publicado':
       return {
         tom: 'ok',
@@ -222,7 +235,7 @@ export function resultadoDoPost(a: AcaoDePost, agora: Date): ResultadoDoPost {
         titulo: 'Publicado.',
         texto: ehStory(post)
           ? `Saiu exatamente ${ehPostComVideo(post) ? 'o vídeo aprovado' : 'a foto aprovada'}, e fica no ar por 24 horas. Veja abaixo em cada canal.`
-          : `Saiu exatamente ${ehPostComVideo(post) ? 'o texto, o vídeo e a capa aprovados' : 'o texto e a foto aprovados'}. Veja abaixo em cada canal.`,
+          : `Saiu exatamente ${ehPostComVideo(post) ? 'o texto, o vídeo e a capa aprovados' : ehCarrossel(post) ? 'o texto e as fotos aprovados, na ordem' : 'o texto e a foto aprovados'}. Veja abaixo em cada canal.`,
       };
     case 'em_parte':
       return { tom: 'falha', icone: 'alert', titulo: 'Saiu em parte.', texto: 'Um canal não saiu; no outro, o post está no ar. Veja abaixo o motivo.' };

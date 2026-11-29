@@ -1,6 +1,7 @@
 import { type BrandPhoto, PACKAGE_CHANNELS, POST_TEXT_LIMITS, type PostChannelResponse, type PostListResponse, type PostResponse } from '@liame/contracts';
 import { duracaoCurta, duracaoPorExtenso } from '@/components/fotos/textos';
 import type { NomeIcone } from '@/components/ui/icone';
+import { ehCarrossel } from './carrossel-do-post';
 import { ehStory, fimDoStory, storyNoAr } from './story-do-post';
 import { ehPostComVideo, ehVideoPronto, PREPARANDO } from './video-do-post';
 
@@ -127,6 +128,8 @@ export type PostNoDia = {
   duracao: string | null;
   /** O Story (P41; A6, Z13): o cartão leva a etiqueta. */
   story: boolean;
+  /** O carrossel (PC7, parte 2): quantas fotos ele leva, para a etiqueta "Carrossel · 4 fotos"; nulo fora dele. */
+  carrossel: number | null;
 };
 
 /** O que já saiu e pode ter trazido pedido pelo link: o post publicado (ou em parte) e o pacote que a pessoa publicou. */
@@ -177,13 +180,17 @@ export function telaDaAgenda(dados: PostListResponse, inicio: string, hoje: stri
     const video = midia && ehVideoPronto(midia) ? midia : null;
     // O pacote com vídeo (A6, Z10, parte 4c) também diz a duração, como o post.
     const duracao = video ? ` (${duracaoPorExtenso(video.video.duration_ms)})` : '';
+    // O carrossel (PC7, parte 2): quantas fotos, no rótulo e na etiqueta do cartão.
+    const fotosDoCarrossel = ehCarrossel(post) ? (post.items?.length ?? 0) : null;
     const nome = ehStory(post)
       ? `Story${ehPostComVideo(post) ? ` com vídeo${duracao}` : ''}`
-      : ehPostComVideo(post)
-        ? `${ehPacote(post) ? 'Pacote' : 'Post'} com vídeo${duracao}`
-        : ehPacote(post)
-          ? 'Pacote'
-          : 'Post';
+      : fotosDoCarrossel !== null
+        ? `Carrossel de ${fotosDoCarrossel} ${fotosDoCarrossel === 1 ? 'foto' : 'fotos'}`
+        : ehPostComVideo(post)
+          ? `${ehPacote(post) ? 'Pacote' : 'Post'} com vídeo${duracao}`
+          : ehPacote(post)
+            ? 'Pacote'
+            : 'Post';
     const item: PostNoDia = {
       post,
       dia,
@@ -193,6 +200,7 @@ export function telaDaAgenda(dados: PostListResponse, inicio: string, hoje: stri
       pedidos,
       duracao: video ? duracaoCurta(video.video.duration_ms) : null,
       story: ehStory(post),
+      carrossel: fotosDoCarrossel,
       rotulo: `${nome} de ${quando(dia, hora, hoje)}, ${nomes}: ${situacao.rotulo.toLowerCase()}${pedidos ? `, ${pedidos} pelo link` : ''}`,
     };
     porDia.set(dia, [...(porDia.get(dia) ?? []), item]);
@@ -426,12 +434,12 @@ export function dicaDaHora(canais: readonly string[]): string {
  * O aviso depois de mandar: o post que foi para aprovação e o pacote que ficou pronto (na hora do fuso da empresa).
  * `canais` são os que a pessoa escolheu; a resposta do servidor é o post do Liame ou, sem ele, o primeiro pacote.
  */
-export function avisoDoNovo(post: Pick<PostResponse, 'publish_at'>, canais: readonly string[], fuso: string, hoje: string): string {
+export function avisoDoNovo(post: Pick<PostResponse, 'publish_at'> & Partial<Pick<PostResponse, 'media'>>, canais: readonly string[], fuso: string, hoje: string): string {
   const { dia, hora } = noFuso(new Date(post.publish_at), fuso);
   const em = quando(dia, hora, hoje);
   const doPacote = CANAIS_DO_PACOTE.filter((c) => canais.includes(c));
   const doLiame = canais.some((c) => !ehDoPacote(c));
-  if (!doPacote.length) return `Mandado para aprovação. O post sai ${em}, depois de aprovado.`;
+  if (!doPacote.length) return `Mandado para aprovação. ${ehCarrossel(post) ? 'O carrossel' : 'O post'} sai ${em}, depois de aprovado.`;
   const de = emFrase(doPacote.map((c) => DO_CANAL[c] ?? c));
   const no = emFrase(doPacote.map((c) => NO_CANAL[c] ?? c));
   const um = doPacote.length === 1;
@@ -441,10 +449,10 @@ export function avisoDoNovo(post: Pick<PostResponse, 'publish_at'>, canais: read
 
 /**
  * A dica do texto de cada canal no novo post (o que o canal faz com o link e quem publica; na Página, o link do post).
- * `video`: o post leva o vídeo (A6, Z10), e a dica fala dele no lugar da foto.
+ * `video`: o post leva o vídeo (A6, Z10), e a dica fala dele no lugar da foto; `carrossel`: as fotos do carrossel (PC7).
  */
-export function dicaDoTexto(canal: string, postLink?: { ok: boolean; reason: string | null }, video = false): string {
-  const midia = video ? 'o vídeo' : 'a foto';
+export function dicaDoTexto(canal: string, postLink?: { ok: boolean; reason: string | null }, video = false, carrossel = false): string {
+  const midia = video ? 'o vídeo' : carrossel ? 'as fotos' : 'a foto';
   if (canal === 'instagram') return 'No Instagram, a legenda não tem link que abre: diga onde pedir (“Peça pelo link da bio”).';
   if (canal === 'tiktok') return 'No TikTok, a legenda não tem link que abre: diga onde pedir (“Peça pelo link da bio”). Quem publica é você: o Liame monta o pacote.';
   if (canal === 'youtube') return `Quem publica é você: o Liame monta o pacote com o texto e ${midia}.`;

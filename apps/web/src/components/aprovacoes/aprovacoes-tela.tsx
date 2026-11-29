@@ -1106,6 +1106,7 @@ export function AprovacoesTela() {
           return origem ? (fotos.get(origem) ?? null) : null;
         })()}
         capaFoto={post.post.cover_photo_id ? (fotos.get(post.post.cover_photo_id) ?? null) : null}
+        fotos={fotos}
         titulo={tituloDoDetalhe}
         campoCodigo={campoCodigo}
         aoVoltar={voltarParaALista}

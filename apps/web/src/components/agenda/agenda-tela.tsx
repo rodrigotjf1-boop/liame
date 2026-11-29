@@ -12,6 +12,7 @@ import { disparar } from '@/lib/disparar';
 import { formasDeConfirmar } from '@/lib/chave-de-acesso';
 import { useSessao } from '@/lib/sessao';
 import { CartaoDoPlano } from '@/components/plano-conteudo/cartao-do-plano';
+import { contagemDoCarrossel } from './carrossel-do-post';
 import { GavetaNovoPost } from './gaveta-novo-post';
 import { GavetaPacote } from './gaveta-pacote';
 import { GavetaPost } from './gaveta-post';
@@ -56,6 +57,12 @@ export function AgendaTela() {
   const [fotosLista, setFotosLista] = useState<BrandPhoto[] | null>(null);
   /** A função `videos` ligada para a empresa (A6, Z10): o novo post oferece o vídeo. */
   const [videosLigados, setVideosLigados] = useState(false);
+  /**
+   * A função `plano_conteudo` da marca, pela lista dos planos que o cartão do plano lê (PC7, parte 2): o novo post oferece
+   * o carrossel. Sem a leitura (falhou, outra marca), a opção não aparece.
+   */
+  const [planoNaMarca, setPlanoNaMarca] = useState<{ marca: string; ligado: boolean } | null>(null);
+  const saberDoPlano = useCallback((m: string, ligado: boolean) => setPlanoNaMarca({ marca: m, ligado }), []);
   const [aberto, setAberto] = useState<string | null>(null);
   const [novoAberto, setNovoAberto] = useState(false);
   // O item da pauta de onde o novo post nasce ("Fazer o post" no dia; D-A6-20); nulo: o "Novo post" do topo.
@@ -360,7 +367,18 @@ export function AgendaTela() {
         </div>
       )}
       {/* O plano de conteúdo (P47; PC5, parte 4): o cartão some com a função desligada pela Liame. */}
-      {marca && <CartaoDoPlano key={`plano-${marca}`} brandId={marca} hoje={hoje} podeOperar={podeOperar} podeAprovar={podeAprovar} podeVerMarca={podeVerMarca} reserva={titulo} />}
+      {marca && (
+        <CartaoDoPlano
+          key={`plano-${marca}`}
+          brandId={marca}
+          hoje={hoje}
+          podeOperar={podeOperar}
+          podeAprovar={podeAprovar}
+          podeVerMarca={podeVerMarca}
+          reserva={titulo}
+          aoSaberDaFuncao={saberDoPlano}
+        />
+      )}
       {corpo}
       {postAberto && carga.tipo === 'ok' && ehPacote(postAberto) && (
         <GavetaPacote
@@ -388,6 +406,7 @@ export function AgendaTela() {
           hoje={hoje}
           foto={postAberto.photo_id ? (fotos.get(postAberto.photo_id) ?? null) : null}
           capaFoto={postAberto.cover_photo_id ? (fotos.get(postAberto.cover_photo_id) ?? null) : null}
+          fotos={fotos}
           podeOperar={podeOperar}
           podeAprovar={podeAprovar}
           podeVerContas={podeVerContas}
@@ -405,6 +424,7 @@ export function AgendaTela() {
           marca={marca}
           fotos={fotosLista}
           videosLigados={videosLigados}
+          carrosselLigado={planoNaMarca?.marca === marca && planoNaMarca.ligado}
           storiesLigados={carga.dados.stories_enabled === true}
           canais={carga.dados.channels}
           postLink={carga.dados.post_link}
@@ -481,7 +501,11 @@ function Dia({
                   onClick={() => aoAbrir(p.post.id)}
                 >
                   <span className={`ag-mini${p.duracao ? ' ag-mini--video' : ''}`} aria-hidden="true">
-                    {foto ? <img src={foto.thumbnail_url} alt="" referrerPolicy="no-referrer" /> : <Icone nome={p.post.media === 'video' ? 'video' : 'image'} />}
+                    {foto ? (
+                      <img src={foto.thumbnail_url} alt="" referrerPolicy="no-referrer" />
+                    ) : (
+                      <Icone nome={p.post.media === 'video' ? 'video' : p.carrossel !== null ? 'layers' : 'image'} />
+                    )}
                     {/* P37: o vídeo diz a duração na miniatura. */}
                     {p.duracao && <span className="ag-mini-dur">{p.duracao}</span>}
                   </span>
@@ -490,6 +514,13 @@ function Dia({
                     <span className="ag-canais">
                       {/* P41: o Story leva a etiqueta. */}
                       {p.story && <span className="ag-story">Story</span>}
+                      {/* PC7, parte 2: o carrossel leva a etiqueta com quantas fotos (a capa é a miniatura). */}
+                      {p.carrossel !== null && (
+                        <span className="ag-carrossel">
+                          <Icone nome="layers" pequeno />
+                          {contagemDoCarrossel(p.carrossel)}
+                        </span>
+                      )}
                       {p.canais}
                     </span>
                   </span>

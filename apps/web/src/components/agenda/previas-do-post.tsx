@@ -3,6 +3,7 @@
 import type { BrandPhoto, PostResponse } from '@liame/contracts';
 import { useState } from 'react';
 import { Icone } from '@/components/ui/icone';
+import { ehCarrossel, fotosDoCarrossel, NOTA_DA_PAGINA, notaDoInstagram, proporcaoDoPost } from './carrossel-do-post';
 import { PreviaDoCanal } from './previa-do-canal';
 import { PreviaDoReels } from './previa-do-reels';
 import { PreviaDoStory } from './previa-do-story';
@@ -13,22 +14,77 @@ import { capaDoPost, ehPostComVideo, ehVideoPronto } from './video-do-post';
 // Como o post sai em cada canal (P19): as abas dos canais (quando são dois), a prévia do canal escolhido e as notas do
 // Instagram (o recorte que ele pede e a legenda sem link). Na gaveta do post da Agenda e no pedido em Aprovações. Quem
 // usa troca a `key` quando o post muda: a aba volta para o primeiro canal. O post com vídeo (P37, parte B; A6, Z10,
-// parte 4b) mostra o Reels, com a capa escolhida no pedido.
+// parte 4b) mostra o Reels, com a capa escolhida no pedido. O carrossel (PC7, parte 2) mostra as fotos dele: no
+// Instagram, na proporção da primeira, com os pontos; na Página, inteiras.
 
 type Props = {
-  post: Pick<PostResponse, 'channels' | 'crop_pos' | 'photo_id' | 'media' | 'cover_photo_id' | 'cover_offset_ms' | 'format'> & { link?: string | null };
+  post: Pick<PostResponse, 'channels' | 'crop_pos' | 'photo_id' | 'media' | 'cover_photo_id' | 'cover_offset_ms' | 'format' | 'items' | 'carousel_aspect'> & { link?: string | null };
   /** A foto do post (das Fotos); nula quando ela saiu das Fotos, ou a lista não pôde ser lida, ou quem vê não vê as Fotos. No post com vídeo, o vídeo. */
   foto: BrandPhoto | null;
   /** No post com vídeo, a foto escolhida como capa, quando ela está na lista das Fotos. */
   capaFoto?: BrandPhoto | null;
+  /** As Fotos da marca, para as fotos do carrossel (PC7, parte 2); sem elas, cada foto diz que não pôde ser mostrada. */
+  fotos?: ReadonlyMap<string, BrandPhoto>;
   /** O que dizer no lugar da foto que existe mas não pode ser mostrada aqui. */
   semFoto?: string;
   aoFalharImagem?: () => void;
 };
 
-export function PreviasDoPost({ post, foto, capaFoto = null, semFoto, aoFalharImagem }: Props) {
+export function PreviasDoPost({ post, foto, capaFoto = null, fotos, semFoto, aoFalharImagem }: Props) {
   const [aba, setAba] = useState(post.channels[0]?.channel ?? 'instagram');
   const canal = post.channels.find((c) => c.channel === aba) ?? post.channels[0];
+  // O carrossel (PC7, parte 2): as fotos na ordem, a proporção da primeira e as notas de cada canal.
+  if (ehCarrossel(post)) {
+    const lista = fotosDoCarrossel(post, fotos);
+    const proporcao = proporcaoDoPost(post, lista[0]?.foto ?? null);
+    const comPagina = post.channels.some((c) => c.channel === 'facebook');
+    return (
+      <>
+        {post.channels.length > 1 && (
+          <div className="seg po-canais-seg" role="group" aria-label="Ver como sai em">
+            {post.channels.map((c) => (
+              <button key={c.channel} type="button" aria-pressed={c.channel === canal?.channel} onClick={() => setAba(c.channel)}>
+                {NOME_DO_CANAL[c.channel] ?? c.channel}
+              </button>
+            ))}
+          </div>
+        )}
+        {canal && (
+          <PreviaDoCanal
+            canal={canal.channel}
+            conta={canal.account_name}
+            texto={canal.text}
+            foto={null}
+            recorte={null}
+            carrossel={{ fotos: lista, proporcao }}
+            aoFalharImagem={aoFalharImagem}
+            link={post.link ?? null}
+          />
+        )}
+        {canal?.channel === 'instagram' && (
+          <>
+            <p className="po-nota">
+              <Icone nome="layers" pequeno />
+              <span>{notaDoInstagram(proporcao, lista.length, comPagina)}</span>
+            </p>
+            <p className="po-nota">
+              <Icone nome="link" pequeno />
+              <span>No Instagram, a legenda não tem link que abre: o texto diz onde pedir (&ldquo;Peça pelo link da bio&rdquo;).</span>
+            </p>
+          </>
+        )}
+        {canal?.channel === 'facebook' && (
+          <p className="po-nota">
+            <Icone nome="layers" pequeno />
+            <span>
+              {NOTA_DA_PAGINA}
+              {post.link ? ' O link do post vai no fim do texto, com o código só deste post: o pedido por ele fica separado dos anúncios.' : ''}
+            </span>
+          </p>
+        )}
+      </>
+    );
+  }
   const comVideo = ehPostComVideo(post);
   const video = comVideo && foto && ehVideoPronto(foto) ? foto : null;
   const formato = foto && !comVideo ? formatoDaPrevia(canal?.channel ?? 'facebook', foto.width, foto.height) : 'inteira';
