@@ -47,11 +47,11 @@ export type ApproveActionRequest = z.infer<typeof ApproveActionRequest>;
 export const ACTIONS_BATCH_APPROVE_LIMIT = 50;
 
 /**
- * Aprovar vários pedidos com uma confirmação só (A6, Z11, parte 2c-2; P38, D-A6-93 e D-A6-97). Hoje, só os pedidos sobre
- * um comentário que o lote aceita: responder a um elogio, a uma marcação ou a uma pergunta, e ocultar; nunca o que é de
- * uma reclamação (uma por vez) nem o comentário de tipo ainda não decidido. Cada item leva o hash do plano que a pessoa
- * viu. Tudo ou nada: com um item que não serve, nenhum é aprovado e a confirmação não é gasta (409 `lote-recusado`, com
- * o motivo de cada item em `errors`).
+ * Aprovar vários pedidos com uma confirmação só (A6, Z11, parte 2c-2; P38, D-A6-93 e D-A6-97). Entram os pedidos sobre um
+ * comentário que o lote aceita (responder a um elogio, a uma marcação ou a uma pergunta, e ocultar; nunca o que é de uma
+ * reclamação, uma por vez, nem o comentário de tipo ainda não decidido) e, desde a PC6 (D-PC-3 e D-PC-25), a publicação
+ * das peças de um plano de conteúdo aprovado. Cada item leva o hash do plano que a pessoa viu. Tudo ou nada: com um item
+ * que não serve, nenhum é aprovado e a confirmação não é gasta (409 `lote-recusado`, com o motivo de cada item em `errors`).
  */
 export const ApproveActionsBatchRequest = z.strictObject({
   items: z

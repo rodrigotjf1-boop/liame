@@ -241,10 +241,13 @@ const TIPOS_DA_RESPOSTA_EM_LOTE: readonly string[] = ['elogio', 'marcacao', 'per
  * entra. Entram a resposta a um elogio, a uma marcação ou a uma pergunta e ocultar um comentário; a reclamação fica
  * fora (uma por vez: cada uma pede escolher o caminho), e também o comentário de tipo ainda não decidido, que pode ser
  * uma reclamação. `tipo`: o que o Liame guarda do comentário agora (indefinido quando ele não está mais guardado).
- * Função pura.
+ * Desde a PC6, parte 1 (D-PC-3 e D-PC-25), também a publicação de um post que é a peça pronta de um item de um plano de
+ * conteúdo aprovado (`pecaDoPlano`, conferido no banco por quem chama), e só ela: o post de uma pessoa ou do Social media
+ * pela pauta segue um por vez. Função pura.
  */
-export function foraDoLote(tool: string, tipo: string | null | undefined): string | null {
-  if (tool !== 'comentario_responder' && tool !== 'comentario_ocultar') return 'só a resposta a um comentário e ocultar um comentário entram no lote';
+export function foraDoLote(tool: string, tipo: string | null | undefined, pecaDoPlano = false): string | null {
+  if (tool === 'post_publicar') return pecaDoPlano ? null : 'no lote, só o post que é peça de um plano de conteúdo aprovado';
+  if (tool !== 'comentario_responder' && tool !== 'comentario_ocultar') return 'só a resposta a um comentário, ocultar um comentário e as peças de um plano de conteúdo aprovado entram no lote';
   if (tipo === undefined) return 'o comentário não está mais no Liame (apagado na rede ou fora do prazo de 90 dias)';
   if (tipo === 'reclamacao') return 'a reclamação é decidida uma por vez';
   if (tipo === null) return 'o tipo do comentário ainda não foi decidido: decida este pedido sozinho';

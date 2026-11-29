@@ -1,0 +1,538 @@
+import { randomUUID } from 'node:crypto';
+import { ContentPlanPiecesResponse } from '@liame/contracts';
+import { createDatabase, type Database } from '@liame/database';
+import { MockLanguageModelV4 } from 'ai/test';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { BudgetService } from '../../src/actions/budget.service.js';
+import { AiGateway } from '../../src/ai/gateway.js';
+import { ModelosIa } from '../../src/ai/modelos.js';
+import { currentStep, totpCode } from '../../src/auth/totp.js';
+import { loadConfig } from '../../src/config.js';
+import { diaNoFuso, instanteLocal, somarDias } from '../../src/conteudo/pecas.js';
+import { FlagService } from '../../src/flags/flag.service.js';
+import { ARMAZEM_DE_IMAGENS, type ArmazemNaMemoria } from '../../src/imagens/armazem.js';
+import { KillSwitchService } from '../../src/kill-switch/kill-switch.service.js';
+import { PostsService } from '../../src/posts/posts.service.js';
+import { ActionExecutor } from '../../src/worker/action-executor.js';
+import { PecasDaSemanaLoop } from '../../src/worker/pecas-da-semana-loop.js';
+import { PecasDaSemanaService } from '../../src/worker/pecas-da-semana.service.js';
+import { ownerQuery, resetIpRateLimits, startApi, type TestApi } from '../helpers/api.js';
+import * as ia from '../helpers/ia.js';
+import { ligarFlagDaEmpresa } from '../helpers/meta-de-mentira.js';
+import { type EmpresaComCanais, empresaComCanais, fotoGuardada } from '../helpers/posts-semeados.js';
+import { APP_URL, hasDb } from './env.js';
+
+// PC6, parte 1 (`plano-conteudo.md` §7.4 e §13; D-PC-3, D-PC-22, D-PC-24 e D-PC-25; migration 0176): as peças da semana,
+// contra o Postgres e com o modelo de IA simulado (nenhum fornecedor é chamado, a Meta não é chamada). O que se prova aqui:
+//   - a semana que começa em menos de 5 dias abre na aprovação (o lote em até 24 horas) e a seguinte só no dia do lote
+//     (5 dias antes); uma vez só;
+//   - cada peça vira o post na Agenda e o pedido em Aprovações, feito pelo Social media em nome de quem aprovou o
+//     calendário, com o mesmo prompt dos posts dele (a tarefa `social_post`); o custo vai ao plano;
+//   - a foto: o post de foto; o carrossel com as fotos do mesmo produto, e o que vira foto sem elas; o Story sem o modelo;
+//   - a "Foto a produzir": espera até a véspera do item às 14h (na semana da aprovação) e entra sozinha quando chega; a que
+//     não chega vira outra de Fotos (R4); a que não tem outra sai, com o motivo; na semana seguinte, o prazo é a véspera do
+//     lote, e a troca acontece quando o lote abre;
+//   - o lote aprovado de uma vez com o código do app (tudo ou nada: o post que não é peça barra o lote inteiro, sem gastar
+//     o código), a peça tirada (o pedido recusado) e nada publicado sem aprovação;
+//   - sem a IA, a semana espera sem chamar o modelo; as regras novas das tabelas (V119) e o post apagado (V185).
+// O relógio é fixo no dia da semana (V194): a quinta-feira que vem às 10h no fuso da loja, e a segunda depois dela.
+
+const SP = 'America/Sao_Paulo';
+const HOJE = diaNoFuso(new Date(), SP);
+const diaDaSemana = new Date(`${HOJE}T12:00:00Z`).getUTCDay();
+/** A quinta-feira que vem (de 1 a 7 dias depois de hoje): o dia em que o calendário é aprovado. */
+const QUINTA = somarDias(HOJE, (4 - diaDaSemana + 7) % 7 || 7);
+const AGORA = instanteLocal(QUINTA, '10:00', SP);
+/** A segunda-feira depois da quinta: a semana dela começa em 4 dias (abre na aprovação). */
+const SEG = somarDias(QUINTA, 4);
+const dia = (n: number) => somarDias(SEG, n);
+const as = (d: string, hora: string) => instanteLocal(d, hora, SP);
+
+// A marca do teste não tem cardápio: sem o link do post, o "link da bio" seria barrado (`link_que_nao_existe`).
+const IG = 'Bateu a fome? Sai quentinho da chapa. 🍔\nPassa aqui no Centro.';
+const FB = 'Bateu a fome? Sai quentinho da chapa.\nPassa aqui no Centro.';
+const CHAVES = ['plano_conteudo', 'ia', 'stories', 'videos'] as const;
+
+type Peca = { id: string; format: string; piece_status: string | null; piece_reason: string | null; piece_notes: string[] | null; post_id: string | null; produced_photo_id: string | null };
+
+describe.skipIf(!hasDb)('as peças da semana (PC6, parte 1)', () => {
+  let api: TestApi;
+  let database: Database;
+  let flags: FlagService;
+  let armazem: ArmazemNaMemoria;
+  let modelos: ia.ModelosDeTeste;
+  let rota: { provider: string; model: string };
+  let servico: PecasDaSemanaService;
+  let loop: PecasDaSemanaLoop;
+  let executor: ActionExecutor;
+
+  /** O que o modelo simulado escreve, pelo pedido que recebeu (a mensagem e o contexto, como texto). */
+  let responder: (pedido: string) => unknown = () => ({});
+  const simulado = new MockLanguageModelV4({
+    doGenerate: async (opcoes) => ({
+      content: [{ type: 'text' as const, text: JSON.stringify(responder(JSON.stringify(opcoes.prompt))) }],
+      finishReason: { unified: 'stop' as const, raw: undefined },
+      usage: ia.uso(1500, 200),
+      warnings: [],
+    }),
+  });
+  /** A referência que o contexto deu à foto do produto (F1, F2…), pela linha do contexto que o sistema escreve (V184). */
+  const refDo = (pedido: string, produto: string): string | null => {
+    const marca = `produto \\"${produto}\\"`;
+    const i = pedido.indexOf(marca);
+    if (i < 0) return null;
+    const antes = pedido.slice(0, i);
+    const f = antes.lastIndexOf('- F');
+    return f < 0 ? null : antes.slice(f + 2, antes.indexOf(':', f));
+  };
+  const textos = [
+    { canal: 'instagram', texto: IG },
+    { canal: 'facebook', texto: FB },
+  ];
+  const aPrimeira = () => ({ foto: 'F1', sem_foto: '', textos });
+
+  beforeAll(async () => {
+    api = await startApi();
+    await resetIpRateLimits();
+    database = createDatabase({ connectionString: APP_URL, max: 8, applicationName: 'liame-test' });
+    flags = api.app.get(FlagService);
+    armazem = api.app.get(ARMAZEM_DE_IMAGENS);
+    // O modelo de IA é o simulado: nenhum fornecedor é chamado. A rota da tarefa tem nome fixo e ninguém apaga (V76).
+    modelos = new ia.ModelosDeTeste(loadConfig());
+    api.app.get(ModelosIa).modelo = (provider, model) => modelos.modelo(provider, model);
+    rota = await ia.rotaCompartilhada(modelos, 'social_post', simulado);
+    servico = new PecasDaSemanaService(database, flags, api.app.get(AiGateway), api.app.get(PostsService));
+    loop = new PecasDaSemanaLoop(database, servico);
+    executor = new ActionExecutor(database, api.app.get(BudgetService), api.app.get(KillSwitchService), flags);
+  }, 120_000);
+  beforeEach(async () => {
+    responder = aPrimeira;
+    modelos.porChave.set(`${rota.provider}/${rota.model}`, simulado);
+    simulado.doGenerateCalls.length = 0;
+    await resetIpRateLimits();
+  });
+  afterAll(async () => {
+    await api?.close();
+    await database?.close();
+  });
+
+  // ---------------------------------------------------------------- ajudantes
+  const dossie = {
+    identity: { summary: 'Hamburgueria de bairro com smash feito na chapa', audience: 'Quem mora ou trabalha no Centro', differentiator: 'Pão feito na casa todo dia', since: '2019' },
+    voice: { traits: ['Direta'], rules: ['Frases curtas.'], do_example: 'Bateu a fome? O smash sai da chapa rapidinho.', dont_example: '' },
+    products: { items: ['Smash Clássico R$ 29,90'] },
+    offers: { items: [] },
+    forbidden: { items: [] },
+    competitors: { items: [] },
+    region: { area: 'Centro e Lapa', pickup: true },
+  };
+  /** Uma foto pronta, com o produto e a descrição que a empresa escreveu. */
+  async function foto(e: EmpresaComCanais, produto: string, descricao = ''): Promise<string> {
+    const f = await fotoGuardada(e, armazem, { largura: 1080, altura: 1080 });
+    await ownerQuery(`update liame.brand_photo set product = $2, description = $3 where id = $1`, [f.id, produto, descricao]);
+    return f.id;
+  }
+  /** A empresa com o Instagram e a Página, Minha marca salva e as chaves das peças ligadas. */
+  async function empresa(nome: string, chaves: ReadonlyArray<(typeof CHAVES)[number]> = CHAVES): Promise<EmpresaComCanais> {
+    const e = await empresaComCanais(api, nome);
+    await ownerQuery(`update liame.organization set timezone = $2 where id = $1`, [e.tenantId, SP]);
+    const salvo = await api.call('PUT', '/v1/brand-dossier', { cookie: e.cookie, body: { brand_id: e.brandId, base_version: 0, content: dossie } });
+    expect(salvo.status, JSON.stringify(salvo.body)).toBe(200);
+    for (const flag of chaves) await ligarFlagDaEmpresa(api, flag, e.tenantId, true);
+    return e;
+  }
+  type ItemDoTeste = { day: string; time?: string; format: 'foto' | 'carrossel' | 'reels' | 'story'; foto?: string; idea?: string };
+  /** O plano aprovado como a aprovação do calendário o deixa (PC5, parte 3a), com os itens aprovados. */
+  async function plano(e: EmpresaComCanais, itens: ItemDoTeste[], o: { de?: string; ate?: string; aprovadoEm?: Date } = {}): Promise<{ id: string; itens: string[] }> {
+    const id = randomUUID();
+    await ownerQuery(
+      `insert into liame.content_plan (id, tenant_id, brand_id, status, from_day, to_day, objective, channels, mix, content_hash, approved_by, approved_at, created_by, summary)
+       values ($1, $2, $3, 'aprovado', $4::date, $5::date, 'engajamento', '["instagram", "pagina"]'::jsonb, '{"reels": 1, "carrossel": 1, "foto": 1, "story": 1}'::jsonb,
+               $6, $7, $8::timestamptz, $7, 'Plano do teste.')`,
+      [id, e.tenantId, e.brandId, o.de ?? SEG, o.ate ?? dia(13), 'c'.repeat(64), e.userId, (o.aprovadoEm ?? new Date(AGORA.getTime() - 60_000)).toISOString()],
+    );
+    const ids: string[] = [];
+    for (const [n, i] of itens.entries()) {
+      const itemId = randomUUID();
+      ids.push(itemId);
+      const produzir = i.foto ? null : JSON.stringify({ what: 'A foto do dia', format: i.format === 'reels' ? 'video' : 'foto', due: somarDias(i.day, -1) });
+      await ownerQuery(
+        `insert into liame.content_plan_item (id, tenant_id, plan_id, position, day, time_local, format, pillar, metric, photo_id, photo_to_produce, idea, why, status, checks)
+         values ($1, $2, $3, $4, $5::date, $6::time, $7, 'produto', 'salvos', $8, $9::jsonb, $10, 'O objetivo pede salvos.', 'aprovado', '[]'::jsonb)`,
+        [itemId, e.tenantId, id, n, i.day, i.time ?? '18:00', i.format, i.foto ?? null, produzir, i.idea ?? 'O smash da casa, de perto'],
+      );
+    }
+    return { id, itens: ids };
+  }
+  const pecas = (planId: string) =>
+    ownerQuery<Peca>(
+      `select id, format, piece_status, piece_reason, piece_notes, post_id, produced_photo_id from liame.content_plan_item where plan_id = $1 order by day, time_local, position`,
+      [planId],
+    );
+  const semanas = (planId: string) =>
+    ownerQuery<{ week_start: string; first_week: boolean; status: string; ready_at: Date | null }>(
+      `select to_char(week_start, 'YYYY-MM-DD') as week_start, first_week, status, ready_at from liame.content_plan_week where plan_id = $1 order by week_start`,
+      [planId],
+    );
+  const abrir = (e: EmpresaComCanais, agora: Date) => loop.abrir(200, agora, { tenantIds: [e.tenantId] });
+  const rodar = (e: EmpresaComCanais, agora: Date) => loop.executarLote(10, { tenantIds: [e.tenantId] }, agora);
+  const pedido = async (id: string) =>
+    (await ownerQuery<{ tool: string; status: string; actor_type: string; agent_key: string | null; requested_by: string; plan_hash: string; next_attempt_at: Date | null }>(
+      `select tool, status, actor_type, agent_key, requested_by, plan_hash, next_attempt_at from liame.action_request where id = $1`,
+      [id],
+    ))[0]!;
+  const postDa = async (postId: string) =>
+    (await ownerQuery<{ media: string; format: string; photo_id: string; publish_at: Date; action_id: string }>(`select media, format, photo_id, publish_at, action_id from liame.social_post where id = $1`, [postId]))[0]!;
+  async function codigo(e: EmpresaComCanais): Promise<string> {
+    await ownerQuery(`update liame.app_user set totp_last_step = null where id = $1`, [e.userId]);
+    await ownerQuery(`delete from liame.rate_limit where key = $1`, [`segundo-fator:${e.userId}`]);
+    return totpCode(e.secret, currentStep());
+  }
+  const lote = async (e: EmpresaComCanais, planId: string, semana?: string) => {
+    const r = await api.call('GET', `/v1/content/plans/${planId}/pieces${semana ? `?week=${semana}` : ''}`, { cookie: e.cookie });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    return ContentPlanPiecesResponse.parse(r.body);
+  };
+
+  // ---------------------------------------------------------------- a semana e as peças
+
+  it('a semana que começa em menos de 5 dias abre na aprovação e o lote chega: a foto, o carrossel com as fotos do produto, o que vira foto e o Story sem o modelo; a seguinte abre no dia do lote', async () => {
+    const e = await empresa('Brasa Peças da Semana');
+    const batata = await foto(e, 'Batata Rústica', 'Porção de batata com páprica');
+    const smash = await foto(e, 'Smash Clássico', 'O smash de lado');
+    const smash2 = await foto(e, 'smash  clássico', 'O smash de cima');
+    const smash3 = await foto(e, 'Smash Clássico', 'O smash cortado');
+    const shake = await foto(e, 'Milk-shake', 'O milk-shake de morango');
+    const combo = await foto(e, 'Combo', 'O combo na bandeja');
+    // A única que nenhum item da primeira semana usa: a que a R4 deixa para a segunda.
+    const balcao = await foto(e, 'Balcão', 'O balcão no fim do dia');
+    const { id, itens } = await plano(e, [
+      { day: dia(1), format: 'foto', foto: batata, idea: 'A batata rústica da casa' },
+      { day: dia(2), format: 'carrossel', foto: smash, idea: 'O smash por todos os lados' },
+      { day: dia(3), format: 'carrossel', foto: shake, idea: 'O milk-shake de morango' },
+      { day: dia(4), time: '12:00', format: 'story', foto: combo },
+      // A semana seguinte: a "Foto a produzir" que não chega até a véspera do lote.
+      { day: dia(8), format: 'foto', idea: 'O balcão no fim do dia' },
+    ]);
+
+    // Na aprovação (quinta, 10h), só a semana que começa na segunda abre; a seguinte espera o dia do lote. Uma vez só.
+    expect(await abrir(e, AGORA)).toBe(1);
+    expect(await abrir(e, AGORA)).toBe(0);
+    expect(await semanas(id)).toMatchObject([{ week_start: SEG, first_week: true, status: 'preparando', ready_at: null }]);
+    expect((await pecas(id)).map((p) => p.piece_status)).toEqual(['esperando', 'esperando', 'esperando', 'esperando', null]);
+
+    // A vez da semana: cada peça vira o post e o pedido; o Story, sem chamar o modelo.
+    const [vez] = await rodar(e, AGORA);
+    expect(vez!.feito).toMatchObject({ status: 'preparada', chegou: true, acabou: true });
+    expect(simulado.doGenerateCalls).toHaveLength(3);
+    const [p1, p2, p3, p4, p5] = await pecas(id);
+    expect([p1, p2, p3, p4].map((p) => [p!.piece_status, p!.piece_notes])).toEqual([
+      ['pronta', null],
+      ['pronta', null],
+      ['pronta', ['virou_foto']],
+      ['pronta', null],
+    ]);
+    expect(p5).toMatchObject({ piece_status: null, post_id: null });
+
+    // A foto: o post de foto, às 18h do dia no fuso da loja, e o pedido do Social media em nome de quem aprovou.
+    const post1 = await postDa(p1!.post_id!);
+    expect(post1).toMatchObject({ media: 'foto', format: 'post', photo_id: batata });
+    expect(new Date(post1.publish_at).toISOString()).toBe(as(dia(1), '18:00').toISOString());
+    expect(await pedido(post1.action_id)).toMatchObject({ tool: 'post_publicar', status: 'aguardando_aprovacao', actor_type: 'agent', agent_key: 'social', requested_by: e.userId });
+    const canais = await ownerQuery<{ channel: string; body: string; status: string }>(`select channel, body, status from liame.social_post_channel where post_id = $1 order by channel desc`, [p1!.post_id]);
+    expect(canais).toEqual([
+      { channel: 'instagram', body: IG, status: 'aguardando' },
+      { channel: 'facebook', body: FB, status: 'aguardando' },
+    ]);
+    // O carrossel: a foto do item primeiro e as outras do mesmo produto (o produto escrito de outro jeito também conta).
+    expect(await postDa(p2!.post_id!)).toMatchObject({ media: 'carrossel', photo_id: smash });
+    const doCarrossel = await ownerQuery<{ photo_id: string }>(`select photo_id from liame.social_post_item where post_id = $1 order by position`, [p2!.post_id]);
+    expect(doCarrossel[0]!.photo_id).toBe(smash);
+    expect(doCarrossel.map((f) => f.photo_id).sort()).toEqual([smash, smash2, smash3].sort());
+    // O carrossel sem outra foto do produto saiu como foto, com o motivo anotado.
+    expect(await postDa(p3!.post_id!)).toMatchObject({ media: 'foto', photo_id: shake });
+    // O Story: a foto do item, sem texto.
+    expect(await postDa(p4!.post_id!)).toMatchObject({ format: 'story', photo_id: combo });
+    expect((await ownerQuery<{ body: string }>(`select body from liame.social_post_channel where post_id = $1`, [p4!.post_id])).map((c) => c.body)).toEqual(['', '']);
+
+    // Ao modelo: o item do plano no lugar do item da pauta, e só a foto do item (pelo produto e a descrição, nunca o arquivo).
+    const vai = JSON.stringify(simulado.doGenerateCalls[0]!.prompt);
+    expect(vai).toContain('A batata rústica da casa · Pilar: produto');
+    expect(vai).toContain('produto \\"Batata Rústica\\"');
+    expect(vai).not.toContain('Milk-shake');
+    expect(vai).not.toContain(batata);
+    // O custo das chamadas vai ao plano (D-PC-29), e a trilha diz que o lote chegou, só com as contagens.
+    const [custo] = await ownerQuery<{ ai_cost_usd_micros: string | null }>(`select ai_cost_usd_micros::text from liame.content_plan where id = $1`, [id]);
+    expect(Number(custo!.ai_cost_usd_micros)).toBeGreaterThan(0);
+    expect(await semanas(id)).toMatchObject([{ week_start: SEG, status: 'pronta' }]);
+    const [chegou] = await ownerQuery<{ after: Record<string, unknown> }>(`select "after" from liame.audit_event where tenant_id = $1 and action = 'plano_conteudo.lote_chegou'`, [e.tenantId]);
+    expect(chegou!.after).toMatchObject({ semana: SEG, prontas: 4, fora: 0, esperando_foto: 0 });
+    const prontas = await ownerQuery<{ resource_id: string }>(`select resource_id from liame.audit_event where tenant_id = $1 and action = 'plano_conteudo.peca_pronta' order by chain_seq`, [e.tenantId]);
+    expect(prontas.map((a) => a.resource_id)).toEqual(itens.slice(0, 4));
+
+    // O lote pela rota: a semana da aprovação, quando chegou, e cada peça com o pedido e o hash que vai no lote.
+    const r = await lote(e, id, SEG);
+    expect(r.weeks).toHaveLength(1);
+    expect(r.weeks[0]).toMatchObject({ start: SEG, end: dia(6), status: 'pronta', first: true, opens_at: new Date(AGORA.getTime() - 60_000).toISOString() });
+    expect(r.weeks[0]!.arrived_at).not.toBeNull();
+    expect(r.weeks[0]!.pieces.map((p) => [p.status, p.request?.status, p.post?.media])).toEqual([
+      ['pronta', 'aguardando_aprovacao', 'foto'],
+      ['pronta', 'aguardando_aprovacao', 'carrossel'],
+      ['pronta', 'aguardando_aprovacao', 'foto'],
+      ['pronta', 'aguardando_aprovacao', 'foto'],
+    ]);
+    expect(r.weeks[0]!.pieces[2]!.notes).toEqual(['virou_foto']);
+    // Sem a semana, todas as do plano: a seguinte ainda a abrir, com o lote no começo do dia dele (5 dias antes).
+    const todas = await lote(e, id);
+    expect(todas.weeks.map((w) => [w.start, w.status, w.first])).toEqual([
+      [SEG, 'pronta', true],
+      [dia(7), 'a_abrir', false],
+    ]);
+    expect(todas.weeks[1]!.opens_at).toBe(as(dia(2), '00:00').toISOString());
+    expect(todas.weeks[1]!.pieces[0]).toMatchObject({ status: 'no_plano', photo_due_at: as(dia(2), '00:00').toISOString() });
+    expect((await api.call('GET', `/v1/content/plans/${id}/pieces?week=${dia(1)}`, { cookie: e.cookie })).status).toBe(404);
+
+    // No dia do lote da semana seguinte, ela abre; a "Foto a produzir" não chegou até a véspera: o Social media usa
+    // outra de Fotos, livre pela R4 (as que já estão nos posts da primeira semana não servem).
+    simulado.doGenerateCalls.length = 0;
+    const diaDoLote = as(dia(2), '00:05');
+    expect(await abrir(e, diaDoLote)).toBe(1);
+    expect((await semanas(id)).map((w) => [w.week_start, w.first_week])).toEqual([
+      [SEG, true],
+      [dia(7), false],
+    ]);
+    responder = (p) => ({ foto: refDo(p, 'Balcão'), sem_foto: '', textos });
+    await rodar(e, diaDoLote);
+    expect(simulado.doGenerateCalls).toHaveLength(1);
+    const doModelo = JSON.stringify(simulado.doGenerateCalls[0]!.prompt);
+    expect(doModelo).toContain('produto \\"Balcão\\"');
+    for (const usada of ['Batata Rústica', 'Milk-shake', 'Combo']) expect(doModelo).not.toContain(`produto \\"${usada}\\"`);
+    const depois = (await pecas(id))[4]!;
+    expect(depois).toMatchObject({ piece_status: 'pronta', piece_notes: ['outra_foto'] });
+    expect(await postDa(depois.post_id!)).toMatchObject({ media: 'foto', photo_id: balcao });
+  }, 120_000);
+
+  it('o lote aprovado de uma vez (tudo ou nada, sem gastar o código), a peça tirada e nada publicado sem aprovação; sem a IA, a semana espera sem chamar o modelo', async () => {
+    const e = await empresa(
+      'Brasa Lote',
+      CHAVES.filter((c) => c !== 'ia'),
+    );
+    const batata = await foto(e, 'Batata Rústica');
+    const smash = await foto(e, 'Smash Clássico');
+    const { id } = await plano(e, [
+      { day: dia(1), format: 'foto', foto: batata },
+      { day: dia(2), format: 'foto', foto: smash },
+    ]);
+    await abrir(e, AGORA);
+    // Sem a IA: a semana espera uma hora, sem chamar o modelo e sem contar nada.
+    expect((await rodar(e, AGORA)).map((v) => v.feito)).toEqual([{ status: 'esperando', motivo: 'ia_desligada' }]);
+    expect(simulado.doGenerateCalls).toHaveLength(0);
+    expect((await pecas(id)).map((p) => p.piece_status)).toEqual(['esperando', 'esperando']);
+    await ligarFlagDaEmpresa(api, 'ia', e.tenantId, true);
+    expect(await rodar(e, new Date(AGORA.getTime() + 30 * 60_000))).toEqual([]);
+    // No teto de gasto de IA da empresa: a primeira peça espera sem chamar o modelo, e a outra devida espera junto, até a
+    // mesma hora (a semana não volta a cada minuto pedindo à toa).
+    await ownerQuery(`insert into liame.ai_budget (tenant_id, daily_usd_micros, monthly_usd_micros, set_by, reason) values ($1, 100000, 1000000, 'testes', 'teste do teto das peças')`, [e.tenantId]);
+    await ownerQuery(
+      `insert into liame.ai_usage (id, tenant_id, workflow, task, provider, model, served_by, cost_usd_micros, outcome)
+       values (gen_random_uuid(), $1, 'teste.semente', 'teste_semente', 'teste', 'semente', 'principal', 100000, 'ok')`,
+      [e.tenantId],
+    );
+    await rodar(e, new Date(AGORA.getTime() + 61 * 60_000));
+    expect(simulado.doGenerateCalls).toHaveLength(0);
+    const noTeto = await ownerQuery<{ piece_status: string; piece_reason: string; piece_attempts: number; piece_next_at: Date }>(
+      `select piece_status, piece_reason, piece_attempts, piece_next_at from liame.content_plan_item where plan_id = $1 order by day`,
+      [id],
+    );
+    expect(noTeto.map((p) => [p.piece_status, p.piece_reason, p.piece_attempts])).toEqual([
+      ['esperando', 'ia_teto_dia', 0],
+      ['esperando', 'ia_teto_dia', 0],
+    ]);
+    expect(new Date(noTeto[1]!.piece_next_at).getTime()).toBe(new Date(noTeto[0]!.piece_next_at).getTime());
+    await ownerQuery(`delete from liame.ai_budget where tenant_id = $1`, [e.tenantId]);
+    await rodar(e, new Date(AGORA.getTime() + 3 * 3_600_000));
+    const [a, b] = (await lote(e, id, SEG)).weeks[0]!.pieces;
+    expect([a!.status, b!.status]).toEqual(['pronta', 'pronta']);
+
+    // Nada sai sem aprovação: o executor não pega o pedido que espera.
+    await executor.runCycle(20, { tenantIds: [e.tenantId] });
+    expect((await pedido(a!.request!.id)).status).toBe('aguardando_aprovacao');
+
+    // Tudo ou nada: o post de uma pessoa não é peça, e o lote inteiro volta, sem aprovar nenhum e sem gastar o código.
+    const daPessoa = await api.call('POST', '/v1/posts', {
+      cookie: e.cookie,
+      body: { brand_id: e.brandId, photo_id: batata, publish_at: as(dia(5), '12:00').toISOString(), channels: [{ channel: 'instagram', text: 'O combo da semana.' }] },
+    });
+    expect(daPessoa.status, JSON.stringify(daPessoa.body)).toBe(201);
+    const [doPost] = await ownerQuery<{ action_id: string }>(`select action_id from liame.social_post where id = $1`, [daPessoa.body.id]);
+    const deUmaPessoa = { id: doPost!.action_id, plan_hash: (await pedido(doPost!.action_id)).plan_hash };
+    const cod = await codigo(e);
+    const misturado = await api.call('POST', '/v1/actions/approve-batch', {
+      cookie: e.cookie,
+      body: { items: [{ id: a!.request!.id, plan_hash: a!.request!.plan_hash }, { id: b!.request!.id, plan_hash: b!.request!.plan_hash }, deUmaPessoa], code: cod },
+    });
+    expect(misturado.status, JSON.stringify(misturado.body)).toBe(409);
+    expect(misturado.body).toMatchObject({ code: 'lote-recusado', errors: [{ path: 'items.2', message: 'no lote, só o post que é peça de um plano de conteúdo aprovado' }] });
+    expect([(await pedido(a!.request!.id)).status, (await pedido(b!.request!.id)).status]).toEqual(['aguardando_aprovacao', 'aguardando_aprovacao']);
+
+    // Tirar uma peça é recusar o pedido dela (o caminho de sempre); depois ela não entra mais no lote.
+    const tirada = await api.call('POST', `/v1/actions/${b!.request!.id}/reject`, { cookie: e.cookie, body: { plan_hash: b!.request!.plan_hash, reason: 'Não quero esta peça' } });
+    expect(tirada.status, JSON.stringify(tirada.body)).toBe(200);
+    const comATirada = await api.call('POST', '/v1/actions/approve-batch', {
+      cookie: e.cookie,
+      body: { items: [{ id: a!.request!.id, plan_hash: a!.request!.plan_hash }, { id: b!.request!.id, plan_hash: b!.request!.plan_hash }], code: cod },
+    });
+    expect(comATirada.status).toBe(409);
+    expect(comATirada.body.errors).toEqual([{ path: 'items.1', message: 'não espera mais aprovação' }]);
+
+    // O lote com a peça que sobrou, com o MESMO código (as recusas não o gastaram): aprovada, e espera a hora dela.
+    const aprovado = await api.call('POST', '/v1/actions/approve-batch', { cookie: e.cookie, body: { items: [{ id: a!.request!.id, plan_hash: a!.request!.plan_hash }], code: cod } });
+    expect(aprovado.status, JSON.stringify(aprovado.body)).toBe(200);
+    const depois = await pedido(a!.request!.id);
+    expect(depois.status).toBe('aprovada');
+    expect(new Date(depois.next_attempt_at!).toISOString()).toBe(as(dia(1), '18:00').toISOString());
+    // Aprovada, sai só na hora marcada: o executor não publica antes.
+    await executor.runCycle(20, { tenantIds: [e.tenantId] });
+    expect((await pedido(a!.request!.id)).status).toBe('aprovada');
+    expect((await ownerQuery<{ status: string }>(`select status from liame.social_post_channel where post_id = $1`, [a!.post!.id])).map((c) => c.status)).toEqual(['aguardando', 'aguardando']);
+    // No lote, a aprovada e a tirada (o pedido recusado).
+    expect((await lote(e, id, SEG)).weeks[0]!.pieces.map((p) => p.request?.status)).toEqual(['aprovada', 'cancelada']);
+  }, 120_000);
+
+  it('a "Foto a produzir" na semana da aprovação: espera até a véspera do item às 14h e entra sozinha quando chega; a que não chega vira outra; a que não tem outra sai', async () => {
+    const e = await empresa('Brasa Foto a Produzir');
+    const batata = await foto(e, 'Batata Rústica', 'Porção de batata com páprica');
+    const smash = await foto(e, 'Smash Clássico', 'O smash de lado');
+    await foto(e, 'Refrigerante', 'A lata gelada');
+    const { id, itens } = await plano(e, [
+      { day: dia(1), format: 'foto', idea: 'Os anéis de cebola da casa' },
+      { day: dia(2), format: 'foto', idea: 'A batata que acompanha tudo' },
+      { day: dia(3), format: 'reels', idea: 'A chapa em ação' },
+      { day: dia(4), format: 'foto', idea: 'A pizza da casa' },
+      { day: dia(5), format: 'foto', foto: smash, idea: 'O smash de lado' },
+    ]);
+    await abrir(e, AGORA);
+    await rodar(e, AGORA);
+    // As quatro esperam a foto, cada uma até a véspera dela às 14h; a do item com foto já está pronta.
+    expect((await pecas(id)).map((p) => [p.piece_status, p.piece_reason])).toEqual([
+      ['esperando_foto', 'foto_a_produzir'],
+      ['esperando_foto', 'foto_a_produzir'],
+      ['esperando_foto', 'video_a_produzir'],
+      ['esperando_foto', 'foto_a_produzir'],
+      ['pronta', null],
+    ]);
+    expect(simulado.doGenerateCalls).toHaveLength(1);
+    const aberto = (await lote(e, id, SEG)).weeks[0]!;
+    expect(aberto.pieces[0]!.photo_due_at).toBe(as(SEG, '14:00').toISOString());
+    expect(aberto.pieces[2]!.photo_due_at).toBe(as(dia(2), '14:00').toISOString());
+    // O lote chegou: nada mais sendo preparado, fora o que espera a foto.
+    expect(aberto.arrived_at).not.toBeNull();
+    expect(aberto.status).toBe('preparando');
+
+    // A foto chega e é marcada no item (a PC3 ligará sozinha): a peça volta para a fila e entra sozinha.
+    const aneis = await foto(e, 'Anéis de cebola', 'Os anéis dourados');
+    const marcada = await api.call('POST', `/v1/content/plans/${id}/items/${itens[0]}/photo`, { cookie: e.cookie, body: { photo_id: aneis } });
+    expect(marcada.status, JSON.stringify(marcada.body)).toBe(200);
+    expect(ContentPlanPiecesResponse.parse(marcada.body).weeks[0]!.pieces[0]).toMatchObject({ status: 'esperando', produced_photo_id: aneis });
+    // As recusas da rota: o item que já tem a foto, a mídia que não serve (o Reels pede vídeo), a de outra marca.
+    const comFoto = await api.call('POST', `/v1/content/plans/${id}/items/${itens[4]}/photo`, { cookie: e.cookie, body: { photo_id: aneis } });
+    expect([comFoto.status, comFoto.body.code]).toEqual([409, 'item-com-foto']);
+    const naoServe = await api.call('POST', `/v1/content/plans/${id}/items/${itens[2]}/photo`, { cookie: e.cookie, body: { photo_id: batata } });
+    expect([naoServe.status, naoServe.body.code]).toEqual([422, 'foto-nao-serve']);
+    const deFora = await api.call('POST', `/v1/content/plans/${id}/items/${itens[1]}/photo`, { cookie: e.cookie, body: { photo_id: randomUUID() } });
+    expect([deFora.status, deFora.body.code]).toEqual([422, 'foto-fora-da-marca']);
+    simulado.doGenerateCalls.length = 0;
+    await rodar(e, new Date(AGORA.getTime() + 60_000));
+    const [p1] = await pecas(id);
+    expect(p1).toMatchObject({ piece_status: 'pronta', piece_notes: null, produced_photo_id: aneis });
+    expect(await postDa(p1!.post_id!)).toMatchObject({ photo_id: aneis });
+    expect(simulado.doGenerateCalls).toHaveLength(1);
+    const deNovo = await api.call('POST', `/v1/content/plans/${id}/items/${itens[0]}/photo`, { cookie: e.cookie, body: { photo_id: aneis } });
+    expect([deNovo.status, deNovo.body.code]).toEqual([409, 'peca-ja-feita']);
+
+    // A que não chega até a véspera às 14h: o Social media escolhe outra de Fotos que sirva (as do mesmo produto primeiro).
+    responder = (p) => ({ foto: refDo(p, 'Batata Rústica'), sem_foto: '', textos });
+    await rodar(e, as(dia(1), '14:01'));
+    const p2 = (await pecas(id))[1]!;
+    expect(p2).toMatchObject({ piece_status: 'pronta', piece_notes: ['outra_foto'] });
+    expect(await postDa(p2.post_id!)).toMatchObject({ photo_id: batata });
+
+    // As que não têm outra: o Reels sem vídeo em Fotos sai sem chamar o modelo; a foto que o Social media diz que nenhuma
+    // serve também sai, com o motivo. A semana acaba.
+    responder = (p) => (p.includes('A pizza da casa') ? { foto: null, sem_foto: 'Nenhuma das Fotos mostra pizza.', textos: [] } : aPrimeira());
+    simulado.doGenerateCalls.length = 0;
+    await rodar(e, as(dia(3), '14:01'));
+    const [, , p3, p4] = await pecas(id);
+    expect([p3, p4].map((p) => [p!.piece_status, p!.piece_reason, p!.post_id])).toEqual([
+      ['fora', 'sem_video_que_sirva', null],
+      ['fora', 'sem_foto_que_sirva', null],
+    ]);
+    expect(simulado.doGenerateCalls).toHaveLength(1);
+    // A pizza: as fotos já usadas a menos de 21 dias (a batata, os anéis e o smash do item de sábado) não foram ao modelo;
+    // só a que está livre pela R4.
+    const vai = JSON.stringify(simulado.doGenerateCalls[0]!.prompt);
+    expect(vai).toContain('A pizza da casa');
+    expect(vai).toContain('produto \\"Refrigerante\\"');
+    for (const usada of ['Batata Rústica', 'Anéis de cebola', 'Smash Clássico']) expect(vai).not.toContain(`produto \\"${usada}\\"`);
+    expect(await semanas(id)).toMatchObject([{ week_start: SEG, status: 'pronta' }]);
+    const fora = await ownerQuery<{ after: Record<string, unknown> }>(`select "after" from liame.audit_event where tenant_id = $1 and action = 'plano_conteudo.peca_fora' order by chain_seq`, [e.tenantId]);
+    expect(fora.map((f) => f.after.reason)).toEqual(['sem_video_que_sirva', 'sem_foto_que_sirva']);
+  }, 120_000);
+
+  it('V119 e V185: as regras da vez de cada semana e da peça de cada item; o post apagado não trava o item', async () => {
+    const e = await empresa('Brasa Regras das Peças', []);
+    const batata = await foto(e, 'Batata Rústica');
+    const { id, itens } = await plano(e, [{ day: dia(1), format: 'foto', foto: batata }]);
+    const semana = (c: { week?: string; status?: string; reason?: string | null; attempts?: number; finished?: boolean }) =>
+      ownerQuery(
+        `insert into liame.content_plan_week (id, tenant_id, plan_id, week_start, status, reason, attempts, finished_at)
+         values (gen_random_uuid(), $1, $2, $3::date, $4, $5, $6, case when $7::boolean then now() end) returning id`,
+        [e.tenantId, id, c.week ?? SEG, c.status ?? 'preparando', c.reason ?? null, c.attempts ?? 0, c.finished ?? false],
+      );
+    // O que passa: a que prepara, sem fim; a pronta, com o fim.
+    expect(await semana({})).toHaveLength(1);
+    await expect(semana({})).rejects.toMatchObject({ code: '23505', constraint: 'content_plan_week_semana' });
+    expect(await semana({ week: dia(7), status: 'pronta', finished: true })).toHaveLength(1);
+    // O que não passa, cada uma pela restrição dela.
+    await expect(semana({ week: dia(15) })).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_week_segunda' });
+    await expect(semana({ week: dia(14), status: 'lida', finished: true })).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_week_situacao' });
+    await expect(semana({ week: dia(14), reason: 'Sem Canal' })).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_week_motivo' });
+    await expect(semana({ week: dia(14), attempts: -1 })).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_week_tentativas' });
+    await expect(semana({ week: dia(14), finished: true })).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_week_fim' });
+    await expect(semana({ week: dia(14), status: 'descartada' })).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_week_fim' });
+
+    const item = itens[0]!;
+    const mudar = (set: string, params: unknown[] = []) => ownerQuery(`update liame.content_plan_item set ${set} where id = $1 returning id`, [item, ...params]);
+    // O que passa: esperando sem fim; pronta com fim; as notas em código; a foto que chegou com a hora.
+    expect(await mudar(`piece_status = 'esperando', piece_reason = 'foto_a_produzir', piece_attempts = 2`)).toHaveLength(1);
+    expect(await mudar(`piece_status = 'pronta', piece_done_at = now(), piece_notes = '{outra_foto,virou_foto}'`)).toHaveLength(1);
+    expect(await mudar(`produced_photo_id = $2, produced_at = now()`, [batata])).toHaveLength(1);
+    await expect(mudar(`piece_status = 'lida', piece_done_at = null`)).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_item_peca_situacao' });
+    await expect(mudar(`piece_reason = 'Outra Foto'`)).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_item_peca_motivo' });
+    await expect(mudar(`piece_notes = '{Outra}'`)).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_item_peca_notas' });
+    await expect(mudar(`piece_attempts = 21`)).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_item_peca_tentativas' });
+    await expect(mudar(`piece_done_at = null`)).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_item_peca_fim' });
+    await expect(mudar(`piece_status = 'esperando'`)).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_item_peca_fim' });
+    await expect(mudar(`piece_status = null`)).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_item_peca_fim' });
+    await expect(mudar(`produced_at = null`)).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_item_foto_produzida' });
+
+    // O post é só da peça pronta, um item por post; apagar o post (o caminho do expurgo) deixa o item válido (V185).
+    await ligarFlagDaEmpresa(api, 'social_write', e.tenantId, true);
+    const post = await api.call('POST', '/v1/posts', {
+      cookie: e.cookie,
+      body: { brand_id: e.brandId, photo_id: batata, publish_at: as(dia(5), '12:00').toISOString(), channels: [{ channel: 'instagram', text: 'A batata da semana.' }] },
+    });
+    expect(post.status, JSON.stringify(post.body)).toBe(201);
+    expect(await mudar(`post_id = $2`, [post.body.id])).toHaveLength(1);
+    await expect(mudar(`piece_status = 'esperando', piece_done_at = null`)).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_item_peca_post' });
+    const outro = (await plano(e, [{ day: dia(2), format: 'foto', foto: batata }])).itens[0]!;
+    await expect(
+      ownerQuery(`update liame.content_plan_item set piece_status = 'pronta', piece_done_at = now(), post_id = $2 where id = $1`, [outro, post.body.id]),
+    ).rejects.toMatchObject({ code: '23505', constraint: 'uq_content_plan_item_post' });
+    await ownerQuery(`delete from liame.social_post where id = $1`, [post.body.id]);
+    expect((await ownerQuery<{ piece_status: string; post_id: string | null }>(`select piece_status, post_id from liame.content_plan_item where id = $1`, [item]))[0]).toEqual({
+      piece_status: 'pronta',
+      post_id: null,
+    });
+  }, 120_000);
+});

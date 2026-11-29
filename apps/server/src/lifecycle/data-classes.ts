@@ -224,6 +224,9 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   video_cut_request: { class: 'PERSONAL', retention: 'com a marca (quem pediu fica ligado ao pedido; os quadros saem do armazém no fim do pedido)' },
   content_plan: { class: 'PERSONAL', retention: 'com a marca (quem pediu e quem aprovou ficam ligados ao plano)' },
   content_plan_item: { class: 'INTERNAL', retention: 'com o plano' },
+  // A vez de cada semana do plano de conteúdo (PC6, parte 1; migration 0176): a semana, a situação, a fila e quando o
+  // lote chegou. Nenhum texto nem pessoa: o texto da peça fica no post.
+  content_plan_week: { class: 'INTERNAL', retention: 'com o plano' },
   // O pedido de mensagem (A5, Y5): o retrato do que o Liame montou no RegemCast antes de pedir a aprovação (o texto do
   // modelo, escrito pela loja; o nome e a regra do público; contagens; a janela; a regra do cupom) e quem propôs.
   // Nenhum telefone, nome de contato ou conteúdo de conversa: os contatos ficam no RegemCast.

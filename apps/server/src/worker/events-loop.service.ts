@@ -51,6 +51,7 @@ import { RotinaDoCrmLoop } from './rotina-do-crm-loop.js';
 import { SincronizacaoLoop } from './sincronizacao-loop.js';
 import { SombraLoop } from './sombra-loop.js';
 import { PostsSugeridosLoop } from './posts-sugeridos-loop.js';
+import { PecasDaSemanaLoop } from './pecas-da-semana-loop.js';
 import { SugestoesDeRespostaLoop } from './sugestoes-de-resposta-loop.js';
 import { PedidosDosComentariosLoop } from './pedidos-dos-comentarios-loop.js';
 import { TiposDosComentariosLoop } from './tipos-dos-comentarios-loop.js';
@@ -122,6 +123,7 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
     private readonly tiposDosComentarios: TiposDosComentariosLoop,
     private readonly sugestoes: SugestoesDeRespostaLoop,
     private readonly postsSugeridos: PostsSugeridosLoop,
+    private readonly pecasDaSemana: PecasDaSemanaLoop,
     private readonly assinaturas: AssinaturasLoop,
     private readonly avisosDeAtraso: AvisosDeAtrasoService,
     private readonly avisosDoApagamento: AvisosDoApagamentoService,
@@ -285,6 +287,11 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
       // Quem espera a vez (a IA desligada, sem rede, sem Fotos, o limite) volta em uma hora.
       this.loop('posts-sugeridos-abrir', 200, 3_600_000, (n) => this.postsSugeridos.abrir(n)),
       this.loop('posts-sugeridos', 3, 60_000, async (n) => (await this.postsSugeridos.executarLote(n)).length),
+      // As peças da semana (PC6, parte 1; D-PC-24 e D-PC-25): de 10 em 10 minutos, a vez da semana cujo lote chegou a hora
+      // abre (a que começa em menos de 5 dias, logo depois de aprovar o calendário: o lote em até 24 horas); a fila é
+      // olhada a cada minuto. Quem espera (a IA desligada, sem rede, a foto a produzir) volta na hora dela.
+      this.loop('pecas-da-semana-abrir', 200, 600_000, (n) => this.pecasDaSemana.abrir(n)),
+      this.loop('pecas-da-semana', 2, 60_000, async (n) => (await this.pecasDaSemana.executarLote(n)).length),
       // Plano e cobrança (A7, W1): cada assinatura passa uma vez por dia, no começo do dia da empresa; a fila é olhada
       // de 5 em 5 minutos. Com a função `cobranca` desligada, a assinatura espera parada.
       this.loop('assinaturas', 20, 300_000, async (n) => (await this.assinaturas.executarLote(n)).length),

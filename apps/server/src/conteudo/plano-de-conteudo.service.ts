@@ -5,8 +5,12 @@ import {
   type ContentPlan,
   type ContentPlanDetailResponse,
   type ContentPlanItem,
+  type ContentPlanPiece,
+  type ContentPlanPiecesResponse,
   type ContentPlansResponse,
+  type ContentPlanWeek,
   type CreateContentPlanRequest,
+  type MarkContentPlanItemPhotoRequest,
   type SwapContentPlanItemRequest,
 } from '@liame/contracts';
 import { uuidv7 } from '@liame/database';
@@ -14,11 +18,12 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { TROCAS_POR_PLANO } from '../ai/estrategista/conteudo.js';
 import { canonicalJson, sha256 } from '../audit/audit.js';
-import { type AuthContext, currentTx } from '../context/request-context.js';
+import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
 import { diaNoFuso } from '../results/fora-do-normal.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from './conteudo.service.js';
+import { aberturaDoLote, midiaServe, PECA_ACABOU, prazoDaFotoDaPeca, type SituacaoDaPeca, segundaDaSemana, semanasDoPlano, somarDias } from './pecas.js';
 import { diasEntre } from './regras.js';
 
 // O plano de conteúdo (PC5, partes 1 e 3): o pedido do plano, a lista, o detalhe, a aprovação do calendário com um clique
@@ -314,5 +319,161 @@ export class PlanoDeConteudoService {
        where id = ${itemId} and plan_id = ${id}`);
     await tx.execute(sql`update liame.content_plan set updated_at = ${quando}::timestamptz where id = ${id}`);
     return this.detalhe(auth, id);
+  }
+
+  // ---------------------------------------------------------------- PC6, parte 1: as peças da semana
+
+  /**
+   * As peças do plano por semana (D-PC-25), de segunda a domingo no fuso da loja: a situação da vez de cada semana, quando
+   * o lote abre e quando chegou, e cada item aprovado com a peça (a situação, o porquê, o prazo da "Foto a produzir", o
+   * post e o pedido em Aprovações com o hash do plano, que vai no lote). Com `semana` (uma segunda-feira do plano), só ela.
+   */
+  async pecas(_auth: AuthContext, id: string, semana?: string, agora = new Date()): Promise<ContentPlanPiecesResponse> {
+    const tx = currentTx();
+    const plano = (
+      await tx.execute<{ status: string; from_day: string; to_day: string; approved_at: Date | string | null; fuso: string }>(sql`
+        select p.status, to_char(p.from_day, 'YYYY-MM-DD') as from_day, to_char(p.to_day, 'YYYY-MM-DD') as to_day, p.approved_at,
+               coalesce((select u.timezone from liame.unit u where u.id = p.unit_id),
+                        (select u.timezone from liame.unit u where u.brand_id = p.brand_id order by u.created_at, u.id limit 1),
+                        'America/Sao_Paulo') as fuso
+          from liame.content_plan p where p.id = ${id}`)
+    ).rows[0];
+    if (!plano) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Plano não encontrado nesta empresa.');
+    const todas = semanasDoPlano(plano.from_day, plano.to_day);
+    if (semana !== undefined && !todas.includes(semana)) throw problema(404, 'semana-fora-do-plano', 'Semana fora do plano', 'Escolha a segunda-feira de uma semana do plano.');
+    const semanas = semana === undefined ? todas : [semana];
+    const vezes = new Map(
+      (
+        await tx.execute<{ week_start: string; status: string; first_week: boolean; ready_at: Date | string | null }>(sql`
+          select to_char(week_start, 'YYYY-MM-DD') as week_start, status, first_week, ready_at from liame.content_plan_week where plan_id = ${id}`)
+      ).rows.map((w) => [w.week_start, w]),
+    );
+    type LinhaDaPeca = {
+      item_id: string;
+      day: string;
+      time: string;
+      format: string;
+      idea: string;
+      piece_status: SituacaoDaPeca | null;
+      piece_reason: string | null;
+      piece_notes: string[] | null;
+      piece_next_at: Date | string | null;
+      produced_photo_id: string | null;
+      media_kind: string | null;
+      post_id: string | null;
+      post_media: string | null;
+      post_format: string | null;
+      post_photo_id: string | null;
+      publish_at: Date | string | null;
+      request_id: string | null;
+      request_status: string | null;
+      plan_hash: string | null;
+    };
+    // A mídia do item conta só pronta e não apagada: sem ela (ou sem servir ao formato), o item espera a foto a produzir.
+    const linhas = (
+      await tx.execute<LinhaDaPeca>(sql`
+        select i.id as item_id, to_char(i.day, 'YYYY-MM-DD') as day, to_char(i.time_local, 'HH24:MI') as time, i.format, i.idea,
+               i.piece_status, i.piece_reason, i.piece_notes, i.piece_next_at, i.produced_photo_id,
+               (select f.kind from liame.brand_photo f where f.id = i.photo_id and f.status = 'pronta' and f.removed_at is null) as media_kind,
+               p.id as post_id, p.media as post_media, p.format as post_format, p.photo_id as post_photo_id, p.publish_at,
+               a.id as request_id, a.status as request_status, a.plan_hash
+          from liame.content_plan_item i
+          left join liame.social_post p on p.id = i.post_id
+          left join liame.action_request a on a.id = p.action_id
+         where i.plan_id = ${id} and i.status = 'aprovado'
+         order by i.day, i.time_local, i.position, i.id
+         limit 200`)
+    ).rows;
+    const aprovadoEm = plano.approved_at ? new Date(plano.approved_at) : null;
+    const instante = (x: Date | string | null): string | null => (x ? new Date(x).toISOString() : null);
+    const semanasDaResposta: ContentPlanWeek[] = semanas.map((s) => {
+      const vez = vezes.get(s);
+      const abertura = aprovadoEm ? aberturaDoLote(s, aprovadoEm, plano.fuso) : null;
+      const primeira = vez?.first_week ?? abertura?.primeira ?? false;
+      const fim = somarDias(s, 6);
+      const pecas: ContentPlanPiece[] = linhas
+        .filter((l) => l.day >= s && l.day <= fim)
+        .map((l) => {
+          const acabou = l.piece_status !== null && PECA_ACABOU.includes(l.piece_status);
+          const temMidia = midiaServe(l.format, l.media_kind) || l.produced_photo_id !== null;
+          const prazo =
+            l.piece_status === 'esperando_foto'
+              ? instante(l.piece_next_at)
+              : !acabou && !temMidia && aprovadoEm
+                ? prazoDaFotoDaPeca(l.day, s, primeira, plano.fuso).toISOString()
+                : null;
+          return {
+            item_id: l.item_id,
+            day: l.day,
+            time: l.time,
+            format: l.format,
+            idea: l.idea,
+            status: l.piece_status ?? 'no_plano',
+            reason: l.piece_reason,
+            notes: l.piece_notes ?? [],
+            photo_due_at: prazo,
+            produced_photo_id: l.produced_photo_id,
+            post: l.post_id ? { id: l.post_id, media: l.post_media ?? 'foto', format: l.post_format ?? 'post', photo_id: l.post_photo_id, publish_at: instante(l.publish_at) ?? '' } : null,
+            request: l.request_id ? { id: l.request_id, status: l.request_status ?? 'desconhecida', plan_hash: l.plan_hash } : null,
+          };
+        });
+      return {
+        start: s,
+        end: fim,
+        status: vez?.status ?? 'a_abrir',
+        first: primeira,
+        opens_at: abertura ? abertura.abre.toISOString() : null,
+        arrived_at: instante(vez?.ready_at ?? null),
+        pieces: pecas,
+      };
+    });
+    return { plan_id: id, plan_status: plano.status, weeks: semanasDaResposta, generated_at: agora.toISOString() };
+  }
+
+  /**
+   * A foto de Fotos que chegou para a "Foto a produzir" de um item do calendário aprovado (D-PC-24; a PC3 ligará sozinha).
+   * Só no item cuja mídia falta (ou não serve ao formato: o Reels pede um vídeo) e cuja peça ainda não acabou. Na peça que
+   * esperava a foto, ela volta para a fila da semana na hora, e entra no lote depois, sozinha (D-PC-25). O calendário
+   * aprovado não muda: a foto fica à parte, fora do hash da aprovação.
+   */
+  async marcarFoto(auth: AuthContext, id: string, itemId: string, body: MarkContentPlanItemPhotoRequest, agora = new Date()): Promise<ContentPlanPiecesResponse> {
+    const tx = currentTx();
+    const atual = await this.travado(auth, id);
+    if (atual.status !== 'aprovado') throw problema(409, 'plano-nao-aprovado', 'O calendário não está aprovado', 'A foto entra nas peças do calendário aprovado.');
+    const item = (
+      await tx.execute<{ day: string; format: string; status: string; piece_status: SituacaoDaPeca | null; media_kind: string | null }>(sql`
+        select to_char(i.day, 'YYYY-MM-DD') as day, i.format, i.status, i.piece_status,
+               (select f.kind from liame.brand_photo f where f.id = i.photo_id and f.status = 'pronta' and f.removed_at is null) as media_kind
+          from liame.content_plan_item i where i.id = ${itemId} and i.plan_id = ${id} for update of i`)
+    ).rows[0];
+    if (!item) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
+    if (item.status !== 'aprovado') throw problema(409, 'item-fora', 'O item saiu', 'Este item não está no calendário aprovado.');
+    if (midiaServe(item.format, item.media_kind)) throw problema(409, 'item-com-foto', 'O item já tem a foto', 'Este item já tem a foto de Fotos escolhida no calendário.');
+    if (item.piece_status !== null && PECA_ACABOU.includes(item.piece_status)) throw problema(409, 'peca-ja-feita', 'A peça já foi feita', 'A peça deste item já foi preparada (ou o item saiu do lote): a foto não muda mais nada.');
+    const foto = (
+      await tx.execute<{ id: string; kind: string }>(sql`
+        select id, kind from liame.brand_photo where id = ${body.photo_id} and brand_id = ${atual.brand_id} and status = 'pronta' and removed_at is null`)
+    ).rows[0];
+    if (!foto) throw new AppProblem(422, 'foto-fora-da-marca', 'Foto não encontrada', 'A foto não está nas Fotos desta marca (ou ainda não terminou de chegar).', {}, [{ path: 'photo_id', message: 'Foto não encontrada nas Fotos desta marca.' }]);
+    if (!midiaServe(item.format, foto.kind)) {
+      const frase = item.format === 'reels' ? 'O Reels precisa de um vídeo de Fotos.' : 'Este item precisa de uma foto, não de um vídeo.';
+      throw new AppProblem(422, 'foto-nao-serve', 'A mídia não serve ao item', frase, {}, [{ path: 'photo_id', message: frase }]);
+    }
+    const quando = agora.toISOString();
+    await tx.execute(sql`
+      update liame.content_plan_item
+         set produced_photo_id = ${foto.id}, produced_at = ${quando}::timestamptz,
+             piece_status = case when piece_status = 'esperando_foto' then 'esperando' else piece_status end,
+             piece_reason = case when piece_status = 'esperando_foto' then null else piece_reason end,
+             piece_next_at = case when piece_status in ('esperando', 'esperando_foto') then ${quando}::timestamptz else piece_next_at end,
+             updated_at = ${quando}::timestamptz
+       where id = ${itemId} and plan_id = ${id}`);
+    // A semana que prepara olha de novo na hora: a peça que esperava a foto entra no lote depois, sozinha.
+    const semana = segundaDaSemana(item.day);
+    await tx.execute(sql`
+      update liame.content_plan_week set next_attempt_at = ${quando}::timestamptz, updated_at = ${quando}::timestamptz
+       where plan_id = ${id} and week_start = ${semana}::date and status = 'preparando'`);
+    auditDetail({ after: { item_id: itemId, photo_id: foto.id } });
+    return this.pecas(auth, id, semana, agora);
   }
 }

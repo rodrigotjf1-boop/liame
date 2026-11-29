@@ -171,7 +171,7 @@ export class ActionsController {
   @ApiOperation({
     summary: 'Aprovar vários com uma confirmação',
     description:
-      'Até 50 pedidos com a chave de acesso ou o código do app uma vez só, cada um com o hash do plano visto (A6, Z11; D-A6-93). Hoje, só os pedidos sobre um comentário que o lote aceita: responder a um elogio, a uma marcação ou a uma pergunta, e ocultar; nunca o de uma reclamação nem o de um comentário de tipo ainda não decidido. Tudo ou nada: com um item que não serve, nenhum é aprovado e a confirmação não é gasta (409 `lote-recusado`, com o motivo de cada item em `errors`, pelo caminho `items.<posição>`).',
+      'Até 50 pedidos com a chave de acesso ou o código do app uma vez só, cada um com o hash do plano visto (A6, Z11; D-A6-93). Entram os pedidos sobre um comentário que o lote aceita (responder a um elogio, a uma marcação ou a uma pergunta, e ocultar; nunca o de uma reclamação nem o de um comentário de tipo ainda não decidido) e, desde a PC6 (D-PC-3 e D-PC-25), a publicação das peças de um plano de conteúdo aprovado (as de `GET /v1/content/plans/{id}/pieces`); o post de uma pessoa ou da pauta segue um por vez. Tudo ou nada: com um item que não serve, nenhum é aprovado e a confirmação não é gasta (409 `lote-recusado`, com o motivo de cada item em `errors`, pelo caminho `items.<posição>`).',
   })
   @ApiOkResponse({ standardSchema: ActionListResponse })
   @ApiBadRequestResponse({ standardSchema: ProblemDetails })

@@ -1211,9 +1211,10 @@ export class ActionService {
   /**
    * Aprovar vários com uma confirmação só (A6, Z11, parte 2c-2; P38, D-A6-93 e D-A6-97). Tudo ou nada: cada pedido é
    * conferido como na aprovação de um (espera a aprovação, o plano é o que a pessoa viu) e pela regra do lote
-   * (`foraDoLote`, pelo tipo do comentário que o Liame guarda agora), TUDO antes da confirmação; com um item que não
-   * serve, nenhum é aprovado e a confirmação não é gasta. Os pedidos são travados em ordem de id (dois lotes com pedidos
-   * em comum não se travam um ao outro).
+   * (`foraDoLote`, pelo tipo do comentário que o Liame guarda agora e, desde a PC6, parte 1, pela peça de um plano de
+   * conteúdo aprovado: D-PC-3 e D-PC-25), TUDO antes da confirmação; com um item que não serve, nenhum é aprovado e a
+   * confirmação não é gasta. Os pedidos são travados em ordem de id (dois lotes com pedidos em comum não se travam um ao
+   * outro).
    */
   async approveBatch(auth: AuthContext, input: ApproveActionsBatchRequest): Promise<ActionResponse[]> {
     const tx = currentTx();
@@ -1223,6 +1224,7 @@ export class ActionService {
     const rows = (await tx.execute<ActionRow>(sql`select * from liame.action_request where tenant_id = ${tenantId} and id in ${ids} order by id for update`)).rows;
     const porId = new Map(rows.map((r) => [r.id, r]));
     const tipos = await this.tiposDosComentarios(tx, tenantId, rows);
+    const pecas = await this.pecasDePlanosAprovados(tx, tenantId, rows);
     const m = await tx.execute<{ role_key: string; approve_limit_micros: string | null }>(sql`
       select role_key, approve_limit_micros from liame.membership
        where tenant_id = ${tenantId} and user_id = ${auth.userId} and revoked_at is null`);
@@ -1239,7 +1241,7 @@ export class ActionService {
           ? 'não espera mais aprovação'
           : row.plan_hash !== item.plan_hash
             ? 'o pedido mudou depois que você abriu: confira o plano novo'
-            : (foraDoLote(row.tool, tipos.get(row.id)) ?? (basta(row) ? null : 'precisa também do dono: aprove este pedido sozinho'));
+            : (foraDoLote(row.tool, tipos.get(row.id), pecas.has(row.id)) ?? (basta(row) ? null : 'precisa também do dono: aprove este pedido sozinho'));
       if (motivo) errors.push({ path: `items.${i}`, message: motivo });
     });
     if (errors.length) {
@@ -1274,6 +1276,24 @@ export class ActionService {
     const [approvals, flows, ap] = [await this.approvalsOf(tx, ids), await workflowOf(tx, 'acao', ids), await this.apresentacaoDe(tx, aprovados, veVendas(auth))];
     const resposta = new Map(aprovados.map((row) => [row.id, toResponse(row, approvals, flows.get(row.id) ?? null, ap)]));
     return ids.map((id) => resposta.get(id)!);
+  }
+
+  /**
+   * Os pedidos de publicar post que são a peça pronta de um item de um plano de conteúdo aprovado (PC6, parte 1; D-PC-3 e
+   * D-PC-25): o post é o da peça (`content_plan_item.post_id`), o pedido é o de agora do post (`social_post.action_id`; o
+   * de antes de mudar a hora não conta), o item segue no calendário aprovado e o plano, `aprovado`. Os outros pedidos de
+   * post (de uma pessoa, da pauta) ficam fora do lote.
+   */
+  private async pecasDePlanosAprovados(tx: Tx, tenantId: string, rows: ActionRow[]): Promise<Set<string>> {
+    const doPost = rows.filter((r) => r.tool === 'post_publicar').map((r) => r.id);
+    if (!doPost.length) return new Set();
+    const r = await tx.execute<{ action_id: string }>(sql`
+      select p.action_id from liame.social_post p
+        join liame.content_plan_item i on i.post_id = p.id and i.tenant_id = p.tenant_id
+        join liame.content_plan c on c.id = i.plan_id and c.tenant_id = i.tenant_id
+       where p.tenant_id = ${tenantId} and p.action_id in ${doPost}
+         and i.status = 'aprovado' and i.piece_status = 'pronta' and c.status = 'aprovado'`);
+    return new Set(r.rows.map((l) => l.action_id));
   }
 
   /**

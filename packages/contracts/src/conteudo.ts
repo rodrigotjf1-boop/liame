@@ -406,3 +406,85 @@ export type ApproveContentPlanRequest = z.infer<typeof ApproveContentPlanRequest
 /** Trocar o item pela alternativa escolhida (PC5, parte 3b; D-PC-23): a posição dela na lista de `alternatives` do item. */
 export const SwapContentPlanItemRequest = z.strictObject({ alternative: z.number().int().min(0).max(2) });
 export type SwapContentPlanItemRequest = z.infer<typeof SwapContentPlanItemRequest>;
+
+// PC6, parte 1: as peças da semana (seções 7.4 e 13; D-PC-3, D-PC-22, D-PC-24 e D-PC-25). O Social media prepara a peça de
+// cada item do calendário aprovado (o post na Agenda e o pedido em Aprovações), e as peças de cada semana (de segunda a
+// domingo, no fuso da loja) chegam num lote, aprovado de uma vez com a chave de acesso ou o código do app
+// (`POST /v1/actions/approve-batch`). Tirar uma peça é recusar o pedido dela. Sob a função `plano_conteudo`.
+
+/** As peças de uma semana do plano (a segunda-feira dela) ou, sem `week`, de todas as semanas. */
+export const ContentPlanPiecesQuery = z.strictObject({ week: Dia.optional() });
+export type ContentPlanPiecesQuery = z.infer<typeof ContentPlanPiecesQuery>;
+
+const Instante = z.string().max(40);
+const ResumoDoPlano = z.string().regex(/^[0-9a-f]{64}$/);
+
+export const ContentPlanPiece = z.strictObject({
+  item_id: z.uuid(),
+  day: Dia,
+  time: z.string().regex(/^[0-9]{2}:[0-9]{2}$/),
+  /** O formato do item: `foto`, `carrossel`, `reels` ou `story`. */
+  format: Slug,
+  idea: z.string().max(600),
+  /**
+   * `no_plano` (a semana ainda não abriu), `esperando` (o Social media prepara), `esperando_foto` (a "Foto a produzir"
+   * até o prazo), `pronta` (o post na Agenda e o pedido em Aprovações), `barrada` (a conferência barrou o texto), `fora`
+   * (o item saiu do lote, com o motivo) ou `falhou` (depois das tentativas).
+   */
+  status: Slug,
+  /**
+   * O porquê, em código: na espera (`ia_desligada`, `video_preparando`…) e no fim (`hora_passou`, `sem_foto_que_sirva`,
+   * `sem_video_que_sirva`, `foto_nao_combina`, `stories_desligados`, `videos_desligados`, `plano_encerrado`…).
+   */
+  reason: Slug.nullable(),
+  /**
+   * O que mudou na peça: `outra_foto` (a foto a produzir não chegou no prazo, e a peça usa outra de Fotos) e `virou_foto`
+   * (o carrossel sem fotos bastantes do mesmo produto saiu como foto). Na barrada, os nomes do que barrou.
+   */
+  notes: z.array(Slug).max(20),
+  /** Até quando a foto a produzir pode chegar; nulo quando o item tem a mídia, ou a peça já acabou. */
+  photo_due_at: Instante.nullable(),
+  /** A foto de Fotos que chegou para a "Foto a produzir" (marcada no item). */
+  produced_photo_id: z.uuid().nullable(),
+  /** O post da peça na Agenda (na peça pronta). */
+  post: z.strictObject({ id: z.uuid(), media: Slug, format: Slug, photo_id: z.uuid().nullable(), publish_at: Instante }).nullable(),
+  /**
+   * O pedido de publicar a peça em Aprovações, com o hash do plano que vai no lote: `aguardando_aprovacao`, `aprovada`,
+   * `executando`, `concluida`, `cancelada` (a peça tirada: o pedido recusado) e as outras situações do trilho.
+   */
+  request: z.strictObject({ id: z.uuid(), status: Slug, plan_hash: ResumoDoPlano.nullable() }).nullable(),
+});
+export type ContentPlanPiece = z.infer<typeof ContentPlanPiece>;
+
+export const ContentPlanWeek = z.strictObject({
+  /** A segunda-feira e o domingo da semana, no fuso da loja. */
+  start: Dia,
+  end: Dia,
+  /**
+   * `a_abrir` (o lote ainda não chegou a hora), `preparando` (o Social media prepara, ou peças esperam a foto), `pronta`
+   * (toda peça acabou) ou `descartada` (o plano saiu de `aprovado` antes).
+   */
+  status: Slug,
+  /** A semana que começa em menos de 5 dias quando o calendário é aprovado: o lote em até 24 horas, a foto até a véspera do item às 14h. */
+  first: z.boolean(),
+  /** Quando o lote abre (com o calendário aprovado); nulo antes de o calendário ser aprovado. */
+  opens_at: Instante.nullable(),
+  /** Quando o lote chegou: nenhuma peça mais sendo preparada (as que esperam a foto entram depois, sozinhas). */
+  arrived_at: Instante.nullable(),
+  /** Os itens aprovados da semana, na ordem do dia e da hora. */
+  pieces: z.array(ContentPlanPiece).max(200),
+});
+export type ContentPlanWeek = z.infer<typeof ContentPlanWeek>;
+
+export const ContentPlanPiecesResponse = z.strictObject({
+  plan_id: z.uuid(),
+  /** A situação do plano (as peças só existem no `aprovado`). */
+  plan_status: Slug,
+  weeks: z.array(ContentPlanWeek).max(6),
+  generated_at: z.string(),
+});
+export type ContentPlanPiecesResponse = z.infer<typeof ContentPlanPiecesResponse>;
+
+/** A foto de Fotos que chegou para a "Foto a produzir" de um item (a PC3 ligará sozinha). */
+export const MarkContentPlanItemPhotoRequest = z.strictObject({ photo_id: z.uuid() });
+export type MarkContentPlanItemPhotoRequest = z.infer<typeof MarkContentPlanItemPhotoRequest>;
