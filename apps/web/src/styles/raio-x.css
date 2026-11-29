@@ -174,3 +174,103 @@
 
 /* o cartão em Minha marca */
 .rx-mk-linha { font-size: var(--text-sm); color: var(--text-muted); overflow-wrap: anywhere; }
+
+/* As imagens e a identidade visual (P48, estados 1, 2, 7, 11, 12 e 14; PC2, parte 3). A cor da marca é DADO: entra pela
+   variável da própria peça (`--c`, `--q-*`), nunca por token; o código da cor fica fora do quadrado, e o texto sobre a
+   cor da marca usa a tinta legível medida (D-PC-32). */
+
+/* a paleta da marca */
+.rx-paleta { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.rx-cor { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--sp-3); align-items: center; min-width: 0; padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-xs); }
+.rx-cor i { width: 40px; height: 40px; border-radius: 8px; background: var(--c); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent); }
+.rx-cor > span { display: grid; gap: 1px; min-width: 0; }
+.rx-cor span span { display: block; color: var(--text-muted); overflow-wrap: anywhere; }
+.rx-cor b { display: block; color: var(--text); font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
+
+/* os modelos que se repetem: as cores do grupo (dado) no lugar da miniatura, que o Liame não guarda */
+.rx-modelos { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.rx-modelo { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--sp-3) var(--sp-4); align-items: start; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.rx-modelo-cores { display: grid; grid-auto-rows: 1fr; width: 64px; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 8px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent); background: var(--surface-2); }
+.rx-modelo-cores i { display: block; background: var(--c); }
+.rx-modelo-txt { display: grid; gap: 4px; min-width: 0; font-size: var(--text-sm); }
+.rx-modelo-txt b { font-weight: 600; overflow-wrap: anywhere; }
+.rx-modelo-txt > span:not(.st):not(.rx-modelo-links) { color: var(--text-muted); overflow-wrap: anywhere; }
+.rx-modelo-links { display: flex; flex-wrap: wrap; gap: 4px var(--sp-3); }
+@container rxcard (max-width: 380px) { .rx-modelo { grid-template-columns: 44px minmax(0, 1fr); gap: var(--sp-2) var(--sp-3); } .rx-modelo-cores { width: 44px; } }
+
+/* as cores por papel */
+.rx-papeis { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.rx-papel { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--sp-2) var(--sp-3); align-items: start; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); min-width: 0; }
+.rx-papel i { width: 28px; height: 28px; border-radius: 6px; background: var(--c); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent); }
+/* texto corrido em bloco (o nome do papel e a cor na mesma linha; V154), as linhas pequenas embaixo */
+.rx-papel > span { display: block; min-width: 0; overflow-wrap: anywhere; }
+.rx-papel b { font-weight: 600; }
+.rx-papel small { display: block; color: var(--text-muted); font-size: var(--text-xs); }
+.rx-papel small.rx-cod { font-size: 11px; }
+.rx-papeis--curto { grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); }
+
+/* a prévia do modelo: o cartão de exemplo com as cores (a foto é um marcador listrado, nada gerado) */
+.rx-previas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
+@container rxcard (max-width: 400px) { .rx-previas { grid-template-columns: minmax(0, 1fr); } }
+.rx-previa { display: grid; gap: var(--sp-2); justify-items: center; align-content: start; min-width: 0; font-size: var(--text-xs); color: var(--text-muted); text-align: center; }
+.rx-previa > b { color: var(--text); font-size: var(--text-sm); font-weight: 600; }
+.rx-previa > span:not(.rx-quadro) { overflow-wrap: anywhere; }
+.rx-quadro { display: grid; grid-template-rows: 18% minmax(0, 1fr) auto; width: 100%; max-width: 220px; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 10px; border: 1px solid var(--border); background: repeating-linear-gradient(135deg, var(--bg-subtle) 0 10px, var(--surface-2) 10px 20px); color: var(--text-muted); text-align: left; }
+.rx-quadro-topo { display: block; background: var(--q-fundo); }
+.rx-quadro-foto { position: relative; display: grid; place-items: center; align-content: center; gap: 2px; min-height: 0; overflow: hidden; padding: 4px var(--sp-2) 34px; font-size: 11px; text-align: center; }
+.rx-quadro-foto .ic { width: 22px; height: 22px; }
+.rx-quadro-faixa { display: grid; gap: 2px; padding: 8px 10px 10px; background: var(--q-faixa); color: var(--q-texto); }
+.rx-quadro-faixa b { color: var(--q-texto); font-size: 13px; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
+.rx-quadro-faixa span { color: var(--q-texto); font-size: 11px; overflow-wrap: anywhere; }
+.rx-quadro-preco { position: absolute; right: 8px; bottom: 6px; padding: 3px 8px; border-radius: 6px; background: var(--q-preco); color: var(--q-preco-tinta); font-family: var(--font-mono); font-size: 12px; font-weight: 700; white-space: nowrap; }
+
+/* o contraste de cada par */
+.rx-contraste { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: var(--text-xs); }
+.rx-contraste li { display: flex; gap: 6px; align-items: flex-start; min-width: 0; }
+.rx-contraste li .ic { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.rx-contraste .rx-ok .ic { color: var(--success); }
+.rx-contraste .rx-ruim .ic { color: var(--warning); }
+.rx-contraste li > span { min-width: 0; overflow-wrap: anywhere; }
+
+/* os modelos e o estilo */
+.rx-dl { display: grid; gap: var(--sp-2); margin: 0; font-size: var(--text-sm); }
+.rx-dl > div { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: 2px var(--sp-3); align-items: baseline; }
+.rx-dl dt { color: var(--text-muted); }
+.rx-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.rx-dl-lista { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.rx-dl-lista small { display: block; color: var(--text-muted); font-size: var(--text-xs); }
+@container rxcard (max-width: 480px) { .rx-dl > div { grid-template-columns: minmax(0, 1fr); } }
+.rx-aviso { outline: none; border-radius: var(--radius); }
+.rx-aviso:focus-visible { box-shadow: var(--focus-ring); }
+.rx-aviso .faixa { margin-bottom: 0; }
+
+/* a gaveta "Corrigir a identidade visual" */
+.rx-gaveta { container: rxgaveta / inline-size; }
+.rx-g-bloco { display: grid; gap: var(--sp-3); min-width: 0; margin: 0; padding: 0; border: 0; }
+.rx-g-bloco > legend, .rx-g-bloco > h3 { padding: 0; font-size: var(--text-sm); font-weight: 600; }
+.rx-g-bloco > .campo-dica, .rx-g-bloco > .campo-erro { overflow-wrap: anywhere; }
+.rx-g-previa { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: var(--sp-3) var(--sp-4); align-items: center; }
+.rx-g-previa .rx-previas { grid-template-columns: minmax(0, 1fr); }
+.rx-g-previa .rx-quadro { max-width: 150px; }
+@container rxgaveta (max-width: 380px) { .rx-g-previa { grid-template-columns: minmax(0, 1fr); justify-items: center; } .rx-g-previa .rx-quadro { max-width: 200px; } }
+.rx-escolha { display: flex; flex-wrap: wrap; gap: 6px; }
+.rx-escolha-cor { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; cursor: pointer; }
+.rx-escolha-cor input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.rx-escolha-cor i { width: 30px; height: 30px; border-radius: 6px; background: var(--c); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }
+.rx-escolha-cor:has(input:checked) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
+.rx-escolha-cor:has(input:focus-visible) { box-shadow: var(--focus-ring); }
+.rx-g-cor { display: grid; grid-template-columns: 5.5rem minmax(0, 11rem); gap: var(--sp-3); align-items: end; }
+.rx-g-seletor { width: 100%; height: 40px; padding: 2px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
+.rx-g-seletor:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.rx-g-modelos { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.rx-g-modelo { display: grid; gap: var(--sp-2); min-width: 0; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.rx-check-modelo { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: var(--sp-2); align-items: start; font-size: var(--text-sm); }
+.rx-check-modelo input { width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--link); }
+.rx-check-modelo label { min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+.rx-check-modelo small { display: block; color: var(--text-muted); font-size: var(--text-xs); }
+.rx-g-modelo .campo { padding-left: calc(18px + var(--sp-2)); }
+.rx-gaveta textarea.input { min-height: 96px; padding: var(--sp-2) var(--sp-3); resize: vertical; line-height: 1.45; }
+.rx-gaveta textarea.rx-g-nome { min-height: 0; resize: none; overflow-wrap: anywhere; }
+
+/* a parte em Minha marca */
+.rx-mk-identidade .mk-resumo > p { color: var(--text-muted); overflow-wrap: anywhere; }

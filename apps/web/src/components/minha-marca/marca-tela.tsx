@@ -13,6 +13,7 @@ import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import { quandoComHora } from '@/lib/formato';
 import { useSessao } from '@/lib/sessao';
+import { CartaoIdentidadeVisual } from './cartao-identidade-visual';
 import { CartaoLogo } from './cartao-logo';
 import { CartaoPaginas } from './cartao-paginas';
 import { CartaoSecao } from './cartao-secao';
@@ -485,6 +486,7 @@ export function MarcaTela() {
               />
             );
           })}
+          <CartaoIdentidadeVisual brandId={dossie.brand_id} versao={versao?.version ?? 0} aoVerVersoes={versao ? () => setGaveta({ tipo: 'versoes' }) : undefined} />
         </div>
         <CartaoPaginas
           lista={listaDaMarca}

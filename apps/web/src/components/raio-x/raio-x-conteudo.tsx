@@ -1,19 +1,34 @@
 'use client';
 
-import type { ContentInstagramXrayResponse } from '@liame/contracts';
+import type { ContentInstagramXrayResponse, VisualIdentityResponse } from '@liame/contracts';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Estado } from '@/components/ui/estado';
 import { Faixa } from '@/components/ui/faixa';
 import { Icone } from '@/components/ui/icone';
+import { type CargaDaIdentidade, IdentidadeVisual } from './identidade-visual';
+import { type CargaDasImagens, ImagensDoRaioX } from './imagens-do-raio-x';
 import { NumerosDaConta } from './numeros-da-conta';
 import { type CargaDosProdutos, ProdutosParaOConteudo } from './produtos-para-o-conteudo';
 import { proximaLeitura, quandoFoiLido } from './textos';
 
-// O corpo da página Minha marca › Raio-x do Instagram (P48; PC1, parte 3), já com as respostas: a situação da função e
-// da conta (desligada, sem Instagram, duas contas), as faixas da leitura (falhou, sem a permissão de ler a lista, sem a
-// dos números), "Os números da conta" e, no fim, "Os produtos para o conteúdo" (D-PC-35). Quem não conecta contas vê
-// tudo, sem os botões que levam a Contas conectadas. Fica de fora a parte das imagens, da IA e da identidade (PC2).
+// O corpo da página Minha marca › Raio-x do Instagram (P48; PC1, parte 3, e PC2, parte 3), já com as respostas: a situação
+// da função e da conta (desligada, sem Instagram, duas contas), as faixas da leitura (falhou, sem a permissão de ler a
+// lista, sem a dos números), "Os números da conta", "As imagens" e a identidade visual (PC2) e, no fim, "Os produtos para
+// o conteúdo" (D-PC-35). Quem não conecta contas vê tudo, sem os botões que levam a Contas conectadas; quem não muda
+// Minha marca vê a identidade sem os botões. Fica de fora a descrição do estilo com IA (P48, estados 8 a 10).
+
+/** As imagens e a identidade visual (PC2, parte 3): as leituras e os retornos que a tela dá a elas. */
+export type ParteDasImagens = {
+  brandId: string;
+  imagens: CargaDasImagens;
+  identidade: CargaDaIdentidade;
+  aoTentarImagens: () => void;
+  aoTentarIdentidade: () => void;
+  aoMudarIdentidade: (r: VisualIdentityResponse) => void;
+  aoRelerIdentidade: () => void;
+  aoAvisar: (texto: string, tipo?: 'ok' | 'perigo') => void;
+};
 
 type Props = {
   r: ContentInstagramXrayResponse;
@@ -22,9 +37,11 @@ type Props = {
   podeConectar: boolean;
   agora: Date;
   aoTentarProdutos: () => void;
+  /** As imagens e a identidade visual, quando a tela as leu. */
+  parte?: ParteDasImagens;
 };
 
-export function RaioXConteudo({ r, produtos, podeConectar, agora, aoTentarProdutos }: Props) {
+export function RaioXConteudo({ r, produtos, podeConectar, agora, aoTentarProdutos, parte }: Props) {
   const s = r.availability.status;
   if (s === 'desligado_pela_liame') {
     return (
@@ -46,14 +63,22 @@ export function RaioXConteudo({ r, produtos, podeConectar, agora, aoTentarProdut
     ) : undefined;
 
   const faixas: ReactNode[] = [];
-  if (!podeConectar) {
+  // Quem muda a identidade visual é quem o servidor diz (`can_edit`: o Dono e o Administrador, P48 estado 14).
+  const podeMudarIdentidade = parte?.identidade.tipo === 'ok' ? parte.identidade.r.can_edit : true;
+  if (!podeConectar || !podeMudarIdentidade) {
     faixas.push(
       <Faixa
         key="so-ve"
         tipo="acao"
         icone={<Icone nome="eye" />}
         titulo="Você vê o raio-x, mas não muda"
-        texto="Os números são calculados pelo sistema. Conectar ou trocar o Instagram da marca fica com quem conecta as contas da empresa, em Contas conectadas."
+        texto={
+          !podeConectar && !podeMudarIdentidade
+            ? 'Os números são calculados pelo sistema. Conectar ou trocar o Instagram da marca fica com quem conecta as contas da empresa; confirmar a identidade visual, com o Dono e o Administrador.'
+            : !podeConectar
+              ? 'Os números são calculados pelo sistema. Conectar ou trocar o Instagram da marca fica com quem conecta as contas da empresa, em Contas conectadas.'
+              : 'Os números são calculados pelo sistema. Só o Dono e o Administrador confirmam e corrigem a identidade visual.'
+        }
       />,
     );
   }
@@ -129,10 +154,27 @@ export function RaioXConteudo({ r, produtos, podeConectar, agora, aoTentarProdut
     );
   }
 
+  // Sem a conta (ou com duas), as imagens não aparecem (o cartão dos números diz o que fazer), e a identidade só aparece se
+  // já houver uma confirmada ou proposta.
+  const disponivel = s === 'disponivel';
+  const identidadeComAlgo = parte?.identidade.tipo === 'ok' && (parte.identidade.r.confirmed !== null || parte.identidade.r.proposal !== null);
   return (
     <div className="rx">
       {faixas}
       {numeros}
+      {parte && disponivel && <ImagensDoRaioX carga={parte.imagens} agora={agora} aoTentarDeNovo={parte.aoTentarImagens} />}
+      {parte && (disponivel || identidadeComAlgo) && (
+        <IdentidadeVisual
+          carga={parte.identidade}
+          imagens={parte.imagens.tipo === 'ok' ? parte.imagens.r : null}
+          brandId={parte.brandId}
+          agora={agora}
+          aoMudar={parte.aoMudarIdentidade}
+          aoReler={parte.aoRelerIdentidade}
+          aoTentarDeNovo={parte.aoTentarIdentidade}
+          aoAvisar={parte.aoAvisar}
+        />
+      )}
       <ProdutosParaOConteudo carga={produtos} postsLidos={r.xray?.coverage.posts || null} podeConectar={podeConectar} agora={agora} aoTentarDeNovo={aoTentarProdutos} />
     </div>
   );
