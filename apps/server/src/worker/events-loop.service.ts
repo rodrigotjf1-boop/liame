@@ -54,6 +54,7 @@ import { PostsSugeridosLoop } from './posts-sugeridos-loop.js';
 import { PecasDaSemanaLoop } from './pecas-da-semana-loop.js';
 import { MedidasDoPlanoService } from './medidas-do-plano.service.js';
 import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
+import { ImagensDoRaioXService } from './imagens-do-raio-x.service.js';
 import { SugestoesDeRespostaLoop } from './sugestoes-de-resposta-loop.js';
 import { PedidosDosComentariosLoop } from './pedidos-dos-comentarios-loop.js';
 import { TiposDosComentariosLoop } from './tipos-dos-comentarios-loop.js';
@@ -128,6 +129,7 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
     private readonly pecasDaSemana: PecasDaSemanaLoop,
     private readonly medidasDoPlano: MedidasDoPlanoService,
     private readonly ajusteDoPlano: AjusteDoPlanoRotina,
+    private readonly imagensDoRaioX: ImagensDoRaioXService,
     private readonly assinaturas: AssinaturasLoop,
     private readonly avisosDeAtraso: AvisosDeAtrasoService,
     private readonly avisosDoApagamento: AvisosDoApagamentoService,
@@ -302,6 +304,11 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
       this.loop('medidas-do-plano-abrir', 200, 600_000, (n) => this.medidasDoPlano.abrir(n)),
       this.loop('medidas-do-plano', 10, 60_000, async (n) => (await this.medidasDoPlano.executarLote(n)).length),
       this.loop('ajuste-do-plano', 200, 600_000, (n) => this.ajusteDoPlano.executar(n)),
+      // O raio-x das imagens (PC2, parte 1; D-PC-7): de 10 em 10 minutos, as publicações que a leitura do Instagram guarda
+      // ganham a vez da leitura da imagem (a mídia que mudou volta para a fila); a fila é olhada a cada minuto, em lotes de
+      // 5 (o lote cheio emenda o seguinte). Só com a função `plano_conteudo`; sem IA; só o arquivo da miniatura da Meta.
+      this.loop('imagens-do-raio-x-abrir', 200, 600_000, (n) => this.imagensDoRaioX.abrir(n)),
+      this.loop('imagens-do-raio-x', 5, 60_000, async (n) => (await this.imagensDoRaioX.executarLote(n)).length),
       // Plano e cobrança (A7, W1): cada assinatura passa uma vez por dia, no começo do dia da empresa; a fila é olhada
       // de 5 em 5 minutos. Com a função `cobranca` desligada, a assinatura espera parada.
       this.loop('assinaturas', 20, 300_000, async (n) => (await this.assinaturas.executarLote(n)).length),

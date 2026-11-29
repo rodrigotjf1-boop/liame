@@ -111,6 +111,7 @@ import { PecasDaSemanaLoop } from './pecas-da-semana-loop.js';
 import { PecasDaSemanaService } from './pecas-da-semana.service.js';
 import { MedidasDoPlanoService } from './medidas-do-plano.service.js';
 import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
+import { ImagensDoRaioXService } from './imagens-do-raio-x.service.js';
 import { VigiaService } from './vigia.service.js';
 import { CambioService } from './cambio.service.js';
 import { EscritaDoCrmService } from './escrita-do-crm.service.js';
@@ -318,6 +319,10 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
     // às 9h no fuso da loja, que espera a aprovação de uma pessoa. Só com a função `plano_conteudo`; sem IA, sem a Meta.
     MedidasDoPlanoService,
     AjusteDoPlanoRotina,
+    // O raio-x das imagens (PC2, parte 1; D-PC-7; migration 0178): a leitura da miniatura de cada publicação do Instagram
+    // da marca, por código no worker (as cores, a impressão digital, o texto na arte e o preço escrito), sem guardar a
+    // imagem. Só com a função `plano_conteudo`; sem IA.
+    ImagensDoRaioXService,
     // Plano e cobrança (A7, W1): a vida de cada assinatura pelo relógio (a fatura do período seguinte, os dias de atraso,
     // o fim do período, o pedido sem o primeiro pagamento). Só com a função `cobranca` ligada; nada é cobrado daqui.
     AssinaturasLoop,

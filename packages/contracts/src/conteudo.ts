@@ -257,6 +257,133 @@ export const ContentInstagramXrayResponse = z.strictObject({
 });
 export type ContentInstagramXrayResponse = z.infer<typeof ContentInstagramXrayResponse>;
 
+// PC2, parte 1: o raio-x das imagens por código, no servidor (seção 5.2 e 5.4; D-PC-7 e D-PC-32; P48, estados 1, 2 e 7).
+// As miniaturas das publicações que a PC1 lê passam pelo worker, sem IA: as cores, a impressão digital, o texto na arte e
+// o preço escrito. A imagem e o texto lido não são guardados. A identidade sai só como proposta (confirmar e corrigir
+// ficam para a parte seguinte). Sob a função `plano_conteudo`.
+
+export const ContentInstagramXrayImagesQuery = z.strictObject({ brand_id: z.uuid() });
+export type ContentInstagramXrayImagesQuery = z.infer<typeof ContentInstagramXrayImagesQuery>;
+
+const Hex = z.string().regex(/^#[0-9a-f]{6}$/);
+/** O nome da cor em palavras (`preto`, `vermelho`, `mostarda`…), para a tela; o código é a fonte. */
+const NomeDaCor = z.string().max(40);
+const ParteDaArea = z.number().min(0).max(100);
+
+/** Uma cor da paleta da marca: o código, o nome, a parte média da área nos posts lidos (%) e em quantos posts ela pesa. */
+export const ContentBrandColor = z.strictObject({ hex: Hex, name: NomeDaCor, weight_pct: ParteDaArea, posts: z.number().int().min(0) });
+export type ContentBrandColor = z.infer<typeof ContentBrandColor>;
+
+/** Um grupo de posts muito parecidos: o modelo que se repete ou o mesmo post de novo. */
+export const ContentImageTemplate = z.strictObject({
+  /** `modelo` (a mesma moldura e o texto no mesmo lugar) ou `repetido` (a mesma imagem de novo). */
+  kind: Slug,
+  posts: z.number().int().min(2),
+  /** Os posts do grupo (o id da publicação no Instagram), os mais novos primeiro. */
+  media_ids: z.array(z.string().max(40)).max(300),
+  /** Três exemplos com o endereço no Instagram. */
+  examples: z.array(z.strictObject({ id: z.string().max(40), permalink: z.string().max(500).nullable() })).max(3),
+  /** A mediana do alcance dos posts do grupo com os números; nula sem eles. */
+  reach_median: z.number().nullable(),
+  with_text: z.number().int().min(0),
+  with_price: z.number().int().min(0),
+  /** Onde fica o texto: `sem_texto`, `so_texto` (cobre mais de um terço), `em_cima`, `no_meio`, `embaixo` ou `espalhado`. */
+  text_place: Slug,
+  /** As cores que mais pesam no grupo (até 3). */
+  colors: z.array(Hex).max(3),
+  /** O grupo em palavras, pelo código ("Fundo preto, texto embaixo, com preço"). */
+  description: z.string().max(200),
+  /** A nota com os números ("7 dos 9 com o preço escrito na arte."). */
+  note: z.string().max(300),
+});
+export type ContentImageTemplate = z.infer<typeof ContentImageTemplate>;
+
+/** Um papel da identidade proposta: a cor e de onde veio (`paleta` ou, sem uma cor da paleta que sirva, `padrao`). */
+const PapelDaCor = z.strictObject({ hex: Hex, name: NomeDaCor, source: Slug, weight_pct: ParteDaArea.nullable() });
+
+/** Um par de cores que o modelo usa, com o contraste medido (4,5:1, D-PC-32). */
+export const ContentColorContrast = z.strictObject({
+  /** `texto_sobre_faixa` ou `preco_sobre_destaque`. */
+  pair: Slug,
+  foreground: Hex,
+  background: Hex,
+  /** O contraste do par escolhido (uma casa). */
+  ratio: z.number().min(1).max(21),
+  passes: z.boolean(),
+  /** A tinta que o modelo usa: a escolhida, se passa; senão, a legível (o branco ou a tinta do Liame), com o contraste dela. */
+  used: Hex,
+  used_ratio: z.number().min(1).max(21),
+  /** O aviso em palavras, quando a cor escolhida não alcança 4,5:1; nulo quando passa. */
+  warning: z.string().max(300).nullable(),
+});
+export type ContentColorContrast = z.infer<typeof ContentColorContrast>;
+
+export const ContentImagesXray = z.strictObject({
+  /** Quantos posts têm a imagem lida (a base de tudo abaixo). */
+  posts: z.number().int().min(0),
+  /** A paleta da marca: as 5 ou 6 cores que mais se repetem em todos os posts lidos, agrupadas. */
+  palette: z.array(ContentBrandColor).max(6),
+  /** Os modelos que se repetem (3 posts ou mais) e as imagens repetidas (2 ou mais), os maiores primeiro. */
+  templates: z.array(ContentImageTemplate).max(10),
+  /**
+   * O texto na arte: quantos têm texto, em quantos ele cobre mais de um terço, quantos têm preço escrito e a mediana do
+   * alcance de cada grupo contra a da conta (só os posts com os números).
+   */
+  text_in_art: z.strictObject({
+    with_text: z.number().int().min(0),
+    over_third: z.number().int().min(0),
+    with_price: z.number().int().min(0),
+    reach_median_with_text: z.number().nullable(),
+    reach_median_without_text: z.number().nullable(),
+    reach_median_with_price: z.number().nullable(),
+    reach_median_account: z.number().nullable(),
+  }),
+  /**
+   * A identidade visual proposta (só a proposta, sem confirmar; D-PC-31 fica para a parte seguinte): as cores por papel
+   * (fundo, texto, destaque e preço, faixa) tiradas da paleta, o contraste de cada par que o modelo usa e os modelos que
+   * a marca já usa. Nula enquanto a leitura não terminou (P48, estado 7) ou sem cor lida.
+   */
+  identity: z
+    .strictObject({
+      status: Slug,
+      roles: z.strictObject({ background: PapelDaCor, text: PapelDaCor, highlight: PapelDaCor, band: PapelDaCor }),
+      contrast: z.array(ContentColorContrast).max(4),
+      /** Os modelos da marca (a descrição de cada um), os maiores primeiro. */
+      templates: z.array(z.string().max(200)).max(3),
+    })
+    .nullable(),
+});
+export type ContentImagesXray = z.infer<typeof ContentImagesXray>;
+
+export const ContentInstagramXrayImagesResponse = z.strictObject({
+  brand_id: z.uuid(),
+  /** Como na rota do raio-x: `disponivel`, `desligado_pela_liame`, `sem_conta` ou `duas_contas`. */
+  availability: z.strictObject({ status: Slug }),
+  /**
+   * A leitura das imagens: `situation` (`na_fila`, `lendo`, `pronta`, `falhou` ou `sem_publicacoes`), quantas
+   * publicações, quantas lidas, quantas falharam (com o motivo) e quantas esperam, a última leitura e a medida de cada
+   * imagem no worker (a mediana e o maior tempo, e a maior memória do processo). Nula fora de `disponivel`.
+   */
+  reading: z
+    .strictObject({
+      situation: Slug,
+      posts: z.number().int().min(0),
+      read: z.number().int().min(0),
+      failed: z.number().int().min(0),
+      waiting: z.number().int().min(0),
+      read_at: z.string().nullable(),
+      failures: z.array(z.strictObject({ reason: Slug, posts: z.number().int().min(1) })).max(20),
+      took_ms_median: z.number().int().min(0).nullable(),
+      took_ms_max: z.number().int().min(0).nullable(),
+      memory_mb_max: z.number().int().min(0).nullable(),
+    })
+    .nullable(),
+  /** O que sai do raio-x das imagens; nulo sem nenhuma imagem lida. */
+  images: ContentImagesXray.nullable(),
+  generated_at: z.string(),
+});
+export type ContentInstagramXrayImagesResponse = z.infer<typeof ContentInstagramXrayImagesResponse>;
+
 // PC5, parte 1: o plano de conteúdo (seção 2 e 7; P47; D-PC-4, D-PC-15 e D-PC-19 a D-PC-29). A pessoa pede um plano de
 // uma semana a 31 dias; o Estrategista monta o calendário (parte 2); a pessoa aprova o calendário com um clique (D-PC-22) e
 // as peças por semana (parte 3). Nada publica nem gasta por aqui. Sob a função `plano_conteudo`.
