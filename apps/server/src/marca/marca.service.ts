@@ -16,14 +16,20 @@ import {
   type DossierVersionSource,
   type RestoreBrandDossierRequest,
   type SaveBrandDossierRequest,
+  type SaveVisualIdentityRequest,
   type SystemProof,
   type UseBrandDossierSuggestionRequest,
+  VISUAL_IDENTITY_SECTION,
+  VisualIdentity,
+  type VisualIdentityResponse,
 } from '@liame/contracts';
 import { uuidv7 } from '@liame/database';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
+import { ConteudoService, FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
 import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
 import { AppProblem, ValidationProblem } from '../errors/problems.js';
+import { FlagService } from '../flags/flag.service.js';
 import { conferirTexto } from '../policy/texto.js';
 import { diaNoFuso, menosDias } from '../results/fora-do-normal.js';
 import { ResultsService } from '../results/results.service.js';
@@ -43,13 +49,29 @@ import {
   termosRecusados,
   textoDoDossie,
 } from './dossie.js';
+import {
+  arrumarIdentidade,
+  type CoresDosModelos,
+  coresParaOsModelos,
+  itensDaProposta,
+  itensMantidos,
+  mesmaIdentidade,
+  mesmaProposta,
+  propostaDoRaioX,
+  recusasDaIdentidade,
+  vistaDaIdentidade,
+} from './identidade-visual.js';
 import { aplicarItens, DIAS_DA_RECUSA, DIAS_DAS_VENDAS, recusados, SECOES_DO_SISTEMA, sugerirOfertas, sugerirProdutos } from './sugestoes.js';
 
 // Minha marca (A3, I8): o dossiê da marca, as versões, o teste de frase e as sugestões do sistema. Tudo na
 // transação da requisição, sob a RLS da empresa. Nenhuma versão é alterada nem apagada: salvar, voltar a uma
 // anterior e usar uma sugestão criam a versão seguinte. Duas pessoas salvando a partir da mesma versão: a
 // segunda recebe 409 e junta as mudanças na versão nova (protótipo P6).
+// A identidade visual (PC2, parte 2; D-PC-31 e D-PC-32) é uma parte a mais, com rota própria: o raio-x das imagens
+// propõe (a sugestão do sistema, refeita na leitura dela), e confirmar ou corrigir cria a versão seguinte, pelo mesmo
+// caminho (versão base, 409, mescla, auditoria). Salvar o dossiê inteiro não a muda.
 
+const logger = new Logger('marca');
 const DIA_MS = 86_400_000;
 const naoEncontrado = (detail: string) => new AppProblem(404, 'nao-encontrado', 'Não encontramos', detail);
 const versaoMudou = (atual: number) =>
@@ -68,9 +90,19 @@ type LinhaVersao = {
   user_name: string | null;
 };
 type Versao = { id: string; meta: BrandDossierVersionMeta; content: BrandDossierContent };
-type LinhaSugestao = { id: string; section: DossierSection; source: 'sistema' | 'lia' | 'pesquisador'; items: BrandDossierSuggestionItem[]; based_on_version: number; created_at: Date | string };
+/** A parte de uma sugestão: uma das nove do texto da IA ou a identidade visual (que tem a proposta à parte). */
+type ParteDaSugestao = DossierSection | typeof VISUAL_IDENTITY_SECTION;
+type LinhaSugestao = { id: string; section: ParteDaSugestao; source: 'sistema' | 'lia' | 'pesquisador'; items: BrandDossierSuggestionItem[]; based_on_version: number; created_at: Date | string };
+/** A sugestão da identidade visual: os itens (as frases) e a proposta inteira (`proposal`, uma `VisualIdentity`). */
+type LinhaDaProposta = { id: string; items: BrandDossierSuggestionItem[]; proposal: unknown; based_on_version: number; created_at: Date | string };
 
 const COLUNAS_DA_VERSAO = sql`v.id, v.version, v.source, v.restored_from, v.content, v.content_version, v.changes, v.created_at, u.id as user_id, u.name as user_name`;
+
+/** O conteúdo guardado, lido pelo contrato: a versão 1 (sem a identidade visual) abre com ela nula. */
+const conteudoDaLinha = (content: unknown): BrandDossierContent => {
+  const c = BrandDossierContent.parse(content);
+  return { ...c, visual: c.visual ?? null };
+};
 
 function versaoDaLinha(l: LinhaVersao): Versao {
   // O código lê a versão do contrato em que o dossiê foi salvo; versão mais nova que o código é erro de implantação.
@@ -85,11 +117,11 @@ function versaoDaLinha(l: LinhaVersao): Versao {
       created_at: new Date(l.created_at).toISOString(),
       changes: l.changes,
     },
-    content: BrandDossierContent.parse(l.content),
+    content: conteudoDaLinha(l.content),
   };
 }
 
-const sugestaoDaLinha = (l: LinhaSugestao): BrandDossierSuggestion => ({
+const sugestaoDaLinha = (l: LinhaSugestao & { section: DossierSection }): BrandDossierSuggestion => ({
   id: l.id,
   section: l.section,
   source: l.source,
@@ -148,9 +180,36 @@ export async function provasDoSistema(brandId: string, fuso: string, agora: Date
   return prova ? [prova] : [];
 }
 
+/**
+ * As cores que os modelos de vídeo e de carrossel usam (PC2, parte 2; D-PC-11 e D-PC-32), pela versão atual do dossiê:
+ * as confirmadas, com a tinta legível no par que não alcança 4,5:1. Sem identidade confirmada, nula: o modelo segue com
+ * as cores de hoje do Liame. A leitura única para os modelos (a parte seguinte da PC2 a usa). Roda na transação de quem
+ * chama (`currentTx`).
+ */
+export async function coresDosModelosDaMarca(brandId: string): Promise<CoresDosModelos | null> {
+  const r = await currentTx().execute<{ id: string; visual: unknown; content_version: number }>(sql`
+    select id, content->'visual' as visual, content_version from liame.brand_dossier_version where brand_id = ${brandId} order by version desc limit 1`);
+  const l = r.rows[0];
+  if (!l || l.visual === null || l.visual === undefined) return null;
+  if (l.content_version > DOSSIER_CONTENT_VERSION) {
+    logger.warn(`dossiê ${l.id}: conteúdo na versão ${l.content_version}, o código lê até a ${DOSSIER_CONTENT_VERSION}; os modelos seguem com as cores de hoje`);
+    return null;
+  }
+  const v = VisualIdentity.safeParse(l.visual);
+  if (!v.success) {
+    logger.warn(`dossiê ${l.id}: a identidade visual guardada não passa no contrato; os modelos seguem com as cores de hoje`);
+    return null;
+  }
+  return coresParaOsModelos(v.data);
+}
+
 @Injectable()
 export class MarcaService {
-  constructor(private readonly resultados: ResultsService) {}
+  constructor(
+    private readonly resultados: ResultsService,
+    private readonly conteudo: ConteudoService,
+    private readonly flags: FlagService,
+  ) {}
 
   /** O dossiê atual, com as provas do sistema, a situação de cada parte e o texto que a IA lê. */
   async dossie(auth: Pick<AuthContext, 'permissions'>, brandId: string, agora = new Date()): Promise<BrandDossierResponse> {
@@ -178,12 +237,14 @@ export class MarcaService {
   /** Salvar o dossiê: nasce a versão seguinte, com o que mudou. Sem mudança, nada nasce. */
   async salvar(auth: AuthContext, body: SaveBrandDossierRequest, agora = new Date()): Promise<BrandDossierResponse> {
     const marca = await this.marca(body.brand_id);
-    const conteudo = arrumarDossie(body.content);
-    const pessoais = camposComDadoPessoal(conteudo);
+    const arrumado = arrumarDossie(body.content);
+    const pessoais = camposComDadoPessoal(arrumado);
     if (pessoais.length) throw new ValidationProblem(pessoais);
     const atual = await this.versaoAtual(body.brand_id);
     const numero = atual?.meta.version ?? 0;
     if (body.base_version !== numero) throw versaoMudou(numero);
+    // A identidade visual não muda por aqui (tem rota própria, com a proposta e o contraste): vale a da versão atual.
+    const conteudo: BrandDossierContent = { ...arrumado, visual: atual?.content.visual ?? null };
     const recusados = termosRecusados(conteudo, atual?.content ?? null);
     if (recusados.length) throw new ValidationProblem(recusados);
     const mudou = mudancas(atual?.content ?? null, conteudo);
@@ -248,10 +309,11 @@ export class MarcaService {
     const marca = await this.marca(brandId);
     const atual = await this.versaoAtual(brandId);
     await this.atualizarSugestoes(marca, atual, await this.resultados.fusoDaMarca(brandId), agora);
-    const r = await currentTx().execute<LinhaSugestao>(sql`
+    // A proposta da identidade visual tem rota própria (`identidadeVisual`): fora desta lista, que é das nove partes.
+    const r = await currentTx().execute<LinhaSugestao & { section: DossierSection }>(sql`
       select id, section, source, items, based_on_version, created_at
         from liame.brand_dossier_suggestion
-       where brand_id = ${brandId} and status = 'pendente'
+       where brand_id = ${brandId} and status = 'pendente' and section <> ${VISUAL_IDENTITY_SECTION}
        order by source, created_at`);
     // Na ordem das partes da tela.
     const ordem = (s: DossierSection) => DOSSIER_SECTIONS.indexOf(s);
@@ -261,6 +323,9 @@ export class MarcaService {
   /** Usar os itens marcados de uma sugestão: nasce a versão seguinte, e a sugestão fica como usada. */
   async usarSugestao(auth: AuthContext, id: string, body: UseBrandDossierSuggestionRequest, agora = new Date()): Promise<BrandDossierResponse> {
     const s = await this.sugestaoPendente(id);
+    if (s.section === VISUAL_IDENTITY_SECTION) {
+      throw new AppProblem(422, 'sugestao-da-identidade-visual', 'Esta sugestão se confirma na identidade visual', 'Confirme ou corrija a proposta na parte Identidade visual de Minha marca.');
+    }
     const marca = await this.marca(s.brand_id);
     const atual = await this.versaoAtual(s.brand_id);
     const numero = atual?.meta.version ?? 0;
@@ -300,6 +365,175 @@ export class MarcaService {
          set status = 'descartada', decided_by = ${auth.userId}, decided_at = ${agora}, updated_at = now()
        where id = ${id} and status = 'pendente'`);
     auditDetail({ resourceId: id, after: { brand_id: s.brand_id, section: s.section, items: s.items.length } });
+  }
+
+  // ------------------------------------------------------------ a identidade visual (PC2, parte 2; D-PC-31 e D-PC-32)
+
+  /**
+   * A identidade visual da marca: a confirmada na versão atual (com o contraste de cada par medido), a versão em que ela
+   * foi confirmada e a proposta do raio-x das imagens que espera a conferência (refeita aqui, pelo raio-x de agora).
+   */
+  async identidadeVisual(auth: AuthContext, brandId: string, agora = new Date()): Promise<VisualIdentityResponse> {
+    const marca = await this.marca(brandId);
+    const atual = await this.versaoAtual(brandId);
+    const confirmada = atual?.content.visual ?? null;
+    const proposta = await this.propostaDaIdentidade(auth, marca, atual, agora);
+    const daProposta = proposta ? VisualIdentity.safeParse(proposta.proposal) : null;
+    return {
+      brand_id: brandId,
+      version: atual?.meta ?? null,
+      confirmed: confirmada ? vistaDaIdentidade(confirmada) : null,
+      confirmed_in: confirmada ? await this.confirmadaEm(brandId) : null,
+      proposal:
+        proposta && daProposta?.success
+          ? {
+              suggestion_id: proposta.id,
+              based_on_version: proposta.based_on_version,
+              created_at: new Date(proposta.created_at).toISOString(),
+              identity: vistaDaIdentidade(daProposta.data),
+              items: proposta.items,
+            }
+          : null,
+      can_edit: auth.permissions.has('dossie.editar'),
+      generated_at: agora.toISOString(),
+    };
+  }
+
+  /**
+   * Confirmar a identidade visual, como o raio-x propôs ou corrigida: nasce a versão seguinte do dossiê (só a identidade
+   * muda), com o que mudou e a auditoria. A partir da proposta (`suggestion_id`), ela fica como usada, com os itens que a
+   * pessoa manteve; a versão nasce `sugestao` quando a identidade é a proposta como veio. O contraste nunca barra
+   * (D-PC-32): a resposta traz cada par medido e a tinta que o modelo vai usar onde a cor não alcança 4,5:1.
+   */
+  async confirmarIdentidade(auth: AuthContext, body: SaveVisualIdentityRequest, agora = new Date()): Promise<VisualIdentityResponse> {
+    const marca = await this.marca(body.brand_id);
+    // Como as outras escritas do plano de conteúdo, a confirmação nasce desligada com a função (a leitura segue valendo).
+    if (!(await this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId: auth.tenantId, userId: auth.userId, brandId: body.brand_id })))) {
+      throw new AppProblem(409, 'funcao-desligada', 'Função desligada', 'O plano de conteúdo ainda não está ligado para esta empresa.');
+    }
+    const identidade = arrumarIdentidade(body.identity);
+    const recusas = recusasDaIdentidade(identidade);
+    if (recusas.length) throw new ValidationProblem(recusas);
+    const atual = await this.versaoAtual(body.brand_id);
+    const numero = atual?.meta.version ?? 0;
+    if (body.base_version !== numero) throw versaoMudou(numero);
+    let proposta: VisualIdentity | null = null;
+    if (body.suggestion_id) {
+      const s = await this.sugestaoPendente(body.suggestion_id);
+      if (s.brand_id !== body.brand_id || s.section !== VISUAL_IDENTITY_SECTION) {
+        throw new AppProblem(422, 'sugestao-de-outra-parte', 'Esta sugestão não é da identidade visual', 'A sugestão escolhida é de outra parte de Minha marca ou de outra marca. Atualize a tela.');
+      }
+      proposta = VisualIdentity.parse(s.proposal);
+    }
+    const depois: BrandDossierContent = { ...(atual?.content ?? DOSSIE_VAZIO), visual: identidade };
+    const mudou = mudancas(atual?.content ?? null, depois);
+    const origem: DossierVersionSource = body.merged ? 'mesclada' : proposta && mesmaIdentidade(proposta, identidade) ? 'sugestao' : 'pessoa';
+    let versao = numero;
+    let id = atual?.id ?? null;
+    if (mudou.length) {
+      versao = numero + 1;
+      id = await this.gravar(auth, marca, versao, depois, mudou, origem, null);
+    }
+    if (body.suggestion_id && proposta) {
+      await currentTx().execute(sql`
+        update liame.brand_dossier_suggestion
+           set status = 'usada', used = ${JSON.stringify(itensMantidos(proposta, identidade))}::jsonb, result_version = ${Math.max(versao, 1)},
+               decided_by = ${auth.userId}, decided_at = ${agora}, updated_at = now()
+         where id = ${body.suggestion_id} and status = 'pendente'`);
+    }
+    const contraste = vistaDaIdentidade(identidade).contrast.map((c) => ({ pair: c.pair, ratio: c.ratio, passes: c.passes, used: c.used }));
+    auditDetail({
+      ...(id ? { resourceId: id } : {}),
+      after: { brand_id: body.brand_id, version: versao, changes: mudou, suggestion_id: body.suggestion_id ?? null, contrast: contraste },
+      ...(mudou.length ? {} : { reason: 'nada mudou: nenhuma versão nova' }),
+    });
+    return this.identidadeVisual(auth, body.brand_id, agora);
+  }
+
+  /**
+   * Refaz a proposta do raio-x das imagens como a sugestão do sistema para a identidade visual e devolve a pendente (ou
+   * nula). A proposta só muda com a leitura das imagens pronta: lendo, sem a conta ou com duas, a pendente fica como
+   * está; com a função `plano_conteudo` desligada, ela sai. Igual à identidade confirmada, ou à última proposta que a
+   * pessoa decidiu (confirmou, corrigiu ou descartou), ela não volta; o raio-x que muda troca a pendente (a antiga fica
+   * `substituida`).
+   */
+  private async propostaDaIdentidade(
+    auth: AuthContext,
+    marca: { id: string; tenantId: string },
+    atual: Versao | null,
+    agora: Date,
+  ): Promise<LinhaDaProposta | null> {
+    const tx = currentTx();
+    const raioX = await this.conteudo.imagensDoRaioX(auth, marca.id, agora);
+    const pendenteAgora = async () =>
+      (
+        await tx.execute<LinhaDaProposta>(sql`
+          select id, items, proposal, based_on_version, created_at from liame.brand_dossier_suggestion
+           where brand_id = ${marca.id} and section = ${VISUAL_IDENTITY_SECTION} and source = 'sistema' and status = 'pendente'
+           for update`)
+      ).rows[0] ?? null;
+    const pendente = await pendenteAgora();
+    const tirar = async (): Promise<null> => {
+      if (pendente) await tx.execute(sql`update liame.brand_dossier_suggestion set status = 'substituida', updated_at = now() where id = ${pendente.id}`);
+      return null;
+    };
+    if (raioX.availability.status === 'desligado_pela_liame') return tirar();
+    const identidade = raioX.reading?.situation === 'pronta' ? (raioX.images?.identity ?? null) : null;
+    if (!identidade || !raioX.images) return pendente;
+    const lida = VisualIdentity.safeParse(propostaDoRaioX(identidade, raioX.images.templates));
+    if (!lida.success) {
+      logger.warn(`marca ${marca.id}: a proposta do raio-x não passa no contrato da identidade; a pendente fica como está`);
+      return pendente;
+    }
+    const proposta = lida.data;
+    const confirmada = atual?.content.visual ?? null;
+    if (confirmada && mesmaProposta(proposta, confirmada)) return tirar();
+    const decidida = (
+      await tx.execute<{ proposal: unknown }>(sql`
+        select proposal from liame.brand_dossier_suggestion
+         where brand_id = ${marca.id} and section = ${VISUAL_IDENTITY_SECTION} and source = 'sistema' and status in ('usada', 'descartada')
+         order by decided_at desc limit 1`)
+    ).rows[0];
+    const jaDecidida = decidida ? VisualIdentity.safeParse(decidida.proposal) : null;
+    if (jaDecidida?.success && mesmaProposta(proposta, jaDecidida.data)) return tirar();
+    const itens = itensDaProposta(identidade, raioX.images.templates, confirmada);
+    const daPendente = pendente ? VisualIdentity.safeParse(pendente.proposal) : null;
+    if (pendente && daPendente?.success && mesmaProposta(proposta, daPendente.data) && mesmosItens(pendente.items, itens)) return pendente;
+    await tirar();
+    const nova = (
+      await tx.execute<LinhaDaProposta>(sql`
+        insert into liame.brand_dossier_suggestion (id, tenant_id, brand_id, section, source, items, proposal, based_on_version, status)
+        values (${uuidv7()}, ${marca.tenantId}, ${marca.id}, ${VISUAL_IDENTITY_SECTION}, 'sistema', ${JSON.stringify(itens)}::jsonb, ${JSON.stringify(proposta)}::jsonb,
+                ${atual?.meta.version ?? 0}, 'pendente')
+        on conflict (brand_id, section, source) where status = 'pendente' do nothing
+        returning id, items, proposal, based_on_version, created_at`)
+    ).rows[0];
+    // Outra leitura ao mesmo tempo gravou a pendente antes: vale a dela.
+    return nova ?? (await pendenteAgora());
+  }
+
+  /**
+   * A versão em que a identidade de agora foi confirmada: a primeira depois da última versão com outra identidade (a
+   * comparação é a do jsonb, sem olhar a ordem das chaves). Quem confirmou e quando.
+   */
+  private async confirmadaEm(brandId: string): Promise<VisualIdentityResponse['confirmed_in']> {
+    const r = await currentTx().execute<{ version: number; created_at: Date | string; user_id: string | null; user_name: string | null }>(sql`
+      with atual as (
+        select coalesce(content->'visual', 'null'::jsonb) as visual
+          from liame.brand_dossier_version where brand_id = ${brandId} order by version desc limit 1
+      ), outra as (
+        select coalesce(max(x.version), 0) as versao
+          from liame.brand_dossier_version x cross join atual
+         where x.brand_id = ${brandId} and coalesce(x.content->'visual', 'null'::jsonb) is distinct from atual.visual
+      )
+      select v.version, v.created_at, u.id as user_id, u.name as user_name
+        from liame.brand_dossier_version v
+        join outra on v.version = outra.versao + 1
+        left join liame.app_user u on u.id = v.created_by
+       where v.brand_id = ${brandId}`);
+    const l = r.rows[0];
+    if (!l) return null;
+    return { version: l.version, created_by: l.user_id ? { id: l.user_id, name: l.user_name ?? '' } : null, created_at: new Date(l.created_at).toISOString() };
   }
 
   // ------------------------------------------------------------ leitura e gravação
@@ -351,9 +585,9 @@ export class MarcaService {
     return id;
   }
 
-  private async sugestaoPendente(id: string): Promise<LinhaSugestao & { brand_id: string }> {
-    const r = await currentTx().execute<LinhaSugestao & { brand_id: string; status: string }>(sql`
-      select id, brand_id, section, source, items, based_on_version, created_at, status
+  private async sugestaoPendente(id: string): Promise<LinhaSugestao & { brand_id: string; proposal: unknown }> {
+    const r = await currentTx().execute<LinhaSugestao & { brand_id: string; status: string; proposal: unknown }>(sql`
+      select id, brand_id, section, source, items, based_on_version, created_at, status, proposal
         from liame.brand_dossier_suggestion where id = ${id}
          for update`);
     const s = r.rows[0];
@@ -423,7 +657,7 @@ export class MarcaService {
         on conflict (brand_id, section, source) where status = 'pendente' do nothing`);
     }
     const r = await tx.execute<{ section: DossierSection }>(sql`
-      select distinct section from liame.brand_dossier_suggestion where brand_id = ${marca.id} and status = 'pendente'`);
+      select distinct section from liame.brand_dossier_suggestion where brand_id = ${marca.id} and status = 'pendente' and section <> ${VISUAL_IDENTITY_SECTION}`);
     return new Set(r.rows.map((l) => l.section));
   }
 }

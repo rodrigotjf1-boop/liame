@@ -304,6 +304,14 @@ export {
   searchThemesStart,
   SystemProof,
   UseBrandDossierSuggestionRequest,
+  SaveVisualIdentityRequest,
+  VISUAL_IDENTITY_LIMITS,
+  VISUAL_IDENTITY_SECTION,
+  VISUAL_TEMPLATE_TEXT_PLACES,
+  VisualIdentity,
+  VisualIdentityResponse,
+  VisualIdentityTemplate,
+  VisualIdentityView,
 } from './marca.js';
 export {
   AddressLookupRequest,

@@ -3,6 +3,7 @@ import { BrandDossierContent, cleanSearchTerm, DOSSIER_SECTIONS, type DossierSec
 import { limparTexto } from '../ai/sanitizar.js';
 import type { FieldError } from '../errors/problems.js';
 import { conferirTexto, type RegraDeTexto } from '../policy/texto.js';
+import { mudancasDaIdentidade } from './identidade-visual.js';
 
 // O dossiê da marca (A3, I8; `ai-architecture.md` §5): o que a marca é, como fala, o que vende, o que pode
 // provar e o que nunca diz. Aqui ficam as regras puras: arrumar o que a pessoa mandou, recusar dado pessoal,
@@ -65,6 +66,8 @@ export function arrumarDossie(c: BrandDossierContent): BrandDossierContent {
     competitors: { items: semRepetir(c.competitors.items, doTexto) },
     region: { ...c.region },
     seasonality: { items: semRepetir(c.seasonality.items, proprio) },
+    // A identidade visual passa como veio (ela se arruma e se confere na rota dela, `arrumarIdentidade`).
+    visual: c.visual ?? null,
   };
 }
 
@@ -180,6 +183,7 @@ export function mudancas(antes: BrandDossierContent | null, depois: BrandDossier
   campo('regiao', 'onde entrega', a.region.area, depois.region.area);
   if (a.region.pickup !== depois.region.pickup) out.push(`${ROTULO_DA_SECAO.regiao}: ${depois.region.pickup ? 'tem' : 'não tem'} retirada no balcão`);
   lista('datas', a.seasonality.items, depois.seasonality.items);
+  out.push(...mudancasDaIdentidade(a.visual ?? null, depois.visual ?? null));
   if (out.length <= MAX_MUDANCAS) return out;
   const resto = out.length - (MAX_MUDANCAS - 1);
   return [...out.slice(0, MAX_MUDANCAS - 1), `e mais ${resto} mudanças`];
@@ -221,7 +225,8 @@ export function concorrentesDoDossie(c: BrandDossierContent): string[] {
 /**
  * O texto que os funcionários de IA leem, em ordem fixa e com rótulos fixos; parte vazia não entra. Leva o
  * nome da marca, o que ela é, como fala, o que vende, as provas (as do sistema primeiro), o que nunca diz, os
- * concorrentes, onde atende e as datas. Não leva quem informou cada coisa (nome de pessoa não vai ao modelo).
+ * concorrentes, onde atende e as datas. Não leva quem informou cada coisa (nome de pessoa não vai ao modelo), nem a
+ * identidade visual (PC2, parte 2): ela serve aos modelos montados por código, e o hash deste texto não muda com ela.
  */
 export function textoDoDossie(marca: string, c: BrandDossierContent, provas: SystemProof[]): string {
   const linhas = [`MARCA: ${marca}`];

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ContentColorContrast } from './conteudo.js';
 
 // Minha marca (A3, I8; protótipo P6, aguardando aprovação): o dossiê da marca, que os funcionários de IA leem
 // antes de escrever qualquer coisa. Ele é estruturado em nove partes (ordem da tela e do texto para o modelo),
@@ -16,12 +17,60 @@ export const DOSSIER_SECTIONS = ['identidade', 'voz', 'produtos', 'ofertas', 'pr
 export const DossierSection = z.enum(DOSSIER_SECTIONS);
 export type DossierSection = z.infer<typeof DossierSection>;
 
-/** Versão do contrato do conteúdo: muda quando o formato guardado muda. */
-export const DOSSIER_CONTENT_VERSION = 1;
+/**
+ * Versão do contrato do conteúdo: muda quando o formato guardado muda. A 2 (PC2, parte 2) trouxe a identidade visual
+ * (`visual`); a versão 1 guardada abre sem ela (nula: sem identidade confirmada).
+ */
+export const DOSSIER_CONTENT_VERSION = 2;
 
 const Texto = (max: number) => z.string().trim().max(max);
 const Item = z.string().trim().min(1).max(160);
 const ItemComMotivo = z.strictObject({ text: Item, why: Texto(200).default('') });
+
+// ---------------------------------------------------------------- a identidade visual (PC2, parte 2; D-PC-31 e D-PC-32)
+// Uma parte a mais de Minha marca, "Identidade visual" (P48, estados 11 e 12): as cores por papel, os modelos que a
+// marca usa e as observações de estilo. O raio-x das imagens propõe (a sugestão do sistema); a pessoa confirma como veio
+// ou corrige, e cada confirmação é uma versão do dossiê. Ela serve aos modelos de vídeo e de carrossel montados por
+// código e fica FORA do texto que os funcionários de IA leem (o hash desse texto não muda com ela). Não é uma das nove
+// partes de `DOSSIER_SECTIONS` (as partes do texto da IA): no banco, a sugestão dela leva a parte `identidade_visual`.
+
+/** A parte da identidade visual nas sugestões do dossiê (`brand_dossier_suggestion.section`). */
+export const VISUAL_IDENTITY_SECTION = 'identidade_visual';
+
+/** Os limites da identidade visual: até 5 modelos, o nome com até 80 letras e as observações com até 600 (P48). */
+export const VISUAL_IDENTITY_LIMITS = { templates: 5, templateName: 80, templateDescription: 200, notes: 600 } as const;
+
+/** Onde fica o texto num modelo, como o raio-x das imagens diz (`text_place`). */
+export const VISUAL_TEMPLATE_TEXT_PLACES = ['sem_texto', 'so_texto', 'em_cima', 'no_meio', 'embaixo', 'espalhado'] as const;
+
+/** O código de uma cor (`#rrggbb`); a pessoa pode escrever em maiúsculas, e ele é guardado em minúsculas. */
+const CorDaMarca = z.string().trim().toLowerCase().regex(/^#[0-9a-f]{6}$/);
+
+/** Um modelo que a marca usa: o nome que a pessoa dá e o que o raio-x das imagens viu nele. */
+export const VisualIdentityTemplate = z.strictObject({
+  /** O nome que a pessoa dá ao modelo (de começo, a descrição do raio-x). */
+  name: z.string().trim().min(1).max(VISUAL_IDENTITY_LIMITS.templateName),
+  /** O modelo em palavras, pelo código do raio-x ("Fundo preto, texto embaixo, com preço"). */
+  description: Texto(VISUAL_IDENTITY_LIMITS.templateDescription).default(''),
+  /** Onde fica o texto: `sem_texto`, `so_texto`, `em_cima`, `no_meio`, `embaixo` ou `espalhado`. */
+  text_place: Slug,
+  /** A maioria dos posts do modelo tem o preço escrito na arte. */
+  with_price: z.boolean().default(false),
+});
+export type VisualIdentityTemplate = z.infer<typeof VisualIdentityTemplate>;
+
+/** A identidade visual da marca: a cor de cada papel, os modelos e as observações de estilo. */
+export const VisualIdentity = z.strictObject({
+  /**
+   * A cor de cada papel: o fundo (atrás do produto e nas artes), o texto (as letras sobre a faixa), o destaque e o preço
+   * (o preço e os selos) e a faixa (com o nome do produto).
+   */
+  colors: z.strictObject({ background: CorDaMarca, text: CorDaMarca, highlight: CorDaMarca, band: CorDaMarca }),
+  templates: z.array(VisualIdentityTemplate).max(VISUAL_IDENTITY_LIMITS.templates).default([]),
+  /** As observações de estilo, em texto curto (sem dado pessoal, como o resto do dossiê). */
+  notes: Texto(VISUAL_IDENTITY_LIMITS.notes).default(''),
+});
+export type VisualIdentity = z.infer<typeof VisualIdentity>;
 
 /** O dossiê inteiro. Parte vazia é parte não preenchida (a tela mostra "Ainda não preenchida"). */
 export const BrandDossierContent = z.strictObject({
@@ -69,6 +118,12 @@ export const BrandDossierContent = z.strictObject({
     })
     .default({ area: '', pickup: false }),
   seasonality: z.strictObject({ items: z.array(Item).max(12).default([]) }).default({ items: [] }),
+  /**
+   * A identidade visual confirmada (PC2, parte 2; D-PC-31); nula (ou ausente, na versão 1 do conteúdo) sem confirmação:
+   * os modelos de vídeo e de carrossel seguem com as cores de hoje do Liame. Não entra no texto dos funcionários de IA.
+   * Muda só por `PUT /v1/brand-dossier/visual-identity`: ao salvar o dossiê inteiro, vale a da versão atual.
+   */
+  visual: VisualIdentity.nullable().optional(),
 });
 export type BrandDossierContent = z.infer<typeof BrandDossierContent>;
 
@@ -212,6 +267,7 @@ export const SaveBrandDossierRequest = z.strictObject({
   brand_id: z.uuid(),
   /** A versão que a pessoa abriu (0 quando o dossiê estava vazio). Se outra pessoa salvou depois, volta 409. */
   base_version: z.number().int().min(0),
+  /** O dossiê inteiro. A identidade visual (`visual`) não muda por aqui: vale a da versão atual. */
   content: BrandDossierContent,
   /** A pessoa juntou as duas versões depois de um 409 (a versão nasce como `mesclada`). */
   merged: z.boolean().optional(),
@@ -296,6 +352,74 @@ export const UseBrandDossierSuggestionRequest = z.strictObject({
   items: z.array(z.number().int().min(0).max(19)).min(1).max(20),
 });
 export type UseBrandDossierSuggestionRequest = z.infer<typeof UseBrandDossierSuggestionRequest>;
+
+// ---------------------------------------------------------------- a identidade visual: ler e confirmar (PC2, parte 2)
+
+const CodigoDaCor = z.string().regex(/^#[0-9a-f]{6}$/);
+/** Uma cor da identidade: o código (a fonte) e o nome em palavras, pelo código do Liame (`preto`, `mostarda`…). */
+const CorComNome = z.strictObject({ hex: CodigoDaCor, name: z.string().max(40) });
+
+/** A identidade visual como a tela mostra: as cores com o nome, os modelos, as observações e o contraste de cada par. */
+export const VisualIdentityView = z.strictObject({
+  colors: z.strictObject({ background: CorComNome, text: CorComNome, highlight: CorComNome, band: CorComNome }),
+  templates: z.array(VisualIdentityTemplate).max(VISUAL_IDENTITY_LIMITS.templates),
+  notes: z.string().max(VISUAL_IDENTITY_LIMITS.notes),
+  /**
+   * Cada par que o modelo usa, medido pelo código (D-PC-32): o texto sobre a faixa e o preço sobre o destaque, com 4,5:1
+   * no mínimo. A cor que não alcança fica como a pessoa escolheu; o modelo usa a tinta legível (`used`, o branco ou a
+   * tinta escura, a que contrastar mais) e `warning` diz o número medido. Nunca barra a confirmação.
+   */
+  contrast: z.array(ContentColorContrast).max(4),
+});
+export type VisualIdentityView = z.infer<typeof VisualIdentityView>;
+
+export const VisualIdentityResponse = z.strictObject({
+  brand_id: z.uuid(),
+  /** A versão atual do dossiê (a que vai em `base_version` ao confirmar); nula quando ninguém salvou ainda. */
+  version: BrandDossierVersionMeta.nullable(),
+  /**
+   * A identidade confirmada na versão atual, com o contraste de cada par; nula sem confirmação (os modelos de vídeo e de
+   * carrossel seguem com as cores de hoje do Liame).
+   */
+  confirmed: VisualIdentityView.nullable(),
+  /** A versão em que a identidade de agora foi confirmada: quem confirmou (nulo quando saiu da empresa) e quando. */
+  confirmed_in: z
+    .strictObject({ version: z.number().int().min(1), created_by: z.strictObject({ id: z.uuid(), name: z.string() }).nullable(), created_at: z.iso.datetime() })
+    .nullable(),
+  /**
+   * A proposta do raio-x das imagens que espera a conferência (a sugestão do sistema, refeita aqui quando o raio-x muda;
+   * a anterior sai). Nula sem proposta: a leitura das imagens não terminou, a função `plano_conteudo` está desligada, a
+   * proposta é a identidade confirmada, ou a pessoa já decidiu esta mesma proposta (confirmou, corrigiu ou descartou).
+   */
+  proposal: z
+    .strictObject({
+      /** A sugestão: vai em `suggestion_id` ao confirmar a partir dela; descartar é `POST /v1/brand-dossier/suggestions/{id}/discard`. */
+      suggestion_id: z.uuid(),
+      based_on_version: z.number().int().min(0),
+      created_at: z.iso.datetime(),
+      identity: VisualIdentityView,
+      /** De onde veio cada cor e cada modelo, em frases curtas (`incluir`, ou `trocar` com a confirmada em `before`). */
+      items: z.array(BrandDossierSuggestionItem).max(20),
+    })
+    .nullable(),
+  /** A pessoa pode confirmar e corrigir (o Dono e o Administrador). */
+  can_edit: z.boolean(),
+  generated_at: z.iso.datetime(),
+});
+export type VisualIdentityResponse = z.infer<typeof VisualIdentityResponse>;
+
+export const SaveVisualIdentityRequest = z.strictObject({
+  brand_id: z.uuid(),
+  /** A versão que a pessoa abriu (0 quando o dossiê estava vazio). Se outra pessoa salvou depois, volta 409. */
+  base_version: z.number().int().min(0),
+  /** A identidade como a pessoa confirma: a proposta como veio, ou corrigida (as cores, os modelos e as observações). */
+  identity: VisualIdentity,
+  /** A proposta de onde a pessoa partiu (`proposal.suggestion_id`): ela fica como usada. Sem ela, a proposta pendente fica. */
+  suggestion_id: z.uuid().optional(),
+  /** A pessoa juntou as duas versões depois de um 409 (a versão nasce como `mesclada`). */
+  merged: z.boolean().optional(),
+});
+export type SaveVisualIdentityRequest = z.infer<typeof SaveVisualIdentityRequest>;
 
 // O Pesquisador (A3, I12): a pessoa informa uma página (o site ou o cardápio da marca, a página de um concorrente), o
 // Liame lê e o que serve vira sugestão no dossiê. A página não fica guardada: só o pedido, a situação e os rótulos
