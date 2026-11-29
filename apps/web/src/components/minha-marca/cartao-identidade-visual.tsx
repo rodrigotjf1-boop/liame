@@ -43,6 +43,16 @@ export function CartaoIdentidadeVisual({ brandId, versao, aoVerVersoes }: Props)
   return <CartaoIdentidadeVisualVista r={dados.r} brandId={brandId} agora={agora} aoVerVersoes={aoVerVersoes} />;
 }
 
+/**
+ * O que os vídeos montados pelo Liame fazem com a identidade agora, pelo que o servidor diz (`used_by_models`: a
+ * identidade confirmada e a função `plano_conteudo` ligada, a mesma regra do serviço de montagem).
+ */
+export function notaDosVideos(r: Pick<VisualIdentityResponse, 'confirmed' | 'used_by_models'>): string {
+  if (r.used_by_models) return 'Os vídeos montados pelo Liame já saem com estas cores.';
+  if (r.confirmed) return 'Os vídeos montados pelo Liame saem com as cores de hoje do Liame enquanto o plano de conteúdo estiver desligado para esta empresa.';
+  return 'Os vídeos montados pelo Liame seguem com as cores de hoje do Liame até a confirmação.';
+}
+
 /** O cartão já com a resposta (também para os testes). */
 export function CartaoIdentidadeVisualVista({ r, brandId, agora, aoVerVersoes }: { r: VisualIdentityResponse; brandId: string; agora: Date; aoVerVersoes?: () => void }) {
   const vista = r.confirmed ?? r.proposal?.identity ?? null;
@@ -86,7 +96,7 @@ export function CartaoIdentidadeVisualVista({ r, brandId, agora, aoVerVersoes }:
             : 'O raio-x das imagens propôs estas cores. Elas só valem depois que o Dono ou o Administrador confirmam no raio-x.'}
           {r.confirmed && proposta ? ' O raio-x propõe outras cores: confira no raio-x.' : ''}
         </p>
-        <p className="explica-nota">Os funcionários de IA não leem esta parte. Os modelos de vídeo e de carrossel ainda saem com as cores de hoje do Liame.</p>
+        <p className="explica-nota">{`Os funcionários de IA não leem esta parte. ${notaDosVideos(r)}`}</p>
       </div>
       <div className="mk-secao-acoes">
         <Link className={`btn btn--sm${proposta && r.can_edit ? ' btn--primary' : ''}`} href={caminho}>

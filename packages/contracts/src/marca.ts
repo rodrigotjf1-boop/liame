@@ -378,14 +378,21 @@ export const VisualIdentityResponse = z.strictObject({
   /** A versão atual do dossiê (a que vai em `base_version` ao confirmar); nula quando ninguém salvou ainda. */
   version: BrandDossierVersionMeta.nullable(),
   /**
-   * A identidade confirmada na versão atual, com o contraste de cada par; nula sem confirmação (os modelos de vídeo e de
-   * carrossel seguem com as cores de hoje do Liame).
+   * A identidade confirmada na versão atual, com o contraste de cada par; nula sem confirmação (os vídeos montados pelo
+   * Liame seguem com as cores de hoje do Liame).
    */
   confirmed: VisualIdentityView.nullable(),
   /** A versão em que a identidade de agora foi confirmada: quem confirmou (nulo quando saiu da empresa) e quando. */
   confirmed_in: z
     .strictObject({ version: z.number().int().min(1), created_by: z.strictObject({ id: z.uuid(), name: z.string() }).nullable(), created_at: z.iso.datetime() })
     .nullable(),
+  /**
+   * Os vídeos montados pelo Liame saem agora com as cores da identidade confirmada (plano de conteúdo, PC2): há
+   * identidade confirmada e a função `plano_conteudo` está ligada (a mesma regra do serviço de montagem e da prévia do
+   * vídeo). Falso sem confirmação ou com a função desligada: os modelos saem com as cores de hoje do Liame, e a identidade
+   * confirmada continua guardada em Minha marca.
+   */
+  used_by_models: z.boolean(),
   /**
    * A proposta do raio-x das imagens que espera a conferência (a sugestão do sistema, refeita aqui quando o raio-x muda;
    * a anterior sai). Nula sem proposta: a leitura das imagens não terminou, a função `plano_conteudo` está desligada, a

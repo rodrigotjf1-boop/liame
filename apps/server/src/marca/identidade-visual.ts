@@ -178,11 +178,11 @@ export function mudancasDaIdentidade(antes: VisualIdentity | null, depois: Visua
 export type CoresDosModelos = {
   /** O fundo (atrás do produto e nas artes). */
   fundo: string;
-  /** A faixa com o nome do produto. */
+  /** A faixa com o nome do produto: a da marca, ou a coral do Liame quando nenhuma tinta se lê sobre ela. */
   faixa: string;
   /** As letras sobre a faixa: a cor da marca, se passa de 4,5:1; senão, a tinta legível (o branco ou a tinta escura). */
   textoDaFaixa: string;
-  /** O destaque (o preço e os selos). */
+  /** O destaque (o preço e os selos): o da marca, ou o âmbar do Liame quando nenhuma tinta se lê sobre ele. */
   destaque: string;
   /** O preço sobre o destaque: a tinta legível, que o código escolhe (o branco ou a tinta escura, a que contrastar mais). */
   textoDoDestaque: string;
@@ -191,17 +191,19 @@ export type CoresDosModelos = {
 };
 
 /**
- * As cores para os modelos (D-PC-11 e D-PC-32): as confirmadas, com a tinta legível no par que não alcança 4,5:1 (o
- * modelo nunca sai com texto ilegível). Sem identidade confirmada, nada: o modelo segue com as cores de hoje do Liame.
+ * As cores para os modelos (D-PC-11 e D-PC-32): as confirmadas, com a tinta legível no par que não alcança 4,5:1, e a
+ * cor de hoje do Liame no papel (a faixa ou o destaque) em que nem a tinta legível alcança: o modelo nunca sai com texto
+ * ilegível. A regra é a de `contrastesDoModelo` (a mesma do vídeo e da tela). Sem identidade confirmada, nada: o modelo
+ * segue com as cores de hoje do Liame.
  */
 export function coresParaOsModelos(v: VisualIdentity | null | undefined): CoresDosModelos | null {
   if (!v) return null;
   const [texto, preco] = contrastesDoModelo({ text: v.colors.text, band: v.colors.band, highlight: v.colors.highlight });
   return {
     fundo: v.colors.background,
-    faixa: v.colors.band,
+    faixa: texto!.used_background,
     textoDaFaixa: texto!.used,
-    destaque: v.colors.highlight,
+    destaque: preco!.used_background,
     textoDoDestaque: preco!.used,
     avisos: [texto!.warning, preco!.warning].filter((a): a is string => a !== null),
   };

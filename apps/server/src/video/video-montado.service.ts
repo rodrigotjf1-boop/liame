@@ -35,6 +35,7 @@ import { marcaDoCriativo } from '../criativo/base.js';
 import { DATABASE } from '../database/database.module.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
+import { coresDoVideoDaMarca } from './cores-do-video.js';
 import { FLAG_DOS_MELHORES_MOMENTOS } from './cortes-do-social.service.js';
 import { normalizar, REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
 import { contarNaFrente } from '../worker/fila-do-video.js';
@@ -213,7 +214,7 @@ export class VideoMontadoService {
     };
   }
 
-  /** Os pedidos mais recentes da marca, o limite do dia e se há logo em Minha marca. */
+  /** Os pedidos mais recentes da marca, o limite do dia, se há logo em Minha marca e as cores da marca para a prévia. */
   async lista(auth: AuthContext, brandId: string): Promise<VideoMontageListResponse> {
     const quem = this.quem(auth);
     await this.marca(quem, brandId);
@@ -228,6 +229,8 @@ export class VideoMontadoService {
       moments_enabled: enabled && (await this.momentosLigados(quem, brandId)),
       today: { used: hoje.used, limit: VIDEO_MONTAGE_LIMITS.perDay, resets_at: hoje.resets_at },
       has_logo: Boolean(logo.rows[0]),
+      // As cores da marca para a prévia: a mesma leitura que o serviço de montagem faz na hora de montar.
+      colors: enabled ? await coresDoVideoDaMarca(this.flags, { tenantId: quem.tenantId, brandId, userId: quem.userId }) : null,
       items: linhas.map((l) => this.resposta(l, frente)),
     };
   }

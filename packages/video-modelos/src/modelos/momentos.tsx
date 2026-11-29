@@ -1,6 +1,6 @@
 import type { VideoRenderProps } from '@liame/contracts';
 import { AbsoluteFill, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
-import { COR, entrada, escala } from '../estilo';
+import { type Cores, coresDoPedido, entrada, escala } from '../estilo';
 import { Legenda, Logo } from '../partes';
 
 // "Os melhores momentos" (P46; A6 · Z16, D-A6-150 a D-A6-154): os cortes escolhidos pelo Social media (ou mudados pela
@@ -28,7 +28,7 @@ export function quadrosDosCortes(cortes: readonly Corte[], fps: number): number 
 /** A legenda entra 0,15 s depois do começo do corte (o corte é curto: de 1,5 a 8 s). */
 const LEGENDA_ENTRA_S = 0.15;
 
-function UmCorte({ corte, url, mudo, s, altura }: { corte: Corte; url: string; mudo: boolean; s: number; altura: number }) {
+function UmCorte({ corte, url, mudo, s, cores, altura }: { corte: Corte; url: string; mudo: boolean; s: number; cores: Cores; altura: number }) {
   const quadro = useCurrentFrame();
   const { fps } = useVideoConfig();
   return (
@@ -39,20 +39,22 @@ function UmCorte({ corte, url, mudo, s, altura }: { corte: Corte; url: string; m
         trimBefore={quadroDoComeco(corte, fps)}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
       />
-      <Legenda s={s} altura={altura} estilo={entrada(quadro, fps, LEGENDA_ENTRA_S, s)}>
+      <Legenda s={s} cores={cores} altura={altura} estilo={entrada(quadro, fps, LEGENDA_ENTRA_S, s)}>
         {corte.caption}
       </Legenda>
     </AbsoluteFill>
   );
 }
 
+/** Sem faixa nem preço: das cores da marca, só o fundo (atrás dos cortes); a legenda fica na caixa escura do Liame. */
 export function Momentos(p: VideoRenderProps) {
   const { fps, width, height } = useVideoConfig();
   const s = escala(p.format, width);
   const cortes = p.cuts ?? [];
+  const cores = coresDoPedido(p);
   let de = 0;
   return (
-    <AbsoluteFill style={{ backgroundColor: COR.tinta }}>
+    <AbsoluteFill style={{ backgroundColor: cores.fundo }}>
       {cortes.map((corte, i) => {
         const midia = p.media[corte.media];
         const dura = quadrosDoCorte(corte, fps);
@@ -61,11 +63,11 @@ export function Momentos(p: VideoRenderProps) {
         if (!midia || midia.kind !== 'video') return null;
         return (
           <Sequence key={i} from={desde} durationInFrames={dura} name={`Corte ${i + 1}`}>
-            <UmCorte corte={corte} url={midia.url} mudo={p.sound !== 'original'} s={s} altura={height} />
+            <UmCorte corte={corte} url={midia.url} mudo={p.sound !== 'original'} s={s} cores={cores} altura={height} />
           </Sequence>
         );
       })}
-      {p.logo_url ? <Logo s={s} url={p.logo_url} topo="4%" /> : null}
+      {p.logo_url ? <Logo s={s} cores={cores} url={p.logo_url} topo="4%" /> : null}
     </AbsoluteFill>
   );
 }

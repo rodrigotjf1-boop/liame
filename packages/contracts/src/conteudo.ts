@@ -301,18 +301,34 @@ export type ContentImageTemplate = z.infer<typeof ContentImageTemplate>;
 /** Um papel da identidade proposta: a cor e de onde veio (`paleta` ou, sem uma cor da paleta que sirva, `padrao`). */
 const PapelDaCor = z.strictObject({ hex: Hex, name: NomeDaCor, source: Slug, weight_pct: ParteDaArea.nullable() });
 
-/** Um par de cores que o modelo usa, com o contraste medido (4,5:1, D-PC-32). */
+/**
+ * Um par de cores que o modelo usa, com o contraste medido (4,5:1, D-PC-32; a regra em `modelContrastPairs`). Os números
+ * vão com uma casa, cortados para baixo (4,48 sai 4,4: nunca parece passar quando não passa); `passes` é decidido pelo
+ * número cheio.
+ */
 export const ContentColorContrast = z.strictObject({
   /** `texto_sobre_faixa` ou `preco_sobre_destaque`. */
   pair: Slug,
   foreground: Hex,
   background: Hex,
-  /** O contraste do par escolhido (uma casa). */
+  /** O contraste do par escolhido (uma casa, para baixo). */
   ratio: z.number().min(1).max(21),
   passes: z.boolean(),
-  /** A tinta que o modelo usa: a escolhida, se passa; senão, a legível (o branco ou a tinta do Liame), com o contraste dela. */
+  /**
+   * A tinta que o modelo usa: a escolhida, se passa; senão, a legível (o branco ou a tinta escura); e, quando nem a
+   * legível alcança 4,5:1 sobre a cor da marca, a tinta escura sobre a cor do Liame (`used_background`).
+   */
   used: Hex,
+  /**
+   * O fundo que o modelo usa neste papel: a cor da marca (`background`) ou, quando nenhuma tinta se lê sobre ela, a cor
+   * de hoje do Liame nesse papel (a faixa coral ou a pílula âmbar). Diferente de `background` só nesse caso.
+   */
+  used_background: Hex,
+  /** O contraste do que o modelo usa (`used` sobre `used_background`; uma casa, para baixo). */
   used_ratio: z.number().min(1).max(21),
+  /** A tinta que mais contrasta com a cor da marca (o branco ou a tinta escura) e o contraste dela (uma casa, para baixo). */
+  ink: Hex,
+  ink_ratio: z.number().min(1).max(21),
   /** O aviso em palavras, quando a cor escolhida não alcança 4,5:1; nulo quando passa. */
   warning: z.string().max(300).nullable(),
 });

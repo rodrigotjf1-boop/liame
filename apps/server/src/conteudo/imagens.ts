@@ -348,25 +348,13 @@ export function nomeDaCor(hex: string): string {
   return l >= 60 ? 'rosa' : 'roxo';
 }
 
-/** O branco e a tinta escura dos modelos do Liame (`packages/video-modelos`), as duas tintas legíveis. */
-export const BRANCO = '#ffffff';
-export const TINTA = '#0b0d17';
-/** O contraste mínimo para texto (a regra de acessibilidade; D-PC-32). */
-export const CONTRASTE_MINIMO = 4.5;
-
-/** A luminância relativa (WCAG) de uma cor. */
-export function luminancia(hex: string): number {
-  const rgb = hexParaRgb(hex) ?? [0, 0, 0];
-  return 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
-}
-
-/** O contraste entre duas cores (de 1 a 21; WCAG). */
-export function contraste(a: string, b: string): number {
-  const [x, y] = [luminancia(a), luminancia(b)].sort((p, q) => q - p);
-  return (x! + 0.05) / (y! + 0.05);
-}
-
-/** A tinta legível sobre um fundo: o branco ou a tinta escura, a que contrastar mais. */
-export function tintaLegivel(fundo: string): string {
-  return contraste(BRANCO, fundo) >= contraste(TINTA, fundo) ? BRANCO : TINTA;
-}
+// O contraste (D-PC-32) mora num lugar só, `@liame/contracts` (`contraste-do-modelo.ts`), que o modelo do vídeo e a tela
+// também usam: aqui ficam os nomes de sempre. O branco e a tinta escura são as duas tintas legíveis dos modelos.
+export {
+  MODEL_MIN_CONTRAST as CONTRASTE_MINIMO,
+  MODEL_INK as TINTA,
+  MODEL_WHITE as BRANCO,
+  modelContrast as contraste,
+  modelLuminance as luminancia,
+  modelReadableInk as tintaLegivel,
+} from '@liame/contracts';

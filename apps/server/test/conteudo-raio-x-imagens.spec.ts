@@ -1,5 +1,6 @@
 import type { ContentBrandColor } from '@liame/contracts';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { nomeDaCor } from '../src/conteudo/imagens.js';
 import { calcularImagem } from '../src/conteudo/leitura-da-imagem.js';
 import {
   contrastesDoModelo,
@@ -127,8 +128,44 @@ describe('o contraste de cada par (D-PC-32)', () => {
     expect(texto).toMatchObject({ pair: 'texto_sobre_faixa', foreground: '#f2b233', background: '#c8232c', passes: false, used: '#ffffff' });
     expect(texto!.ratio).toBeLessThan(4.5);
     expect(texto!.used_ratio).toBeGreaterThanOrEqual(4.5);
-    expect(texto!.warning).toBe('O texto (mostarda) sobre a faixa (vermelho) fica em 3:1, abaixo de 4,5:1: o modelo usa o branco (5,6:1).');
-    expect(preco).toMatchObject({ pair: 'preco_sobre_destaque', used: '#0b0d17', passes: true, warning: null });
+    // A mostarda sobre o vermelho mede 2,998:1: com uma casa cortada para baixo, "2,9:1" (nunca "3:1").
+    expect(texto!.warning).toBe('O texto (mostarda) sobre a faixa (vermelho) fica em 2,9:1, abaixo de 4,5:1: o modelo usa o branco (5,6:1).');
+    expect(texto).toMatchObject({ ratio: 2.9, used_background: '#c8232c', ink: '#ffffff', ink_ratio: 5.6 });
+    expect(preco).toMatchObject({ pair: 'preco_sobre_destaque', used: '#0b0d17', used_background: '#f2b233', passes: true, warning: null });
+  });
+
+  it('a cor de meio-tom que não deixa nenhum texto legível: o papel volta à cor do Liame, com o número medido (PC2, as cores nos modelos)', () => {
+    // O cinza #777777: o branco mede 4,478:1 (cortado, 4,4:1, nunca "4,5:1") e a tinta escura 4,325:1. Nenhuma alcança.
+    const [texto, preco] = contrastesDoModelo({ text: '#ffffff', band: '#777777', highlight: '#777777' });
+    expect(texto).toMatchObject({
+      pair: 'texto_sobre_faixa',
+      foreground: '#ffffff',
+      background: '#777777',
+      ratio: 4.4,
+      passes: false,
+      used: '#0b0d17',
+      used_background: '#ff6b6b',
+      used_ratio: 6.9,
+      ink: '#ffffff',
+      ink_ratio: 4.4,
+    });
+    expect(texto!.warning).toBe(
+      `A faixa (${nomeDaCor('#777777')}) não deixa nenhum texto legível: o branco, a tinta que mais contrasta, em 4,4:1, abaixo de 4,5:1. O vídeo usa a cor do Liame neste lugar (a faixa coral, com a tinta escura, 6,9:1).`,
+    );
+    expect(preco).toMatchObject({ ratio: 4.4, passes: false, used: '#0b0d17', used_background: '#ffc24b', used_ratio: 12, ink: '#ffffff', ink_ratio: 4.4 });
+    expect(preco!.warning).toBe(
+      `O destaque (${nomeDaCor('#777777')}) não deixa nenhum preço legível: o branco, a tinta que mais contrasta, fica em 4,4:1, abaixo de 4,5:1. O vídeo usa a cor do Liame neste lugar (a pílula âmbar, com a tinta escura, 12:1).`,
+    );
+    // Outro meio-tom, o laranja queimado #c8551a (o branco 4,40:1 e a tinta escura 4,40:1), com o texto da marca creme.
+    const [laranja, precoLaranja] = contrastesDoModelo({ text: '#f4e9d8', band: '#c8551a', highlight: '#c8551a' });
+    expect(laranja).toMatchObject({ passes: false, used_background: '#ff6b6b', used: '#0b0d17', ink_ratio: 4.4 });
+    expect(laranja!.warning).toMatch(/^A faixa \(.+\) não deixa nenhum texto legível: o texto \(.+\) fica em \d,\d:1 e .+, a tinta que mais contrasta, em 4,4:1, abaixo de 4,5:1\. O vídeo usa a cor do Liame neste lugar \(a faixa coral, com a tinta escura, 6,9:1\)\.$/);
+    expect(precoLaranja).toMatchObject({ passes: false, used_background: '#ffc24b' });
+    // O cinza um pouco mais escuro (#767676, o branco a 4,54:1) passa: a regra decide pelo número cheio.
+    expect(contrastesDoModelo({ text: '#ffffff', band: '#767676', highlight: '#767676' }).map((c) => [c.passes, c.used_background, c.used])).toEqual([
+      [true, '#767676', '#ffffff'],
+      [true, '#767676', '#ffffff'],
+    ]);
   });
 
   it('a paleta do P48: o fundo carvão, a faixa vermelha, o destaque mostarda e o texto branco (o que mais contrasta com a faixa)', () => {

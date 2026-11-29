@@ -70798,7 +70798,7 @@
     },
     "/v1/brand-dossier/visual-identity": {
       "get": {
-        "description": "A identidade visual confirmada na versão atual do dossiê (as cores por papel: fundo, texto, destaque e preço, faixa; os modelos que a marca usa e as observações de estilo), com o contraste de cada par que o modelo usa medido pelo código (o texto sobre a faixa e o preço sobre o destaque, 4,5:1; a cor que não alcança fica, e o modelo usa a tinta legível, com o aviso), a versão em que ela foi confirmada (quem e quando) e a proposta do raio-x das imagens que espera a conferência. A proposta é a sugestão do sistema para esta parte, refeita aqui pelo raio-x de agora (com a função `plano_conteudo` e a leitura das imagens pronta): quando ela muda, a pendente anterior sai; igual à confirmada ou à última que a pessoa decidiu, ela não volta. Sem confirmação, `confirmed` vem nulo e os modelos seguem com as cores de hoje do Liame. A identidade não entra no texto que os funcionários de IA leem.",
+        "description": "A identidade visual confirmada na versão atual do dossiê (as cores por papel: fundo, texto, destaque e preço, faixa; os modelos que a marca usa e as observações de estilo), com o contraste de cada par que o modelo usa medido pelo código (o texto sobre a faixa e o preço sobre o destaque, 4,5:1; a cor que não alcança fica, e o modelo usa a tinta legível, com o aviso), a versão em que ela foi confirmada (quem e quando) e a proposta do raio-x das imagens que espera a conferência. A proposta é a sugestão do sistema para esta parte, refeita aqui pelo raio-x de agora (com a função `plano_conteudo` e a leitura das imagens pronta): quando ela muda, a pendente anterior sai; igual à confirmada ou à última que a pessoa decidiu, ela não volta. Sem confirmação, `confirmed` vem nulo e os modelos seguem com as cores de hoje do Liame. `used_by_models` diz se os vídeos montados pelo Liame saem agora com as cores da identidade confirmada (há confirmação e a função `plano_conteudo` está ligada; desligada, eles voltam às cores de hoje do Liame, e a identidade fica guardada). A identidade não entra no texto que os funcionários de IA leem.",
         "operationId": "MarcaController_visualIdentity",
         "parameters": [
           {
@@ -71056,7 +71056,20 @@
                                 "type": "string",
                                 "pattern": "^#[0-9a-f]{6}$"
                               },
+                              "used_background": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
                               "used_ratio": {
+                                "type": "number",
+                                "minimum": 1,
+                                "maximum": 21
+                              },
+                              "ink": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "ink_ratio": {
                                 "type": "number",
                                 "minimum": 1,
                                 "maximum": 21
@@ -71076,7 +71089,10 @@
                               "ratio",
                               "passes",
                               "used",
+                              "used_background",
                               "used_ratio",
+                              "ink",
+                              "ink_ratio",
                               "warning"
                             ],
                             "additionalProperties": false
@@ -71135,6 +71151,9 @@
                         "created_at"
                       ],
                       "additionalProperties": false
+                    },
+                    "used_by_models": {
+                      "type": "boolean"
                     },
                     "proposal": {
                       "type": [
@@ -71314,7 +71333,20 @@
                                     "type": "string",
                                     "pattern": "^#[0-9a-f]{6}$"
                                   },
+                                  "used_background": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-f]{6}$"
+                                  },
                                   "used_ratio": {
+                                    "type": "number",
+                                    "minimum": 1,
+                                    "maximum": 21
+                                  },
+                                  "ink": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-f]{6}$"
+                                  },
+                                  "ink_ratio": {
                                     "type": "number",
                                     "minimum": 1,
                                     "maximum": 21
@@ -71334,7 +71366,10 @@
                                   "ratio",
                                   "passes",
                                   "used",
+                                  "used_background",
                                   "used_ratio",
+                                  "ink",
+                                  "ink_ratio",
                                   "warning"
                                 ],
                                 "additionalProperties": false
@@ -71413,6 +71448,7 @@
                     "version",
                     "confirmed",
                     "confirmed_in",
+                    "used_by_models",
                     "proposal",
                     "can_edit",
                     "generated_at"
@@ -71985,7 +72021,20 @@
                                 "type": "string",
                                 "pattern": "^#[0-9a-f]{6}$"
                               },
+                              "used_background": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
                               "used_ratio": {
+                                "type": "number",
+                                "minimum": 1,
+                                "maximum": 21
+                              },
+                              "ink": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "ink_ratio": {
                                 "type": "number",
                                 "minimum": 1,
                                 "maximum": 21
@@ -72005,7 +72054,10 @@
                               "ratio",
                               "passes",
                               "used",
+                              "used_background",
                               "used_ratio",
+                              "ink",
+                              "ink_ratio",
                               "warning"
                             ],
                             "additionalProperties": false
@@ -72064,6 +72116,9 @@
                         "created_at"
                       ],
                       "additionalProperties": false
+                    },
+                    "used_by_models": {
+                      "type": "boolean"
                     },
                     "proposal": {
                       "type": [
@@ -72243,7 +72298,20 @@
                                     "type": "string",
                                     "pattern": "^#[0-9a-f]{6}$"
                                   },
+                                  "used_background": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-f]{6}$"
+                                  },
                                   "used_ratio": {
+                                    "type": "number",
+                                    "minimum": 1,
+                                    "maximum": 21
+                                  },
+                                  "ink": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-f]{6}$"
+                                  },
+                                  "ink_ratio": {
                                     "type": "number",
                                     "minimum": 1,
                                     "maximum": 21
@@ -72263,7 +72331,10 @@
                                   "ratio",
                                   "passes",
                                   "used",
+                                  "used_background",
                                   "used_ratio",
+                                  "ink",
+                                  "ink_ratio",
                                   "warning"
                                 ],
                                 "additionalProperties": false
@@ -72342,6 +72413,7 @@
                     "version",
                     "confirmed",
                     "confirmed_in",
+                    "used_by_models",
                     "proposal",
                     "can_edit",
                     "generated_at"
@@ -139716,7 +139788,20 @@
                                     "type": "string",
                                     "pattern": "^#[0-9a-f]{6}$"
                                   },
+                                  "used_background": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-f]{6}$"
+                                  },
                                   "used_ratio": {
+                                    "type": "number",
+                                    "minimum": 1,
+                                    "maximum": 21
+                                  },
+                                  "ink": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-f]{6}$"
+                                  },
+                                  "ink_ratio": {
                                     "type": "number",
                                     "minimum": 1,
                                     "maximum": 21
@@ -139736,7 +139821,10 @@
                                   "ratio",
                                   "passes",
                                   "used",
+                                  "used_background",
                                   "used_ratio",
+                                  "ink",
+                                  "ink_ratio",
                                   "warning"
                                 ],
                                 "additionalProperties": false
@@ -167643,7 +167731,7 @@
     },
     "/v1/video-montages": {
       "get": {
-        "description": "Os pedidos mais recentes da marca (até 20), cada um com a situação (`na_fila`, `montando`, `pronto`, `nao_deu` com o porquê), o andamento e, na fila, quantos vídeos estão na frente (de todas as marcas: o serviço de montagem faz um por vez); se a função `video_montado` está ligada; quantos vídeos de hoje contam no limite (10 por marca; o que não deu não conta) e quando o limite volta; e se Minha marca tem a logo do restaurante.",
+        "description": "Os pedidos mais recentes da marca (até 20), cada um com a situação (`na_fila`, `montando`, `pronto`, `nao_deu` com o porquê), o andamento e, na fila, quantos vídeos estão na frente (de todas as marcas: o serviço de montagem faz um por vez); se a função `video_montado` está ligada; quantos vídeos de hoje contam no limite (10 por marca; o que não deu não conta) e quando o limite volta; se Minha marca tem a logo do restaurante; e as cores da marca que os modelos usam agora (`colors`: as da identidade visual confirmada em Minha marca, com a função `plano_conteudo` ligada, as letras na tinta legível que a identidade mandou; nulas, as cores de hoje do Liame). A prévia da tela usa estas cores; o serviço de montagem lê de novo, pela mesma regra, na hora de montar.",
         "operationId": "VideoMontadoController_lista",
         "parameters": [
           {
@@ -167699,6 +167787,42 @@
                     },
                     "has_logo": {
                       "type": "boolean"
+                    },
+                    "colors": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "background": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "band": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "band_text": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "highlight": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "highlight_text": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        }
+                      },
+                      "required": [
+                        "background",
+                        "band",
+                        "band_text",
+                        "highlight",
+                        "highlight_text"
+                      ],
+                      "additionalProperties": false
                     },
                     "items": {
                       "type": "array",
@@ -167893,6 +168017,7 @@
                     "moments_enabled",
                     "today",
                     "has_logo",
+                    "colors",
                     "items"
                   ],
                   "additionalProperties": false

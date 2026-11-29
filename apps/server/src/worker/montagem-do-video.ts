@@ -1,16 +1,19 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BRAND_VIDEO_LIMITS, type VideoCut, type VideoRenderProps } from '@liame/contracts';
+import { BRAND_VIDEO_LIMITS, type VideoCut, type VideoModelColors, type VideoRenderProps } from '@liame/contracts';
 import { type Database, uuidv7, withSystem } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
+import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
 import { writeAudit } from '../audit/audit.js';
 import { DATABASE } from '../database/database.module.js';
+import { FlagService } from '../flags/flag.service.js';
 import { chaveDaMiniatura, chaveDoVideo } from '../fotos/conferencia.js';
 import { processarCapa } from '../fotos/processar.js';
 import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens } from '../imagens/armazem.js';
 import { chaveDaLogoDaMarca } from '../marca/logo-da-marca.service.js';
+import { coresDoVideoDaMarca } from '../video/cores-do-video.js';
 import { MONTADOR, type Montador } from '../video/montador.js';
 import { type JobScope, tenantFilter } from './outbox-publisher.js';
 
@@ -19,6 +22,10 @@ import { type JobScope, tenantFilter } from './outbox-publisher.js';
 // pega (`for update skip locked`), confere de novo as fotos e a logo, monta pelo Remotion com o andamento, grava o MP4 e a
 // capa no armazenamento e põe o vídeo em Fotos (`montage_id`), com a auditoria; o que falha vira `nao_deu`, com o
 // porquê para a pessoa e a causa no log. O vídeo montado não vai para rede nenhuma por aqui (D-A6-136).
+// As cores da marca (plano de conteúdo, PC2): lidas na hora de montar, pela mesma regra da prévia da tela
+// (`coresDoVideoDaMarca`: a identidade visual confirmada, com a função `plano_conteudo` ligada). O vídeo e a capa saem do
+// mesmo pedido, então a capa sai com as mesmas cores. Nenhum vídeo é reaproveitado (cada montagem é uma foto nova em
+// Fotos, sem chave nem hash de cache): o que mudou na identidade vale para o próximo, e os já montados não mudam.
 
 /** O pedido que ficou `montando` sem andar por este tempo foi abandonado (o serviço caiu no meio). */
 export const MONTAGEM_PARADA_MIN = 10;
@@ -72,6 +79,7 @@ export class MontagemDoVideo {
     @Inject(DATABASE) private readonly database: Database | null,
     @Inject(ARMAZEM_DE_IMAGENS) private readonly armazem: ArmazemDeImagens,
     @Inject(MONTADOR) private readonly montador: Montador,
+    private readonly flags: FlagService,
   ) {}
 
   private db() {
@@ -157,6 +165,7 @@ export class MontagemDoVideo {
       ordem.map(async (m) => ({ url: await this.armazem.enderecoDeLeitura(m!.object_key, VALIDADE_DOS_ENDERECOS_S), kind: m!.kind === 'video' ? ('video' as const) : ('foto' as const) })),
     );
     const logoUrl = lido.logo ? await this.armazem.enderecoDeLeitura(chaveDaLogoDaMarca(p.tenant_id, p.brand_id, lido.logo), VALIDADE_DOS_ENDERECOS_S) : null;
+    const cores = await this.coresDaMarca(p);
     return {
       props: {
         template: p.template,
@@ -169,8 +178,21 @@ export class MontagemDoVideo {
         logo_url: logoUrl,
         sound: p.sound,
         ...(cortes ? { cuts: cortes } : {}),
+        ...(cores ? { colors: cores } : {}),
       },
     };
+  }
+
+  /**
+   * As cores da marca para este vídeo, lidas agora (a identidade confirmada, com a função `plano_conteudo` ligada; a
+   * função avaliada para quem pediu, como a prévia que essa pessoa viu), na transação da empresa do pedido; nulas, as de
+   * hoje do Liame. A falha do banco aqui derruba a vez como as outras leituras (o vídeo não sai com as cores erradas).
+   */
+  private async coresDaMarca(p: Pedido): Promise<VideoModelColors | null> {
+    if (!this.database) return null;
+    return naTransacaoDaEmpresa(this.database, { tenantId: p.tenant_id, userId: null }, () =>
+      coresDoVideoDaMarca(this.flags, { tenantId: p.tenant_id, brandId: p.brand_id, userId: p.requested_by }),
+    );
   }
 
   /**
@@ -239,7 +261,16 @@ export class MontagemDoVideo {
           action: 'video_montado.pronto',
           resourceType: 'video_montage',
           resourceId: p.id,
-          after: { brand_id: p.brand_id, photo_id: fotoId, bytes: bytes.length, duration_ms: pronto.duracaoMs, width: pronto.largura, height: pronto.altura },
+          // As cores com que o vídeo saiu (as da marca; nulo, as de hoje do Liame): o pedido não as guarda.
+          after: {
+            brand_id: p.brand_id,
+            photo_id: fotoId,
+            bytes: bytes.length,
+            duration_ms: pronto.duracaoMs,
+            width: pronto.largura,
+            height: pronto.altura,
+            colors: entrada.props.colors ?? null,
+          },
           origin: 'worker',
         });
         return true;

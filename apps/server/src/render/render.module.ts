@@ -1,5 +1,8 @@
+import type { Database } from '@liame/database';
 import { type BeforeApplicationShutdown, Injectable, Logger, Module, type OnApplicationBootstrap } from '@nestjs/common';
-import { DatabaseModule } from '../database/database.module.js';
+import { ambienteDoProcesso } from '../config.js';
+import { DATABASE, DatabaseModule } from '../database/database.module.js';
+import { FlagService } from '../flags/flag.service.js';
 import { ArmazemModule } from '../imagens/armazem.module.js';
 import { TelemetryLifecycle } from '../telemetry.lifecycle.js';
 import { configDoMontador, MONTADOR, MontadorRemotion } from '../video/montador.js';
@@ -103,6 +106,10 @@ export class LacoDaMontagem implements OnApplicationBootstrap, BeforeApplication
   imports: [DatabaseModule, ArmazemModule],
   providers: [
     TelemetryLifecycle,
+    // As funções (a `plano_conteudo` decide se o vídeo sai com as cores da marca; plano de conteúdo, PC2), lidas do banco
+    // como na API e no worker. O serviço tem só as variáveis da fila (sem APP_URL, e-mail nem âncora da auditoria), então
+    // não carrega a configuração inteira: o FlagService recebe só o ambiente (`NODE_ENV`).
+    { provide: FlagService, inject: [DATABASE], useFactory: (database: Database | null) => new FlagService(database, { env: ambienteDoProcesso() }) },
     { provide: MONTADOR, useFactory: () => new MontadorRemotion(configDoMontador()) },
     { provide: REDUTOR, useFactory: () => new RedutorFfmpeg() },
     { provide: TIRAR_QUADROS, useValue: (arquivo: string, opcoes: { quantos: number; duracaoMs: number }) => quadrosDoVideo(arquivo, opcoes) },

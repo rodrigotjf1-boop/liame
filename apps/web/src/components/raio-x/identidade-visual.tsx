@@ -29,8 +29,10 @@ import { ListaDoContraste, PreviaDoModelo } from './previa-do-modelo';
 // D-PC-32), lida de `GET /v1/brand-dossier/visual-identity` (a parte 2): a proposta do raio-x das imagens que espera a
 // conferência, com a prévia do modelo e o contraste medido de cada par, "Confirmar" (salva na hora, sem o código do app),
 // "Corrigir" (a gaveta) e "Descartar"; a confirmada, com a versão, quem confirmou e quando; e quem só vê, sem os botões
-// (o servidor diz quem pode: `can_edit`). Verdade sobre hoje: os modelos de vídeo e de carrossel ainda saem com as cores
-// do Liame (nenhum modelo lê a identidade ainda), e os funcionários de IA não leem esta parte.
+// (o servidor diz quem pode: `can_edit`). Verdade sobre hoje (plano de conteúdo, PC2, as cores nos modelos): os vídeos
+// montados pelo Liame saem com as cores da identidade confirmada quando o servidor diz (`used_by_models`: a confirmada e a
+// função `plano_conteudo` ligada; os já montados não mudam); o carrossel montado por código ainda não existe; e os
+// funcionários de IA não leem esta parte.
 
 const ID = 'rx-identidade';
 
@@ -111,12 +113,17 @@ export function IdentidadeVisual({ carga, imagens, brandId, agora, aoMudar, aoRe
     aoMudar(novo);
     focarTitulo.current = true;
     const n = novo.version?.version ?? 0;
-    const texto = novo.confirmed?.contrast.find((c) => c.pair === 'texto_sobre_faixa');
-    aoAvisar(
-      mudou
-        ? `Identidade confirmada: versão ${n} de Minha marca.${texto && !texto.passes ? ' O texto sobre a faixa vai sair na tinta legível, como a prévia avisa.' : ''}`
-        : 'Nada mudou: a versão de Minha marca continua a mesma.',
-    );
+    const pares = novo.confirmed?.contrast ?? [];
+    const texto = pares.find((c) => c.pair === 'texto_sobre_faixa');
+    // O papel em que nenhuma tinta se lê sobre a cor da marca sai na cor do Liame (a regra única, D-PC-32).
+    const doLiame = pares.some((c) => c.used_background !== c.background);
+    const nosVideos = novo.used_by_models ? ' Os vídeos montados pelo Liame passam a sair com estas cores.' : '';
+    const legivel = doLiame
+      ? ' Onde a cor da marca não deixa nenhum texto legível, o vídeo usa a cor do Liame, como a prévia avisa.'
+      : texto && !texto.passes
+        ? ' O texto sobre a faixa vai sair na tinta legível, como a prévia avisa.'
+        : '';
+    aoAvisar(mudou ? `Identidade confirmada: versão ${n} de Minha marca.${nosVideos}${legivel}` : 'Nada mudou: a versão de Minha marca continua a mesma.');
   }
 
   function recusada(problema: Problema) {
@@ -224,7 +231,7 @@ export function IdentidadeVisual({ carga, imagens, brandId, agora, aoMudar, aoRe
       </span>
     );
     sub = proposta
-      ? 'Tirada das imagens do raio-x. Quando você confirma, ela entra em Minha marca, na parte Identidade visual, como uma versão nova.'
+      ? 'Tirada das imagens do raio-x. Quando você confirma, ela entra em Minha marca, na parte Identidade visual, como uma versão nova, e os vídeos montados pelo Liame passam a sair com estas cores.'
       : 'Guardada em Minha marca, na parte Identidade visual. Cada confirmação é uma versão nova.';
     corpo = (
       <>
@@ -235,7 +242,9 @@ export function IdentidadeVisual({ carga, imagens, brandId, agora, aoMudar, aoRe
               <b>{`${proposta ? 'Em uso em Minha marca: a identidade confirmada' : 'Confirmada'} por ${quemConfirmou(r.confirmed_in, agora)}, na versão ${r.confirmed_in.version}.`}</b>{' '}
               {proposta
                 ? 'Confirmar a proposta troca o que mudou; descartar mantém a de agora.'
-                : 'Os modelos de vídeo e de carrossel ainda saem com as cores de hoje do Liame: passam a usar estas quando o Liame ligar as cores da marca nos modelos.'}
+                : r.used_by_models
+                  ? 'Os vídeos montados pelo Liame já saem com estas cores; os que já foram montados não mudam.'
+                  : 'Os vídeos montados pelo Liame saem com as cores de hoje do Liame enquanto o plano de conteúdo estiver desligado para esta empresa; a identidade confirmada fica guardada.'}
             </span>
           </p>
         )}
@@ -274,8 +283,17 @@ export function IdentidadeVisual({ carga, imagens, brandId, agora, aoMudar, aoRe
             <p>O mesmo cartão de exemplo, com as cores de cada um</p>
           </div>
           <ul className="rx-previas">
-            <PreviaDoModelo cores={CORES_DE_HOJE} rotulo="Hoje: as cores do Liame" sub="O que os modelos usam hoje" nomes={nomes} />
-            <PreviaDoModelo cores={identidadeDaVista(vista).colors} rotulo="Com as cores da marca" sub={proposta ? 'A proposta, como veio' : 'A identidade confirmada'} nomes={nomes} />
+            {r?.used_by_models ? (
+              <PreviaDoModelo cores={CORES_DE_HOJE} rotulo="Antes: as cores do Liame" sub="O que saía até a confirmação" nomes={nomes} />
+            ) : (
+              <PreviaDoModelo cores={CORES_DE_HOJE} rotulo="Hoje: as cores do Liame" sub="O que os vídeos usam hoje" nomes={nomes} />
+            )}
+            <PreviaDoModelo
+              cores={identidadeDaVista(vista).colors}
+              rotulo="Com as cores da marca"
+              sub={proposta ? 'O que sai depois de confirmar' : r?.used_by_models ? 'O que sai a partir de agora' : 'A identidade confirmada'}
+              nomes={nomes}
+            />
           </ul>
           <ListaDoContraste pares={vista.contrast} nomes={nomes} />
         </div>

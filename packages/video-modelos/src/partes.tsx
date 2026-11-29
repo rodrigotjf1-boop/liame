@@ -1,13 +1,15 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Img } from 'remotion';
-import { COR, FONTE } from './estilo';
+import { type Cores, FONTE } from './estilo';
 
-// As partes que os modelos dividem, com as medidas do protótipo (P43) já multiplicadas pela escala `s`.
+// As partes que os modelos dividem, com as medidas do protótipo (P43) já multiplicadas pela escala `s` e as cores do
+// pedido (`cores`: as da marca ou as de hoje do Liame, `coresDoPedido`). Cada texto vai na tinta da caixa em que está:
+// o título na caixa clara, a chamada e a legenda na caixa escura, a faixa e o preço na tinta que a identidade mandou.
 
-type Base = { s: number; estilo: { opacity: number; transform: string } };
+type Base = { s: number; cores: Cores; estilo: { opacity: number; transform: string } };
 
 /** O título: a faixa clara em cima, centralizada. */
-export function Titulo({ s, estilo, altura, children }: Base & { altura: number; children: ReactNode }) {
+export function Titulo({ s, cores, estilo, altura, children }: Base & { altura: number; children: ReactNode }) {
   return (
     <div
       style={{
@@ -17,8 +19,8 @@ export function Titulo({ s, estilo, altura, children }: Base & { altura: number;
         top: altura * 0.04 + 40 * s,
         padding: `${6 * s}px ${10 * s}px`,
         borderRadius: 8 * s,
-        background: COR.claro,
-        color: COR.tinta,
+        background: cores.claro,
+        color: cores.tinta,
         fontFamily: FONTE.texto,
         fontSize: 16 * s,
         fontWeight: 700,
@@ -34,10 +36,10 @@ export function Titulo({ s, estilo, altura, children }: Base & { altura: number;
 }
 
 /**
- * A linha do preço: a pílula âmbar, com a fonte dos números. No fim do Combo ela vem ao centro, maior (`centro`, como o
- * `.p43-quadro--combo-fim` do protótipo).
+ * A linha do preço: a pílula (âmbar, ou o destaque da marca), com a fonte dos números e o preço na tinta que a identidade
+ * mandou. No fim do Combo ela vem ao centro, maior (`centro`, como o `.p43-quadro--combo-fim` do protótipo).
  */
-export function Preco({ s, estilo, baixo, centro = false, children }: Base & { baixo: string; centro?: boolean; children: ReactNode }) {
+export function Preco({ s, cores, estilo, baixo, centro = false, children }: Base & { baixo: string; centro?: boolean; children: ReactNode }) {
   return (
     <div
       style={{
@@ -47,8 +49,8 @@ export function Preco({ s, estilo, baixo, centro = false, children }: Base & { b
         maxWidth: '86%',
         padding: `${4 * s}px ${12 * s}px`,
         borderRadius: 999 * s,
-        background: COR.preco,
-        color: COR.tinta,
+        background: cores.preco,
+        color: cores.precoTinta,
         fontFamily: FONTE.numero,
         fontSize: (centro ? 22 : 18) * s,
         fontWeight: 700,
@@ -62,8 +64,11 @@ export function Preco({ s, estilo, baixo, centro = false, children }: Base & { b
   );
 }
 
-/** A faixa "Novidade" no canto de cima, colada à esquerda (só no modelo "Novidade da casa"). */
-export function Faixa({ s, estilo, children }: Base & { children: ReactNode }) {
+/**
+ * A faixa "Novidade" no canto de cima, colada à esquerda (só no modelo "Novidade da casa"), na cor da faixa (a coral, ou a
+ * da marca) e com as letras na tinta que a identidade mandou.
+ */
+export function Faixa({ s, cores, estilo, children }: Base & { children: ReactNode }) {
   return (
     <div
       style={{
@@ -72,8 +77,8 @@ export function Faixa({ s, estilo, children }: Base & { children: ReactNode }) {
         top: '4%',
         padding: `${3 * s}px ${12 * s}px ${3 * s}px ${10 * s}px`,
         borderRadius: `0 ${999 * s}px ${999 * s}px 0`,
-        background: COR.faixa,
-        color: COR.tinta,
+        background: cores.faixa,
+        color: cores.faixaTinta,
         fontFamily: FONTE.texto,
         fontSize: 12 * s,
         fontWeight: 700,
@@ -88,7 +93,7 @@ export function Faixa({ s, estilo, children }: Base & { children: ReactNode }) {
 }
 
 /** A chamada: a faixa escura embaixo, centralizada. */
-export function Chamada({ s, estilo, altura, children }: Base & { altura: number; children: ReactNode }) {
+export function Chamada({ s, cores, estilo, altura, children }: Base & { altura: number; children: ReactNode }) {
   return (
     <div
       style={{
@@ -98,8 +103,8 @@ export function Chamada({ s, estilo, altura, children }: Base & { altura: number
         bottom: Math.max(altura * 0.08, 36 * s),
         padding: `${6 * s}px ${10 * s}px`,
         borderRadius: 8 * s,
-        background: COR.tinta,
-        color: COR.claro,
+        background: cores.tinta,
+        color: cores.claro,
         fontFamily: FONTE.texto,
         fontSize: 13 * s,
         fontWeight: 600,
@@ -118,7 +123,7 @@ export function Chamada({ s, estilo, altura, children }: Base & { altura: number
  * A legenda de um corte dos "Melhores momentos" (P46, `.p46-v-leg`): a faixa escura embaixo, centralizada, um pouco
  * acima da chamada dos outros modelos (aos 9%) e com a letra um pouco maior.
  */
-export function Legenda({ s, estilo, altura, children }: Base & { altura: number; children: ReactNode }) {
+export function Legenda({ s, cores, estilo, altura, children }: Base & { altura: number; children: ReactNode }) {
   return (
     <div
       style={{
@@ -128,8 +133,8 @@ export function Legenda({ s, estilo, altura, children }: Base & { altura: number
         bottom: Math.max(altura * 0.09, 38 * s),
         padding: `${6 * s}px ${10 * s}px`,
         borderRadius: 8 * s,
-        background: COR.tinta,
-        color: COR.claro,
+        background: cores.tinta,
+        color: cores.claro,
         fontFamily: FONTE.texto,
         fontSize: 14 * s,
         fontWeight: 600,
@@ -145,7 +150,7 @@ export function Legenda({ s, estilo, altura, children }: Base & { altura: number
 }
 
 /** A logo de Minha marca no selo redondo claro, no canto de cima. */
-export function Logo({ s, url, topo }: { s: number; url: string; topo: string }) {
+export function Logo({ s, cores, url, topo }: { s: number; cores: Cores; url: string; topo: string }) {
   const lado = 34 * s;
   return (
     <div
@@ -156,7 +161,7 @@ export function Logo({ s, url, topo }: { s: number; url: string; topo: string })
         width: lado,
         height: lado,
         borderRadius: '50%',
-        background: COR.claro,
+        background: cores.claro,
         overflow: 'hidden',
         display: 'grid',
         placeItems: 'center',

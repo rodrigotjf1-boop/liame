@@ -243,6 +243,15 @@ export type AppConfig = {
   passkeys: { rpId: string; rpName: string; origins: string[] };
 };
 
+/**
+ * Só o ambiente (`NODE_ENV`, com o mesmo padrão e a mesma recusa do `loadConfig`), para quem não carrega a configuração
+ * inteira: o serviço de montagem do vídeo (`liame-render`) tem só as variáveis da fila e avalia as funções com ele (as
+ * cores da marca nos modelos dependem da `plano_conteudo`; plano de conteúdo, PC2).
+ */
+export function ambienteDoProcesso(source: NodeJS.ProcessEnv = process.env): AppConfig['env'] {
+  return Env.shape.NODE_ENV.parse(source.NODE_ENV);
+}
+
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
   const env = Env.parse(source);
   const appUrl = new URL(env.APP_URL).origin;

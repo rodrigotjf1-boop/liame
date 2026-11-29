@@ -1,16 +1,17 @@
-import type { BrandPhoto, VideoMontageResponse } from '@liame/contracts';
+import { type BrandPhoto, VIDEO_LIAME_PALETTE, type VideoModelColors, type VideoMontageResponse } from '@liame/contracts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CartaoFoto } from '@/components/fotos/cartao-foto';
 import { rotuloDoVideo } from '@/components/fotos/textos';
 import { CartaoDaMontagem } from '@/components/fotos/video-montado/cartao';
-import { quadroNoTempo } from '@/components/fotos/video-montado/previa';
+import { estiloDasCores, PreviaDoVideo, quadroNoTempo } from '@/components/fotos/video-montado/previa';
 import { aceitas, antesDeste, contagem, quantasLeva, rotuloDaPrevia, semIaTxt, textoDaFase } from '@/components/fotos/video-montado/textos';
 
 // A tela do vídeo montado pelo Liame (A6 · Z15, parte 4; P43): as regras puras da gaveta (as fotos que cada modelo
 // aceita, o que cada fase diz, o porquê de o Social media não propor), o tempo da prévia (os instantes do modelo) e o
-// cartão do pedido e o selo "Montado pelo Liame" na grade de Fotos.
+// cartão do pedido e o selo "Montado pelo Liame" na grade de Fotos. E as cores da marca na prévia (plano de conteúdo,
+// PC2): as que o servidor manda na lista (`colors`), pela mesma paleta do modelo do Remotion; sem elas, as de hoje.
 
 const foto = (id: string, o: Partial<BrandPhoto> = {}): BrandPhoto => ({
   id,
@@ -117,6 +118,69 @@ describe('o vídeo montado: o tempo da prévia (os instantes do modelo)', () => 
     expect(
       rotuloDaPrevia({ modelo: 'novidade', formato: '1x1', dur: 6, midias: [{ video: true, produto: 'Smash Clássico' }], titulo: 'Saiu agora', preco: '', chamada: 'Vem provar', logo: true, somOriginal: true }),
     ).toBe('Prévia do vídeo: Novidade da casa, Quadrado (1:1), 6 segundos: o vídeo de Smash Clássico, a faixa “Novidade”, o título “Saiu agora”, a chamada “Vem provar”, com a logo, com o som do vídeo original.');
+  });
+});
+
+describe('as cores da marca na prévia (PC2, as cores nos modelos)', () => {
+  // As cores que o servidor manda para a identidade com a faixa amarela e o texto branco (1,4:1: a tinta escura no lugar)
+  // e o destaque azul (o branco): as mesmas que o serviço de montagem põe no pedido do modelo.
+  const CORES: VideoModelColors = { background: '#f4e9d8', band: '#ffd54f', band_text: '#0b0d17', highlight: '#1f4fbf', highlight_text: '#ffffff' };
+  const previa = (cores: VideoModelColors | null, modelo: 'destaque' | 'novidade' = 'destaque', comFoto = true) =>
+    renderToStaticMarkup(
+      createElement(PreviaDoVideo, {
+        modelo,
+        formato: '9x16',
+        dur: 10,
+        midias: comFoto ? [{ id: 'f1', url: 'https://armazem.test/f1.jpg', video: false, produto: 'Smash Clássico' }] : [],
+        titulo: 'Smash duplo',
+        preco: modelo === 'destaque' ? 'R$ 39,90' : '',
+        chamada: 'Peça pelo link da bio',
+        logo: null,
+        somOriginal: false,
+        cores,
+      }),
+    );
+
+  it('sem as cores, as de hoje do Liame, pela mesma paleta do modelo', () => {
+    expect(estiloDasCores(null)).toEqual({
+      '--vm-claro': VIDEO_LIAME_PALETTE.claro,
+      '--vm-tinta': VIDEO_LIAME_PALETTE.tinta,
+      '--vm-fundo': '#0B0D17',
+      '--vm-faixa': '#FF6B6B',
+      '--vm-faixa-tinta': '#0B0D17',
+      '--vm-preco': '#FFC24B',
+      '--vm-preco-tinta': '#0B0D17',
+    });
+    const h = previa(null);
+    expect(h).toContain('--vm-preco:#FFC24B;--vm-preco-tinta:#0B0D17');
+    expect(h).not.toContain('Com as cores da identidade visual');
+  });
+
+  it('com as cores: o fundo, a faixa e a pílula do preço com a tinta que a identidade mandou, e a dica', () => {
+    const h = previa(CORES);
+    expect(h).toContain('--vm-fundo:#f4e9d8;--vm-faixa:#ffd54f;--vm-faixa-tinta:#0b0d17;--vm-preco:#1f4fbf;--vm-preco-tinta:#ffffff');
+    // O título e a chamada ficam nas caixas do Liame (o branco e a tinta escura).
+    expect(h).toContain('--vm-claro:#FFFFFF;--vm-tinta:#0B0D17');
+    expect(h).toContain('Com as cores da identidade visual confirmada em Minha marca.');
+    expect(previa(CORES, 'novidade')).toContain('--vm-faixa:#ffd54f;--vm-faixa-tinta:#0b0d17');
+    // Uma cor fora do formato descarta todas: a prévia fica nas de hoje, como o modelo.
+    expect(previa({ ...CORES, band: '#FFD54F' })).toContain('--vm-faixa:#FF6B6B;--vm-faixa-tinta:#0B0D17');
+  });
+
+  it('a cor de meio-tom em que nenhuma tinta se lê: a prévia pinta a cor do Liame só naquele papel, como o vídeo', () => {
+    // Como o servidor manda (a faixa cinza #777777 já trocada pela coral do Liame, com a tinta escura).
+    const doServidor = previa({ ...CORES, band: '#ff6b6b', band_text: '#0b0d17' });
+    expect(doServidor).toContain('--vm-faixa:#ff6b6b;--vm-faixa-tinta:#0b0d17;--vm-preco:#1f4fbf;--vm-preco-tinta:#ffffff');
+    // E um pedido que chegasse sem a regra (o branco sobre o cinza, 4,48:1): a mesma paleta do modelo confere e troca só a
+    // faixa; o destaque azul fica. O mesmo para o destaque laranja queimado #c8551a (4,40:1 com o branco).
+    expect(previa({ ...CORES, band: '#777777', band_text: '#ffffff' })).toContain('--vm-faixa:#FF6B6B;--vm-faixa-tinta:#0B0D17;--vm-preco:#1f4fbf;--vm-preco-tinta:#ffffff');
+    expect(previa({ ...CORES, highlight: '#c8551a', highlight_text: '#ffffff' })).toContain('--vm-faixa:#ffd54f;--vm-faixa-tinta:#0b0d17;--vm-preco:#FFC24B;--vm-preco-tinta:#0B0D17');
+  });
+
+  it('sem foto, o aviso fica numa caixa escura própria (o fundo da marca pode ser claro)', () => {
+    const h = previa(CORES, 'destaque', false);
+    expect(h).toContain('<span class="vm-vazio"><span class="vm-vazio-caixa">');
+    expect(h).toContain('Escolha uma foto para ver a prévia');
   });
 });
 
