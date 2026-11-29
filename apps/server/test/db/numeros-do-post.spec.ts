@@ -99,11 +99,12 @@ describe.skipIf(!hasDb)('os números de cada post nas redes (A6 · Z7, parte c)'
     const vezes = await ler(e, agora);
     expect(vezes.map((v) => v.situacao).sort()).toEqual(['lido', 'lido']);
     const doIg = await canal(p.canais.instagram!);
-    expect(doIg.metrics).toEqual({ views: 1520, reach: 980, likes: 87, comments: 12, shares: 4, saves: 9, clicks: null, reactions: null });
+    // Os números ficam com a hora em que vieram (`lidos_em`; PC8, parte 2; ERR-256).
+    expect(doIg.metrics).toEqual({ views: 1520, reach: 980, likes: 87, comments: 12, shares: 4, saves: 9, clicks: null, reactions: null, lidos_em: agora.toISOString() });
     expect(doIg.metrics_status).toBe('lido');
     expect(new Date(doIg.metrics_read_at!).getTime()).toBe(agora.getTime());
     expect(new Date(doIg.metrics_next_at!).getTime()).toBe(agora.getTime() + DIA_MS);
-    expect((await canal(p.canais.facebook!)).metrics).toEqual({ views: 640, reach: 410, likes: null, comments: null, shares: null, saves: null, clicks: 35, reactions: 26 });
+    expect((await canal(p.canais.facebook!)).metrics).toEqual({ views: 640, reach: 410, likes: null, comments: null, shares: null, saves: null, clicks: 35, reactions: 26, lidos_em: agora.toISOString() });
     // As métricas pedidas, o token no cabeçalho (o da Página no post dela) e a prova do segredo do app.
     const pedidas = ig.chamadas.filter((c) => c.caminho.endsWith('/insights'));
     expect(pedidas.map((c) => c.params.metric).sort()).toEqual(['post_media_view,post_total_media_view_unique,post_clicks,post_reactions_by_type_total', 'views,reach,likes,comments,saved,shares']);
@@ -160,11 +161,16 @@ describe.skipIf(!hasDb)('os números de cada post nas redes (A6 · Z7, parte c)'
     ig.numeros.set(p.midia, [metrica('views', 300), metrica('reach', 200)]);
     vezes = await ler(e, new Date(agora.getTime() + DIA_MS));
     expect(vezes.find((v) => v.canal === p.canais.instagram)?.situacao).toBe('lido');
-    // De novo sem dado: o que havia fica, como lido.
+    // De novo sem dado: o que havia fica, como lido, com a hora em que veio; só a hora da conferência anda (ERR-256).
     ig.numeros.set(p.midia, []);
     await ler(e, new Date(agora.getTime() + 2 * DIA_MS));
     let c = await canal(p.canais.instagram!);
-    expect([c.metrics_status, c.metrics?.views]).toEqual(['lido', 300]);
+    expect([c.metrics_status, c.metrics?.views, c.metrics?.lidos_em, new Date(c.metrics_read_at!).getTime()]).toEqual([
+      'lido',
+      300,
+      new Date(agora.getTime() + DIA_MS).toISOString(),
+      agora.getTime() + 2 * DIA_MS,
+    ]);
     // A falha passageira (503): tenta em uma hora, sem mudar os números.
     ig.falhas.set('insights', [{ status: 503, corpo: { error: { message: 'Service temporarily unavailable', code: 2 } } }]);
     const quando = new Date(agora.getTime() + 3 * DIA_MS);
@@ -183,5 +189,30 @@ describe.skipIf(!hasDb)('os números de cada post nas redes (A6 · Z7, parte c)'
     vezes = await ler(e, new Date(agora.getTime() + 32 * DIA_MS));
     expect(vezes.find((v) => v.canal === pacote.canais.instagram)?.situacao).toBe('fora');
     expect((await canal(pacote.canais.instagram!)).metrics_next_at).toBeNull();
+  }, 120_000);
+
+  it('o Story pede só as métricas que ele tem (PC8, parte 2; ERR-257): as vezes vistas, o alcance e os envios', async () => {
+    const e = await empresaComCanais(api, 'Casa Brasa Números Story', { pagina: false, token: TOKEN_DO_INSTAGRAM });
+    const post = randomUUID();
+    const id = randomUUID();
+    const midia = `1791${Date.now()}`.slice(0, 17);
+    const saiu = new Date(Date.now() - 3 * HORA_MS).toISOString();
+    await ownerQuery(`insert into liame.social_post (id, tenant_id, brand_id, kind, format, photo_sha256, publish_at) values ($1, $2, $3, 'post', 'story', $4, $5)`, [post, e.tenantId, e.brandId, 'c'.repeat(64), saiu]);
+    await ownerQuery(
+      `insert into liame.social_post_channel (id, tenant_id, post_id, channel, connected_account_id, body, status, external_id, published_at, metrics_next_at)
+       values ($1, $2, $3, 'instagram', $4, '', 'publicado', $5, $6, now() - interval '1 minute')`,
+      [id, e.tenantId, post, e.instagram!.id, midia, saiu],
+    );
+    // A mídia é um Story: pedir `likes`, `comments` ou `saved` derruba a chamada inteira (o pior caso, V125).
+    ig.midiasDeStory.add(midia);
+    ig.numeros.set(midia, [metrica('views', 420), metrica('reach', 300), metrica('shares', 2)]);
+    const agora = new Date();
+    const vezes = await ler(e, agora);
+    expect(vezes.find((v) => v.canal === id)?.situacao).toBe('lido');
+    const c = await canal(id);
+    expect(c.metrics).toMatchObject({ views: 420, reach: 300, shares: 2, likes: null, comments: null, saves: null });
+    expect(c.metrics_status).toBe('lido');
+    expect(ig.chamadas.filter((x) => x.caminho.endsWith(`${midia}/insights`)).map((x) => x.params.metric)).toEqual(['views,reach,shares']);
+    expect(ig.defeitos).toEqual([]);
   }, 120_000);
 });

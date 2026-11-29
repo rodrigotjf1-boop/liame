@@ -1,6 +1,6 @@
 'use client';
 
-import type { ContentPlan, ContentPlanDetailResponse, ContentPlanPiecesResponse } from '@liame/contracts';
+import type { ContentPlan, ContentPlanAdjustmentsResponse, ContentPlanDetailResponse, ContentPlanPiecesResponse, ContentPlanReportResponse } from '@liame/contracts';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -12,12 +12,15 @@ import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import { paraSeletor } from '@/lib/formato';
 import { useSessao } from '@/lib/sessao';
+import { ajusteQueEspera } from './ajuste-textos';
 import { CalendarioConteudo } from './calendario-conteudo';
+import { DialogoPlanejar } from './dialogo-planejar';
 import { GavetaFotoQueChegou, useFotoQueChegou } from './foto-que-chegou';
 import { GavetaDoItem } from './gaveta-do-item';
 import { GavetaTrocar } from './gaveta-trocar';
 import type { CargaDasPecas } from './lotes-do-plano';
 import { juntarSemanas } from './pecas-textos';
+import { resultadosPorItem } from './resultado-textos';
 import { erroDaAcao, semanaInicial, TROCAS_POR_PLANO } from './textos';
 
 // Agenda › Calendário de conteúdo (mockups/prototipo-plano-conteudo.html, P47 aprovado em 28/11/2026; PC5, parte 4): o
@@ -26,7 +29,10 @@ import { erroDaAcao, semanaInicial, TROCAS_POR_PLANO } from './textos';
 // (`acoes.aprovar`). A aprovação manda o `content_hash` do detalhe que está na tela; se o calendário mudou, o servidor
 // recusa (409 `plano-mudou`) e a página lê de novo e avisa. No calendário aprovado (PC6, parte 2), as peças de cada semana
 // (`GET /v1/content/plans/:id/pieces`): a situação do lote, o caminho para a página das peças e a "Foto a produzir" com
-// "Marcar a foto que chegou" (`POST /v1/content/plans/:id/items/:itemId/photo`, quem cria post).
+// "Marcar a foto que chegou" (`POST /v1/content/plans/:id/items/:itemId/photo`, quem cria post). Medir e ajustar (PC8,
+// parte 2): o resultado de cada item que saiu (`GET /v1/content/plans/:id/report`) e os ajustes da semana
+// (`GET /v1/content/plans/:id/adjustments`), cada leitura sem derrubar o calendário (V42: sem ela, só some o selo ou a
+// faixa); e a gaveta "Planejar conteúdo" pela faixa do fim do plano (quem cria post; o próximo começa depois deste).
 
 /** Enquanto o Estrategista monta o calendário, o plano é lido de novo a cada 30 segundos (a fila dele roda a cada minuto). */
 const RELER_MONTANDO_MS = 30_000;
@@ -66,8 +72,12 @@ export function CalendarioTela() {
   /** As peças do plano aprovado, pelo plano (PC6, parte 2). */
   const [pecas, setPecas] = useState<{ id: string; carga: CargaDasPecas } | null>(null);
   const [tentativaPecas, setTentativaPecas] = useState(0);
+  /** O relatório e os ajustes do plano aprovado (PC8, parte 2): sem eles, o calendário segue, sem o selo e sem a faixa. */
+  const [medidas, setMedidas] = useState<{ id: string; relatorio: ContentPlanReportResponse | null; ajustes: ContentPlanAdjustmentsResponse | null } | null>(null);
+  const [planejando, setPlanejando] = useState(false);
   const seq = useRef(0);
   const seqPecas = useRef(0);
+  const seqMedidas = useRef(0);
   /** O que recebe o foco depois do próximo desenho (V82: o botão que some ao ser clicado). */
   const focarEm = useRef<string | null>(null);
   const agora = useAgora(60_000, carga);
@@ -86,6 +96,8 @@ export function CalendarioTela() {
     setErroDaTroca(null);
     setConfirmando(null);
     setPecas(null);
+    setMedidas(null);
+    setPlanejando(false);
   }
 
   const ler = useCallback(async (id: string, silencioso: boolean) => {
@@ -112,6 +124,8 @@ export function CalendarioTela() {
   }, [podeVer, planoId, tentativa, ler]);
 
   const d = carga.tipo === 'ok' && carga.id === planoId ? carga.d : null;
+  const medidasDoPlano = medidas && d && medidas.id === d.plan.id ? medidas : null;
+  const resultados = medidasDoPlano?.relatorio ? resultadosPorItem(medidasDoPlano.relatorio) : null;
   const montando = d?.plan.status === 'montando';
   const buscando = !!d?.items.some((i) => i.alternatives_status === 'pedido');
   const marca = d?.plan.brand_id ?? null;
@@ -129,6 +143,21 @@ export function CalendarioTela() {
   useEffect(() => {
     if (comPecas && planoId) disparar(lerPecas(planoId, false));
   }, [comPecas, planoId, tentativaPecas, lerPecas]);
+
+  // O resultado de cada item e os ajustes (PC8, parte 2): cada leitura vale sozinha; a que falha deixa só a parte dela de fora.
+  const lerMedidas = useCallback(async (id: string) => {
+    const vez = ++seqMedidas.current;
+    const [rr, ra] = await Promise.all([
+      chamar(() => api.GET('/v1/content/plans/{id}/report', { params: { path: { id } } })),
+      chamar(() => api.GET('/v1/content/plans/{id}/adjustments', { params: { path: { id } } })),
+    ]);
+    if (vez !== seqMedidas.current) return;
+    setMedidas({ id, relatorio: rr.ok ? rr.data : null, ajustes: ra.ok ? ra.data : null });
+  }, []);
+
+  useEffect(() => {
+    if (comPecas && planoId) disparar(lerMedidas(planoId));
+  }, [comPecas, planoId, lerMedidas]);
 
   // A foto marcada: a semana do item, como o servidor devolveu, entra no lugar dela, e o foco vai ao "Chegou" do item.
   const marcouFoto = useCallback(
@@ -418,6 +447,14 @@ export function CalendarioTela() {
         aoTentarPecas={() => setTentativaPecas((t) => t + 1)}
         marcandoFoto={foto.aberto}
         aoMarcarFoto={foto.abrir}
+        resultados={resultados}
+        ajustes={
+          medidasDoPlano?.ajustes
+            ? { espera: ajusteQueEspera(medidasDoPlano.ajustes.adjustments, agora), ultimo: medidasDoPlano.ajustes.adjustments[0] ?? null }
+            : null
+        }
+        planejando={planejando}
+        aoPlanejarProximo={podeOperar ? () => setPlanejando(true) : undefined}
       />
     );
   }
@@ -448,6 +485,28 @@ export function CalendarioTela() {
           aoTrocar={abrirTroca}
           aoTirar={(id) => disparar(mudarItem(id, 'tirar'))}
           aoVoltar={(id) => disparar(mudarItem(id, 'voltar'))}
+          resultado={
+            resultados?.get(itemAberto.id) && medidasDoPlano?.relatorio
+              ? { entrada: resultados.get(itemAberto.id)!, limite: medidasDoPlano.relatorio.threshold_pct, agora }
+              : null
+          }
+        />
+      )}
+      {d && planejando && podeOperar && (
+        <DialogoPlanejar
+          key={`planejar-${d.plan.id}`}
+          brandId={d.plan.brand_id}
+          hoje={hoje}
+          vigente={d.plan}
+          base={null}
+          podeVerMarca={podeVerMarca}
+          reserva={titulo}
+          aoFechar={() => setPlanejando(false)}
+          aoPedir={() => {
+            focarEm.current = 'titulo';
+            avisar('Plano pedido. O Estrategista está montando o calendário das próximas semanas; ele aparece no cartão do plano, na Agenda.');
+            disparar(ler(d.plan.id, true));
+          }}
         />
       )}
       {d && itemTrocando && podeMexer && (

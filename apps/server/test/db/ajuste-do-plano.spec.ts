@@ -410,9 +410,16 @@ describe.skipIf(!hasDb)('o ajuste da semana do plano de conteúdo e o aviso do f
       expect(r.status, JSON.stringify(r.body)).toBe(200);
       return (r.body.items as Array<{ kind: string; severity: string; title: string; detail: string; action: string; brand_id: string }>).filter((i) => i.kind === 'plano_conteudo_no_fim');
     };
+    // O detalhe do plano devolve o mesmo aviso (PC8, parte 2): a tela do calendário não refaz a conta.
+    const doDetalhe = async () => {
+      const r = await api.call('GET', `/v1/content/plans/${plano}`, { cookie: s.cookie });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      return ContentPlanDetailResponse.parse(r.body).end_notice;
+    };
     try {
       // A 6 dias do fim, ainda não.
       expect(await avisos()).toEqual([]);
+      expect(await doDetalhe()).toBeNull();
       // A 3 dias do fim, sem o próximo: o aviso, com o dia em palavras.
       await ownerQuery(`update liame.content_plan set to_day = $2::date where id = $1`, [plano, somarDias(hoje, 3)]);
       const [aviso] = await avisos();
@@ -420,16 +427,90 @@ describe.skipIf(!hasDb)('o ajuste da semana do plano de conteúdo e o aviso do f
       expect(aviso).toMatchObject({ severity: 'atencao', brand_id: marca, action: 'Na Agenda, toque em "Planejar o próximo" no cartão do plano de conteúdo.' });
       expect(aviso!.title).toContain(`${fim.slice(8, 10)}/${fim.slice(5, 7)}, e não há o próximo`);
       expect(aviso!.detail).toContain(`Para a semana de ${somarDias(fim, 1).slice(8, 10)}/${somarDias(fim, 1).slice(5, 7)} ter peças a tempo`);
+      expect(await doDetalhe()).toEqual({ ends_on: fim, next_day: somarDias(fim, 1), title: aviso!.title, detail: aviso!.detail });
+      // Com a função desligada, não.
+      await ligarFlagDaEmpresa(api, 'plano_conteudo', empresa, false);
+      expect(await avisos()).toEqual([]);
+      expect(await doDetalhe()).toBeNull();
+      await ligarFlagDaEmpresa(api, 'plano_conteudo', empresa, true);
+      // Com o próximo plano pedido (montando), o aviso some; o detalhe do plano que não está aprovado não tem o aviso.
+      const proximo = randomUUID();
+      await ownerQuery(
+        `insert into liame.content_plan (id, tenant_id, brand_id, status, from_day, to_day, objective, channels, mix)
+         values ($5, $1, $2, 'montando', $3::date, $4::date, 'marca', '["instagram"]'::jsonb, '{"reels": 1, "carrossel": 0, "foto": 0, "story": 0}'::jsonb)`,
+        [empresa, marca, somarDias(hoje, 4), somarDias(hoje, 10), proximo],
+      );
+      expect(await avisos()).toEqual([]);
+      expect(await doDetalhe()).toBeNull();
+      const montando = await api.call('GET', `/v1/content/plans/${proximo}`, { cookie: s.cookie });
+      expect(montando.status, JSON.stringify(montando.body)).toBe(200);
+      expect('end_notice' in montando.body).toBe(false);
+    } finally {
+      await ligarFlagDaEmpresa(api, 'plano_conteudo', empresa, false);
+    }
+  }, 120_000);
+
+  it('o ajuste que espera a decisão na Atenção (PC8, parte 2): com o caminho da página, até vencer, decidir ou o plano sair de aprovado', async () => {
+    // Outra empresa: a Atenção olha o relógio de agora.
+    const s = await signupAndLogin(api, undefined, 'Brasa Ajuste na Atenção');
+    await enableMfa(api, s.cookie);
+    const empresa = s.me.active_organization_id as string;
+    const marca = (await ownerQuery<{ id: string }>(`select id from liame.brand where tenant_id = $1 limit 1`, [empresa]))[0]!.id;
+    await ligarFlagDaEmpresa(api, 'plano_conteudo', empresa, true);
+    const hoje = diaNoFuso(new Date(), SP);
+    const segunda = somarDias(hoje, (8 - new Date(`${hoje}T12:00:00Z`).getUTCDay()) % 7 || 7);
+    const plano = randomUUID();
+    await ownerQuery(
+      `insert into liame.content_plan (id, tenant_id, brand_id, status, from_day, to_day, objective, channels, mix, content_hash, approved_at)
+       values ($1, $2, $3, 'aprovado', $4::date, $5::date, 'marca', '["instagram"]'::jsonb, '{"reels": 1, "carrossel": 0, "foto": 0, "story": 0}'::jsonb, $6, now())`,
+      [plano, empresa, marca, somarDias(hoje, -7), somarDias(segunda, 20), 'e'.repeat(64)],
+    );
+    const ajuste = randomUUID();
+    const vence = as(segunda, '09:00');
+    const mudanca = (n: number) => ({ item_id: randomUUID(), day: somarDias(segunda, 7 + n), rule: 'hora_que_rendeu', kind: 'hora', before: { time: '20:00' }, after: { time: '12:00' }, reason: 'A hora.', outcome: null, skipped_reason: null });
+    await ownerQuery(
+      `insert into liame.content_plan_adjustment (id, tenant_id, plan_id, week_start, status, weeks, changes, rules, basis, mix_before, mix_after, content_hash, plan_hash_before, expires_at)
+       values ($1, $2, $3, $4::date, 'proposto', $5::jsonb, $6::jsonb, '[]'::jsonb, '{"measured_items": 0, "formats": [], "bands": [], "winner": null}'::jsonb, '{}'::jsonb, '{}'::jsonb, $7, $8, $9)`,
+      [ajuste, empresa, plano, somarDias(segunda, -7), JSON.stringify([somarDias(segunda, 7), somarDias(segunda, 14)]), JSON.stringify([mudanca(0), mudanca(1)]), 'f'.repeat(64), 'e'.repeat(64), vence.toISOString()],
+    );
+    type Aviso = { kind: string; severity: string; title: string; detail: string; action: string; brand_id: string; content_plan?: { id: string; adjustment_id: string } };
+    const avisos = async () => {
+      const r = await api.call('GET', `/v1/results/attention?brand_id=${marca}`, { cookie: s.cookie });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      return (r.body.items as Aviso[]).filter((i) => i.kind === 'plano_conteudo_ajuste');
+    };
+    const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+    try {
+      // O dono (aprova post): "a sua decisão", as mudanças, as semanas, o prazo em palavras e o caminho da página.
+      const [aviso] = await avisos();
+      expect(aviso).toEqual({
+        kind: 'plano_conteudo_ajuste',
+        severity: 'atencao',
+        title: 'O ajuste da semana do plano de conteúdo espera a sua decisão',
+        detail: `2 mudanças nas semanas de ${ddmm(somarDias(segunda, 7))} e ${ddmm(somarDias(segunda, 14))}, pelas regras do "o que mudar", com os números da conta. Sem resposta até segunda-feira, ${ddmm(segunda)}, às 09:00, o plano segue como está.`,
+        action: 'Abra o ajuste na Agenda, confira cada mudança e aprove ou recuse com um clique: nada é publicado nem gasto.',
+        connected_account_id: null,
+        campaign_id: null,
+        provider: null,
+        brand_id: marca,
+        content_plan: { id: plano, adjustment_id: ajuste },
+      });
       // Com a função desligada, não.
       await ligarFlagDaEmpresa(api, 'plano_conteudo', empresa, false);
       expect(await avisos()).toEqual([]);
       await ligarFlagDaEmpresa(api, 'plano_conteudo', empresa, true);
-      // Com o próximo plano pedido (montando), o aviso some.
-      await ownerQuery(
-        `insert into liame.content_plan (id, tenant_id, brand_id, status, from_day, to_day, objective, channels, mix)
-         values (gen_random_uuid(), $1, $2, 'montando', $3::date, $4::date, 'marca', '["instagram"]'::jsonb, '{"reels": 1, "carrossel": 0, "foto": 0, "story": 0}'::jsonb)`,
-        [empresa, marca, somarDias(hoje, 4), somarDias(hoje, 10)],
-      );
+      // O plano fora de `aprovado`, não; de volta, sim.
+      await ownerQuery(`update liame.content_plan set status = 'encerrado' where id = $1`, [plano]);
+      expect(await avisos()).toEqual([]);
+      await ownerQuery(`update liame.content_plan set status = 'aprovado' where id = $1`, [plano]);
+      expect(await avisos()).toHaveLength(1);
+      // Vencido (a rotina ainda não olhou), não.
+      await ownerQuery(`update liame.content_plan_adjustment set expires_at = now() - interval '1 minute' where id = $1`, [ajuste]);
+      expect(await avisos()).toEqual([]);
+      await ownerQuery(`update liame.content_plan_adjustment set expires_at = $2 where id = $1`, [ajuste, vence.toISOString()]);
+      // Recusado, some.
+      const r = await api.call('POST', `/v1/content/plans/${plano}/adjustments/${ajuste}/reject`, { cookie: s.cookie });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
       expect(await avisos()).toEqual([]);
     } finally {
       await ligarFlagDaEmpresa(api, 'plano_conteudo', empresa, false);

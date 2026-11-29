@@ -393,10 +393,31 @@ export const ContentPlansResponse = z.strictObject({
 export type ContentPlansResponse = z.infer<typeof ContentPlansResponse>;
 
 /**
- * O plano com o calendário. `content_hash` é o resumo dos itens que valem (os que a pessoa não tirou) agora: a tela o
- * manda de volta ao aprovar, e o servidor recusa se o calendário mudou depois (PC5, parte 3).
+ * O aviso do fim do plano (PC8, parte 2; D-PC-28, P47 estado 26): o plano aprovado termina em até 5 dias e nenhum plano
+ * que começa depois dele foi pedido. A mesma regra e as mesmas frases do aviso `plano_conteudo_no_fim` da Atenção.
  */
-export const ContentPlanDetailResponse = z.strictObject({ plan: ContentPlan, items: z.array(ContentPlanItem).max(200), content_hash: z.string().regex(/^[0-9a-f]{64}$/) });
+export const ContentPlanEndNotice = z.strictObject({
+  /** O último dia do plano, no fuso da loja. */
+  ends_on: z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/),
+  /** A segunda-feira (o dia seguinte ao fim) que fica sem peças se o próximo não for pedido. */
+  next_day: z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/),
+  title: z.string().max(300),
+  detail: z.string().max(500),
+});
+export type ContentPlanEndNotice = z.infer<typeof ContentPlanEndNotice>;
+
+/**
+ * O plano com o calendário. `content_hash` é o resumo dos itens que valem (os que a pessoa não tirou) agora: a tela o
+ * manda de volta ao aprovar, e o servidor recusa se o calendário mudou depois (PC5, parte 3). `end_notice` (PC8, parte 2):
+ * no plano aprovado, o aviso do fim (nulo fora dos 5 dias, com o próximo já pedido ou com a função desligada); ausente
+ * nas outras situações.
+ */
+export const ContentPlanDetailResponse = z.strictObject({
+  plan: ContentPlan,
+  items: z.array(ContentPlanItem).max(200),
+  content_hash: z.string().regex(/^[0-9a-f]{64}$/),
+  end_notice: ContentPlanEndNotice.nullable().optional(),
+});
 export type ContentPlanDetailResponse = z.infer<typeof ContentPlanDetailResponse>;
 
 /** Aprovar o calendário com um clique (D-PC-22): o hash do calendário que a pessoa viu (`content_hash` do detalhe). */

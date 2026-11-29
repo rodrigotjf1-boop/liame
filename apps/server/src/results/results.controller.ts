@@ -124,6 +124,8 @@ export class ResultsController {
       userId: auth.userId,
       podePedir: auth.permissions.has('campanhas.operar'),
       vePedidos: auth.permissions.has('campanhas.ver'),
+      // Quem aprova post decide o ajuste da semana do plano de conteúdo (PC8, parte 2): o aviso dele diz "a sua decisão".
+      podeAprovar: auth.permissions.has('acoes.aprovar'),
     });
   }
 

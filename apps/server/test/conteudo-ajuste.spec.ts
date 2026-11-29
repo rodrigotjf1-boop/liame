@@ -10,6 +10,7 @@ import {
   proporAjuste,
   semanasQueMudam,
 } from '../src/conteudo/ajuste.js';
+import { avisoDoAjuste, prazoDoAjusteEmPalavras } from '../src/conteudo/ajuste-na-atencao.js';
 import { avisoDoFimDoPlano } from '../src/conteudo/fim-do-plano.js';
 
 // PC8, parte 1 (`plano-conteudo.md` §7.5; D-PC-28, aprovada com o protótipo P47), sem banco: o ajuste da semana, em datas
@@ -267,5 +268,31 @@ describe('o aviso do fim do plano (D-PC-28)', () => {
     expect(avisoDoFimDoPlano({ ate: '2026-12-27', hoje: '2026-12-26' })!.title).toBe('O plano de conteúdo termina amanhã, e não há o próximo');
     expect(avisoDoFimDoPlano({ ate: '2026-12-27', hoje: '2026-12-27' })!.title).toBe('O plano de conteúdo termina hoje, e não há o próximo');
     expect(avisoDoFimDoPlano({ ate: '2026-12-27', hoje: '2026-12-28' })).toBeNull();
+  });
+});
+
+describe('o ajuste que espera a decisão, na Atenção (PC8, parte 2; D-PC-28)', () => {
+  // A segunda seguinte às 9h, no fuso da loja (21/12/2026 é segunda-feira).
+  const vence = new Date('2026-12-21T12:00:00Z');
+  it('quem aprova post lê "a sua decisão"; quem não aprova e a leitura sem pessoa, a frase de quem não decide (V128)', () => {
+    expect(avisoDoAjuste({ mudancas: 5, semanas: ['2026-12-14', '2026-12-21'], expira: vence, fuso: 'America/Sao_Paulo', podeDecidir: true })).toEqual({
+      kind: 'plano_conteudo_ajuste',
+      severity: 'atencao',
+      title: 'O ajuste da semana do plano de conteúdo espera a sua decisão',
+      detail: '5 mudanças nas semanas de 14/12 e 21/12, pelas regras do "o que mudar", com os números da conta. Sem resposta até segunda-feira, 21/12, às 09:00, o plano segue como está.',
+      action: 'Abra o ajuste na Agenda, confira cada mudança e aprove ou recuse com um clique: nada é publicado nem gasto.',
+    });
+    for (const podeDecidir of [false, null]) {
+      const a = avisoDoAjuste({ mudancas: 1, semanas: ['2026-12-28'], expira: vence, fuso: 'America/Sao_Paulo', podeDecidir });
+      expect(a.title).toBe('O ajuste da semana do plano de conteúdo espera uma decisão');
+      expect(a.detail).toBe('1 mudança na semana de 28/12, pelas regras do "o que mudar", com os números da conta. Sem resposta até segunda-feira, 21/12, às 09:00, o plano segue como está.');
+      expect(a.action).toBe('Quem aprova os posts decide o ajuste; as mudanças ficam na página do ajuste, na Agenda.');
+    }
+  });
+
+  it('o prazo em palavras sai no fuso da loja (o mesmo instante, em outro fuso, é outra hora)', () => {
+    expect(prazoDoAjusteEmPalavras(vence, 'America/Sao_Paulo')).toBe('segunda-feira, 21/12, às 09:00');
+    expect(prazoDoAjusteEmPalavras(vence, 'America/Manaus')).toBe('segunda-feira, 21/12, às 08:00');
+    expect(prazoDoAjusteEmPalavras(new Date('2026-12-21T02:30:00Z'), 'America/Sao_Paulo')).toBe('domingo, 20/12, às 23:30');
   });
 });

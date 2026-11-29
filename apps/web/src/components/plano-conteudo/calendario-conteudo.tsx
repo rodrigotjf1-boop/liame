@@ -1,6 +1,6 @@
 'use client';
 
-import type { ContentPlanDetailResponse } from '@liame/contracts';
+import type { ContentPlanAdjustment, ContentPlanDetailResponse, ContentPlanReportEntry } from '@liame/contracts';
 import Link from 'next/link';
 import type { ReactNode, RefObject } from 'react';
 import { ddmm } from '@/components/agenda/textos';
@@ -9,6 +9,7 @@ import { ConfirmaNaLinha } from '@/components/ui/confirma-na-linha';
 import { Icone } from '@/components/ui/icone';
 import { quandoComHora } from '@/lib/formato';
 import { useDetalhes } from '@/lib/modo';
+import { enderecoDoAjuste, linhaDoAnterior, mudancas, prazoDoAjuste, semanasEmPalavras } from './ajuste-textos';
 import { ItemDoCalendario } from './item-do-calendario';
 import { type CargaDasPecas, LotesDoPlano } from './lotes-do-plano';
 import { type FotoDoItem, fotoDoItem, pecasPorItem } from './pecas-textos';
@@ -39,7 +40,10 @@ import {
 // com um clique (D-PC-22). Quem aprova é quem aprova post (`acoes.aprovar`); quem troca e tira, quem cria post
 // (`campanhas.operar`). As ações chegam de fora (a tela faz as chamadas). No calendário aprovado (PC6, parte 2), "As peças,
 // semana a semana" com a situação do lote de cada semana e o caminho para as peças, e, em "Foto a produzir", a situação da
-// foto pela peça e "Marcar a foto que chegou" para quem cria post.
+// foto pela peça e "Marcar a foto que chegou" para quem cria post. Medir e ajustar (PC8, parte 2; P47, estados 23, 25 e
+// 26): o selo do resultado em cada item que já saiu, a faixa "O ajuste da semana espera a sua decisão" com o caminho para a
+// página do ajuste (sem ele, a linha do último ajuste) e a faixa do fim do plano, que o detalhe do plano traz pronta (a
+// mesma regra da Atenção), com "Planejar as próximas semanas" para quem cria post.
 
 export type AcaoDoCalendario = 'aprovar' | 'recusar' | 'cancelar';
 
@@ -76,6 +80,13 @@ type Props = {
   /** A gaveta "Marcar a foto que chegou" do item está aberta. */
   marcandoFoto?: string | null;
   aoMarcarFoto?: (itemId: string) => void;
+  /** O resultado de cada item que já saiu (o relatório da semana, PC8, parte 2), pelo id do item. */
+  resultados?: ReadonlyMap<string, ContentPlanReportEntry> | null;
+  /** Os ajustes do plano (PC8, parte 2): o que espera a decisão e o mais novo; nulo sem a leitura. */
+  ajustes?: { espera: ContentPlanAdjustment | null; ultimo: ContentPlanAdjustment | null } | null;
+  /** A gaveta "Planejar conteúdo" está aberta pela faixa do fim do plano. */
+  planejando?: boolean;
+  aoPlanejarProximo?: () => void;
 };
 
 export function CalendarioConteudo(props: Props) {
@@ -152,6 +163,49 @@ export function CalendarioConteudo(props: Props) {
       />,
     );
   }
+  // O ajuste da semana que espera a decisão (P47, estado 25): quem aprova post decide; quem só vê lê quem decide (V128).
+  const espera = p.status === 'aprovado' ? (props.ajustes?.espera ?? null) : null;
+  if (espera) {
+    const onde = semanasEmPalavras(p, espera.weeks);
+    faixas.push(
+      <Faixa
+        key="ajuste"
+        tipo="acao"
+        icone={<Icone nome="swap" />}
+        titulo={podeAprovar ? 'O ajuste da semana espera a sua decisão' : 'O ajuste da semana espera a decisão de quem aprova os posts'}
+        texto={`${mudancas(espera.changes.length)}${onde ? ` ${onde.startsWith('semanas') ? 'nas' : 'na'} ${onde}` : ''}, pelas regras do "o que mudar". Sem resposta até ${prazoDoAjuste(espera, agora)}, o plano segue como está.`}
+        acao={
+          <Link className={`btn btn--sm${podeAprovar ? ' btn--primary' : ''}`} href={enderecoDoAjuste(p.id)} data-p47-ver-ajuste>
+            Ver o ajuste
+          </Link>
+        }
+      />,
+    );
+  }
+  // O plano acabando sem o próximo (P47, estado 26): o detalhe do plano traz o aviso pronto, com a regra do servidor.
+  const fim = p.status === 'aprovado' ? (d.end_notice ?? null) : null;
+  if (fim) {
+    faixas.push(
+      <Faixa
+        key="fim-do-plano"
+        tipo="atencao"
+        icone={<Icone nome="calendar" />}
+        titulo={fim.title}
+        texto={podeOperar ? fim.detail : `As peças de cada semana ficam prontas até 5 dias antes. Para a semana de ${ddmm(fim.next_day)} ter peças a tempo, quem cria os posts pede o próximo plano.`}
+        acao={
+          podeOperar && props.aoPlanejarProximo ? (
+            <button className="btn btn--sm btn--primary" type="button" aria-haspopup="dialog" aria-expanded={!!props.planejando} data-p47-planejar-proximo onClick={props.aoPlanejarProximo}>
+              <Icone nome="calendar" pequeno />
+              Planejar as próximas semanas
+            </button>
+          ) : undefined
+        }
+      />,
+    );
+  }
+  // Sem ajuste esperando, a linha do último (o caminho para a página e os anteriores).
+  const ultimo = !espera && (p.status === 'aprovado' || p.status === 'encerrado') ? (props.ajustes?.ultimo ?? null) : null;
+  const linhaDoUltimo = ultimo ? linhaDoAnterior(ultimo, agora) : null;
 
   return (
     <>
@@ -191,6 +245,17 @@ export function CalendarioConteudo(props: Props) {
       </div>
       <div className="p47">
         {faixas}
+        {linhaDoUltimo && (
+          <p className="p47-nota">
+            <Icone nome="swap" pequeno />
+            <span>
+              {linhaDoUltimo.titulo}. {linhaDoUltimo.texto}{' '}
+              <Link href={enderecoDoAjuste(p.id)} data-p47-ver-ajuste>
+                Ver os ajustes
+              </Link>
+            </span>
+          </p>
+        )}
         <ResumoDoPlano d={d} valem={valem.length} contagem={contagemDosFormatos(valem)} produzir={produzir.length} custo={custo} />
         {pecas && <LotesDoPlano plano={p} carga={pecas} podeAprovar={podeAprovar} agora={agora} aoTentar={props.aoTentarPecas ?? (() => {})} />}
         {d.items.length > 0 && <RegrasConferidas d={d} />}
@@ -242,6 +307,7 @@ export function CalendarioConteudo(props: Props) {
                             aoTrocar={props.aoTrocar}
                             aoTirar={props.aoTirar}
                             aoVoltar={props.aoVoltar}
+                            resultado={props.resultados?.get(i.id) ?? null}
                           />
                         ))}
                     </ul>

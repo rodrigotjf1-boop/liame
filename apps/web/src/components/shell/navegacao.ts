@@ -119,6 +119,9 @@ const SUBTELAS: Record<string, { titulo: string; modos: boolean }> = {
   '/agenda/plano': { titulo: 'Agenda · Calendário de conteúdo', modos: true },
   // As peças de uma semana do plano (P47; PC6, parte 2): sem Lite e Pro, como a Agenda (a prévia de cada peça é a mesma).
   '/agenda/pecas': { titulo: 'Agenda · Peças da semana', modos: false },
+  // O ajuste da semana do plano (P47, estados 25 e 28; PC8, parte 2): com Lite e Pro, como o calendário (no Pro, as regras
+  // com o código e os números que as decidiram, com o período).
+  '/agenda/plano/ajuste': { titulo: 'Agenda · Ajuste do plano', modos: true },
 };
 
 export function tituloDa(caminho: string): string {

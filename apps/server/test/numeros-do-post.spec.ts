@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { tokenDaPagina } from '../src/connectors/meta/publicacao.js';
-import { METRICAS_DA_PAGINA, METRICAS_DO_INSTAGRAM, numerosDaPagina, numerosDoInstagram, proximaLeitura } from '../src/posts/numeros-do-post.js';
+import {
+  horaDosNumeros,
+  METRICAS_DA_PAGINA,
+  METRICAS_DO_INSTAGRAM,
+  METRICAS_DO_STORY,
+  metricasDoInstagram,
+  numerosDaPagina,
+  numerosDoInstagram,
+  numerosParaGuardar,
+  proximaLeitura,
+} from '../src/posts/numeros-do-post.js';
 
 // A6 · Z7, parte c, sem banco: a leitura das respostas da Meta (as páginas oficiais conferidas em 29/10/2026: a lista
 // `data`, cada métrica com `name` e `values[0].value`, o dado que falta como lista vazia) e a próxima leitura.
@@ -19,6 +29,27 @@ describe('os números de cada post (A6 · Z7, parte c)', () => {
     expect(numerosDoInstagram({ data: [] })).toBeNull();
     expect(numerosDoInstagram({})).toBeNull();
     expect(numerosDoInstagram(null)).toBeNull();
+  });
+
+  it('o Story pede só as métricas que ele tem (PC8, parte 2; ERR-257): sem as curtidas, os comentários e os salvos', () => {
+    expect(METRICAS_DO_STORY.join(',')).toBe('views,reach,shares');
+    expect(metricasDoInstagram('story').join(',')).toBe('views,reach,shares');
+    expect(metricasDoInstagram('post').join(',')).toBe('views,reach,likes,comments,saved,shares');
+    expect(metricasDoInstagram(null).join(',')).toBe('views,reach,likes,comments,saved,shares');
+    // Nenhuma métrica do Story é das que a referência dá só ao feed e ao Reels.
+    expect(METRICAS_DO_STORY.filter((m) => ['likes', 'comments', 'saved'].includes(m))).toEqual([]);
+  });
+
+  it('os números guardados levam a hora em que vieram; o canal lido antes disso não tem a hora (ERR-256)', () => {
+    const quando = new Date('2026-12-02T21:05:00Z');
+    const n = numerosDoInstagram({ data: [metrica('reach', 800)] })!;
+    const guardados = numerosParaGuardar(n, quando);
+    expect(guardados).toMatchObject({ reach: 800, lidos_em: '2026-12-02T21:05:00.000Z' });
+    expect(horaDosNumeros(guardados)?.toISOString()).toBe('2026-12-02T21:05:00.000Z');
+    expect(horaDosNumeros({ reach: 800 })).toBeNull();
+    expect(horaDosNumeros({ reach: 800, lidos_em: 'ontem' })).toBeNull();
+    expect(horaDosNumeros({ reach: 800, lidos_em: 20 })).toBeNull();
+    expect(horaDosNumeros(null)).toBeNull();
   });
 
   it('a Página: as vezes vistas, as pessoas, os cliques e as reações somadas por tipo', () => {
