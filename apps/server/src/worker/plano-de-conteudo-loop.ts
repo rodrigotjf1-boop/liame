@@ -4,7 +4,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
 import { type JobScope, tenantFilter } from './outbox-publisher.js';
-import { type ItemDoPlanoDeConteudo, PlanoDeConteudoEstrategista, type ResultadoDoPlanoDeConteudo } from './plano-de-conteudo.service.js';
+import { type AlvoDaTroca, type ItemDoPlanoDeConteudo, PlanoDeConteudoEstrategista, type ResultadoDaTrocaNoWorker, type ResultadoDoPlanoDeConteudo } from './plano-de-conteudo.service.js';
 
 // A fila do plano de conteúdo (PC5, parte 2): reserva os planos `montando` com SKIP LOCKED na mesma linha que a reserva
 // altera (V35), o que espera há mais tempo primeiro, e chama o Estrategista só na empresa com a flag `ia` ligada. Sem
@@ -33,6 +33,12 @@ export const MENSAGEM_DAS_RECUSAS = 'O Estrategista não conseguiu montar um cal
 export const MENSAGEM_DO_PRAZO = 'O período do plano começou antes de o calendário ficar pronto. Peça o plano de novo, com outro período.';
 
 export type VezDoPlano = { id: string; tenantId: string; status: ResultadoDoPlanoDeConteudo['status'] | 'falhou'; motivo?: string };
+
+export const MENSAGEM_DA_TROCA_RECUSADA = 'O Estrategista não achou alternativas que passem nas regras do Liame. Peça de novo.';
+export const MENSAGEM_DA_TROCA_VENCIDA = 'O Estrategista não respondeu a tempo. Peça as alternativas de novo.';
+export const MENSAGEM_DA_TROCA_SEM_IA = 'A inteligência artificial está desligada nesta empresa.';
+
+export type VezDaTroca = { itemId: string; tenantId: string; status: ResultadoDaTrocaNoWorker['status'] | 'falhou'; motivo?: string };
 
 @Injectable()
 export class PlanoDeConteudoLoop {
@@ -169,5 +175,98 @@ export class PlanoDeConteudoLoop {
         returning p.id`),
     );
     if (fim.rows.length) this.logger.log(`${fim.rows.length} plano(s) de conteúdo encerrados depois do último dia`);
+  }
+
+  /**
+   * A fila das trocas (PC5, parte 3b): os itens com alternativas pedidas, a cada 5 segundos (a pessoa está esperando).
+   * Reserva com SKIP LOCKED na linha que a reserva altera; sem IA ou sem rota, o pedido volta em 5 minutos; o pedido que
+   * espera há mais de uma hora, ou que o Estrategista não conseguiu atender, falha com o motivo e a troca volta para o
+   * plano (a pessoa pede de novo sem gastar uma das 20).
+   */
+  async executarTrocas(limite = 3, scope: JobScope = {}, agora?: Date): Promise<VezDaTroca[]> {
+    if (!this.database) return [];
+    const ref = agora ? sql`${agora.toISOString()}::timestamptz` : sql`now()`;
+    await this.trocasVencidas(ref, scope);
+    const reservados = await withSystem(this.database.db, async (tx) => {
+      const r = await tx.execute<{ id: string; plan_id: string; tenant_id: string; brand_id: string }>(sql`
+        with devidos as materialized (
+          select i.id
+            from liame.content_plan_item i
+           where i.alternatives_status = 'pedido' and i.alternatives_requested_at <= ${ref}
+             ${tenantFilter(scope, sql`i.tenant_id`)}
+           order by i.alternatives_requested_at, i.id
+           limit ${limite}
+           for update of i skip locked
+        )
+        update liame.content_plan_item i
+           set alternatives_requested_at = ${ref} + interval '5 minutes'
+          from devidos x, liame.content_plan p
+         where i.id = x.id and p.id = i.plan_id
+        returning i.id, i.plan_id, i.tenant_id, p.brand_id`);
+      return r.rows.map((i): AlvoDaTroca => ({ itemId: i.id, planId: i.plan_id, tenantId: i.tenant_id, brandId: i.brand_id }));
+    });
+    const vezes: VezDaTroca[] = [];
+    for (const alvo of reservados) {
+      const vez = { itemId: alvo.itemId, tenantId: alvo.tenantId };
+      try {
+        if (!(await this.flags.isEnabled('ia', this.flags.context({ tenantId: alvo.tenantId, brandId: alvo.brandId })))) {
+          await this.trocaFalhou(alvo, MENSAGEM_DA_TROCA_SEM_IA);
+          vezes.push({ ...vez, status: 'sem_ia', motivo: 'ia_desligada' });
+          continue;
+        }
+        const r = await this.estrategista.alternativas(alvo, agora);
+        if (r.status === 'recusado') await this.trocaFalhou(alvo, MENSAGEM_DA_TROCA_RECUSADA, r.custo);
+        else if (r.status === 'impossivel') await this.trocaFalhou(alvo, r.mensagem);
+        else if (r.status === 'descartado') await this.trocaDescartada(alvo);
+        // Sem IA, sem rota ou esperando um dado: a reserva de 5 minutos já faz o pedido voltar; depois de uma hora, vence.
+        vezes.push({ ...vez, status: r.status, ...('motivo' in r ? { motivo: r.motivo } : {}) });
+      } catch (err) {
+        this.logger.error(`troca ${alvo.itemId}: ${err instanceof Error ? err.message : String(err)}`);
+        try {
+          await this.trocaFalhou(alvo, MENSAGEM_DA_TROCA_RECUSADA);
+        } catch (err2) {
+          this.logger.error(`troca ${alvo.itemId}: não foi possível registrar a falha: ${err2 instanceof Error ? err2.message : String(err2)}`);
+        }
+        vezes.push({ ...vez, status: 'falhou' });
+      }
+    }
+    return vezes;
+  }
+
+  /** A troca falhou: o item guarda o motivo e a troca volta para o plano; o custo da chamada soma ao do plano (D-PC-29). */
+  private async trocaFalhou(alvo: AlvoDaTroca, mensagem: string, custo = 0): Promise<void> {
+    await withSystem(this.database!.db, async (tx) => {
+      const r = await tx.execute(sql`
+        update liame.content_plan_item set alternatives_status = 'falhou', alternatives = null, alternatives_error = ${mensagem}, alternatives_requested_at = null, updated_at = now()
+         where id = ${alvo.itemId} and tenant_id = ${alvo.tenantId} and alternatives_status = 'pedido'
+        returning id`);
+      if (!r.rows.length) return;
+      await tx.execute(sql`
+        update liame.content_plan
+           set swaps_used = greatest(swaps_used - 1, 0),
+               ai_cost_usd_micros = case when ${custo}::bigint > 0 then coalesce(ai_cost_usd_micros, 0) + ${custo}::bigint else ai_cost_usd_micros end
+         where id = ${alvo.planId} and tenant_id = ${alvo.tenantId}`);
+    });
+  }
+
+  /** O item não espera mais (o plano foi aprovado, recusado ou cancelado, ou o item saiu): limpa o pedido. */
+  private async trocaDescartada(alvo: AlvoDaTroca): Promise<void> {
+    await withSystem(this.database!.db, (tx) =>
+      tx.execute(sql`
+        update liame.content_plan_item set alternatives_status = null, alternatives_requested_at = null
+         where id = ${alvo.itemId} and tenant_id = ${alvo.tenantId} and alternatives_status = 'pedido'`),
+    );
+  }
+
+  /** O pedido de alternativas que espera há mais de uma hora (sem IA, sem rota) falha, e a troca volta para o plano. */
+  private async trocasVencidas(ref: SQL, scope: JobScope): Promise<void> {
+    const vencidos = await withSystem(this.database!.db, (tx) =>
+      tx.execute<{ id: string; plan_id: string; tenant_id: string }>(sql`
+        select i.id, i.plan_id, i.tenant_id from liame.content_plan_item i
+         where i.alternatives_status = 'pedido' and i.updated_at < ${ref} - interval '1 hour'
+           ${tenantFilter(scope, sql`i.tenant_id`)}
+         limit 50`),
+    );
+    for (const v of vencidos.rows) await this.trocaFalhou({ itemId: v.id, planId: v.plan_id, tenantId: v.tenant_id, brandId: '' }, MENSAGEM_DA_TROCA_VENCIDA);
   }
 }

@@ -300,6 +300,22 @@ export type CreateContentPlanRequest = z.infer<typeof CreateContentPlanRequest>;
 
 export const ContentPlanCheck = z.strictObject({ rule: z.string().regex(/^R[1-7]$/), ok: z.boolean(), note: z.string().max(300) });
 
+/** Uma alternativa para trocar um item (PC5, parte 3b): o que muda no item; o dia, a hora e o formato ficam. */
+export const ContentPlanAlternative = z.strictObject({
+  pillar: Slug,
+  metric: Slug,
+  photo_id: z.uuid().nullable(),
+  photo_to_produce: z.strictObject({ what: z.string().max(300), format: Slug, due: Dia }).nullable(),
+  idea: z.string().max(600),
+  cta: z.string().max(300).nullable(),
+  product_code: z.string().max(200).nullable(),
+  date_ref: z.string().max(200).nullable(),
+  why: z.string().max(600),
+  trial_reel: z.boolean(),
+  checks: z.array(ContentPlanCheck).max(10),
+});
+export type ContentPlanAlternative = z.infer<typeof ContentPlanAlternative>;
+
 export const ContentPlanItem = z.strictObject({
   id: z.uuid(),
   position: z.number().int().min(0),
@@ -323,6 +339,12 @@ export const ContentPlanItem = z.strictObject({
   status: Slug,
   /** As regras do código conferidas quando o item foi proposto (R1 a R7). */
   checks: z.array(ContentPlanCheck).max(10),
+  /** As alternativas pedidas para trocar o item (PC5, parte 3b): `pedido` (o Estrategista está montando), `pronto` ou `falhou`; nulo sem pedido. */
+  alternatives_status: Slug.nullable(),
+  /** Até 3 alternativas conferidas pelo código como o calendário, no mesmo dia, hora e formato do item. */
+  alternatives: z.array(ContentPlanAlternative).max(3).nullable(),
+  /** Por que as alternativas não vieram, em palavras para a pessoa. */
+  alternatives_error: z.string().max(300).nullable(),
 });
 export type ContentPlanItem = z.infer<typeof ContentPlanItem>;
 
@@ -345,6 +367,8 @@ export const ContentPlan = z.strictObject({
   goal: Meta.nullable(),
   /** O que o calendário propõe, em uma ou duas frases do Estrategista (PC5, parte 2); nulo até ele montar. */
   summary: z.string().max(600).nullable(),
+  /** Quantas alternativas a pessoa já pediu neste plano (até 20, D-PC-23; a troca que falha devolve a sua). */
+  swaps_used: z.number().int().min(0).max(20),
   /** Quanto a IA custou para montar (todas as tentativas), em dólar; nulo até o Estrategista ser chamado. */
   ai_cost_usd: z.number().min(0).nullable(),
   /** Por que o plano falhou, em palavras para a pessoa (sem o Instagram, as tentativas, o período que começou). */
@@ -378,3 +402,7 @@ export type ContentPlanDetailResponse = z.infer<typeof ContentPlanDetailResponse
 /** Aprovar o calendário com um clique (D-PC-22): o hash do calendário que a pessoa viu (`content_hash` do detalhe). */
 export const ApproveContentPlanRequest = z.strictObject({ content_hash: z.string().regex(/^[0-9a-f]{64}$/) });
 export type ApproveContentPlanRequest = z.infer<typeof ApproveContentPlanRequest>;
+
+/** Trocar o item pela alternativa escolhida (PC5, parte 3b; D-PC-23): a posição dela na lista de `alternatives` do item. */
+export const SwapContentPlanItemRequest = z.strictObject({ alternative: z.number().int().min(0).max(2) });
+export type SwapContentPlanItemRequest = z.infer<typeof SwapContentPlanItemRequest>;

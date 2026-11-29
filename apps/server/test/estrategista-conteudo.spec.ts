@@ -1,13 +1,17 @@
 import type { ContentInstagramXray } from '@liame/contracts';
 import { describe, expect, it } from 'vitest';
 import {
+  ALTERNATIVAS_DA_TROCA,
+  alternativasDaResposta,
   type BaseDaConferencia,
   calendarioDaResposta,
   contextoDoCalendario,
   diasDoPeriodo,
   fontesDosNumeros,
+  mensagemDaTroca,
   mensagemDoCalendario,
   type PedidoDoCalendario,
+  pedidoDaTroca,
   prazoDaFoto,
   type RespostaDoCalendario,
 } from '../src/ai/estrategista/conteudo.js';
@@ -252,5 +256,70 @@ describe('O prazo da foto a produzir (D-PC-24)', () => {
     expect(prazoDaFoto('2026-12-09', '2026-12-03')).toBe('2026-12-08');
     expect(prazoDaFoto('2026-12-04', '2026-12-03')).toBe('2026-12-03');
     expect(prazoDaFoto('2026-12-03', '2026-12-03')).toBe('2026-12-03');
+  });
+});
+
+describe('A troca de um item (PC5, parte 3b; D-PC-23)', () => {
+  // O item a trocar é o carrossel de 09/12 às 19:00; os outros itens do plano entram como agendados.
+  const alvo = { day: '2026-12-09', time: '19:00', format: 'carrossel' as const, idea: 'Os bastidores da montagem do trio.' };
+  const outros = [
+    { day: '2026-12-07', time: '18:30', format: 'foto' as const, photoId: F3 },
+    { day: '2026-12-10', time: '17:00', format: 'reels' as const, photoId: F2 },
+    { day: '2026-12-11', time: '11:00', format: 'story' as const, photoId: F4 },
+    { day: '2026-12-12', time: '20:00', format: 'story' as const, photoId: null },
+  ];
+  const alternativa = (o: Partial<Item>): Item => item({ dia: '2026-12-09', hora: '19:00', formato: 'carrossel', pilar: 'bastidor', metrica: 'envios', foto: null, foto_a_produzir: 'A montagem vista de cima', produto: null, ...o });
+
+  it('o pedido da troca fica no dia do item, com um item do formato, o resto do plano agendado e a foto pela data mais perto', () => {
+    const p = pedidoDaTroca(pedido(), alvo, outros);
+    expect([p.de, p.ate]).toEqual(['2026-12-09', '2026-12-09']);
+    expect(p.mix).toEqual({ reels: 0, carrossel: 1, foto: 0, story: 0 });
+    expect(p.agendados).toHaveLength(5);
+    expect(p.agendados).toContainEqual({ day: '2026-12-10', time: '17:00', format: 'feed' });
+    expect(p.agendados).toContainEqual({ day: '2026-12-11', time: '11:00', format: 'story' });
+    const usoDe = (id: string) => p.fotos.find((f) => f.id === id)!.ultimoUso;
+    expect([usoDe(F1), usoDe(F2), usoDe(F3), usoDe(F4)]).toEqual(['2026-11-30', '2026-12-10', '2026-12-07', '2026-12-11']);
+    expect(mensagemDaTroca(alvo)).toBe(
+      `Troque o item de 09/12/2026 às 19:00 (carrossel): devolva ${ALTERNATIVAS_DA_TROCA} alternativas no mesmo dia, na mesma hora e no mesmo formato, cada uma com outra ideia, diferente desta: "Os bastidores da montagem do trio.".`,
+    );
+  });
+
+  it('fica a alternativa que passa nas regras, no dia, na hora e no formato do item e com outra ideia', () => {
+    const p = pedidoDaTroca(pedido(), alvo, outros);
+    const r = alternativasDaResposta(
+      {
+        resumo: 'Duas formas de mostrar o trio.',
+        itens: [
+          alternativa({ foto: 'F1', foto_a_produzir: null, ideia: 'O trio na bandeja, de novo.' }),
+          alternativa({ ideia: 'Como o trio é montado, passo a passo.', porque: 'O carrossel ainda é teste: 3 posts.' }),
+          alternativa({ ideia: 'Os bastidores da montagem do trio.' }),
+          alternativa({ dia: '2026-12-10', ideia: 'Outro dia, outra ideia.' }),
+          alternativa({ foto_a_produzir: 'O balcão com o trio', ideia: 'Três motivos para pedir o trio.' }),
+        ],
+      },
+      p,
+      alvo,
+      base(p),
+    );
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    if (!r.ok) return;
+    expect(r.alternativas.map((a) => [a.position, a.idea, a.day, a.time, a.format])).toEqual([
+      [0, 'Como o trio é montado, passo a passo.', '2026-12-09', '19:00', 'carrossel'],
+      [1, 'Três motivos para pedir o trio.', '2026-12-09', '19:00', 'carrossel'],
+    ]);
+    const motivos = r.tiradas.map((t) => t.motivos.join(' | '));
+    expect(motivos[0]).toContain('A mesma foto em menos de 21 dias');
+    expect(motivos[1]).toBe('a mesma ideia de agora');
+    expect(motivos[2]).toContain('fora do dia, da hora ou do formato do item');
+  });
+
+  it('o resumo que falha recusa a troca; sem nenhuma que passe, a troca volta', () => {
+    const p = pedidoDaTroca(pedido(), alvo, outros);
+    expect(alternativasDaResposta({ resumo: 'Duas formas gourmet de mostrar o trio.', itens: [alternativa({ ideia: 'Outra ideia.' })] }, p, alvo, base(p))).toMatchObject({ ok: false, recusa: 'compliance' });
+    expect(alternativasDaResposta({ resumo: 'Duas formas de mostrar o trio.', itens: [alternativa({ dia: '2026-12-10', ideia: 'Outra ideia.' })] }, p, alvo, base(p))).toMatchObject({
+      ok: false,
+      recusa: 'poucos_itens',
+    });
+    expect(alternativasDaResposta({ resumo: 1 }, p, alvo, base(p))).toMatchObject({ ok: false, recusa: 'formato' });
   });
 });

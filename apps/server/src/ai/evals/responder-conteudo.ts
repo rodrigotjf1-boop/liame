@@ -1,9 +1,9 @@
 import { generateText, NoObjectGeneratedError, Output } from 'ai';
-import { contextoDoCalendario, mensagemDoCalendario, RespostaDoCalendario } from '../estrategista/conteudo.js';
+import { contextoDoCalendario, mensagemDaTroca, mensagemDoCalendario, RespostaDoCalendario } from '../estrategista/conteudo.js';
 import { PROMPT_ESTRATEGISTA_CONTEUDO } from '../estrategista/prompt.js';
 import type { ModelosIa } from '../modelos.js';
 import { limparTexto } from '../sanitizar.js';
-import { type CasoDoCalendario, pedidoDoCasoDoCalendario } from './conteudo.js';
+import { type CasoDoCalendario, pedidoDaTrocaDoCaso, pedidoDoCasoDoCalendario } from './conteudo.js';
 import type { AlvoDoEval, RespostaDoEval } from './responder.js';
 
 // Um caso de eval do calendário do plano de conteúdo num modelo de verdade: o MESMO prompt, o mesmo contexto (depois das
@@ -17,12 +17,15 @@ export async function responderCalendario(modelos: ModelosIa, alvo: AlvoDoEval, 
   if (!model) throw new Error(`eval: sem credencial para ${alvo.provider}`);
   if (!modelos.atendeARegiao(alvo.provider, alvo.model)) throw new Error(`eval: ${alvo.model} não aceita rodar só nos Estados Unidos (AI_INFERENCE_GEO=us)`);
   const providerOptions = modelos.opcoes(alvo.provider, alvo.model, alvo.effort ?? null);
-  const pedido = pedidoDoCasoDoCalendario(caso);
+  // No caso com troca, o pedido da troca e a mensagem dela, como a fila das trocas manda (PC5, parte 3b).
+  const troca = pedidoDaTrocaDoCaso(caso);
+  const pedido = troca?.pedido ?? pedidoDoCasoDoCalendario(caso);
+  const mensagem = troca ? mensagemDaTroca(troca.item) : mensagemDoCalendario(pedido);
   try {
     const r = await generateText({
       model,
       instructions: modelos.sistema(alvo.provider, limparTexto(PROMPT_ESTRATEGISTA_CONTEUDO.content).texto, limparTexto(contextoDoCalendario(pedido)).texto, false),
-      messages: [{ role: 'user', content: limparTexto(mensagemDoCalendario(pedido)).texto }],
+      messages: [{ role: 'user', content: limparTexto(mensagem).texto }],
       output: Output.object({ schema: RespostaDoCalendario }),
       maxOutputTokens: alvo.maxOutputTokens ?? 6000,
       abortSignal: AbortSignal.timeout(alvo.timeoutMs ?? 180_000),

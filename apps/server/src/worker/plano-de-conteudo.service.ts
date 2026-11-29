@@ -1,19 +1,23 @@
-import { type ContentInstagramXray } from '@liame/contracts';
+import type { ContentDate, ContentInstagramXray } from '@liame/contracts';
 import { type Database, uuidv7 } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import {
+  alternativasDaResposta,
   type BaseDaConferencia,
   calendarioDaResposta,
   chaveDaData,
   contextoDoCalendario,
   DATAS_NO_PEDIDO,
   FOTOS_NO_PEDIDO,
+  type Formato,
   fontesDosNumeros,
   type ItemDoCalendario,
+  mensagemDaTroca,
   mensagemDoCalendario,
   type Objetivo,
   type PedidoDoCalendario,
+  pedidoDaTroca,
   PRODUTOS_NO_PEDIDO,
   RespostaDoCalendario,
   TAREFA_ESTRATEGISTA_CONTEUDO,
@@ -69,6 +73,17 @@ type Lido =
   | { fim: Exclude<ResultadoDoPlanoDeConteudo, { status: 'proposto' | 'recusado' }> }
   | { pedido: PedidoDoCalendario; base: BaseDaConferencia; pediu: string | null; unidade: string | null; quem: QuemLe };
 
+/** O item que espera alternativas (PC5, parte 3b), com o plano e a marca dele. */
+export interface AlvoDaTroca {
+  itemId: string;
+  planId: string;
+  tenantId: string;
+  brandId: string;
+}
+
+/** O que a troca deu: as alternativas prontas, ou o motivo de não terem vindo (a fila decide o que fazer). */
+export type ResultadoDaTrocaNoWorker = Exclude<ResultadoDoPlanoDeConteudo, { status: 'proposto' }> | { status: 'pronto'; alternativas: number };
+
 const MENSAGEM_SEM_INSTAGRAM = 'Conecte o Instagram da marca em Contas conectadas para o Liame montar o plano.';
 const MENSAGEM_DUAS_CONTAS = 'A marca tem duas contas do Instagram: deixe uma só em Contas conectadas e peça o plano de novo.';
 
@@ -92,16 +107,7 @@ export class PlanoDeConteudoEstrategista {
     const lido = await naTransacaoDaEmpresa(this.database, quemDaRotina, () => this.ler(item, agora));
     if ('fim' in lido) return lido.fim;
     const datas = await this.conteudo.datas(lido.quem, { brand_id: item.brandId, unit_id: lido.unidade ?? undefined, from: lido.pedido.de, to: lido.pedido.ate }, agora);
-    lido.pedido.datas = datas.dates.slice(0, DATAS_NO_PEDIDO).map((d, i) => ({
-      ref: `D${i + 1}`,
-      chave: chaveDaData(d.origin, d.day, d.name),
-      dia: d.day,
-      fim: d.end_day,
-      nome: d.name,
-      tipo: d.kind.replaceAll('_', ' '),
-      fonte: d.source.name,
-      combinaComOCardapio: d.menu_match,
-    }));
+    lido.pedido.datas = this.datasDoPedido(datas.dates);
     const contexto = contextoDoCalendario(lido.pedido);
     lido.base.fontes = fontesDosNumeros(lido.pedido);
 
@@ -152,8 +158,22 @@ export class PlanoDeConteudoEstrategista {
     return naTransacaoDaEmpresa(this.database, quemDaRotina, () => this.gravar(item, { resumo: calendario.resumo, itens: calendario.itens, tirados: calendario.tirados.length, custo: r.costUsdMicros, usageId: r.usageId, agora }));
   }
 
-  /** O que a geração precisa, na transação da empresa. */
-  private async ler(item: ItemDoPlanoDeConteudo, agora: Date): Promise<Lido> {
+  /** As datas do período como vão ao modelo: a referência (D1, D2…) e a chave guardada no item. */
+  private datasDoPedido(datas: readonly ContentDate[]): PedidoDoCalendario['datas'] {
+    return datas.slice(0, DATAS_NO_PEDIDO).map((d, i) => ({
+      ref: `D${i + 1}`,
+      chave: chaveDaData(d.origin, d.day, d.name),
+      dia: d.day,
+      fim: d.end_day,
+      nome: d.name,
+      tipo: d.kind.replaceAll('_', ' '),
+      fonte: d.source.name,
+      combinaComOCardapio: d.menu_match,
+    }));
+  }
+
+  /** O que a geração precisa, na transação da empresa (o plano montando; na troca, o proposto). */
+  private async ler(item: ItemDoPlanoDeConteudo, agora: Date, situacao: 'montando' | 'proposto' = 'montando'): Promise<Lido> {
     const tx = currentTx();
     const plano = (
       await tx.execute<{
@@ -173,7 +193,7 @@ export class PlanoDeConteudoEstrategista {
                channels, mix, daily_cap, goal, created_by
           from liame.content_plan where id = ${item.id}`)
     ).rows[0];
-    if (!plano || plano.status !== 'montando') return { fim: { status: 'descartado', motivo: 'o plano não está mais montando' } };
+    if (!plano || plano.status !== situacao) return { fim: { status: 'descartado', motivo: `o plano não está mais ${situacao}` } };
     const marca = (await tx.execute<{ id: string; name: string }>(sql`select id, name from liame.brand where id = ${item.brandId} and archived_at is null`)).rows[0];
     if (!marca) return { fim: { status: 'descartado', motivo: 'a marca foi arquivada' } };
     const contexto = this.flags.context({ tenantId: item.tenantId, brandId: item.brandId });
@@ -310,5 +330,96 @@ export class PlanoDeConteudoEstrategista {
       agent: ESTRATEGISTA.key,
     });
     return { status: 'proposto', itens: g.itens.length, tirados: g.tirados };
+  }
+
+  /**
+   * As alternativas de um item (PC5, parte 3b; D-PC-23): lê o plano proposto como na geração, monta o pedido da troca (o
+   * resto do plano entra como agendado), chama o Estrategista e confere cada alternativa como um calendário de um item.
+   * Uma chamada só por pedido: sem alternativa que passe, a troca falha com o motivo e a pessoa pede de novo.
+   */
+  async alternativas(alvo: AlvoDaTroca, agora = new Date()): Promise<ResultadoDaTrocaNoWorker> {
+    if (!this.database) throw new Error('plano de conteúdo: sem banco');
+    const quemDaRotina = { tenantId: alvo.tenantId, userId: null };
+    const lido = await naTransacaoDaEmpresa(this.database, quemDaRotina, async () => {
+      const base = await this.ler({ id: alvo.planId, tenantId: alvo.tenantId, brandId: alvo.brandId }, agora, 'proposto');
+      if ('fim' in base) return base;
+      const itens = (
+        await currentTx().execute<{ id: string; day: string; time: string; format: Formato; idea: string; photo_id: string | null; status: string; alternatives_status: string | null }>(sql`
+          select id, to_char(day, 'YYYY-MM-DD') as day, to_char(time_local, 'HH24:MI') as time, format, idea, photo_id, status, alternatives_status
+            from liame.content_plan_item where plan_id = ${alvo.planId} and status in ('proposto', 'trocado')`)
+      ).rows;
+      const alvoDoItem = itens.find((i) => i.id === alvo.itemId);
+      if (!alvoDoItem || alvoDoItem.alternatives_status !== 'pedido') return { fim: { status: 'descartado' as const, motivo: 'o item não espera mais alternativas' } };
+      const outros = itens.filter((i) => i.id !== alvo.itemId).map((i) => ({ day: i.day, time: i.time, format: i.format, photoId: i.photo_id }));
+      return { ...base, item: { day: alvoDoItem.day, time: alvoDoItem.time, format: alvoDoItem.format, idea: alvoDoItem.idea }, outros };
+    });
+    if ('fim' in lido) return lido.fim;
+    const datas = await this.conteudo.datas(lido.quem, { brand_id: alvo.brandId, unit_id: lido.unidade ?? undefined, from: lido.pedido.de, to: lido.pedido.ate }, agora);
+    lido.pedido.datas = this.datasDoPedido(datas.dates);
+    const pedido = pedidoDaTroca(lido.pedido, lido.item, lido.outros);
+    const contexto = contextoDoCalendario(pedido);
+    lido.base.fontes = fontesDosNumeros(pedido);
+
+    let r: Awaited<ReturnType<AiGateway['structured']>>;
+    try {
+      r = await this.gateway.structured({
+        tenantId: alvo.tenantId,
+        brandId: alvo.brandId,
+        userId: lido.pediu,
+        workflow: WORKFLOW_DO_CONTEUDO,
+        task: TAREFA_ESTRATEGISTA_CONTEUDO,
+        promptVersion: `${PROMPT_ESTRATEGISTA_CONTEUDO.key}@${PROMPT_ESTRATEGISTA_CONTEUDO.version}`,
+        instructions: PROMPT_ESTRATEGISTA_CONTEUDO.content,
+        context: contexto,
+        messages: [{ role: 'user', content: mensagemDaTroca(lido.item) }],
+        schema: RespostaDoCalendario,
+      });
+    } catch (err) {
+      if (!(err instanceof AiError)) throw err;
+      return err.code === 'indisponivel' || err.code === 'entrada-grande' ? { status: 'recusado', motivo: err.code, custo: 0 } : { status: 'sem_ia', motivo: err.code };
+    }
+    const troca = alternativasDaResposta(r.object, pedido, lido.item, lido.base);
+    if (!troca.ok) {
+      this.logger.warn(`alternativas do Estrategista recusadas (${troca.recusa}: ${troca.detalhe.slice(0, 6).join(' | ')}); uso ${r.usageId}`);
+      await registrarRecusa(this.database, {
+        tenantId: alvo.tenantId,
+        brandId: alvo.brandId,
+        userId: null,
+        usageId: r.usageId,
+        member: ESTRATEGISTA.key,
+        workflow: WORKFLOW_DO_CONTEUDO,
+        kind: troca.recusa,
+        rules: troca.recusa === 'compliance' ? troca.detalhe.map((d) => d.replace(/^resumo: /, '')) : undefined,
+        rulesVersion: troca.recusa === 'compliance' ? REGRAS_DE_TEXTO_VERSAO : null,
+      });
+      return { status: 'recusado', motivo: troca.recusa, custo: r.costUsdMicros };
+    }
+    const alternativas = troca.alternativas.map((a) => ({
+      pillar: a.pillar,
+      metric: a.metric,
+      photo_id: a.photoId,
+      photo_to_produce: a.photoToProduce,
+      idea: a.idea,
+      cta: a.cta,
+      product_code: a.productCode,
+      date_ref: a.dateRef,
+      why: a.why,
+      trial_reel: a.trialReel,
+      checks: a.checks,
+    }));
+    return naTransacaoDaEmpresa(this.database, quemDaRotina, async () => {
+      const tx = currentTx();
+      const atual = (
+        await tx.execute<{ alternatives_status: string | null; plano: string }>(sql`
+          select i.alternatives_status, p.status as plano from liame.content_plan_item i join liame.content_plan p on p.id = i.plan_id
+           where i.id = ${alvo.itemId} for update of i, p`)
+      ).rows[0];
+      if (!atual || atual.alternatives_status !== 'pedido' || atual.plano !== 'proposto') return { status: 'descartado' as const, motivo: 'o item não espera mais alternativas' };
+      await tx.execute(sql`
+        update liame.content_plan_item set alternatives_status = 'pronto', alternatives = ${JSON.stringify(alternativas)}::jsonb, alternatives_error = null, updated_at = ${agora.toISOString()}::timestamptz
+         where id = ${alvo.itemId}`);
+      await tx.execute(sql`update liame.content_plan set ai_cost_usd_micros = coalesce(ai_cost_usd_micros, 0) + ${r.costUsdMicros} where id = ${alvo.planId}`);
+      return { status: 'pronto' as const, alternativas: alternativas.length };
+    });
   }
 }

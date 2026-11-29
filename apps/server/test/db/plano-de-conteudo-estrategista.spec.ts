@@ -5,6 +5,7 @@ import { type Database, runMigrations } from '@liame/database';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TAREFA_ESTRATEGISTA_CONTEUDO } from '../../src/ai/estrategista/conteudo.js';
+import { PROMPT_ESTRATEGISTA_CONTEUDO } from '../../src/ai/estrategista/prompt.js';
 import { AiGateway } from '../../src/ai/gateway.js';
 import { ModelosIa } from '../../src/ai/modelos.js';
 import { APP_CONFIG } from '../../src/config.js';
@@ -13,7 +14,7 @@ import { DATABASE } from '../../src/database/database.module.js';
 import { FlagService } from '../../src/flags/flag.service.js';
 import { diasAntes } from '../../src/regiao/demanda.js';
 import { diaEmBrasilia } from '../../src/regiao/semana.js';
-import { MENSAGEM_DAS_RECUSAS, MENSAGEM_DO_PRAZO, PlanoDeConteudoLoop, TENTATIVAS_DO_PLANO } from '../../src/worker/plano-de-conteudo-loop.js';
+import { MENSAGEM_DA_TROCA_RECUSADA, MENSAGEM_DA_TROCA_VENCIDA, MENSAGEM_DAS_RECUSAS, MENSAGEM_DO_PRAZO, PlanoDeConteudoLoop, TENTATIVAS_DO_PLANO } from '../../src/worker/plano-de-conteudo-loop.js';
 import { PlanoDeConteudoEstrategista } from '../../src/worker/plano-de-conteudo.service.js';
 import { enableMfa, ownerQuery, resetIpRateLimits, signupAndLogin, startApi, type TestApi } from '../helpers/api.js';
 import { ligarIa, ModelosDeTeste, rotaCompartilhada, uso } from '../helpers/ia.js';
@@ -174,7 +175,7 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
       `select workflow, user_id, prompt_version from liame.ai_usage where tenant_id = $1 and task = $2`,
       [comIa.tenantId, TAREFA_ESTRATEGISTA_CONTEUDO],
     );
-    expect(usos).toEqual([{ workflow: 'estrategista.conteudo', user_id: comIa.userId, prompt_version: 'estrategista.conteudo@1' }]);
+    expect(usos).toEqual([{ workflow: 'estrategista.conteudo', user_id: comIa.userId, prompt_version: `estrategista.conteudo@${PROMPT_ESTRATEGISTA_CONTEUDO.version}` }]);
     const auditoria = await ownerQuery<{ actor_type: string; agent: string; after: Record<string, unknown> }>(
       `select actor_type, agent, after from liame.audit_event where tenant_id = $1 and action = 'plano_conteudo.propor'`,
       [comIa.tenantId],
@@ -231,5 +232,59 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
     await ownerQuery(`update liame.content_plan set from_day = $2::date, to_day = $3::date, next_attempt_at = now() + interval '1 hour' where id = $1`, [id, diasAntes(HOJE, 2), depois(3)]);
     expect(await rodar(comIa)).toEqual([]);
     expect(await noBanco(id)).toMatchObject({ status: 'falhou', last_error: 'prazo', error: MENSAGEM_DO_PRAZO });
+  });
+
+  it('troca um item (PC5, parte 3b): pede 3 alternativas, a fila confere, a pessoa escolhe; o teto de 20; a falha e o pedido vencido devolvem a troca', async () => {
+    const id = await pedir(comIa);
+    responder(calendario());
+    expect(await rodar(comIa)).toEqual([{ id, tenantId: comIa.tenantId, status: 'proposto' }]);
+    const antes = (await api.call('GET', `/v1/content/plans/${id}`, { cookie: comIa.cookie })).body;
+    const foto = antes.items[0];
+    // O relógio de agora: o pedido da rota grava a hora real, depois do relógio fixo do arquivo.
+    const trocas = () => loop.executarTrocas(5, { tenantIds: [comIa.tenantId] });
+    const alternativa = (ideia: string) => ({ ...calendario().itens[0], foto: null, foto_a_produzir: 'O trio visto de cima', ideia, porque: 'Outra forma de mostrar o trio.' });
+
+    // Pedir: o item espera; a fila monta e confere as alternativas.
+    const pedido = await api.call('POST', `/v1/content/plans/${id}/items/${foto.id}/alternatives`, { cookie: comIa.cookie });
+    expect(pedido.status, JSON.stringify(pedido.body)).toBe(200);
+    expect(pedido.body.plan.swaps_used).toBe(1);
+    expect(pedido.body.items[0].alternatives_status).toBe('pedido');
+    expect((await api.call('POST', `/v1/content/plans/${id}/items/${foto.id}/alternatives`, { cookie: comIa.cookie })).status).toBe(409);
+    const mock = responder({ resumo: 'Duas formas de mostrar o trio.', itens: [alternativa('O trio montado na bancada.'), alternativa('Quem monta o trio, de perto.'), { ...alternativa('Outro dia.'), dia: depois(3) }] });
+    expect(await trocas()).toEqual([{ itemId: foto.id, tenantId: comIa.tenantId, status: 'pronto' }]);
+    expect(enviado(mock)).toContain('Troque o item de');
+    const pronto = (await api.call('GET', `/v1/content/plans/${id}`, { cookie: comIa.cookie })).body;
+    expect(pronto.items[0].alternatives_status).toBe('pronto');
+    expect(pronto.items[0].alternatives.map((a: { idea: string }) => a.idea)).toEqual(['O trio montado na bancada.', 'Quem monta o trio, de perto.']);
+
+    // Trocar: o dia, a hora e o formato ficam; o resto vem da alternativa; o hash muda.
+    const trocado = await api.call('POST', `/v1/content/plans/${id}/items/${foto.id}/swap`, { cookie: comIa.cookie, body: { alternative: 1 } });
+    expect(trocado.status, JSON.stringify(trocado.body)).toBe(200);
+    expect(trocado.body.items[0]).toMatchObject({ status: 'trocado', idea: 'Quem monta o trio, de perto.', day: foto.day, time: foto.time, format: 'foto', photo_id: null, alternatives_status: null, alternatives: null });
+    expect(trocado.body.content_hash).not.toBe(antes.content_hash);
+    expect((await api.call('POST', `/v1/content/plans/${id}/items/${foto.id}/swap`, { cookie: comIa.cookie, body: { alternative: 0 } })).status).toBe(409);
+    expect((await api.call('POST', `/v1/content/plans/${id}/items/${foto.id}/swap`, { cookie: comIa.cookie, body: { alternative: 5 } })).status).toBe(400);
+
+    // A falha devolve a troca, com o motivo.
+    await api.call('POST', `/v1/content/plans/${id}/items/${foto.id}/alternatives`, { cookie: comIa.cookie });
+    responder({ resumo: 'Duas formas de mostrar o trio.', itens: [{ ...alternativa('Outro dia.'), dia: depois(3) }] });
+    expect(await trocas()).toEqual([{ itemId: foto.id, tenantId: comIa.tenantId, status: 'recusado', motivo: 'poucos_itens' }]);
+    const falhou = (await api.call('GET', `/v1/content/plans/${id}`, { cookie: comIa.cookie })).body;
+    expect(falhou.items[0]).toMatchObject({ alternatives_status: 'falhou', alternatives_error: MENSAGEM_DA_TROCA_RECUSADA });
+    expect(falhou.plan.swaps_used).toBe(1);
+
+    // O pedido que espera há mais de uma hora vence e devolve a troca.
+    await api.call('POST', `/v1/content/plans/${id}/items/${foto.id}/alternatives`, { cookie: comIa.cookie });
+    await ownerQuery(`update liame.content_plan_item set updated_at = now() - interval '2 hours', alternatives_requested_at = now() + interval '1 hour' where id = $1`, [foto.id]);
+    expect(await trocas()).toEqual([]);
+    const vencido = (await api.call('GET', `/v1/content/plans/${id}`, { cookie: comIa.cookie })).body;
+    expect(vencido.items[0]).toMatchObject({ alternatives_status: 'falhou', alternatives_error: MENSAGEM_DA_TROCA_VENCIDA });
+    expect(vencido.plan.swaps_used).toBe(1);
+
+    // O teto de 20 trocas por plano.
+    await ownerQuery(`update liame.content_plan set swaps_used = 20 where id = $1`, [id]);
+    const esgotado = await api.call('POST', `/v1/content/plans/${id}/items/${foto.id}/alternatives`, { cookie: comIa.cookie });
+    expect(esgotado.status).toBe(409);
+    expect(esgotado.body.code).toBe('trocas-esgotadas');
   });
 });

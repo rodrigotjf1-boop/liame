@@ -169,6 +169,8 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
       this.loop('estrategista-agenda', MARCAS_POR_VOLTA, 600_000, async () => (await this.agenda.agendarLote()).length),
       // O calendário do plano de conteúdo (PC5, parte 2): a fila dos planos montando, a cada minuto.
       this.loop('plano-de-conteudo', 2, 60_000, async (n) => (await this.planoDeConteudo.executarLote(n)).length),
+      // As alternativas para trocar um item (PC5, parte 3b): a pessoa está esperando, a cada 5 segundos.
+      this.loop('plano-de-conteudo-trocas', 3, 5_000, async (n) => (await this.planoDeConteudo.executarTrocas(n)).length),
       this.loop('pesquisa', 3, 30_000, async (n) => (await this.pesquisa.executarLote(n)).length),
       // Quem pediu as peças está esperando: a fila do Criativo é olhada a cada 5 segundos.
       this.loop('criativo', 3, 5_000, async (n) => (await this.criativo.executarLote(n)).length),
