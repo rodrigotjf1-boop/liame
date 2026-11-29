@@ -52,6 +52,8 @@ import { SincronizacaoLoop } from './sincronizacao-loop.js';
 import { SombraLoop } from './sombra-loop.js';
 import { PostsSugeridosLoop } from './posts-sugeridos-loop.js';
 import { PecasDaSemanaLoop } from './pecas-da-semana-loop.js';
+import { MedidasDoPlanoService } from './medidas-do-plano.service.js';
+import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
 import { SugestoesDeRespostaLoop } from './sugestoes-de-resposta-loop.js';
 import { PedidosDosComentariosLoop } from './pedidos-dos-comentarios-loop.js';
 import { TiposDosComentariosLoop } from './tipos-dos-comentarios-loop.js';
@@ -124,6 +126,8 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
     private readonly sugestoes: SugestoesDeRespostaLoop,
     private readonly postsSugeridos: PostsSugeridosLoop,
     private readonly pecasDaSemana: PecasDaSemanaLoop,
+    private readonly medidasDoPlano: MedidasDoPlanoService,
+    private readonly ajusteDoPlano: AjusteDoPlanoRotina,
     private readonly assinaturas: AssinaturasLoop,
     private readonly avisosDeAtraso: AvisosDeAtrasoService,
     private readonly avisosDoApagamento: AvisosDoApagamentoService,
@@ -292,6 +296,12 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
       // olhada a cada minuto. Quem espera (a IA desligada, sem rede, a foto a produzir) volta na hora dela.
       this.loop('pecas-da-semana-abrir', 200, 600_000, (n) => this.pecasDaSemana.abrir(n)),
       this.loop('pecas-da-semana', 2, 60_000, async (n) => (await this.pecasDaSemana.executarLote(n)).length),
+      // Medir e ajustar o plano de conteúdo (PC8, parte 1; D-PC-27 e D-PC-28): de 10 em 10 minutos, a vez das medidas dos
+      // itens que saíram abre; a fila das medidas é olhada a cada minuto (a que espera a leitura volta em 20 minutos, e o
+      // Story é lido antes de 24 horas). De 10 em 10 minutos, o ajuste vencido expira e o da segunda às 9h nasce.
+      this.loop('medidas-do-plano-abrir', 200, 600_000, (n) => this.medidasDoPlano.abrir(n)),
+      this.loop('medidas-do-plano', 10, 60_000, async (n) => (await this.medidasDoPlano.executarLote(n)).length),
+      this.loop('ajuste-do-plano', 200, 600_000, (n) => this.ajusteDoPlano.executar(n)),
       // Plano e cobrança (A7, W1): cada assinatura passa uma vez por dia, no começo do dia da empresa; a fila é olhada
       // de 5 em 5 minutos. Com a função `cobranca` desligada, a assinatura espera parada.
       this.loop('assinaturas', 20, 300_000, async (n) => (await this.assinaturas.executarLote(n)).length),

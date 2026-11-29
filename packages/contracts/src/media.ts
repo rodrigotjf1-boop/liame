@@ -139,7 +139,9 @@ export const AttentionItem = z.strictObject({
    * ainda sem resposta, com a loja em `connected_account_id`); `resposta_recusada` (Z2: as respostas a avaliações que
    * o Google recusou nos últimos 30 dias e que por isso não aparecem no perfil, com a loja em `connected_account_id`);
    * a loja do perfil que parou de ser lida usa `conta_desconectada`, `conta_sem_permissao` e `conta_com_erro`, com
-   * `provider` nulo.
+   * `provider` nulo. O plano de conteúdo (PC8, parte 1; D-PC-28), só para a marca com a função `plano_conteudo` ligada:
+   * `plano_conteudo_no_fim` (o plano aprovado termina em até 5 dias e não há o próximo pedido), sem conta, campanha nem
+   * `provider`.
    */
   kind: Slug,
   /** `critica`, `atencao` ou `info`. */

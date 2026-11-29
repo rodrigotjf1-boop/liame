@@ -36,6 +36,8 @@ export type TipoCiclo =
   | 'teste_sem_vencedor'
   // O resultado do teste de região (plano da região, R8; D-RG-102): a conta e as frases estão em `campanhas/teste-regiao-avisos.ts`.
   | 'teste_regiao_com_resultado'
+  // O plano de conteúdo que termina em até 5 dias sem o próximo (PC8, parte 1; D-PC-28): a conta e as frases estão em `conteudo/fim-do-plano.ts`.
+  | 'plano_conteudo_no_fim'
   // As vendas informadas ao Google que pararam sem ninguém mandar parar (A5, Y1; protótipo P14, parte B).
   | 'vendas_google_sem_permissao'
   | 'vendas_google_recusadas'
@@ -397,6 +399,7 @@ const PRIORIDADE: TipoCiclo[] = [
   'teste_com_vencedor',
   'teste_sem_vencedor',
   'teste_regiao_com_resultado',
+  'plano_conteudo_no_fim',
   'gasto_da_campanha_fora_do_normal',
   'custo_por_pedido_fora_do_normal',
   'sugestao_pausar_campanha',

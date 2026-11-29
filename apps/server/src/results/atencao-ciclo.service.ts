@@ -21,6 +21,8 @@ import { custoConhecido } from '../orders/custo.js';
 import type { LoadedPolicy } from '../policy/engine.js';
 import { carregarPoliticas } from '../policy/policy.service.js';
 import { modoDaAcao, mostraNaAtencao } from '../sombra/autonomia.js';
+import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
+import { planosNoFimDasMarcas } from '../conteudo/fim-do-plano.js';
 import { pedidoDaRecomendacao } from '../sombra/pedido.js';
 import type { AcaoSombra } from '../sombra/regras.js';
 import {
@@ -388,6 +390,14 @@ export class AtencaoCicloService {
     // depois da medida. Do resultado guardado; sem teste medido nas marcas, é uma consulta só.
     const doTesteDeRegiao = await avisosDoTesteDeRegiaoDasMarcas(tx, marcas, instante);
 
+    // O plano de conteúdo que termina em até 5 dias sem o próximo pedido (PC8, parte 1; D-PC-28): do plano guardado, só
+    // na marca com a função `plano_conteudo` ligada; sem plano no fim, é uma consulta só.
+    const noFim: Array<{ marca: string; aviso: ItemCiclo }> = [];
+    for (const p of await planosNoFimDasMarcas(tx, marcas, instante)) {
+      const ligada = await this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId: linhasDasMarcas.find((m) => m.id === p.marca)?.tenant_id ?? null, brandId: p.marca }));
+      if (ligada) noFim.push({ marca: p.marca, aviso: { ...p.aviso, connected_account_id: null, campaign_id: null, provider: null } });
+    }
+
     const politicasDaMarca = new Map<string, LoadedPolicy[]>();
     for (const m of linhasDasMarcas) {
       if (sugestoes.rows.some((s) => s.brand_id === m.id)) politicasDaMarca.set(m.id, (await carregarPoliticas(tx, m.tenant_id, m.id)).policies);
@@ -519,6 +529,9 @@ export class AtencaoCicloService {
           itens.push(item);
           if (leitor) testeDoAviso.set(item, { id: t.aviso.teste, action_id: leitor.vePedidos ? t.aviso.acao : null });
         }
+
+        // O plano de conteúdo que termina em até 5 dias sem o próximo (PC8, parte 1; D-PC-28).
+        for (const p of noFim) if (p.marca === marca) itens.push(p.aviso);
 
         // O envio das vendas ao Google parou sem ninguém mandar parar: falta a permissão, ou o Google está recusando.
         // Só com a função ligada para a marca; com a equipe parada, o aviso é o da parada.
