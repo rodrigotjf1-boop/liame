@@ -308,6 +308,9 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   // marca: é o histórico da Agenda e o que diz o que saiu, onde e quando.
   social_post: { class: 'CONFIDENTIAL', retention: 'enquanto a marca existir' },
   social_post_channel: { class: 'CONFIDENTIAL', retention: 'com o post' },
+  // As fotos do carrossel (PC7, parte 1; migration 0175): a ordem, a foto (pela referência e o resumo) e o recorte do
+  // Instagram de cada uma. Conteúdo da empresa, sem dado de pessoa; sai com o post.
+  social_post_item: { class: 'CONFIDENTIAL', retention: 'com o post' },
   // Os posts do Social media (A6, Z6, os posts, migration 0093): a vez de cada dia da pauta, com a situação, o porquê, o
   // que a conferência barrou (os nomes das regras), o post e o pedido que saíram; nenhum texto (o do post fica no post).
   post_suggestion: { class: 'INTERNAL', retention: 'enquanto a marca existir (uma linha por dia proposto)' },

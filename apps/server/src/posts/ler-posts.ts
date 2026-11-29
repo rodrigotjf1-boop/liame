@@ -16,10 +16,12 @@ type LinhaDoPost = {
   kind: string;
   photo_id: string | null;
   crop_pos: number | null;
-  /** `foto` ou `video` (A6, Z10). */
+  /** `foto` ou `video` (A6, Z10), ou `carrossel` (PC7). */
   media: string;
   /** `post` ou `story` (A6, Z13). */
   format: string;
+  /** No carrossel (PC7, parte 1), a proporção de todas as fotos no Instagram. */
+  carousel_aspect: string | null;
   cover_photo_id: string | null;
   cover_offset_ms: number | null;
   publish_at: Date;
@@ -51,6 +53,8 @@ type LinhaDoCanal = {
 };
 /** O pedido de apagar das redes mais novo de cada post (A6, Z5d, parte 6). */
 type LinhaDoApagar = { resource_id: string; id: string; status: string; status_reason: string | null; created_at: Date; quem: string | null };
+/** Uma foto do carrossel (PC7, parte 1). */
+type LinhaDoItem = { post_id: string; position: number; photo_id: string | null; crop_pos: number | null };
 
 const iso = (d: Date | string) => new Date(d).toISOString();
 const isoOuNulo = (d: Date | string | null) => (d ? iso(d) : null);
@@ -100,7 +104,8 @@ export async function postComCanalSaindo(tx: Tx, tenantId: string, pedido: strin
  */
 export async function lerPosts(tx: Tx, tenantId: string, filtro: SQL, prefixoDaRecusa: string, agora: Date = new Date()): Promise<PostResponse[]> {
   const p = await tx.execute<LinhaDoPost>(sql`
-    select p.id, p.brand_id, p.kind, p.photo_id, p.crop_pos, p.media, p.format, p.cover_photo_id, p.cover_offset_ms, p.publish_at, p.action_id, p.created_at, r.status as pedido_status, r.status_reason as pedido_motivo,
+    select p.id, p.brand_id, p.kind, p.photo_id, p.crop_pos, p.media, p.format, p.carousel_aspect, p.cover_photo_id, p.cover_offset_ms, p.publish_at, p.action_id, p.created_at,
+           r.status as pedido_status, r.status_reason as pedido_motivo,
            tl.destination_url as link_destino, tl.utm_source as link_origem, tl.utm_medium as link_meio, tl.utm_campaign as link_campanha, tl.code as link_codigo
       from liame.social_post p
       left join liame.action_request r on r.id = p.action_id and r.tenant_id = p.tenant_id
@@ -129,6 +134,16 @@ export async function lerPosts(tx: Tx, tenantId: string, filtro: SQL, prefixoDaR
        where r.tenant_id = ${tenantId} and r.tool = 'post_apagar' and r.resource_id in ${doLiame}
        order by r.resource_id, r.created_at desc, r.id desc`);
     for (const l of a.rows) apagar.set(l.resource_id, l);
+  }
+  // As fotos de cada carrossel (PC7, parte 1), na ordem: uma consulta para todos.
+  const carrosseis = p.rows.filter((x) => x.media === 'carrossel').map((x) => x.id);
+  const itensDo = new Map<string, LinhaDoItem[]>();
+  if (carrosseis.length) {
+    const i = await tx.execute<LinhaDoItem>(sql`
+      select post_id, position, photo_id, crop_pos from liame.social_post_item
+       where tenant_id = ${tenantId} and post_id in ${carrosseis}
+       order by post_id, position`);
+    for (const l of i.rows) itensDo.set(l.post_id, [...(itensDo.get(l.post_id) ?? []), l]);
   }
   // O que cada post com link trouxe pelo link dele (P33, D-A6-53): uma consulta para todos.
   const comLink = p.rows.filter((x) => x.link_codigo).map((x) => x.id);
@@ -163,6 +178,14 @@ export async function lerPosts(tx: Tx, tenantId: string, filtro: SQL, prefixoDaR
       ...(l.media === 'video' ? { media: 'video', cover_photo_id: l.cover_photo_id, cover_offset_ms: l.cover_offset_ms } : {}),
       // O Story (A6, Z13) diz o formato; o post segue como antes, sem a chave.
       ...(l.format === 'story' ? { format: 'story' } : {}),
+      // O carrossel (PC7, parte 1) diz o que leva, a proporção e as fotos na ordem; o post de foto segue sem as chaves.
+      ...(l.media === 'carrossel'
+        ? {
+            media: 'carrossel',
+            ...(l.carousel_aspect ? { carousel_aspect: l.carousel_aspect } : {}),
+            items: (itensDo.get(l.id) ?? []).map((x) => ({ position: x.position, photo_id: x.photo_id, crop_pos: x.crop_pos })),
+          }
+        : {}),
       publish_at: iso(l.publish_at),
       action_id: l.action_id,
       // O pacote não tem pedido: a situação é a dos canais dele (A6, Z8).

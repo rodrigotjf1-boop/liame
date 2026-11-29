@@ -80,6 +80,14 @@ export function chaveDoRecorteDoPost(tenantId: string, brandId: string, postId: 
 }
 
 /**
+ * A chave do recorte de uma foto do carrossel do Instagram (PC7, parte 1): ao lado do recorte do post, com a posição da
+ * foto. Só existe enquanto o Instagram busca a imagem.
+ */
+export function chaveDoRecorteDoItem(tenantId: string, brandId: string, postId: string, posicao: number): string {
+  return `${prefixoDaMarca(tenantId, brandId)}post/${postId}-instagram-${posicao}.jpg`;
+}
+
+/**
  * A chave da miniatura da foto, ou da capa do vídeo (A6 · Z10): `{id}-mini.jpg`, ao lado do arquivo. A rotina de
  * limpeza apaga o arquivo e esta chave juntos.
  */

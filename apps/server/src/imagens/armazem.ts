@@ -99,7 +99,8 @@ export const MAIOR_LEITURA_BYTES = 20 * 1024 * 1024;
 // As chaves que o Liame grava e os prefixos que apaga. A foto das Fotos (`t/{empresa}/b/{marca}/foto_produto/{id}.jpg`)
 // e a miniatura dela; o vídeo das Fotos (`t/{empresa}/b/{marca}/video/{id}.mp4` ou `.mov`, A6 · Z10) e a capa dele
 // (`{id}-mini.jpg`) e a cópia reduzida para o Instagram (`{id}-instagram.mp4`, A6 · Z10, parte 3b); o recorte do post
-// do Instagram (`t/{empresa}/b/{marca}/post/{post}-instagram.jpg`, A6 · Z5b); o logo da agência (`t/{agência}/agencia/logo/{id}.jpg`, A7 · W7, parte 3);
+// do Instagram (`t/{empresa}/b/{marca}/post/{post}-instagram.jpg`, A6 · Z5b) e o de cada foto do carrossel
+// (`{post}-instagram-{n}.jpg`, `n` de 1 a 10, PC7); o logo da agência (`t/{agência}/agencia/logo/{id}.jpg`, A7 · W7, parte 3);
 // os quadros do pedido dos cortes (`t/{empresa}/b/{marca}/cortes/{pedido}-{n}.jpg`, de 0 a 15, A6 · Z16, parte 3), que
 // ficam só até o Social media ler. Conferidas parte por parte antes de qualquer gravação, leitura ou apagamento: nada fora
 // do desenho chega ao disco ou ao bucket.
@@ -125,6 +126,17 @@ function pedidoDoQuadro(arquivo: string): string {
 }
 
 /**
+ * O recorte do post do Instagram (`{post}-instagram.jpg`) ou o de uma foto do carrossel (`{post}-instagram-{n}.jpg`, `n`
+ * de 1 a 10, sem zero à esquerda; PC7, parte 1): o id do post; vazio fora do desenho.
+ */
+function postDoRecorte(arquivo: string): string {
+  const doPost = semFinal(arquivo, ['-instagram.jpg']);
+  if (doPost) return doPost;
+  const m = /^(.+)-instagram-([1-9]|10)\.jpg$/.exec(arquivo);
+  return m ? (m[1] ?? '') : '';
+}
+
+/**
  * A chave do quadro `n` (de 0 a 15, na ordem do `frame_index`) do pedido dos cortes (A6 · Z16, parte 3): o serviço de
  * montagem grava, o worker lê e apaga.
  */
@@ -147,7 +159,7 @@ function chaveValida(chave: string): boolean {
       : p[4] === 'video'
         ? semFinal(arquivo, ['-mini.jpg', '-instagram.mp4', '.mp4', '.mov'])
         : p[4] === 'post'
-          ? semFinal(arquivo, ['-instagram.jpg'])
+          ? postDoRecorte(arquivo)
           : // A logo do restaurante em Minha marca (A6 · Z15, parte 1) e a cópia da miniatura do anúncio (A3 · I14).
             p[4] === 'logo' || p[4] === 'anuncio'
             ? semFinal(arquivo, ['.jpg'])

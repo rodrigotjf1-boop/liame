@@ -500,3 +500,29 @@ export function postDoStoryNaPagina(corpo: unknown): string | null {
   const c = corpo as { success?: unknown; post_id?: unknown } | null;
   return c?.success === false ? null : (idDoPostDaPagina(c?.post_id) ?? idDaGraph(c?.post_id));
 }
+
+// ---- O carrossel (PC7, parte 1; base §2.2, reconferida em 28/11/2026) -------------------------------------------------
+// No Instagram, o carrossel usa o contêiner de sempre: um para cada foto (`is_carousel_item=true`, sem legenda) e o do
+// carrossel (`media_type=CAROUSEL`, com os `children` e a legenda), conferido pelo `status_code` e publicado pelo
+// `media_publish`; conta como UMA publicação no limite das 24 horas. Na Página, as fotos vão sem post (`published=false`)
+// e o post sai pelo `feed`, com a mensagem e as fotos em `attached_media`.
+
+/**
+ * O post da Página que já saiu com este texto desde `desde`, na resposta de `GET /{página}/posts?fields=id,message,
+ * created_time,permalink_url` (o texto do post é a `message`; a data vem como a do Instagram, `+0000`): é como a tentativa
+ * seguinte sabe que a anterior publicou o carrossel sem a resposta ter chegado (A6-9). `excluir`: os posts que outros
+ * canais do Liame já guardaram como seus (ERR-206). O id do post (`{página}_{post}`) e o endereço, ou nulo.
+ */
+export function postJaNaPagina(resposta: unknown, texto: string, desde: Date, excluir: ReadonlySet<string> = new Set()): { id: string; link: string | null } | null {
+  const data = (resposta as { data?: unknown } | null)?.data;
+  if (!Array.isArray(data)) return null;
+  const procurado = legendaComparavel(texto);
+  const aPartirDe = Math.floor(desde.getTime() / 1000) * 1000;
+  for (const p of data as Array<Record<string, unknown> | null>) {
+    const id = idDoPostDaPagina(p?.id);
+    if (!id || excluir.has(id) || typeof p?.message !== 'string' || legendaComparavel(p.message) !== procurado) continue;
+    const quando = horaDoInstagram(p.created_time);
+    if (!Number.isNaN(quando) && quando >= aPartirDe) return { id, link: enderecoNaPagina(p.permalink_url) };
+  }
+  return null;
+}
