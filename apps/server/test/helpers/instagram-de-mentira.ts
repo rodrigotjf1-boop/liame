@@ -55,6 +55,18 @@ import { idNumericoDeMentira } from './id-de-mentira.js';
 //     #200); `filter=stream` traz todos os níveis, com o `parent`; sem ele, só os de primeiro nível. A documentação não diz
 //     quando o `from` vem: o pior caso (V125, [NC]) é não vir para quem comentou (`paginaDevolveQuemComentou`); o da
 //     própria Página vem.
+//
+// O carrossel (PC7, parte 1), pelas páginas oficiais lidas em 28/11/2026 (base §2.2: `…/instagram-platform/content-
+// publishing`, a referência de `/{ig-user-id}/media` e de `media_publish`, `…/graph-api/reference/page/photos` e `…/page/feed`):
+//   - Instagram: cada foto em `POST /{v}/{ig}/media` com `image_url` e `is_carousel_item=true` (a legenda não vale no item:
+//     "Not supported on images or videos in carousels"); o carrossel em `POST /{v}/{ig}/media` com `media_type=CAROUSEL`,
+//     `children` (os ids separados por vírgula, até 20) e a legenda; a situação e o `media_publish` de sempre, que publicam
+//     um post só (`media_type: CAROUSEL_ALBUM`). O pior caso do que as páginas não dizem (V125, [NC]): o contêiner da foto
+//     sozinho não se publica, o filho de outra conta (ou que não é item) é recusado e o mesmo item não serve a dois
+//     carrosséis;
+//   - Página: cada foto em `POST /{v}/{página}/photos` com `published=false` (fica à parte, sem post) e o post em `POST
+//     /{v}/{página}/feed` com `message` e `attached_media` (a lista de `media_fbid`), que devolve `{"id": "{página}_{post}"}`
+//     e entra nos posts da Página (`GET /{v}/{página}/posts`). O pior caso: a foto já usada noutro post não se reaproveita.
 
 export const TOKEN_DO_INSTAGRAM = `token-do-instagram-${randomBytes(6).toString('hex')}`;
 export const SEGREDO_DO_APP = `segredo-do-app-${randomBytes(6).toString('hex')}`;
@@ -101,7 +113,9 @@ export type Conteiner = {
   imagem: Buffer | null;
   endereco: string;
   status: string;
-  tipo: 'foto' | 'REELS' | 'STORY';
+  /** No carrossel (PC7): `ITEM` é o contêiner de uma foto dele; `CAROUSEL`, o do carrossel, com os filhos na ordem. */
+  tipo: 'foto' | 'REELS' | 'STORY' | 'ITEM' | 'CAROUSEL';
+  filhos?: string[];
   capa?: string | null;
   quadro?: string | null;
   noFeed?: string | null;
@@ -136,8 +150,17 @@ export type ComentarioNoInstagram = {
 };
 /** Um Story publicado (A6, Z13): no Instagram, pelo contêiner; na Página, com a mídia (a foto sem post ou o vídeo). */
 export type StoryNaMeta = { id: string; onde: string; post_id: string; media_id: string; media_type: 'photo' | 'video'; creation_time: string; url: string; imagem: Buffer | null };
-/** Um post de uma Página (A6, Z11). */
-export type PostNaPagina = { id: string; pagina: string; message: string; created_time: string; permalink_url: string; full_picture: string | null; is_published: boolean };
+/** Um post de uma Página (A6, Z11). `anexos`: as fotos sem post que o post com várias fotos leva (o carrossel, PC7). */
+export type PostNaPagina = {
+  id: string;
+  pagina: string;
+  message: string;
+  created_time: string;
+  permalink_url: string;
+  full_picture: string | null;
+  is_published: boolean;
+  anexos?: string[];
+};
 /** Um comentário num post da Página (A6, Z11). `deId` e `nome`: quem comentou (o id da Página, se foi ela). */
 export type ComentarioNaPagina = {
   id: string;
@@ -216,6 +239,8 @@ export class InstagramDeMentira {
   readonly fotosSemPost: FotoNaPagina[] = [];
   /** O próximo Story da Página sai, mas a resposta não chega (a Meta responde 503 depois de publicar). */
   perderARespostaDoStory = false;
+  /** O próximo post com várias fotos na Página sai, mas a resposta não chega (a Meta responde 503 depois de publicar; PC7). */
+  perderARespostaDoFeed = false;
   /** Os comentários de cada mídia do Instagram, do mais novo para o mais velho (A6, Z11). */
   readonly comentariosNoInstagram = new Map<string, ComentarioNoInstagram[]>();
   /** A autorização sem a permissão de ler os comentários do Instagram (`instagram_manage_comments`): a recusa (#10). */
@@ -280,6 +305,7 @@ export class InstagramDeMentira {
     this.perderARespostaDoVideo = false;
     this.recusaDoReels = null;
     this.perderARespostaDoStory = false;
+    this.perderARespostaDoFeed = false;
     this.semPermissaoDeComentarios = false;
     this.paginaDevolveQuemComentou = false;
     this.perderARespostaDoComentario = false;
@@ -730,6 +756,17 @@ export class InstagramDeMentira {
     return this.fotosNaPagina.filter((f) => f.pagina === pagina);
   }
 
+  /** Os posts com várias fotos de uma Página (o carrossel, PC7), do mais novo ao mais velho. */
+  carrosseisNaPagina(pagina: string): PostNaPagina[] {
+    return this.postsNaPagina.filter((p) => p.pagina === pagina && p.anexos !== undefined);
+  }
+
+  /** As imagens que cada foto de um carrossel do Instagram levou, na ordem (pelo contêiner do post publicado). */
+  imagensDoCarrossel(post: PostNoInstagram): Array<Buffer | null> {
+    const c = this.conteineres.get(post.conteiner);
+    return (c?.filhos ?? []).map((f) => this.conteineres.get(f)?.imagem ?? null);
+  }
+
   /** O envio do arquivo do Reels: o token da Página (`OAuth`), o vídeo da sessão que começou, e a Meta busca o `file_url`. */
   private noRupload(metodo: string, caminho: string, cabecalhos: { authorization: string; file_url: string }): Resposta {
     const videoId = caminho.split('/').filter(Boolean).at(-1) ?? '';
@@ -840,6 +877,38 @@ export class InstagramDeMentira {
     return erro(400, 100, '(#100) The parameter upload_phase is required');
   }
 
+  /**
+   * O carrossel no Instagram (PC7; a referência de `/{ig-user-id}/media`, lida em 28/11/2026): a foto do carrossel
+   * (`is_carousel_item=true`, com `image_url` e sem legenda), que a Meta busca na hora e fica pronta; e o carrossel
+   * (`media_type=CAROUSEL`, os `children` e a legenda), que nasce com a situação de `situacaoAoCriar`. Nulo para o resto.
+   */
+  private conteinerDoCarrossel(ig: string, corpo: Record<string, unknown> | null): Resposta | null {
+    const item = corpo?.is_carousel_item === true || corpo?.is_carousel_item === 'true';
+    if (item) {
+      if (corpo?.caption !== undefined) return erro(400, 100, '(#100) The parameter caption is not supported on carousel items');
+      const endereco = typeof corpo?.image_url === 'string' ? corpo.image_url : '';
+      const imagem = this.buscarImagem(endereco);
+      if (!imagem) return erro(400, 9004, "Media download has failed. The media URI doesn't meet our requirements.");
+      const c: Conteiner = { id: idDaMeta(), ig, caption: '', imagem, endereco, status: 'FINISHED', tipo: 'ITEM' };
+      this.conteineres.set(c.id, c);
+      return { status: 200, corpo: { id: c.id } };
+    }
+    if (corpo?.media_type !== 'CAROUSEL') return null;
+    const filhos = String(corpo.children ?? '')
+      .split(',')
+      .filter(Boolean);
+    if (filhos.length === 0 || filhos.length > 20) return erro(400, 100, '(#100) The parameter children must have between 1 and 20 items');
+    for (const f of filhos) {
+      const filho = this.conteineres.get(f);
+      if (!filho || filho.tipo !== 'ITEM' || filho.ig !== ig) return erro(400, 100, `(#100) Invalid carousel child: ${f}`);
+      // O mesmo item não serve a dois carrosséis (o pior caso: a página não diz).
+      if ([...this.conteineres.values()].some((x) => x.tipo === 'CAROUSEL' && x.filhos?.includes(f))) return erro(400, 100, `(#100) Carousel child already used: ${f}`);
+    }
+    const c: Conteiner = { id: idDaMeta(), ig, caption: String(corpo.caption ?? ''), imagem: null, endereco: '', status: this.situacaoAoCriar, tipo: 'CAROUSEL', filhos };
+    this.conteineres.set(c.id, c);
+    return { status: 200, corpo: { id: c.id } };
+  }
+
   private responder(req: IncomingMessage, texto: string): { status: number; corpo: unknown } {
     const url = new URL(req.url ?? '/', 'http://local');
     const params = Object.fromEntries(url.searchParams.entries());
@@ -889,6 +958,12 @@ export class InstagramDeMentira {
       const naoExiste = erro(400, 100, `Unsupported delete request. Object with ID '${id}' does not exist, cannot be loaded due to missing permissions, or does not support this operation`, 33);
       if ((id ?? '').includes('_')) {
         if (!(this.paginas.get(id!.split('_')[0]!) ?? []).includes('CREATE_CONTENT')) return erro(403, 200, 'Requires the CREATE_CONTENT task on the Page');
+        // O post com várias fotos (o carrossel, PC7) sai inteiro, como o post da foto.
+        const doFeed = this.postsNaPagina.findIndex((p) => p.id === id && p.anexos !== undefined);
+        if (doFeed >= 0) {
+          this.postsNaPagina.splice(doFeed, 1);
+          return { status: 200, corpo: { success: true } };
+        }
         const i = this.fotosNaPagina.findIndex((f) => f.page_story_id === id);
         if (i < 0) return naoExiste;
         this.fotosNaPagina.splice(i, 1);
@@ -948,12 +1023,49 @@ export class InstagramDeMentira {
       }
       return { status: 200, corpo: { id: foto.id, post_id: foto.page_story_id } };
     }
+    // O post com várias fotos na Página (o carrossel, PC7): as fotos sem post (`published=false`), na ordem, e a mensagem.
+    if (aresta === 'feed' && metodo === 'POST' && this.paginas.has(id!)) {
+      if (!this.paginas.get(id!)!.includes('CREATE_CONTENT')) return erro(403, 200, 'Requires the CREATE_CONTENT task on the Page');
+      const anexos = corpo?.attached_media;
+      if (!Array.isArray(anexos) || anexos.length === 0) return erro(400, 100, '(#100) param attached_media must be an array');
+      const ids: string[] = [];
+      for (const a of anexos as unknown[]) {
+        const fbid = String(objetoDe(a).media_fbid ?? '');
+        if (!this.fotosSemPost.some((f) => f.id === fbid && f.pagina === id)) return erro(400, 100, `(#100) Invalid media_fbid: ${fbid}`);
+        // A foto já usada noutro post não se reaproveita (o pior caso: a página não diz).
+        if (this.postsNaPagina.some((p) => p.anexos?.includes(fbid)) || this.stories.some((s) => s.media_id === fbid)) {
+          return erro(400, 100, '(#100) Media used in a previously published post cannot be reused');
+        }
+        ids.push(fbid);
+      }
+      const postId = `${id}_${idDaMeta()}`;
+      this.postsNaPagina.unshift({
+        id: postId,
+        pagina: id!,
+        message: String(corpo?.message ?? ''),
+        created_time: dataDoInstagram(new Date()),
+        permalink_url: `https://www.facebook.com/${id}/posts/${postId.split('_')[1]}`,
+        full_picture: `https://scontent.xx.fbcdn.net/v/${ids[0]}.jpg?oe=teste`,
+        is_published: true,
+        anexos: ids,
+      });
+      if (this.perderARespostaDoFeed) {
+        this.perderARespostaDoFeed = false;
+        return erro(503, 2, 'Service temporarily unavailable');
+      }
+      return { status: 200, corpo: { id: postId } };
+    }
     if (metodo === 'GET' && !aresta && (id ?? '').includes('_')) {
       const f = this.fotosNaPagina.find((x) => x.page_story_id === id);
       if (f) return { status: 200, corpo: { permalink_url: `https://www.facebook.com/${f.pagina}/posts/${id!.split('_')[1]}`, id } };
+      const p = this.postsNaPagina.find((x) => x.id === id);
+      if (p) return { status: 200, corpo: { permalink_url: p.permalink_url, id } };
     }
 
     if (metodo === 'POST' && aresta === 'media') {
+      // O carrossel (PC7): o contêiner de cada foto e o do carrossel.
+      const doCarrossel = this.conteinerDoCarrossel(id!, corpo);
+      if (doCarrossel) return doCarrossel;
       // O Reels (A6, Z10): `media_type=REELS` com `video_url`, a capa (`cover_url` ou `thumb_offset`) e `share_to_feed`.
       const reels = corpo?.media_type === 'REELS';
       // O Story (A6, Z13): `media_type=STORIES` com `image_url` ou `video_url`, sem legenda (a referência não a aceita).
@@ -983,6 +1095,8 @@ export class InstagramDeMentira {
     if (metodo === 'POST' && aresta === 'media_publish') {
       const c = this.conteineres.get(String(corpo?.creation_id ?? ''));
       if (!c || c.ig !== id) return erro(400, 100, 'Invalid parameter');
+      // O contêiner de uma foto do carrossel não se publica sozinho (o pior caso: a página não diz).
+      if (c.tipo === 'ITEM') return erro(400, 100, '(#100) A carousel item cannot be published on its own');
       // O pior caso (V125): o contêiner já publicado publica de novo.
       if (c.status !== 'FINISHED' && c.status !== 'PUBLISHED') return erro(400, 9007, 'Media ID is not available', 2207027);
       // O Story (A6, Z13) fica à parte dos posts: ele não aparece em `/media`.
@@ -996,7 +1110,15 @@ export class InstagramDeMentira {
         }
         return { status: 200, corpo: { id: sid } };
       }
-      const p: PostNoInstagram = { id: idDaMeta(), caption: c.caption, timestamp: dataDoInstagram(new Date()), permalink: `https://www.instagram.com/p/${randomBytes(5).toString('hex')}/`, conteiner: c.id, imagem: c.imagem };
+      const p: PostNoInstagram = {
+        id: idDaMeta(),
+        caption: c.caption,
+        timestamp: dataDoInstagram(new Date()),
+        permalink: `https://www.instagram.com/p/${randomBytes(5).toString('hex')}/`,
+        conteiner: c.id,
+        imagem: c.imagem,
+        ...(c.tipo === 'CAROUSEL' ? { media_type: 'CAROUSEL_ALBUM' as const } : {}),
+      };
       this.posts.unshift(p);
       c.status = 'PUBLISHED';
       if (this.perderARespostaDaPublicacao) {

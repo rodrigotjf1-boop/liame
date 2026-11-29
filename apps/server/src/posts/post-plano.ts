@@ -101,6 +101,19 @@ export const EstadoDoPost = z.object({
    * não existe, e o estado dele é o mesmo de antes (o pedido aprovado não muda de plano).
    */
   formato: z.literal('story').optional(),
+  /**
+   * O carrossel (PC7, parte 1): as fotos na ordem, cada uma pelo resumo do arquivo guardado (nula quando foi apagada, ou
+   * mudou, depois do pedido) e com a posição do recorte do Instagram na proporção do carrossel (nula = a foto já está
+   * nela, ou o post não vai ao Instagram). Só no carrossel: fora dele as chaves não existem, e o estado é o mesmo de
+   * antes (o pedido aprovado não muda de plano). `foto` é a primeira delas.
+   */
+  itens: z
+    .array(z.object({ posicao: z.number().int().min(1).max(10), foto: z.object({ id: z.string(), sha256: z.string() }).nullable(), recorte: z.number().int().min(0).max(100).nullable() }))
+    .min(2)
+    .max(10)
+    .optional(),
+  /** A proporção de todas as fotos do carrossel no Instagram (a da primeira). Só no carrossel. */
+  proporcao: z.enum(['1:1', '4:5']).optional(),
   /** A posição do recorte do Instagram (D-A6-21), de 0 a 100 ao longo do lado comprido; nula = a foto cabe inteira. */
   recorte: z.number().int().min(0).max(100).nullable(),
   /** A hora marcada, em UTC, e a mesma hora no fuso da empresa (`HH:MM`), que o plano confere com a janela. */
@@ -166,16 +179,18 @@ function recusaDoTexto(e: EstadoDoPost, c: CanalNoEstado): string | null {
 }
 
 const FOTO_APAGADA = 'A foto deste post foi apagada nas Fotos: o post não sai. Faça um post novo com outra foto.';
+const FOTO_DO_CARROSSEL_APAGADA = 'Uma das fotos deste carrossel foi apagada nas Fotos: o post não sai. Faça um post novo com as fotos de agora.';
 const VIDEO_APAGADO = 'O vídeo deste post foi apagado em Fotos e vídeos: o post não sai. Faça um post novo com outro vídeo.';
 const CAPA_MUDOU = 'A capa do vídeo mudou depois da aprovação (ou a foto da capa foi apagada): o post não sai. Faça um post novo com a capa de agora.';
 const JA_SAIU = 'Este post já saiu, ou não sai mais: não dá para publicar de novo.';
 const SEM_O_QUE_TENTAR = 'Tentar de novo vale para o post que saiu num canal e não no outro: não há canal para tentar agora.';
 
 /**
- * O post ainda tem o que publicar? A foto (no post de foto) ou o vídeo com a capa presa no pedido (no post com vídeo,
- * D-A6-70: a capa que mudou depois da aprovação não sai). A frase de por que não, ou nula.
+ * O post ainda tem o que publicar? A foto (no post de foto), cada foto do carrossel (PC7) ou o vídeo com a capa presa no
+ * pedido (no post com vídeo, D-A6-70: a capa que mudou depois da aprovação não sai). A frase de por que não, ou nula.
  */
 export function midiaFora(e: EstadoDoPost): string | null {
+  if (e.itens !== undefined) return e.foto && e.itens.every((i) => i.foto) ? null : FOTO_DO_CARROSSEL_APAGADA;
   if (e.video === undefined) return e.foto ? null : FOTO_APAGADA;
   if (!e.video) return VIDEO_APAGADO;
   return e.video.capa === null ? CAPA_MUDOU : null;

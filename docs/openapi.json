@@ -22156,6 +22156,45 @@
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
                         },
+                        "carousel_aspect": {
+                          "type": "string",
+                          "pattern": "^\\d{1,2}:\\d{1,2}$"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "position": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10
+                              },
+                              "photo_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "crop_pos": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "position",
+                              "photo_id",
+                              "crop_pos"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "format": {
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
@@ -24277,6 +24316,45 @@
                               "media": {
                                 "type": "string",
                                 "pattern": "^[a-z_]{2,30}$"
+                              },
+                              "carousel_aspect": {
+                                "type": "string",
+                                "pattern": "^\\d{1,2}:\\d{1,2}$"
+                              },
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "position": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 10
+                                    },
+                                    "photo_id": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "crop_pos": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ],
+                                      "minimum": 0,
+                                      "maximum": 100
+                                    }
+                                  },
+                                  "required": [
+                                    "position",
+                                    "photo_id",
+                                    "crop_pos"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               },
                               "format": {
                                 "type": "string",
@@ -27052,6 +27130,45 @@
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
                         },
+                        "carousel_aspect": {
+                          "type": "string",
+                          "pattern": "^\\d{1,2}:\\d{1,2}$"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "position": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10
+                              },
+                              "photo_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "crop_pos": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "position",
+                              "photo_id",
+                              "crop_pos"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "format": {
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
@@ -28989,6 +29106,45 @@
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
                         },
+                        "carousel_aspect": {
+                          "type": "string",
+                          "pattern": "^\\d{1,2}:\\d{1,2}$"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "position": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10
+                              },
+                              "photo_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "crop_pos": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "position",
+                              "photo_id",
+                              "crop_pos"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "format": {
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
@@ -30907,6 +31063,45 @@
                         "media": {
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
+                        },
+                        "carousel_aspect": {
+                          "type": "string",
+                          "pattern": "^\\d{1,2}:\\d{1,2}$"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "position": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10
+                              },
+                              "photo_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "crop_pos": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "position",
+                              "photo_id",
+                              "crop_pos"
+                            ],
+                            "additionalProperties": false
+                          }
                         },
                         "format": {
                           "type": "string",
@@ -32934,6 +33129,45 @@
                         "media": {
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
+                        },
+                        "carousel_aspect": {
+                          "type": "string",
+                          "pattern": "^\\d{1,2}:\\d{1,2}$"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "position": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10
+                              },
+                              "photo_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "crop_pos": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "position",
+                              "photo_id",
+                              "crop_pos"
+                            ],
+                            "additionalProperties": false
+                          }
                         },
                         "format": {
                           "type": "string",
@@ -34975,6 +35209,45 @@
                               "media": {
                                 "type": "string",
                                 "pattern": "^[a-z_]{2,30}$"
+                              },
+                              "carousel_aspect": {
+                                "type": "string",
+                                "pattern": "^\\d{1,2}:\\d{1,2}$"
+                              },
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "position": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 10
+                                    },
+                                    "photo_id": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "crop_pos": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ],
+                                      "minimum": 0,
+                                      "maximum": 100
+                                    }
+                                  },
+                                  "required": [
+                                    "position",
+                                    "photo_id",
+                                    "crop_pos"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               },
                               "format": {
                                 "type": "string",
@@ -37056,6 +37329,45 @@
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
                         },
+                        "carousel_aspect": {
+                          "type": "string",
+                          "pattern": "^\\d{1,2}:\\d{1,2}$"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "position": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10
+                              },
+                              "photo_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "crop_pos": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "position",
+                              "photo_id",
+                              "crop_pos"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "format": {
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
@@ -39102,6 +39414,45 @@
                         "media": {
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
+                        },
+                        "carousel_aspect": {
+                          "type": "string",
+                          "pattern": "^\\d{1,2}:\\d{1,2}$"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "position": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10
+                              },
+                              "photo_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "crop_pos": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "position",
+                              "photo_id",
+                              "crop_pos"
+                            ],
+                            "additionalProperties": false
+                          }
                         },
                         "format": {
                           "type": "string",
@@ -41150,6 +41501,45 @@
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
                         },
+                        "carousel_aspect": {
+                          "type": "string",
+                          "pattern": "^\\d{1,2}:\\d{1,2}$"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "position": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10
+                              },
+                              "photo_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "crop_pos": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "position",
+                              "photo_id",
+                              "crop_pos"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "format": {
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
@@ -43068,6 +43458,45 @@
                         "media": {
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
+                        },
+                        "carousel_aspect": {
+                          "type": "string",
+                          "pattern": "^\\d{1,2}:\\d{1,2}$"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "position": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10
+                              },
+                              "photo_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "crop_pos": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "position",
+                              "photo_id",
+                              "crop_pos"
+                            ],
+                            "additionalProperties": false
+                          }
                         },
                         "format": {
                           "type": "string",
@@ -115900,6 +116329,45 @@
                             "type": "string",
                             "pattern": "^[a-z_]{2,30}$"
                           },
+                          "carousel_aspect": {
+                            "type": "string",
+                            "pattern": "^\\d{1,2}:\\d{1,2}$"
+                          },
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "position": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 10
+                                },
+                                "photo_id": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "crop_pos": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 0,
+                                  "maximum": 100
+                                }
+                              },
+                              "required": [
+                                "position",
+                                "photo_id",
+                                "crop_pos"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "format": {
                             "type": "string",
                             "pattern": "^[a-z_]{2,30}$"
@@ -116586,7 +117054,7 @@
         ]
       },
       "post": {
-        "description": "Grava o post (a foto das Fotos da marca, os canais com o texto de cada um, a hora e o recorte do Instagram) e faz o pedido em Aprovações (a ferramenta `post_publicar`), que só sai com a aprovação de uma pessoa, com o código do app, na hora marcada. O TikTok e o YouTube não entram no pedido: cada um vira um pacote pronto (`kind: pacote`), na mesma hora, sem pedido e sem o código, que a pessoa publica e marca (A6, Z8). Devolve o post do Liame ou, sem ele, o primeiro pacote. Precisa da função `social_write` ligada (409 `funcao-desligada`). Recusas (422): `canal-repetido`, `texto-longo-demais` (o Instagram e o TikTok aceitam até 2.200 caracteres; o YouTube, 5.000), `foto-fora-da-marca` (a foto não é uma pronta das Fotos desta marca), `hora-no-passado`, `hora-longe-demais` (até 60 dias), `hora-fora-da-janela` (das 8h às 22h, no fuso da empresa), `canal-nao-conectado` (a Página ou o Instagram não está ligado à marca em Contas conectadas), `canal-com-duas-contas` e `politica-negou` (o texto do pacote com uma palavra que a política proíbe). O recorte (`crop_pos`, de 0 a 100) só vale quando o Instagram está no post e a foto não cabe nele; sem ele, no centro. O trilho também pode recusar o pedido (a política, a trava).",
+        "description": "Grava o post (a foto das Fotos da marca, os canais com o texto de cada um, a hora e o recorte do Instagram) e faz o pedido em Aprovações (a ferramenta `post_publicar`), que só sai com a aprovação de uma pessoa, com o código do app, na hora marcada. O TikTok e o YouTube não entram no pedido: cada um vira um pacote pronto (`kind: pacote`), na mesma hora, sem pedido e sem o código, que a pessoa publica e marca (A6, Z8). Devolve o post do Liame ou, sem ele, o primeiro pacote. Precisa da função `social_write` ligada (409 `funcao-desligada`). Recusas (422): `canal-repetido`, `texto-longo-demais` (o Instagram e o TikTok aceitam até 2.200 caracteres; o YouTube, 5.000), `foto-fora-da-marca` (a foto não é uma pronta das Fotos desta marca), `hora-no-passado`, `hora-longe-demais` (até 60 dias), `hora-fora-da-janela` (das 8h às 22h, no fuso da empresa), `canal-nao-conectado` (a Página ou o Instagram não está ligado à marca em Contas conectadas), `canal-com-duas-contas` e `politica-negou` (o texto do pacote com uma palavra que a política proíbe). O recorte (`crop_pos`, de 0 a 100) só vale quando o Instagram está no post e a foto não cabe nele; sem ele, no centro. O carrossel (PC7, parte 1), com a função `plano_conteudo` (sem ela, 409 `funcao-desligada`): as fotos em `items` (de 2 a 10, prontas nas Fotos da marca, na ordem), no lugar de `photo_id` (os dois juntos, ou nenhum, 422 `foto-ou-carrossel`), só no Instagram e na Página, como post; no Instagram, todas recortadas na proporção da primeira (4:5 em pé, 1:1 quadrada ou deitada), cada uma na posição dela (`items[].crop_pos`); na Página, inteiras. Recusas do carrossel (422): `foto-repetida`, `foto-fora-da-marca`, `carrossel-so-de-fotos` (um vídeo), `carrossel-sem-story`, `carrossel-sem-pacote`, `recorte-por-foto` (o `crop_pos` do post) e `capa-so-no-video`; a resposta traz `media: carrossel`, `carousel_aspect` e `items`. O trilho também pode recusar o pedido (a política, a trava).",
         "operationId": "PostsController_criar",
         "parameters": [],
         "requestBody": {
@@ -116612,6 +117080,30 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "items": {
+                    "minItems": 2,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "photo_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "crop_pos": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100
+                        }
+                      },
+                      "required": [
+                        "photo_id"
+                      ],
+                      "additionalProperties": false
+                    }
                   },
                   "cover_photo_id": {
                     "type": "string",
@@ -116663,7 +117155,6 @@
                 },
                 "required": [
                   "brand_id",
-                  "photo_id",
                   "publish_at",
                   "channels"
                 ],
@@ -116705,6 +117196,45 @@
                     "media": {
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
+                    },
+                    "carousel_aspect": {
+                      "type": "string",
+                      "pattern": "^\\d{1,2}:\\d{1,2}$"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "position": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 10
+                          },
+                          "photo_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "crop_pos": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          }
+                        },
+                        "required": [
+                          "position",
+                          "photo_id",
+                          "crop_pos"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "format": {
                       "type": "string",
@@ -117416,6 +117946,45 @@
                     "media": {
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
+                    },
+                    "carousel_aspect": {
+                      "type": "string",
+                      "pattern": "^\\d{1,2}:\\d{1,2}$"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "position": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 10
+                          },
+                          "photo_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "crop_pos": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          }
+                        },
+                        "required": [
+                          "position",
+                          "photo_id",
+                          "crop_pos"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "format": {
                       "type": "string",
@@ -118380,6 +118949,45 @@
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
                     },
+                    "carousel_aspect": {
+                      "type": "string",
+                      "pattern": "^\\d{1,2}:\\d{1,2}$"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "position": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 10
+                          },
+                          "photo_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "crop_pos": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          }
+                        },
+                        "required": [
+                          "position",
+                          "photo_id",
+                          "crop_pos"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "format": {
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
@@ -119027,6 +119635,45 @@
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
                     },
+                    "carousel_aspect": {
+                      "type": "string",
+                      "pattern": "^\\d{1,2}:\\d{1,2}$"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "position": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 10
+                          },
+                          "photo_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "crop_pos": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          }
+                        },
+                        "required": [
+                          "position",
+                          "photo_id",
+                          "crop_pos"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "format": {
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
@@ -119673,6 +120320,45 @@
                     "media": {
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
+                    },
+                    "carousel_aspect": {
+                      "type": "string",
+                      "pattern": "^\\d{1,2}:\\d{1,2}$"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "position": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 10
+                          },
+                          "photo_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "crop_pos": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          }
+                        },
+                        "required": [
+                          "position",
+                          "photo_id",
+                          "crop_pos"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "format": {
                       "type": "string",
@@ -120429,6 +121115,45 @@
                     "media": {
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
+                    },
+                    "carousel_aspect": {
+                      "type": "string",
+                      "pattern": "^\\d{1,2}:\\d{1,2}$"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "position": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 10
+                          },
+                          "photo_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "crop_pos": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          }
+                        },
+                        "required": [
+                          "position",
+                          "photo_id",
+                          "crop_pos"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "format": {
                       "type": "string",
@@ -121241,6 +121966,45 @@
                     "media": {
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
+                    },
+                    "carousel_aspect": {
+                      "type": "string",
+                      "pattern": "^\\d{1,2}:\\d{1,2}$"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "position": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 10
+                          },
+                          "photo_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "crop_pos": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          }
+                        },
+                        "required": [
+                          "position",
+                          "photo_id",
+                          "crop_pos"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "format": {
                       "type": "string",

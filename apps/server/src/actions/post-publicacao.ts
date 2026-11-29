@@ -24,6 +24,7 @@ import {
   MAIOR_FOTO_DA_PAGINA_BYTES,
   PREPARO_DO_VIDEO_MS,
   postDoStoryNaPagina,
+  postJaNaPagina,
   postJaPublicado,
   REELS_DA_PAGINA,
   RUPLOAD_OFICIAL,
@@ -37,7 +38,7 @@ import {
   VIDEO_EM_PREPARO,
   videoJaNaPagina,
 } from '../connectors/meta/publicacao.js';
-import { chaveDaMiniatura, chaveDoRecorteDoPost, recorteDoInstagram } from '../fotos/conferencia.js';
+import { chaveDaMiniatura, chaveDoRecorteDoItem, chaveDoRecorteDoPost, recorteDoInstagram } from '../fotos/conferencia.js';
 import { type ArquivoDoInstagram, arquivoDoInstagram } from '../fotos/versao-do-instagram.js';
 import { VALIDADE_DO_ENDERECO_S } from '../fotos/fotos.service.js';
 import { type ArmazemDeImagens, FalhaDoArmazem } from '../imagens/armazem.js';
@@ -55,7 +56,7 @@ import {
   type SituacaoDoCanal,
 } from '../posts/post-plano.js';
 import { PRIMEIRA_LEITURA_MIN } from '../posts/numeros-do-post.js';
-import { recortarParaOInstagram } from '../posts/recorte.js';
+import { cabeNaProporcao, type ProporcaoDoCarrossel, recortarNaProporcao, recortarParaOInstagram } from '../posts/recorte.js';
 import type { ApplyOptions, ApplyResult, Connector, ReadResult, ResourceRef } from './connectors.js';
 import type { ResourceState } from './tools.js';
 
@@ -93,6 +94,12 @@ import type { ResourceState } from './tools.js';
 // legenda (`POST /{página}/photos`, até 4 MB). Uma vez só: antes de publicar, as fotos da Página (a mesma legenda desde
 // a criação do post é a desta tentativa); depois de uma tentativa sem resposta, sem essa lista não publica de novo.
 // Os tokens saem do cofre (ou da Meta) só na hora de chamar e nunca vão para log, estado ou auditoria.
+//
+// O carrossel (PC7, parte 1; base §2.2, reconferida em 28/11/2026): de 2 a 10 fotos. No Instagram, um contêiner para
+// cada foto (recortada na proporção do carrossel, a da primeira) e o do carrossel com a legenda, conferido e publicado como
+// o da foto; a conferência de "já saiu" é a mesma (pela legenda, depois de um contêiner deste post), e o limite do dia
+// conta UMA publicação. Na Página, as fotos inteiras sem post e o post pelo `feed`, com as fotos em `attached_media`; a
+// conferência de "já saiu" lê os posts da Página pelo texto.
 //
 // Apagar das redes (Z5d, parte 6; D-A6-57; base §2.2, reconferida em 30/10/2026): o pedido `post_apagar` deseja o post com
 // os canais no ar apagados, e o mesmo conector tira o post de cada um (`DELETE` no post do Instagram, que pede a permissão
@@ -143,7 +150,11 @@ export type CapacidadeDoPost =
   | 'pagina_video_media'
   // O Story da Página (0136; A6, Z13): publicar a foto ou o vídeo como Story e ler os Stories dela.
   | 'pagina_story'
-  | 'pagina_story_media';
+  | 'pagina_story_media'
+  // O carrossel na Página (0175; PC7, parte 1): o post com várias fotos (`feed`) e os posts dela, para a conferência de
+  // "já saiu" (`pagina_posts`, 0123).
+  | 'pagina_feed'
+  | 'pagina_posts';
 
 /** Quanto vale o endereço do vídeo e da capa que a Meta busca: o máximo que o bucket aceita (10 minutos), com folga. */
 const VALIDADE_DO_VIDEO_S = 590;
@@ -167,6 +178,11 @@ const SEM_PERMISSAO: Record<CanalDoPost, string> = {
 const FOTO_RECUSADA = (c: CanalDoPost) => `${c === 'instagram' ? 'O Instagram' : 'A Página do Facebook'} não aceitou a foto deste post. ${NAO_SAIU[c]} Faça um post novo com outra foto.`;
 const NAO_ACEITOU = (c: CanalDoPost) => `${c === 'instagram' ? 'O Instagram' : 'A Página do Facebook'} não aceitou o post. ${NAO_SAIU[c]}`;
 const SEM_ARQUIVO = (c: CanalDoPost) => `O arquivo da foto deste post não está mais guardado no Liame. ${NAO_SAIU[c]} Faça um post novo.`;
+// O carrossel (PC7, parte 1): o que não sai, e onde.
+const FOTO_DO_CARROSSEL_RECUSADA = (c: CanalDoPost) =>
+  `${c === 'instagram' ? 'O Instagram' : 'A Página do Facebook'} não aceitou uma das fotos deste carrossel. ${NAO_SAIU[c]} Faça um post novo com outras fotos.`;
+const SEM_ARQUIVO_DO_CARROSSEL = (c: CanalDoPost) => `O arquivo de uma das fotos deste carrossel não está mais guardado no Liame. ${NAO_SAIU[c]} Faça um post novo.`;
+const FOTO_GRANDE_NO_CARROSSEL = `Uma das fotos deste carrossel passa de 4 MB, o limite da Página do Facebook. ${NAO_SAIU.facebook}`;
 const PAGINA_FORA = `A autorização da Meta não alcança mais esta Página. Conecte a Meta de novo em Contas conectadas. ${NAO_SAIU.facebook}`;
 const FOTO_GRANDE = `A foto deste post passa de 4 MB, o limite da Página do Facebook. ${NAO_SAIU.facebook}`;
 const SEM_CONFERIR =
@@ -222,8 +238,17 @@ export function pedeUmPostNovo(erro: string | null): boolean {
   if (!erro) return false;
   return (
     erro === FOTO_GRANDE ||
+    erro === FOTO_GRANDE_NO_CARROSSEL ||
     erro === SEM_CONFERIR ||
-    CANAIS_DO_POST.some((c) => erro === FOTO_RECUSADA(c) || erro === SEM_ARQUIVO(c) || erro === VIDEO_RECUSADO(c) || erro === VIDEO_SUMIU(c))
+    CANAIS_DO_POST.some(
+      (c) =>
+        erro === FOTO_RECUSADA(c) ||
+        erro === SEM_ARQUIVO(c) ||
+        erro === VIDEO_RECUSADO(c) ||
+        erro === VIDEO_SUMIU(c) ||
+        erro === FOTO_DO_CARROSSEL_RECUSADA(c) ||
+        erro === SEM_ARQUIVO_DO_CARROSSEL(c),
+    )
   );
 }
 
@@ -267,8 +292,34 @@ type LinhaDoPost = {
   instagram_bytes: number | string | null;
   instagram_width: number | null;
   instagram_height: number | null;
+  // O carrossel (PC7, parte 1): a proporção de todas as fotos no Instagram.
+  carousel_aspect: string | null;
 };
 type LinhaDoCanal = { channel: string; conta: string | null; body: string; status: string };
+/** Uma foto do carrossel como a execução a lê (PC7, parte 1). */
+type LinhaDoItem = {
+  position: number;
+  photo_id: string | null;
+  photo_sha256: string;
+  crop_pos: number | null;
+  instagram_object_key: string | null;
+  pronta: boolean | null;
+  chave: string | null;
+  largura: number | null;
+  altura: number | null;
+  bytes: number | string | null;
+};
+
+/**
+ * Uma foto do carrossel como a execução a usa (PC7, parte 1): a posição, o arquivo (nulo quando a foto foi apagada, ou
+ * mudou, depois do pedido), a posição do recorte do Instagram e o recorte guardado da tentativa (o arquivo de passagem).
+ */
+export type ItemLido = {
+  posicao: number;
+  foto: { chave: string; largura: number; altura: number; bytes: number } | null;
+  recorte: number | null;
+  recorteGuardado: string | null;
+};
 
 /**
  * O vídeo do post como a execução o usa (A6, Z10): o arquivo, as medidas, a duração e a capa (o arquivo da capa presa no
@@ -299,6 +350,9 @@ export type PostLido = {
   recorteGuardado: string | null;
   /** O Story (A6, Z13): sem legenda, a mídia inteira, 24 horas no ar. */
   story: boolean;
+  /** O carrossel (PC7, parte 1): as fotos na ordem e a proporção delas no Instagram; nulos fora do carrossel. */
+  itens: ItemLido[] | null;
+  proporcao: ProporcaoDoCarrossel | null;
 };
 
 const ehCanal = (c: string): c is CanalDoPost => (CANAIS_DO_POST as readonly string[]).includes(c);
@@ -314,7 +368,7 @@ export async function lerEstadoDoPost(tx: Tx, tenantId: string, resourceId: stri
            p.media, (f.kind = 'video' and f.status = 'pronta' and f.removed_at is null) as video_pronto, f.duration_ms as video_duracao,
            f.has_cover as video_tem_capa, f.cover_version as video_capa_versao, p.cover_photo_id, p.cover_sha256, p.cover_version, p.cover_offset_ms,
            (cf.status = 'pronta' and cf.removed_at is null and cf.sha256 = p.cover_sha256) as capa_foto_pronta, cf.object_key as capa_foto_chave,
-           p.format, f.instagram_status, f.instagram_bytes, f.instagram_width, f.instagram_height
+           p.format, f.instagram_status, f.instagram_bytes, f.instagram_width, f.instagram_height, p.carousel_aspect
       from liame.social_post p
       join liame.organization o on o.id = p.tenant_id
       left join liame.brand_photo f on f.id = p.photo_id
@@ -348,6 +402,13 @@ export async function lerEstadoDoPost(tx: Tx, tenantId: string, resourceId: stri
   if (post.media === 'video') estado.video = video ? { id: post.photo_id!, capa: video.capaNoEstado } : null;
   // O Story (A6, Z13): a chave `formato` só existe nele; o post segue com o estado de antes.
   if (post.format === 'story') estado.formato = 'story';
+  // O carrossel (PC7, parte 1): as chaves `itens` e `proporcao` só existem nele; o post segue com o estado de antes.
+  const itens = post.media === 'carrossel' ? await itensDoCarrossel(tx, tenantId, post.id) : null;
+  const proporcao = post.media === 'carrossel' && (post.carousel_aspect === '1:1' || post.carousel_aspect === '4:5') ? post.carousel_aspect : null;
+  if (itens) {
+    estado.itens = itens.map((i) => ({ posicao: i.position, foto: i.pronta && i.photo_id ? { id: i.photo_id, sha256: i.photo_sha256 } : null, recorte: i.crop_pos }));
+    if (proporcao) estado.proporcao = proporcao;
+  }
   return {
     estado,
     versao: post.version,
@@ -360,7 +421,32 @@ export async function lerEstadoDoPost(tx: Tx, tenantId: string, resourceId: stri
     criadoEm: new Date(post.created_at),
     recorteGuardado: post.instagram_object_key,
     story: post.format === 'story',
+    itens: itens
+      ? itens.map((i) => ({
+          posicao: i.position,
+          foto: i.pronta && i.photo_id && i.chave && i.largura && i.altura ? { chave: i.chave, largura: i.largura, altura: i.altura, bytes: Number(i.bytes ?? 0) } : null,
+          recorte: i.crop_pos,
+          recorteGuardado: i.instagram_object_key,
+        }))
+      : null,
+    proporcao,
   };
+}
+
+/**
+ * As fotos do carrossel, na ordem (PC7, parte 1): cada uma vale só se ainda é a mesma (pelo resumo do arquivo guardado
+ * no pedido), pronta e não apagada; a que mudou, ou saiu das Fotos, fica sem arquivo, e o post não sai.
+ */
+async function itensDoCarrossel(tx: Tx, tenantId: string, postId: string): Promise<LinhaDoItem[]> {
+  const r = await tx.execute<LinhaDoItem>(sql`
+    select i.position, i.photo_id, i.photo_sha256, i.crop_pos, i.instagram_object_key,
+           (f.status = 'pronta' and f.removed_at is null and f.kind = 'foto_produto' and f.sha256 = i.photo_sha256) as pronta,
+           f.object_key as chave, f.width as largura, f.height as altura, f.bytes
+      from liame.social_post_item i
+      left join liame.brand_photo f on f.id = i.photo_id and f.tenant_id = i.tenant_id
+     where i.post_id = ${postId} and i.tenant_id = ${tenantId}
+     order by i.position`);
+  return r.rows;
 }
 
 /**
@@ -552,7 +638,8 @@ export class PostPublicacaoConnector implements Connector {
     metodo: 'GET' | 'POST' | 'DELETE',
     caminho: string,
     capacidade: CapacidadeDoPost,
-    o: { params?: Record<string, string>; corpo?: Record<string, string>; custo?: number } = {},
+    // O corpo vai em JSON; a lista de `attached_media` do carrossel na Página (PC7) vai como lista de objetos.
+    o: { params?: Record<string, string>; corpo?: Record<string, string | ReadonlyArray<Record<string, string>>>; custo?: number } = {},
   ): Promise<T | null> {
     const versao = g.versoes[capacidade];
     if (!versao) throw new Error(`post nas redes: a versão de ${capacidade} não foi lida`);
@@ -628,8 +715,8 @@ export class PostPublicacaoConnector implements Connector {
         if (jaSaiu) return await this.publicado(tx, ref, post, canal.id, jaSaiu.id, jaSaiu.permalink, deps);
       }
 
-      // 2. O contêiner da tentativa anterior, antes de criar outro.
-      const recusada = post.video ? VIDEO_RECUSADO('instagram') : FOTO_RECUSADA('instagram');
+      // 2. O contêiner da tentativa anterior, antes de criar outro (no carrossel, o do carrossel).
+      const recusada = post.video ? VIDEO_RECUSADO('instagram') : post.itens ? FOTO_DO_CARROSSEL_RECUSADA('instagram') : FOTO_RECUSADA('instagram');
       if (canal.container_id) {
         const situacao = await this.situacao(g, canal.container_id);
         if (situacao === 'publicado') return await this.publicado(tx, ref, post, canal.id, null, null, deps);
@@ -639,19 +726,22 @@ export class PostPublicacaoConnector implements Connector {
         // Vencido (passou de 24 horas) ou sem situação conhecida: um contêiner novo.
       }
 
-      // 3. O limite de posts pela API, antes de criar o contêiner (A6-11).
+      // 3. O limite de posts pela API, antes de criar o contêiner (A6-11). O carrossel conta como UMA publicação.
       const limite = limiteDePosts(await this.chamar<unknown>(g, 'GET', `${ig}/content_publishing_limit`, 'instagram_media', { params: { fields: 'quota_usage,config' } }));
       if (limite && limite.usados >= limite.total) {
         throw new ErroConector('limite', META, `o Instagram chegou a ${limite.usados} de ${limite.total} posts pela API nas últimas 24 horas`, null, ESPERA_DA_COTA_MS, COTA_DE_POSTS);
       }
 
       // 4. O contêiner: a foto (recortada, se não cabe no Instagram) e a legenda; ou o vídeo como Reels (A6, Z10), com a
-      // capa. A Meta busca a imagem na hora; o vídeo, ela prepara antes de deixar publicar.
+      // capa; ou o carrossel (PC7), com os contêineres das fotos criados antes. A Meta busca a imagem na hora; o vídeo,
+      // ela prepara antes de deixar publicar.
       const corpo = post.story
         ? await this.storyDoInstagram(post, deps)
         : post.video
           ? await this.reelsDoInstagram(post.video, canal.body, deps)
-          : { image_url: await this.imagemDoInstagram(tx, ref, post, deps), caption: canal.body };
+          : post.itens
+            ? await this.carrosselDoInstagram(tx, ref, post, canal.body, g)
+            : { image_url: await this.imagemDoInstagram(tx, ref, post, deps), caption: canal.body };
       const conteiner = idDaResposta(await this.chamar<unknown>(g, 'POST', `${ig}/media`, 'instagram_publish', { corpo, custo: 3 }));
       if (!conteiner) throw new CanalNaoSaiu(NAO_ACEITOU('instagram'));
       // O preparo do vídeo começa a contar aqui (D-A6-69: até 5 minutos); a foto não tem esse prazo.
@@ -721,6 +811,49 @@ export class PostPublicacaoConnector implements Connector {
       return await deps.armazem.enderecoDeLeitura(chave, VALIDADE_DO_ENDERECO_S);
     } catch (err) {
       if (err instanceof FalhaDoArmazem && err.semArquivo) throw new CanalNaoSaiu(SEM_ARQUIVO('instagram'));
+      throw err;
+    }
+  }
+
+  /**
+   * O carrossel no Instagram (PC7, parte 1; base §2.2, reconferida em 28/11/2026: `…/content-publishing` e a referência
+   * de `/{ig-user-id}/media`): um contêiner para cada foto, na ordem (`image_url`, já recortada na proporção do carrossel
+   * quando não está nela, e `is_carousel_item=true`, sem legenda: ela não vale nos itens), e o corpo do contêiner do
+   * carrossel (`media_type=CAROUSEL`, os `children` na ordem e a legenda). A Meta busca cada imagem na hora de criar o
+   * contêiner da foto; quem é conferido e publicado é o do carrossel (o da foto sozinho não se publica).
+   */
+  private async carrosselDoInstagram(tx: Tx, ref: ResourceRef, post: PostLido, legenda: string, g: Graph): Promise<Record<string, string>> {
+    const filhos: string[] = [];
+    for (const item of post.itens ?? []) {
+      const imagem = await this.imagemDoItem(tx, ref, post, item, g.deps);
+      const id = idDaResposta(await this.chamar<unknown>(g, 'POST', `${g.conta}/media`, 'instagram_publish', { corpo: { image_url: imagem, is_carousel_item: 'true' }, custo: 3 }));
+      if (!id) throw new CanalNaoSaiu(NAO_ACEITOU('instagram'));
+      filhos.push(id);
+    }
+    return { media_type: 'CAROUSEL', children: filhos.join(','), caption: legenda };
+  }
+
+  /**
+   * O endereço assinado de uma foto do carrossel (5 minutos): a própria foto, quando já está na proporção do carrossel;
+   * o recorte na posição aprovada, quando não está, gravado ao lado das fotos da marca (sai quando o canal termina).
+   */
+  private async imagemDoItem(tx: Tx, ref: ResourceRef, post: PostLido, item: ItemLido, deps: DependenciasDoPost): Promise<string> {
+    const foto = item.foto;
+    if (!foto || !post.proporcao) throw new CanalNaoSaiu(SEM_ARQUIVO_DO_CARROSSEL('instagram'));
+    try {
+      if (cabeNaProporcao(foto.largura, foto.altura, post.proporcao)) return await deps.armazem.enderecoDeLeitura(foto.chave, VALIDADE_DO_ENDERECO_S);
+      const recorte = await recortarNaProporcao(await deps.armazem.ler(foto.chave), post.proporcao, item.recorte ?? 50);
+      if (!recorte) return await deps.armazem.enderecoDeLeitura(foto.chave, VALIDADE_DO_ENDERECO_S);
+      const chave = chaveDoRecorteDoItem(ref.tenantId, post.marca, post.estado.post, item.posicao);
+      await deps.armazem.gravar(chave, recorte);
+      // Guardar a chave não muda a versão do post: é o arquivo de passagem, não o que o post é.
+      await tx.execute(sql`
+        update liame.social_post_item set instagram_object_key = ${chave}, updated_at = now()
+         where post_id = ${post.estado.post} and tenant_id = ${ref.tenantId} and position = ${item.posicao}`);
+      item.recorteGuardado = chave;
+      return await deps.armazem.enderecoDeLeitura(chave, VALIDADE_DO_ENDERECO_S);
+    } catch (err) {
+      if (err instanceof FalhaDoArmazem && err.semArquivo) throw new CanalNaoSaiu(SEM_ARQUIVO_DO_CARROSSEL('instagram'));
       throw err;
     }
   }
@@ -796,6 +929,7 @@ export class PostPublicacaoConnector implements Connector {
 
   /** O recorte sai assim que o Instagram buscou a imagem (o post publicado, ou o canal que não sai). */
   private async limparRecorte(tx: Tx, ref: ResourceRef, post: PostLido, deps: DependenciasDoPost): Promise<void> {
+    await this.limparRecortesDoCarrossel(tx, ref, post, deps);
     const chave = post.recorteGuardado;
     if (!chave) return;
     try {
@@ -807,6 +941,23 @@ export class PostPublicacaoConnector implements Connector {
     }
     await tx.execute(sql`update liame.social_post set instagram_object_key = null, updated_at = now() where id = ${post.estado.post} and tenant_id = ${ref.tenantId}`);
     post.recorteGuardado = null;
+  }
+
+  /** Os recortes das fotos do carrossel (PC7, parte 1) saem como o do post: o arquivo e a chave, juntos. */
+  private async limparRecortesDoCarrossel(tx: Tx, ref: ResourceRef, post: PostLido, deps: DependenciasDoPost): Promise<void> {
+    const comRecorte = (post.itens ?? []).filter((i) => i.recorteGuardado);
+    if (comRecorte.length === 0) return;
+    try {
+      await deps.armazem.apagar(comRecorte.map((i) => i.recorteGuardado!));
+    } catch (err) {
+      // Fica para o apagamento da marca ou da empresa (o prefixo leva os recortes junto); o post não depende deles.
+      this.logger.warn(`post ${post.estado.post}: os recortes do carrossel não foram apagados (${err instanceof Error ? err.message : String(err)})`);
+      return;
+    }
+    await tx.execute(sql`
+      update liame.social_post_item set instagram_object_key = null, updated_at = now()
+       where post_id = ${post.estado.post} and tenant_id = ${ref.tenantId} and instagram_object_key is not null`);
+    for (const i of comRecorte) i.recorteGuardado = null;
   }
 
   // ---- A Página do Facebook ----------------------------------------------------------------------------------------
@@ -822,7 +973,9 @@ export class PostPublicacaoConnector implements Connector {
           ? ['pages', 'pagina_publish', 'pagina_story', 'pagina_story_media', 'pagina_video_media']
           : post.video
             ? ['pages', 'pagina_reels', 'pagina_video', 'pagina_video_media']
-            : ['pages', 'pagina_publish', 'pagina_media'],
+            : post.itens
+              ? ['pages', 'pagina_publish', 'pagina_feed', 'pagina_posts', 'pagina_media']
+              : ['pages', 'pagina_publish', 'pagina_media'],
       );
       // O token da Página, pela lista das Páginas da autorização (com as tarefas de quem autorizou).
       const daAutorizacao: Graph = { deps, conta: pagina, token: await this.token(tx, canal.credential_secret_id, deps), versoes };
@@ -831,9 +984,10 @@ export class PostPublicacaoConnector implements Connector {
       if (!daPagina) throw new CanalNaoSaiu(PAGINA_FORA);
       if (!daPagina.podePublicar) throw new CanalNaoSaiu(SEM_PERMISSAO.facebook);
       const g: Graph = { deps, conta: pagina, token: daPagina.token, versoes };
-      // O Story (A6, Z13) e o vídeo (A6, Z10, parte 3a) têm o caminho deles.
+      // O Story (A6, Z13), o vídeo (A6, Z10, parte 3a) e o carrossel (PC7, parte 1) têm o caminho deles.
       if (post.story) return await this.storyNaPagina(tx, ref, post, canal, g);
       if (post.video) return await this.videoNaPagina(tx, ref, post, post.video, canal, g);
+      if (post.itens) return await this.carrosselNaPagina(tx, ref, post, post.itens, canal, g);
 
       // 1. A tentativa anterior pode ter publicado sem a resposta chegar: a foto já está na Página? Só depois de uma
       // tentativa deste canal (a hora dela fica guardada): sem ela, nada deste post está na Página, e o post de outro dia
@@ -881,10 +1035,71 @@ export class PostPublicacaoConnector implements Connector {
     } catch (err) {
       // A Página recusa a imagem com o código 324 ("Missing or invalid image file").
       if (err instanceof ErroConector && err.tipo === 'definitivo' && err.codigoProvider === '324') {
-        return await this.recusaDoCanal(tx, ref, post, 'facebook', canal.id, new CanalNaoSaiu(FOTO_RECUSADA('facebook')), deps);
+        const frase = post.itens ? FOTO_DO_CARROSSEL_RECUSADA('facebook') : FOTO_RECUSADA('facebook');
+        return await this.recusaDoCanal(tx, ref, post, 'facebook', canal.id, new CanalNaoSaiu(frase), deps);
       }
       return await this.recusaDoCanal(tx, ref, post, 'facebook', canal.id, err, deps);
     }
+  }
+
+  // ---- O carrossel na Página (PC7, parte 1) ---------------------------------------------------------------------------
+
+  /**
+   * O carrossel na Página do Facebook (base §2.2, reconferida em 28/11/2026: as referências de `/{page-id}/photos` e de
+   * `/{page-id}/feed`), com o token da Página de quem tem a tarefa de publicar. Cada foto inteira (a Página aceita qualquer
+   * proporção), até 4 MB, enviada sem post (`published=false`; a Meta guarda a foto sem post por cerca de 24 horas), e o
+   * post com o texto e as fotos na ordem (`POST /{page-id}/feed` com `message` e `attached_media`). Uma vez só: a
+   * tentativa fica anotada antes do post, e a seguinte procura o post pelo texto entre os posts da Página (desde a criação
+   * do post no Liame, sem os que outros canais já guardaram, ERR-206); sem essa lista, depois de uma tentativa sem
+   * resposta, não arrisca publicar de novo. A foto enviada sem post numa tentativa que não chegou ao post não aparece
+   * para ninguém, e a Meta a apaga sozinha.
+   */
+  private async carrosselNaPagina(tx: Tx, ref: ResourceRef, post: PostLido, itens: ItemLido[], canal: CanalLido, g: Graph): Promise<void> {
+    const pagina = canal.external_id;
+    // 1. A tentativa anterior pode ter publicado sem a resposta chegar: o post já está na Página?
+    if (canal.tentado) {
+      let posts: unknown = null;
+      try {
+        posts = await this.chamar<unknown>(g, 'GET', `${pagina}/posts`, 'pagina_posts', { params: { fields: 'id,message,created_time,permalink_url', limit: String(RECENTES) } });
+      } catch (err) {
+        if (!(err instanceof ErroConector) || (err.tipo !== 'permissao' && err.tipo !== 'definitivo')) throw err;
+        if (canal.status === 'publicando') throw new CanalNaoSaiu(SEM_CONFERIR);
+      }
+      const jaSaiu = postJaNaPagina(posts, canal.body, post.criadoEm, await this.daOutroPost(tx, ref.tenantId, 'facebook', pagina, canal.id));
+      if (jaSaiu) return await this.publicado(tx, ref, post, canal.id, jaSaiu.id, jaSaiu.link, g.deps);
+    }
+
+    // 2. As fotos, inteiras e sem post, na ordem. Todas conferidas antes de mandar a primeira.
+    const fotos = itens.map((i) => i.foto);
+    if (fotos.some((f) => !f)) throw new CanalNaoSaiu(SEM_ARQUIVO_DO_CARROSSEL('facebook'));
+    if (fotos.some((f) => f!.bytes > MAIOR_FOTO_DA_PAGINA_BYTES)) throw new CanalNaoSaiu(FOTO_GRANDE_NO_CARROSSEL);
+    const anexos: Array<{ media_fbid: string }> = [];
+    for (const f of fotos) {
+      let imagem: string;
+      try {
+        imagem = await g.deps.armazem.enderecoDeLeitura(f!.chave, VALIDADE_DO_ENDERECO_S);
+      } catch (err) {
+        if (err instanceof FalhaDoArmazem && err.semArquivo) throw new CanalNaoSaiu(SEM_ARQUIVO_DO_CARROSSEL('facebook'));
+        throw err;
+      }
+      const id = idDaResposta(await this.chamar<unknown>(g, 'POST', `${pagina}/photos`, 'pagina_publish', { corpo: { url: imagem, published: 'false' }, custo: 3 }));
+      if (!id) throw new CanalNaoSaiu(NAO_ACEITOU('facebook'));
+      anexos.push({ media_fbid: id });
+    }
+
+    // 3. O post com o texto e as fotos. A tentativa fica anotada antes: a seguinte confere nos posts da Página.
+    await tx.execute(sql`update liame.social_post_channel set status = 'publicando', attempted_at = now(), error = null, updated_at = now() where id = ${canal.id}`);
+    const r = await this.chamar<{ id?: unknown }>(g, 'POST', `${pagina}/feed`, 'pagina_feed', { corpo: { message: canal.body, attached_media: anexos }, custo: 3 });
+    const foi = idDoPostDaPagina(r?.id);
+    if (!foi) throw new CanalNaoSaiu(NAO_ACEITOU('facebook'));
+    // O endereço do post é só para a Agenda: se a leitura falhar, o post saiu do mesmo jeito.
+    let permalink: string | null = null;
+    try {
+      permalink = enderecoNaPagina((await this.chamar<{ permalink_url?: unknown }>(g, 'GET', foi, 'pagina_media', { params: { fields: 'permalink_url' } }))?.permalink_url);
+    } catch (err) {
+      if (!(err instanceof ErroConector)) throw err;
+    }
+    await this.publicado(tx, ref, post, canal.id, foi, permalink, g.deps);
   }
 
   // ---- O Story na Página (A6, Z13; P41; D-A6-126 a D-A6-129) ----------------------------------------------------------

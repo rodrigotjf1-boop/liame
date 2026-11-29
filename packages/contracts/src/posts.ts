@@ -34,6 +34,29 @@ export const POST_FORMATS = ['post', 'story'] as const;
 export const PostFormat = z.enum(POST_FORMATS);
 export type PostFormat = z.infer<typeof PostFormat>;
 
+/**
+ * O carrossel no trilho (PC7, parte 1; base §2.2, reconferida em 28/11/2026): de 2 a 10 fotos. O Instagram aceita até 20
+ * itens; a Página não escreve o limite, e 10 é o que se sabe que passa nos dois canais.
+ */
+export const CAROUSEL_LIMITS = { min: 2, max: 10 } as const;
+
+/**
+ * A proporção do carrossel no Instagram: todos os itens no recorte da primeira foto ("Carousel images are all cropped
+ * based on the first image in the carousel"): em pé, `4:5`; quadrada ou deitada, `1:1`. A lista pode crescer.
+ */
+export const CAROUSEL_ASPECTS = ['1:1', '4:5'] as const;
+
+/** Uma foto do carrossel: uma pronta das Fotos da marca e a posição do recorte do Instagram (na proporção do carrossel). */
+export const CreatePostItem = z.strictObject({
+  photo_id: z.uuid(),
+  /**
+   * De 0 a 100 ao longo do lado que sobra na proporção do carrossel (0 = o começo, 50 = o centro). Só vale com o Instagram
+   * no post e a foto fora da proporção; ausente, o recorte é no centro.
+   */
+  crop_pos: z.int().min(0).max(100).optional(),
+});
+export type CreatePostItem = z.infer<typeof CreatePostItem>;
+
 export const CreatePostRequest = z.strictObject({
   brand_id: z.uuid(),
   /**
@@ -47,9 +70,24 @@ export const CreatePostRequest = z.strictObject({
   /**
    * Uma foto pronta das Fotos da marca (D-A6-6: só a foto de verdade, como ela é) ou, com a função `videos` ligada, um vídeo
    * pronto das Fotos e vídeos (A6, Z10; D-A6-69): ele sai como Reels no Instagram e, na Página, como Reels (em pé) ou
-   * vídeo comum (deitado). O post com vídeo vai só aos canais em que o Liame publica, sem o recorte.
+   * vídeo comum (deitado). O post com vídeo vai só aos canais em que o Liame publica, sem o recorte. Obrigatório fora do
+   * carrossel; no carrossel, as fotos vão em `items` (422 `foto-ou-carrossel` com os dois, ou com nenhum).
    */
-  photo_id: z.uuid(),
+  photo_id: z.uuid().optional(),
+  /**
+   * O carrossel (PC7, parte 1), com a função `plano_conteudo` ligada (sem ela, 409 `funcao-desligada`): de 2 a 10 fotos
+   * prontas das Fotos da marca, na ordem, sem repetir (422 `foto-repetida`; a de fora da marca ou que não está pronta,
+   * `foto-fora-da-marca`; o vídeo, `carrossel-so-de-fotos`, com o campo `items.<n>.photo_id`). Só no Instagram e na
+   * Página, como post: sem Story (422 `carrossel-sem-story`), sem o pacote (422 `carrossel-sem-pacote`), sem capa (422
+   * `capa-so-no-video`) e sem o `crop_pos` do post (422 `recorte-por-foto`: o recorte é de cada foto). No Instagram, todas
+   * vão recortadas na proporção da primeira (em pé, 4:5; quadrada ou deitada, 1:1); na Página, as fotos vão inteiras. Um
+   * carrossel é uma publicação na cota da Meta.
+   */
+  items: z
+    .array(CreatePostItem)
+    .min(CAROUSEL_LIMITS.min, { error: 'O carrossel leva de 2 a 10 fotos' })
+    .max(CAROUSEL_LIMITS.max, { error: 'O carrossel leva de 2 a 10 fotos' })
+    .optional(),
   /**
    * Só no post com vídeo (D-A6-70): uma foto pronta das Fotos da marca como a capa do Reels, em JPEG até 8 MB. Ausente, a
    * capa é a do próprio vídeo (o quadro guardado com ele) ou, sem ela, o quadro do meio. A capa fica presa na hora do
@@ -179,6 +217,17 @@ export const PostChannelResponse = z.strictObject({
 });
 export type PostChannelResponse = z.infer<typeof PostChannelResponse>;
 
+/** Uma foto do carrossel na resposta (PC7, parte 1). */
+export const PostItemResponse = z.strictObject({
+  /** A ordem no carrossel, de 1 a 10: a primeira decide a proporção. */
+  position: z.int().min(1).max(10),
+  /** A foto das Fotos; nula quando ela foi apagada depois (o post não sai). */
+  photo_id: z.uuid().nullable(),
+  /** A posição do recorte do Instagram na proporção do carrossel (0 a 100); nula quando a foto já está nela, ou sem o Instagram. */
+  crop_pos: z.int().min(0).max(100).nullable(),
+});
+export type PostItemResponse = z.infer<typeof PostItemResponse>;
+
 export const PostResponse = z.strictObject({
   id: z.uuid(),
   brand_id: z.uuid(),
@@ -187,12 +236,23 @@ export const PostResponse = z.strictObject({
    * A6, Z8). A lista pode crescer.
    */
   kind: z.string().regex(/^[a-z_]{2,30}$/),
-  /** A foto das Fotos, ou o vídeo (`media`); nula quando ela foi apagada depois (o post não sai). */
+  /**
+   * A foto das Fotos, ou o vídeo (`media`); nula quando ela foi apagada depois (o post não sai). No carrossel, a primeira
+   * foto (a capa na Agenda); as fotos todas vêm em `items`.
+   */
   photo_id: z.uuid().nullable(),
   /**
-   * `video` no post com vídeo (A6, Z10); ausente no post de foto (como antes da Z10). A lista pode crescer.
+   * `video` no post com vídeo (A6, Z10) e `carrossel` no carrossel (PC7); ausente no post de foto (como antes da Z10). A
+   * lista pode crescer.
    */
   media: z.string().regex(/^[a-z_]{2,30}$/).optional(),
+  /**
+   * No carrossel (PC7, parte 1), a proporção de todas as fotos no Instagram: `1:1` ou `4:5` (a da primeira); ausente fora
+   * dele. A lista pode crescer.
+   */
+  carousel_aspect: z.string().regex(/^\d{1,2}:\d{1,2}$/).optional(),
+  /** No carrossel (PC7, parte 1), as fotos na ordem, cada uma com o recorte do Instagram; ausente fora dele. */
+  items: z.array(PostItemResponse).optional(),
   /** `story` no Story (A6, Z13): sem texto, 24 horas no ar; ausente no post (como antes da Z13). A lista pode crescer. */
   format: z.string().regex(/^[a-z_]{2,30}$/).optional(),
   /** No post com vídeo, a foto das Fotos escolhida como capa (D-A6-70); nula com a capa do próprio vídeo; ausente na foto. */

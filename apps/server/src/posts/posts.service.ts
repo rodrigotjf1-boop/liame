@@ -13,6 +13,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import { ActionService, PREFIXO_RECUSA } from '../actions/action.service.js';
 import { naoTerminouDePreparar, pedeUmPostNovo } from '../actions/post-publicacao.js';
 import { contaConectada } from '../connections/conectada.js';
+import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
 import { CAPA_DO_REELS_BYTES, FLAG_DOS_POSTS, FLAG_DOS_STORIES, STORY_DA_PAGINA, STORY_DO_INSTAGRAM } from '../connectors/meta/publicacao.js';
 import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
 import { AppProblem } from '../errors/problems.js';
@@ -44,6 +45,7 @@ import {
 import { fusoDaEmpresa, lerPosts } from './ler-posts.js';
 import { itensDaPauta } from './pauta.js';
 import { CANAIS_COM_LINK, criarLinkDoPost, destinoDoPost, SEPARADOR, tamanhoNoTexto } from './link-do-post.js';
+import { cabeNaProporcao, type ProporcaoDoCarrossel, proporcaoDoCarrossel } from './recorte.js';
 
 // Os posts da marca (A6, Z5b; protótipo P19, aprovado pelo dono em 21/10/2026; D-A6-3, D-A6-6 a D-A6-8 e D-A6-21; as
 // decisões técnicas D-A6-32 a D-A6-37). Criar um post grava o post e os canais e faz o pedido em Aprovações, na mesma
@@ -59,6 +61,11 @@ import { CANAIS_COM_LINK, criarLinkDoPost, destinoDoPost, SEPARADOR, tamanhoNoTe
 // "Tentar de novo" (A6, Z5d; P19; D-A6-54): o post que saiu num canal e não no outro manda o mesmo post aprovado só no
 // canal que faltou, pedido por uma pessoa, sem o código do app, até 24 horas depois de sair no outro (a ferramenta
 // `post_tentar_de_novo`, que só existe por esta rota).
+//
+// O carrossel (PC7, parte 1; `plano-conteudo.md` §13; base §2.2, reconferida em 28/11/2026): o mesmo "Novo post" com 2 a
+// 10 fotos prontas de Fotos (`items`), no Instagram e na Página, com a função `plano_conteudo`. No Instagram, todas vão
+// recortadas na proporção da primeira, cada uma na posição escolhida; na Página, inteiras. O pedido em Aprovações e o hash
+// que a aprovação assina levam as fotos (`post-plano.ts`); tentar de novo, mudar a hora e apagar das redes seguem iguais.
 //
 // "Apagar das redes" (A6, Z5d, parte 6; P19; D-A6-57): o post que o Liame publicou sai de cada canal em que está no ar,
 // com o código do app de quem apaga, pedido e aprovado na mesma chamada (a ferramenta `post_apagar`, a volta da
@@ -90,6 +97,17 @@ const SEM_CAPA: Capa = { fotoId: null, sha256: null, versao: null, quadroMs: nul
 
 /** A foto ou o vídeo do post, como o "Novo post" lê de Fotos (no vídeo, com a cópia para o Instagram: Z10, parte 3b). */
 type MidiaDoPost = VideoComCopia & { id: string; kind: string; sha256: string | null; has_cover: boolean; cover_version: number };
+
+/**
+ * O carrossel conferido (PC7, parte 1): a primeira foto (a capa na Agenda, e a que decide a proporção), a proporção de
+ * todas no Instagram e cada foto na ordem, com o resumo do arquivo e a posição do recorte (nula quando a foto já está na
+ * proporção, ou o post não vai ao Instagram).
+ */
+type CarrosselConferido = {
+  primeira: MidiaDoPost & { sha256: string };
+  proporcao: ProporcaoDoCarrossel;
+  itens: Array<{ id: string; posicao: number; foto: string; sha256: string; recorte: number | null }>;
+};
 
 function desligada(): AppProblem {
   return new AppProblem(409, 'funcao-desligada', 'Função desligada', 'Os posts não estão ligados para esta empresa.');
@@ -190,6 +208,57 @@ export class PostsService {
   /** A função dos vídeos (A6, Z10; D-A6-67), além da dos posts: sem ela, o post não leva vídeo. */
   private videosLigados(quem: Quem, brandId: string): Promise<boolean> {
     return this.flags.isEnabled(FLAG_VIDEOS, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId }));
+  }
+
+  /**
+   * O carrossel (PC7, parte 1) é uma entrega do plano de conteúdo e nasce desligado com ele: a função `plano_conteudo`,
+   * além da dos posts. Sem ela, o post não leva carrossel.
+   */
+  private carrosselLigado(quem: Quem, brandId: string): Promise<boolean> {
+    return this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId }));
+  }
+
+  /**
+   * As fotos do carrossel (PC7, parte 1; base §2.2, reconferida em 28/11/2026): de 2 a 10 (o contrato), prontas nas Fotos
+   * desta marca, sem repetir e só fotos (o vídeo no carrossel não tem especificação oficial nas páginas lidas). A primeira
+   * decide a proporção de todas no Instagram (em pé, 4:5; quadrada ou deitada, 1:1), e cada foto fora dela vai recortada
+   * na posição escolhida (sem ela, no centro); sem o Instagram no post, nada se recorta (a Página leva as fotos inteiras).
+   * Cada recusa diz qual foto (`items.<n>.photo_id`).
+   */
+  private async conferirOCarrossel(quem: Quem, body: CreatePostRequest, canais: readonly string[]): Promise<CarrosselConferido> {
+    const pedidos = body.items ?? [];
+    const ids = pedidos.map((i) => i.photo_id);
+    const repetida = ids.findIndex((id, n) => ids.indexOf(id) !== n);
+    if (repetida >= 0) throw recusa('foto-repetida', 'Foto repetida', `A foto ${repetida + 1} já está no carrossel: cada foto entra uma vez.`, `items.${repetida}.photo_id`);
+    const r = await currentTx().execute<MidiaDoPost>(sql`
+      select id, kind, sha256, width, height, bytes, duration_ms, has_cover, cover_version, object_key,
+             instagram_status, instagram_bytes, instagram_width, instagram_height
+        from liame.brand_photo
+       where id in ${ids} and tenant_id = ${quem.tenantId} and brand_id = ${body.brand_id} and status = 'pronta' and removed_at is null
+         and kind in ('foto_produto', 'video')`);
+    const porId = new Map(r.rows.map((l) => [l.id, l]));
+    const fotos = pedidos.map((p, n) => {
+      const l = porId.get(p.photo_id);
+      if (!l) throw recusa('foto-fora-da-marca', 'Foto não encontrada', `A foto ${n + 1} do carrossel não está nas Fotos desta marca (ou ainda não terminou de chegar).`, `items.${n}.photo_id`);
+      if (l.kind !== 'foto_produto' || !l.sha256) {
+        throw recusa('carrossel-so-de-fotos', 'O carrossel leva só fotos', `O item ${n + 1} é um vídeo: o carrossel leva só fotos, e o vídeo vai num post à parte, como Reels.`, `items.${n}.photo_id`);
+      }
+      return { ...l, sha256: l.sha256 };
+    });
+    const primeira = fotos[0]!;
+    const proporcao = proporcaoDoCarrossel(primeira.width, primeira.height);
+    const comInstagram = canais.includes('instagram');
+    return {
+      primeira,
+      proporcao,
+      itens: fotos.map((f, n) => ({
+        id: uuidv7(),
+        posicao: n + 1,
+        foto: f.id,
+        sha256: f.sha256,
+        recorte: comInstagram && !cabeNaProporcao(f.width, f.height, proporcao) ? (pedidos[n]!.crop_pos ?? 50) : null,
+      })),
+    };
   }
 
   /**
@@ -310,9 +379,29 @@ export class PostsService {
     const doPacote = body.channels
       .filter((c): c is { channel: CanalDoPacote; text?: string } => ehCanalDoPacote(c.channel))
       .sort((a, b) => CANAIS_DO_PACOTE.indexOf(a.channel) - CANAIS_DO_PACOTE.indexOf(b.channel));
+    // O carrossel (PC7, parte 1): as fotos em `items`, no lugar de `photo_id` (uma das duas), com a função
+    // `plano_conteudo`; é post (não Story), só nos canais do Liame, sem capa e com o recorte de cada foto.
+    const story = body.format === 'story';
+    const carrossel = body.items !== undefined;
+    if (carrossel === (body.photo_id !== undefined)) {
+      throw recusa(
+        'foto-ou-carrossel',
+        'Uma foto ou um carrossel',
+        carrossel ? 'O carrossel leva as fotos em items: a foto do post (photo_id) fica de fora.' : 'Escolha a foto do post, ou as fotos do carrossel.',
+        'photo_id',
+      );
+    }
+    if (carrossel) {
+      if (!(await this.carrosselLigado(quem, body.brand_id))) throw new AppProblem(409, 'funcao-desligada', 'Função desligada', 'O carrossel não está ligado para esta empresa.');
+      if (story) throw recusa('carrossel-sem-story', 'O carrossel é post', 'O carrossel sai como post no Instagram e na Página: o Story leva uma foto ou um vídeo.', 'format');
+      if (doPacote.length) throw recusa('carrossel-sem-pacote', 'O carrossel é do Instagram e da Página', 'O carrossel sai no Instagram e na Página do Facebook: o TikTok e o YouTube ficam fora dele.', 'channels');
+      if (body.crop_pos !== undefined) throw recusa('recorte-por-foto', 'O recorte é de cada foto', 'No carrossel, o recorte vai em cada foto: o do post fica de fora.', 'crop_pos');
+      if (body.cover_photo_id || body.cover_offset_ms !== undefined) {
+        throw recusa('capa-so-no-video', 'Capa só no vídeo', 'A capa escolhida vale só para o post com vídeo.', body.cover_photo_id ? 'cover_photo_id' : 'cover_offset_ms');
+      }
+    }
     // O Story (A6, Z13; D-A6-126 e D-A6-127): com a função `stories`, só nos canais do Liame, sem texto, sem recorte e
     // sem capa. O post de sempre pede o texto de cada canal.
-    const story = body.format === 'story';
     if (story) {
       if (!(await this.storiesLigados(quem, body.brand_id))) throw new AppProblem(409, 'funcao-desligada', 'Função desligada', 'Os Stories não estão ligados para esta empresa.');
       if (doPacote.length) throw recusa('story-sem-pacote', 'O Story é do Instagram e da Página', 'O Story sai no Instagram e na Página do Facebook: o TikTok e o YouTube ficam no post.', 'channels');
@@ -342,17 +431,26 @@ export class PostsService {
     }
 
     // A foto, ou (A6, Z10; D-A6-69) o vídeo pronto, com a função `videos` ligada: sem ela, o vídeo é recusado como antes.
-    const f = await tx.execute<MidiaDoPost>(sql`
-      select id, kind, sha256, width, height, bytes, duration_ms, has_cover, cover_version, object_key,
-             instagram_status, instagram_bytes, instagram_width, instagram_height
-        from liame.brand_photo
-       where id = ${body.photo_id} and tenant_id = ${quem.tenantId} and brand_id = ${body.brand_id} and status = 'pronta' and removed_at is null
-         and kind in ('foto_produto', 'video')`);
-    const midia = f.rows[0];
-    const ehVideo = midia?.kind === 'video';
-    if (!midia || (ehVideo && !(await this.videosLigados(quem, body.brand_id)))) {
-      throw recusa('foto-fora-da-marca', 'Foto não encontrada', 'A foto não está nas Fotos desta marca (ou ainda não terminou de chegar).', 'photo_id');
+    // No carrossel (PC7, parte 1), as fotos dele, e a primeira faz as vezes da foto do post (a capa na Agenda).
+    let midia: MidiaDoPost;
+    let doCarrossel: CarrosselConferido | null = null;
+    if (carrossel) {
+      doCarrossel = await this.conferirOCarrossel(quem, body, canais);
+      midia = doCarrossel.primeira;
+    } else {
+      const f = await tx.execute<MidiaDoPost>(sql`
+        select id, kind, sha256, width, height, bytes, duration_ms, has_cover, cover_version, object_key,
+               instagram_status, instagram_bytes, instagram_width, instagram_height
+          from liame.brand_photo
+         where id = ${body.photo_id ?? null} and tenant_id = ${quem.tenantId} and brand_id = ${body.brand_id} and status = 'pronta' and removed_at is null
+           and kind in ('foto_produto', 'video')`);
+      const lida = f.rows[0];
+      if (!lida || (lida.kind === 'video' && !(await this.videosLigados(quem, body.brand_id)))) {
+        throw recusa('foto-fora-da-marca', 'Foto não encontrada', 'A foto não está nas Fotos desta marca (ou ainda não terminou de chegar).', 'photo_id');
+      }
+      midia = lida;
     }
+    const ehVideo = midia.kind === 'video';
     const comInstagram = canais.includes('instagram');
     let recorte: number | null = null;
     let capa: Capa = SEM_CAPA;
@@ -361,6 +459,8 @@ export class PostsService {
       // a foto até 10 MB (o vídeo de Fotos já vai até 90 s, o limite dela).
       const fora = conferirOStory(midia, canais);
       if (fora) throw recusa('story-fora-do-limite', 'Fora do que o Story aceita', fora, 'photo_id');
+    } else if (doCarrossel) {
+      // O recorte é de cada foto, na proporção do carrossel (conferido com as fotos).
     } else if (!ehVideo) {
       if (body.cover_photo_id || body.cover_offset_ms !== undefined) {
         throw recusa('capa-so-no-video', 'Capa só no vídeo', 'A capa escolhida vale só para o post com vídeo.', body.cover_photo_id ? 'cover_photo_id' : 'cover_offset_ms');
@@ -422,6 +522,17 @@ export class PostsService {
         await tx.execute(sql`
           insert into liame.social_post (id, tenant_id, brand_id, media, format, photo_id, photo_sha256, publish_at, created_by)
           values (${id}, ${quem.tenantId}, ${body.brand_id}, ${ehVideo ? 'video' : 'foto'}, 'story', ${midia.id}, ${ehVideo ? null : midia.sha256}, ${hora.toISOString()}, ${quem.userId})`);
+      } else if (doCarrossel) {
+        // O carrossel (PC7, parte 1): a primeira foto no post (a capa na Agenda), a proporção e cada foto com o resumo do
+        // arquivo e o recorte dela; o recorte do post fica nulo.
+        await tx.execute(sql`
+          insert into liame.social_post (id, tenant_id, brand_id, media, photo_id, photo_sha256, crop_pos, carousel_aspect, publish_at, created_by)
+          values (${id}, ${quem.tenantId}, ${body.brand_id}, 'carrossel', ${doCarrossel.primeira.id}, ${doCarrossel.primeira.sha256}, null, ${doCarrossel.proporcao},
+                  ${hora.toISOString()}, ${quem.userId})`);
+        await tx.execute(sql`
+          insert into liame.social_post_item (id, tenant_id, post_id, position, photo_id, photo_sha256, crop_pos)
+          select x.id, ${quem.tenantId}, ${id}, x.posicao, x.foto, x.sha256, x.recorte
+            from jsonb_to_recordset(${JSON.stringify(doCarrossel.itens)}::jsonb) as x (id uuid, posicao smallint, foto uuid, sha256 text, recorte smallint)`);
       } else if (ehVideo) {
         // O vídeo não tem o resumo do arquivo (ele não muda depois de pronto); a capa fica presa aqui (D-A6-70).
         await tx.execute(sql`
@@ -492,6 +603,10 @@ export class PostsService {
         crop_pos: recorte,
         // O Story (A6, Z13): sem texto, sem link, 24 horas no ar.
         ...(story ? { format: 'story' } : {}),
+        // O carrossel (PC7, parte 1): a proporção e cada foto na ordem, com o recorte dela.
+        ...(doCarrossel
+          ? { media: 'carrossel', carousel_aspect: doCarrossel.proporcao, itens: doCarrossel.itens.map((i) => ({ posicao: i.posicao, foto: i.foto, recorte: i.recorte })) }
+          : {}),
         // O link do post (D-A6-46): criado, ou por que não.
         link_do_post: destino === null ? null : destino.ok ? 'criado' : destino.motivo,
         // O post com vídeo (A6, Z10): o vídeo e a capa presa no pedido (a foto da capa, ou a versão da capa do vídeo); só

@@ -601,6 +601,9 @@ export {
   SaveBrandPhotoEditRequest,
 } from './dms-graph.js';
 export {
+  CAROUSEL_ASPECTS,
+  CAROUSEL_LIMITS,
+  CreatePostItem,
   CreatePostRequest,
   PACKAGE_CHANNELS,
   PackageChannel,
@@ -611,6 +614,7 @@ export {
   PostChannel,
   PostChannelAccounts,
   PostChannelResponse,
+  PostItemResponse,
   PostListQuery,
   PostListResponse,
   PostMetrics,

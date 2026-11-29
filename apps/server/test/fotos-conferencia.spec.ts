@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   chaveDaFoto,
   chaveDaMiniatura,
+  chaveDoRecorteDoItem,
   chaveDoRecorteDoPost,
   conferirMedidas,
   estreitaParaOInstagram,
@@ -264,12 +265,21 @@ describe('o armazenamento de imagens', () => {
       await expect(m.gravar(ruim, Buffer.from('x')), ruim).rejects.toThrow('chave fora do formato');
       await expect(m.ler(ruim), ruim).rejects.toThrow('chave fora do formato');
     }
+    // O recorte de cada foto do carrossel (PC7, parte 1): `{post}-instagram-{n}.jpg`, `n` de 1 a 10, sem zero à esquerda.
+    const doItem = chaveDoRecorteDoItem(EMPRESA, MARCA, POST, 10);
+    expect(doItem).toBe(`t/${EMPRESA}/b/${MARCA}/post/${POST}-instagram-10.jpg`);
+    await m.gravar(doItem, Buffer.from('recorte do item'));
+    expect((await m.ler(doItem)).toString()).toBe('recorte do item');
+    for (const n of ['0', '11', '01', 'x', '']) {
+      const ruim = `t/${EMPRESA}/b/${MARCA}/post/${POST}-instagram-${n}.jpg`;
+      await expect(m.gravar(ruim, Buffer.from('x')), ruim).rejects.toThrow('chave fora do formato');
+    }
     // A logo do restaurante (A6 · Z15, parte 1) mora no mesmo prefixo, em `logo/<id>.jpg`; outro final não entra.
     const logo = `t/${EMPRESA}/b/${MARCA}/logo/${POST}.jpg`;
     await m.gravar(logo, Buffer.from('logo'));
     await expect(m.gravar(`t/${EMPRESA}/b/${MARCA}/logo/${POST}.png`, Buffer.from('x'))).rejects.toThrow('chave fora do formato');
-    // O apagamento da marca leva o recorte e a logo juntos.
-    expect(await m.apagarPrefixo(prefixoDaMarca(EMPRESA, MARCA))).toBe(2);
+    // O apagamento da marca leva os recortes e a logo juntos.
+    expect(await m.apagarPrefixo(prefixoDaMarca(EMPRESA, MARCA))).toBe(3);
     // No disco: o arquivo que não existe também é "sem arquivo".
     const d = new ArmazemNoDisco(pasta);
     await d.gravar(recorte, Buffer.from('no disco'));
