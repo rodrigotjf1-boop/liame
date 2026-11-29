@@ -143,8 +143,53 @@
 
 /* a aprovação do calendário com um clique (D-PC-22) */
 .p47-aprovar { display: grid; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid color-mix(in srgb, var(--fio) 45%, var(--border)); border-radius: var(--radius-lg); background: var(--primary-soft); min-width: 0; }
-.p47-aprovar h3 { font-size: var(--text-md); }
+.p47-aprovar h3 { font-size: var(--text-md); overflow-wrap: anywhere; }
 .p47-aprovar p { font-size: var(--text-sm); overflow-wrap: anywhere; }
+
+/* o lote da semana com a chave de acesso ou o código do app (P47, estados 18 e 19; D-PC-25, D-A7-56; PC6, parte 2) */
+.p47-aprovar-linha { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2) var(--sp-3); min-width: 0; }
+.p47-aprovar-linha > .campo { flex: 0 1 12rem; min-width: 0; }
+.p47-aprovar-linha .input { background: var(--surface); }
+.p47-aprovar-linha .btn { white-space: normal; text-align: center; max-width: 100%; }
+.p47-aprovar-linha > .campo-dica, .p47-aprovar-linha > .campo-erro, .p47-aprovar-linha > .p47-nota { flex-basis: 100%; overflow-wrap: anywhere; outline: none; }
+
+/* as peças da semana: a prévia de cada uma, a situação e as ações */
+.p47-pecas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.p47-peca { display: grid; align-content: start; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); min-width: 0; }
+.p47-peca > * { min-width: 0; }
+.p47-peca--fim { border-style: dashed; background: var(--surface-2); }
+.p47-peca--fim .p47-peca-t { color: var(--text-muted); font-weight: 500; }
+.p47-peca-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); }
+/* o selo diz a situação com texto de dado: altura mínima e quebra (V107) */
+.p47-peca-cab > .st, .p47-lote-cab > .st { height: auto; min-height: 24px; padding-block: 3px; white-space: normal; line-height: 1.3; }
+.p47-peca-t { font-size: var(--text-base); font-weight: 600; overflow-wrap: anywhere; outline: none; }
+.p47-peca-aviso { display: flex; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--bg-subtle); font-size: var(--text-sm); }
+.p47-peca-aviso .ic { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--text-muted); }
+.p47-peca-aviso span { min-width: 0; overflow-wrap: anywhere; }
+.p47-peca-aviso--foto { border: 1.5px dashed var(--warning); background: var(--surface); }
+.p47-peca-aviso--foto .ic { color: var(--warning); }
+.p47-peca-previa { display: grid; gap: var(--sp-2); min-width: 0; }
+.p47-peca-previa .po-previa { max-width: 100%; min-width: 0; }
+.p47-peca .campo-erro { overflow-wrap: anywhere; }
+.p47-peca .p47-item-acoes .btn { white-space: normal; text-align: center; max-width: 100%; }
+.p47-peca .confirma-linha { flex-wrap: wrap; max-width: 100%; }
+.p47-peca .confirma-txt { overflow-wrap: anywhere; }
+.p47-peca-marca { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: 0 var(--sp-3) 0 var(--sp-2); border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.p47-peca-marca:has(input:checked) { border-color: var(--foco); background: var(--primary-soft); }
+.p47-peca-marca:has(input:focus-visible) { box-shadow: var(--focus-ring); }
+.p47-peca-marca input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--link); }
+.p47-peca-marca:has(input:disabled) { cursor: default; }
+
+/* os lotes de cada semana, no calendário */
+.p47-lotes { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.p47-lote { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-4); align-items: center; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.p47-lote > * { min-width: 0; }
+.p47-lote-txt { display: grid; gap: 4px; font-size: var(--text-sm); }
+.p47-lote-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); }
+.p47-lote-cab b { font-size: var(--text-base); font-weight: 600; overflow-wrap: anywhere; }
+.p47-lote-txt > span { color: var(--text-muted); overflow-wrap: anywhere; }
+.p47-lote .btn { white-space: normal; text-align: center; max-width: 100%; }
+@container p47card (max-width: 520px) { .p47-lote { grid-template-columns: minmax(0, 1fr); } }
 
 /* a gaveta do pedido */
 .p47-g-bloco { display: grid; gap: var(--sp-3); min-width: 0; margin: 0; padding: 0; border: 0; }
