@@ -368,6 +368,15 @@ export {
   ContentPlanPiecesResponse,
   ContentPlanWeek,
   MarkContentPlanItemPhotoRequest,
+  ContentPlanMeasure,
+  ContentPlanReportEntry,
+  ContentPlanReportWeek,
+  ContentPlanReportQuery,
+  ContentPlanReportResponse,
+  ContentPlanAdjustmentChange,
+  ContentPlanAdjustment,
+  ContentPlanAdjustmentsResponse,
+  ApproveContentPlanAdjustmentRequest,
 } from './conteudo.js';
 export {
   CONVERSATION_MESSAGE_MAX,

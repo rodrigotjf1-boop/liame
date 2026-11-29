@@ -109,6 +109,8 @@ import { PostsSugeridosLoop } from './posts-sugeridos-loop.js';
 import { PostsSugeridosService } from './posts-sugeridos.service.js';
 import { PecasDaSemanaLoop } from './pecas-da-semana-loop.js';
 import { PecasDaSemanaService } from './pecas-da-semana.service.js';
+import { MedidasDoPlanoService } from './medidas-do-plano.service.js';
+import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
 import { VigiaService } from './vigia.service.js';
 import { CambioService } from './cambio.service.js';
 import { EscritaDoCrmService } from './escrita-do-crm.service.js';
@@ -311,6 +313,11 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
     // `plano_conteudo`, `ia` e `social_write` ligadas e ele ativo na marca; nada é publicado daqui.
     PecasDaSemanaService,
     PecasDaSemanaLoop,
+    // Medir e ajustar o plano de conteúdo (PC8, parte 1; D-PC-27 e D-PC-28): a medida de cada item publicado em 48 horas
+    // e em 7 dias (o Story antes de 24 horas), pelos números que a rotina dos posts lê, e o ajuste da semana, toda segunda
+    // às 9h no fuso da loja, que espera a aprovação de uma pessoa. Só com a função `plano_conteudo`; sem IA, sem a Meta.
+    MedidasDoPlanoService,
+    AjusteDoPlanoRotina,
     // Plano e cobrança (A7, W1): a vida de cada assinatura pelo relógio (a fatura do período seguinte, os dias de atraso,
     // o fim do período, o pedido sem o primeiro pagamento). Só com a função `cobranca` ligada; nada é cobrado daqui.
     AssinaturasLoop,

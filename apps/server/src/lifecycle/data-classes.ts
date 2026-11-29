@@ -227,6 +227,12 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   // A vez de cada semana do plano de conteúdo (PC6, parte 1; migration 0176): a semana, a situação, a fila e quando o
   // lote chegou. Nenhum texto nem pessoa: o texto da peça fica no post.
   content_plan_week: { class: 'INTERNAL', retention: 'com o plano' },
+  // A medida de cada item publicado do plano de conteúdo (PC8, parte 1; migration 0177; D-PC-27): a janela, o número da
+  // métrica do item, a base da conta, o selo e os números lidos da Meta (só contagens). Nenhum texto nem pessoa.
+  content_plan_measure: { class: 'INTERNAL', retention: 'com o plano' },
+  // O ajuste da semana do plano de conteúdo (PC8, parte 1; migration 0177; D-PC-28): as mudanças propostas pelo código
+  // (com as frases e os números que ele escreve), os hashes e quem aprovou ou recusou, ligado ao ajuste.
+  content_plan_adjustment: { class: 'PERSONAL', retention: 'com o plano (quem decidiu fica ligado ao ajuste)' },
   // O pedido de mensagem (A5, Y5): o retrato do que o Liame montou no RegemCast antes de pedir a aprovação (o texto do
   // modelo, escrito pela loja; o nome e a regra do público; contagens; a janela; a regra do cupom) e quem propôs.
   // Nenhum telefone, nome de contato ou conteúdo de conversa: os contatos ficam no RegemCast.

@@ -488,3 +488,197 @@ export type ContentPlanPiecesResponse = z.infer<typeof ContentPlanPiecesResponse
 /** A foto de Fotos que chegou para a "Foto a produzir" de um item (a PC3 ligará sozinha). */
 export const MarkContentPlanItemPhotoRequest = z.strictObject({ photo_id: z.uuid() });
 export type MarkContentPlanItemPhotoRequest = z.infer<typeof MarkContentPlanItemPhotoRequest>;
+
+// PC8, parte 1: medir e ajustar (seção 7.5; D-PC-27 e D-PC-28). Cada item publicado é medido pelo código, sem IA, em 48
+// horas e em 7 dias (o Story antes de 24 horas), contra a conta no mesmo formato; toda segunda às 9h, no fuso da loja, o
+// código propõe o ajuste do resto do plano, só nas semanas cujo lote ainda não abriu, aprovado com um clique. Nada
+// publica nem gasta por aqui. Sob a função `plano_conteudo`.
+
+const Numero = z.number().min(-1_000_000_000).max(1_000_000_000);
+
+/** Uma medida de um item (D-PC-27). */
+export const ContentPlanMeasure = z.strictObject({
+  /** A janela: `24h` (o Story, lido antes de sumir), `48h` ou `7d`. */
+  span: Slug,
+  /** `esperando` (a leitura ainda não chegou) ou `feito`. */
+  status: Slug,
+  /** A marca da janela: a publicação + 48 horas, + 7 dias ou, no Story, + 20 horas. */
+  due_at: Instante,
+  /** A métrica do item: `alcance`, `envios`, `salvos`, `comentarios`, `seguidores` ou `pedidos`. */
+  metric: Slug,
+  /** O número da métrica: o alcance, os pedidos pelo link ou, nos envios, salvos e comentários, a taxa por mil alcançados. */
+  value: Numero.nullable(),
+  /** A base da conta no mesmo formato: a mediana do alcance e a média por mil alcançados do raio-x; o Story e os pedidos, pelas medidas anteriores da marca. */
+  baseline: Numero.nullable(),
+  /** De quantas publicações saiu a base (ou quantas havia, quando faltou: a base pede 5). */
+  baseline_posts: z.number().int().min(0).max(100_000).nullable(),
+  /** A diferença em % contra a base, com uma casa. */
+  diff_pct: Numero.nullable(),
+  /**
+   * O selo: `acima` e `abaixo` (20% ou mais de diferença), `na_media`, `sem_media` (o número sem a base) ou `sem_numero`;
+   * nulo enquanto espera.
+   */
+  result: Slug.nullable(),
+  /**
+   * O porquê do `sem_media` (`poucos_posts_no_formato`, `poucos_medidos`, `media_zero`, `sem_raio_x`) e do `sem_numero`
+   * (`sem_dados`, `sem_permissao`, `sem_conta`, `sem_leitura`, `sem_alcance`, `sem_link`, `metrica_nao_lida`, `post_apagado`).
+   */
+  reason: Slug.nullable(),
+  /** Os números lidos (contagens): o alcance, as vezes vistas, as curtidas, os comentários, os envios, os salvos e os pedidos pelo link. */
+  numbers: z
+    .strictObject({
+      reach: z.number().int().min(0).nullable(),
+      views: z.number().int().min(0).nullable(),
+      likes: z.number().int().min(0).nullable(),
+      comments: z.number().int().min(0).nullable(),
+      shares: z.number().int().min(0).nullable(),
+      saves: z.number().int().min(0).nullable(),
+      orders: z.number().int().min(0).nullable(),
+    })
+    .nullable(),
+  /** Quando foi feita a leitura dos números usada. */
+  read_at: Instante.nullable(),
+  measured_at: Instante.nullable(),
+});
+export type ContentPlanMeasure = z.infer<typeof ContentPlanMeasure>;
+
+/** Um item no relatório da semana: o veredito, a frase com o número e a regra que o classificou, e as medidas. */
+export const ContentPlanReportEntry = z.strictObject({
+  item_id: z.uuid(),
+  day: Dia,
+  time: z.string().regex(/^[0-9]{2}:[0-9]{2}$/),
+  format: Slug,
+  pillar: Slug,
+  metric: Slug,
+  idea: z.string().max(600),
+  post_id: z.uuid().nullable(),
+  /** `acima`, `na_media`, `abaixo`, `sem_media`, `sem_numero` ou `esperando` (a medida da janela ainda não saiu). */
+  verdict: Slug,
+  /** A medida que deu o veredito: a de 7 dias, se feita; senão, a de 48 horas; no Story, a de antes de 24 horas. */
+  verdict_span: Slug.nullable(),
+  /** O número, a base e a régua do selo, em palavras (do código; nenhuma vem da IA). */
+  explanation: z.string().max(500),
+  measures: z.array(ContentPlanMeasure).max(3),
+});
+export type ContentPlanReportEntry = z.infer<typeof ContentPlanReportEntry>;
+
+export const ContentPlanReportWeek = z.strictObject({
+  start: Dia,
+  end: Dia,
+  /** Os itens aprovados da semana e quantos deles saíram no Instagram. */
+  items: z.number().int().min(0).max(200),
+  published: z.number().int().min(0).max(200),
+  /** O que funcionou: acima da conta. */
+  worked: z.array(ContentPlanReportEntry).max(200),
+  /** Na média da conta. */
+  average: z.array(ContentPlanReportEntry).max(200),
+  /** O que não funcionou: abaixo da conta. */
+  did_not_work: z.array(ContentPlanReportEntry).max(200),
+  /** Sem selo: o número sem a base, ou sem o número (com o motivo). */
+  without_seal: z.array(ContentPlanReportEntry).max(200),
+  /** Medindo: saiu e a medida da janela ainda não saiu. */
+  waiting: z.array(ContentPlanReportEntry).max(200),
+});
+export type ContentPlanReportWeek = z.infer<typeof ContentPlanReportWeek>;
+
+/** O relatório de uma semana do plano (a segunda-feira dela) ou, sem `week`, de todas as semanas. */
+export const ContentPlanReportQuery = z.strictObject({ week: Dia.optional() });
+export type ContentPlanReportQuery = z.infer<typeof ContentPlanReportQuery>;
+
+export const ContentPlanReportResponse = z.strictObject({
+  plan_id: z.uuid(),
+  plan_status: Slug,
+  /** A régua do selo (D-PC-27): a diferença, em %, que faz "acima" e "abaixo". */
+  threshold_pct: z.number().int().min(0).max(100),
+  weeks: z.array(ContentPlanReportWeek).max(6),
+  generated_at: z.string(),
+});
+export type ContentPlanReportResponse = z.infer<typeof ContentPlanReportResponse>;
+
+const Hora = z.string().regex(/^[0-9]{2}:[0-9]{2}$/);
+const FotoAProduzir = z.strictObject({ what: z.string().max(300), format: Slug, due: Dia });
+
+/** Os campos de um item que a mudança toca (só os que mudam), antes ou depois. */
+const CamposDoItem = z.strictObject({
+  format: Slug.optional(),
+  time: Hora.optional(),
+  pillar: Slug.optional(),
+  product_code: z.string().max(200).nullable().optional(),
+  idea: z.string().max(600).optional(),
+  cta: z.string().max(300).nullable().optional(),
+  photo_id: z.uuid().nullable().optional(),
+  photo_to_produce: FotoAProduzir.nullable().optional(),
+  date_ref: z.string().max(200).nullable().optional(),
+  why: z.string().max(600).optional(),
+});
+
+/** Uma mudança do ajuste: o item, a regra que a puxou, o antes e o depois e a frase com os números. */
+export const ContentPlanAdjustmentChange = z.strictObject({
+  item_id: z.uuid(),
+  day: Dia,
+  /** A regra do "o que mudar": `formato_abaixo`, `hora_que_rendeu` ou `tema_que_foi_bem`. */
+  rule: Slug,
+  /** `formato`, `hora` ou `tema`. */
+  kind: Slug,
+  before: CamposDoItem,
+  after: CamposDoItem,
+  reason: z.string().max(600),
+  /** Depois da aprovação: `aplicada` ou `pulada`; nulo enquanto espera. */
+  outcome: Slug.nullable(),
+  /** Por que a mudança ficou de fora: `item_mudou`, `semana_abriu` ou `regras` (não cabe mais nas regras R1 a R7). */
+  skipped_reason: Slug.nullable(),
+});
+export type ContentPlanAdjustmentChange = z.infer<typeof ContentPlanAdjustmentChange>;
+
+export const ContentPlanAdjustment = z.strictObject({
+  id: z.uuid(),
+  plan_id: z.uuid(),
+  /** A segunda-feira do ajuste, no fuso da loja (D-PC-28: toda segunda às 9h). */
+  week_start: Dia,
+  /** `proposto` (espera a decisão), `aprovado`, `recusado`, `expirado` (ninguém respondeu até a segunda seguinte) ou `sem_mudanca`. */
+  status: Slug,
+  /** As segundas-feiras das semanas que o ajuste pode mudar: as do plano cujo lote ainda não abriu. */
+  weeks: z.array(Dia).max(6),
+  changes: z.array(ContentPlanAdjustmentChange).max(60),
+  /** Cada regra do "o que mudar", com quantas mudanças puxou e a nota (também o porquê de ainda não se aplicar). */
+  rules: z.array(z.strictObject({ rule: Slug, changes: z.number().int().min(0).max(60), note: z.string().max(1000) })).max(10),
+  /** Os números que decidiram as regras. */
+  basis: z.strictObject({
+    measured_items: z.number().int().min(0),
+    formats: z
+      .array(
+        z.strictObject({
+          format: Slug,
+          weeks: z.array(z.strictObject({ start: Dia, items: z.number().int().min(0), diff_pct: Numero.nullable() })).max(4),
+          below_3_weeks: z.boolean(),
+        }),
+      )
+      .max(4),
+    bands: z.array(z.strictObject({ band: Slug, items: z.number().int().min(0), diff_pct: Numero })).max(6),
+    winner: z.strictObject({ item_id: z.uuid(), day: Dia, metric: Slug, value: Numero, baseline: Numero, diff_pct: Numero }).nullable(),
+  }),
+  mix_before: Mix,
+  mix_after: Mix,
+  /** O hash do ajuste: a aprovação manda de volta o que a pessoa viu. */
+  content_hash: ResumoDoPlano,
+  /** O hash do calendário aprovado recalculado depois da aprovação. */
+  plan_hash_after: ResumoDoPlano.nullable(),
+  /** Até quando vale: a segunda seguinte às 9h, no fuso da loja. */
+  expires_at: Instante,
+  decided_by: z.string().max(200).nullable(),
+  decided_at: Instante.nullable(),
+  created_at: Instante,
+});
+export type ContentPlanAdjustment = z.infer<typeof ContentPlanAdjustment>;
+
+export const ContentPlanAdjustmentsResponse = z.strictObject({
+  plan_id: z.uuid(),
+  /** Os últimos ajustes do plano, do mais novo ao mais antigo, até 10. */
+  adjustments: z.array(ContentPlanAdjustment).max(10),
+  generated_at: z.string(),
+});
+export type ContentPlanAdjustmentsResponse = z.infer<typeof ContentPlanAdjustmentsResponse>;
+
+/** Aprovar o ajuste com um clique (D-PC-28, como o calendário, D-PC-22): o hash do ajuste que a pessoa viu. */
+export const ApproveContentPlanAdjustmentRequest = z.strictObject({ content_hash: ResumoDoPlano });
+export type ApproveContentPlanAdjustmentRequest = z.infer<typeof ApproveContentPlanAdjustmentRequest>;

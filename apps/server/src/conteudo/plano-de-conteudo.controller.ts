@@ -1,7 +1,12 @@
 import {
+  ApproveContentPlanAdjustmentRequest,
   ApproveContentPlanRequest,
   ContentPlan,
+  ContentPlanAdjustment,
+  ContentPlanAdjustmentsResponse,
   ContentPlanDetailResponse,
+  ContentPlanReportQuery,
+  ContentPlanReportResponse,
   ContentPlanPiecesQuery,
   ContentPlanPiecesResponse,
   ContentPlansQuery,
@@ -27,19 +32,24 @@ import {
 import { Auditar } from '../audit/auditar.js';
 import { Auth, Permissao } from '../auth/access.js';
 import type { AuthContext } from '../context/request-context.js';
+import { AjusteDoPlanoService } from './ajuste-do-plano.service.js';
 import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
 
 // O plano de conteúdo (PC5, partes 1 e 3; P47): pedir, ver, cancelar, aprovar e recusar o calendário, e tirar e voltar item.
 // Pede e mexe nos itens quem cria post (`campanhas.operar`); aprova quem aprova post (`acoes.aprovar`, D-PC-19). O
 // calendário vem do Estrategista (parte 2); trocar um item pede 3 alternativas a ele (parte 3b, D-PC-23). As peças da
 // semana (PC6, parte 1): ver o lote de cada semana e marcar a foto que chegou para a "Foto a produzir"; o lote se aprova
-// pelo `approve-batch` de Aprovações, e tirar uma peça é recusar o pedido dela.
+// pelo `approve-batch` de Aprovações, e tirar uma peça é recusar o pedido dela. Medir e ajustar (PC8, parte 1): o
+// relatório da semana, os ajustes da segunda-feira e a decisão sobre o ajuste com um clique (aprovar ou recusar).
 
 @ApiTags('conteudo')
 @ApiCookieAuth('liame_sessao')
 @Controller()
 export class PlanoDeConteudoController {
-  constructor(private readonly planos: PlanoDeConteudoService) {}
+  constructor(
+    private readonly planos: PlanoDeConteudoService,
+    private readonly ajustes: AjusteDoPlanoService,
+  ) {}
 
   @Post('content/plans')
   @HttpCode(201)
@@ -230,5 +240,73 @@ export class PlanoDeConteudoController {
     @Body({ schema: MarkContentPlanItemPhotoRequest }) body: MarkContentPlanItemPhotoRequest,
   ): Promise<ContentPlanPiecesResponse> {
     return this.planos.marcarFoto(auth, id, itemId, body);
+  }
+
+  @Get('content/plans/:id/report')
+  @Permissao('campanhas.ver')
+  @ApiOperation({
+    summary: 'O relatório da semana do plano de conteúdo',
+    description:
+      'O que funcionou e o que não funcionou em cada semana do plano (de segunda a domingo, no fuso da loja), ou só na semana pedida em `week` (a segunda-feira dela; fora do plano, 404 `semana-fora-do-plano`), calculado pelo código, sem IA (D-PC-27). Cada item aprovado que saiu no Instagram vem com o veredito (`acima` e `abaixo` com 20% ou mais de diferença, `na_media`, `sem_media` com o número sem a base, `sem_numero` com o motivo, ou `esperando`), a frase com o número, a base e a régua, e as medidas: em 48 horas e em 7 dias, e o Story antes de 24 horas, contra a conta no mesmo formato (a mediana do alcance e a média por mil alcançados do raio-x; o Story e os pedidos pelo link, pelas medidas anteriores da marca). O veredito é o da medida de 7 dias, se feita; senão, o da de 48 horas.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanReportResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  relatorio(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Query({ schema: ContentPlanReportQuery }) query: ContentPlanReportQuery): Promise<ContentPlanReportResponse> {
+    return this.ajustes.relatorio(auth, id, query.week);
+  }
+
+  @Get('content/plans/:id/adjustments')
+  @Permissao('campanhas.ver')
+  @ApiOperation({
+    summary: 'Os ajustes da semana do plano de conteúdo',
+    description:
+      'Os últimos 10 ajustes do plano, do mais novo ao mais antigo (D-PC-28). Toda segunda às 9h, no fuso da loja, o código aplica as regras do "o que mudar" sobre as medidas da marca (o formato abaixo da conta por 3 semanas perde espaço, a hora que rendeu mais ganha espaço, o tema que foi bem volta com outra foto) e propõe mudanças nos itens das semanas cujo lote ainda não abriu, cada uma com a regra que a puxou, o antes e o depois, e conferida pelas regras R1 a R7. Cada ajuste traz a situação (`proposto`, `aprovado`, `recusado`, `expirado` ou `sem_mudanca`), as regras com a nota de cada uma, os números que as decidiram, o mix antes e depois, o `content_hash` que vai na aprovação e até quando vale (a segunda seguinte às 9h).',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanAdjustmentsResponse })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  listarAjustes(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string): Promise<ContentPlanAdjustmentsResponse> {
+    return this.ajustes.ajustes(auth, id);
+  }
+
+  @Post('content/plans/:id/adjustments/:adjustmentId/approve')
+  @HttpCode(200)
+  @Permissao('acoes.aprovar')
+  @Auditar('plano_conteudo.aprovar_ajuste', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Aprovar o ajuste da semana',
+    description:
+      'Aprova o ajuste com um clique (D-PC-28, como o calendário, D-PC-22): não publica nada nem gasta verba. A tela manda o `content_hash` do ajuste que a pessoa viu (409 `ajuste-mudou` se for outro). As mudanças entram nos itens das semanas cujo lote ainda não abriu; a que não vale mais fica de fora, com o motivo em `skipped_reason` (`item_mudou`, `semana_abriu` ou `regras`). As trocas de formato mudam o mix do plano, e o hash do calendário aprovado é recalculado e registrado (`plan_hash_after`). Só o ajuste `proposto` (409 `ajuste-nao-aprovavel`) e dentro do prazo (409 `ajuste-expirado`: depois da segunda seguinte às 9h, o plano segue como estava); o calendário fora de `aprovado`, 409 `plano-nao-aprovado`; o calendário que mudou depois do ajuste, 409 `plano-mudou`. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanAdjustment })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  aprovarAjuste(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('adjustmentId', new ParseUUIDPipe()) adjustmentId: string,
+    @Body({ schema: ApproveContentPlanAdjustmentRequest }) body: ApproveContentPlanAdjustmentRequest,
+  ): Promise<ContentPlanAdjustment> {
+    return this.ajustes.aprovar(auth, id, adjustmentId, body);
+  }
+
+  @Post('content/plans/:id/adjustments/:adjustmentId/reject')
+  @HttpCode(200)
+  @Permissao('acoes.aprovar')
+  @Auditar('plano_conteudo.recusar_ajuste', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Recusar o ajuste da semana',
+    description: 'A pessoa não quer as mudanças: o ajuste passa a `recusado` e o plano segue como está (D-PC-28). Só o ajuste `proposto`; nas outras situações, 409 `ajuste-nao-recusavel`. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanAdjustment })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  recusarAjuste(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Param('adjustmentId', new ParseUUIDPipe()) adjustmentId: string): Promise<ContentPlanAdjustment> {
+    return this.ajustes.recusar(auth, id, adjustmentId);
   }
 }

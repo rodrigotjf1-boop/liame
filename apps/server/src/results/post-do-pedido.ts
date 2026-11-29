@@ -29,9 +29,10 @@ export type PedidosDoPost = { orders: number; revenue: bigint; comAnuncio: numbe
  * (P32, D-A6-64). Confirmados (o cancelado sai); o post do pedido é o do último clique no link de um post dentro da
  * janela; sem prova de anúncio, conta no post (`link_do_post`); com prova, fica com o anúncio e conta à parte; o pedido
  * com o cupom de uma mensagem fica com a mensagem. Parte dos cliques nos links destes posts (set-based: uma consulta para
- * todos). Post sem pedido não aparece no mapa.
+ * todos). Post sem pedido não aparece no mapa. Com `ate`, só os pedidos confirmados até esse instante (a medida de 48 horas
+ * e de 7 dias do plano de conteúdo, PC8).
  */
-export async function pedidosDosPosts(tx: Tx, tenantId: string, postIds: string[]): Promise<Map<string, PedidosDoPost>> {
+export async function pedidosDosPosts(tx: Tx, tenantId: string, postIds: string[], ate?: Date): Promise<Map<string, PedidosDoPost>> {
   const mapa = new Map<string, PedidosDoPost>();
   if (!postIds.length) return mapa;
   const modelo = await tx.execute<{ window_days: number }>(sql`select window_days from liame.attribution_model where id = ${MODELO_PADRAO}`);
@@ -54,7 +55,7 @@ export async function pedidosDosPosts(tx: Tx, tenantId: string, postIds: string[
       cross join lateral (select exists (select 1 from liame.message_request m where ${PEDIDO_USOU_O_CUPOM_DA_MENSAGEM}) as da_mensagem) dm
       left join liame.attribution_result r on r.order_id = o.id and r.model_id = ${MODELO_PADRAO}
       ${postDoPedido(sql`o`, janela)}
-     where o.status = 'confirmado' and lp.post_id in ${postIds}
+     where o.status = 'confirmado' and lp.post_id in ${postIds} ${ate ? sql`and o.confirmed_at <= ${ate.toISOString()}::timestamptz` : sql``}
      group by lp.post_id`);
   for (const l of r.rows) mapa.set(l.post_id, { orders: l.pedidos, revenue: BigInt(l.receita), comAnuncio: l.com_anuncio });
   return mapa;
