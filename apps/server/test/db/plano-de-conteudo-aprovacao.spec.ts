@@ -117,6 +117,23 @@ describe.skipIf(!hasDb)('Plano de conteúdo: aprovar, recusar, tirar e voltar it
     expect((await api.call('POST', `/v1/content/plans/${id}/approve`, { cookie, body: { content_hash: 'x' } })).status).toBe(400);
   });
 
+  it('a foto de Fotos apagada de vez não trava: o item fica sem foto, e a rotina das peças troca ou tira o item (ERR da 0172)', async () => {
+    const { id, itens } = await proposto();
+    const foto = randomUUID();
+    await ownerQuery(
+      `insert into liame.brand_photo (id, tenant_id, brand_id, status, object_key, sha256, bytes, width, height, product, description)
+       values ($1, $2, $3, 'pronta', $4, $5, 1000, 800, 800, 'Trio', 'O trio de perto')`,
+      [foto, tenantId, brandId, `t/${tenantId}/b/${brandId}/foto_produto/${foto}.jpg`, 'c'.repeat(64)],
+    );
+    // O item usa a foto de Fotos, sem "Foto a produzir".
+    await ownerQuery(`update liame.content_plan_item set photo_id = $2, photo_to_produce = null where id = $1`, [itens[0], foto]);
+    // A rotina de Fotos apaga a foto de vez (o escopo de sistema): o `on delete set null` não pode esbarrar numa regra.
+    await ownerQuery(`delete from liame.brand_photo where id = $1`, [foto]);
+    const item = (await ownerQuery<{ photo_id: string | null; photo_to_produce: unknown }>(`select photo_id, photo_to_produce from liame.content_plan_item where id = $1`, [itens[0]]))[0]!;
+    expect(item).toEqual({ photo_id: null, photo_to_produce: null });
+    expect((await ver(id)).items[0]!.photo_id).toBeNull();
+  });
+
   it('o calendário vazio não se aprova; recusar libera o próximo pedido', async () => {
     const { id, itens } = await proposto();
     let ultimo = '';

@@ -1,4 +1,16 @@
-import { ApproveContentPlanRequest, ContentPlan, ContentPlanDetailResponse, ContentPlansQuery, ContentPlansResponse, CreateContentPlanRequest, ProblemDetails, SwapContentPlanItemRequest } from '@liame/contracts';
+import {
+  ApproveContentPlanRequest,
+  ContentPlan,
+  ContentPlanDetailResponse,
+  ContentPlanPiecesQuery,
+  ContentPlanPiecesResponse,
+  ContentPlansQuery,
+  ContentPlansResponse,
+  CreateContentPlanRequest,
+  MarkContentPlanItemPhotoRequest,
+  ProblemDetails,
+  SwapContentPlanItemRequest,
+} from '@liame/contracts';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -19,7 +31,9 @@ import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
 
 // O plano de conteúdo (PC5, partes 1 e 3; P47): pedir, ver, cancelar, aprovar e recusar o calendário, e tirar e voltar item.
 // Pede e mexe nos itens quem cria post (`campanhas.operar`); aprova quem aprova post (`acoes.aprovar`, D-PC-19). O
-// calendário vem do Estrategista (parte 2); trocar um item pede 3 alternativas a ele (parte 3b, D-PC-23).
+// calendário vem do Estrategista (parte 2); trocar um item pede 3 alternativas a ele (parte 3b, D-PC-23). As peças da
+// semana (PC6, parte 1): ver o lote de cada semana e marcar a foto que chegou para a "Foto a produzir"; o lote se aprova
+// pelo `approve-batch` de Aprovações, e tirar uma peça é recusar o pedido dela.
 
 @ApiTags('conteudo')
 @ApiCookieAuth('liame_sessao')
@@ -177,5 +191,44 @@ export class PlanoDeConteudoController {
     @Body({ schema: SwapContentPlanItemRequest }) body: SwapContentPlanItemRequest,
   ): Promise<ContentPlanDetailResponse> {
     return this.planos.trocar(auth, id, itemId, body);
+  }
+
+  @Get('content/plans/:id/pieces')
+  @Permissao('campanhas.ver')
+  @ApiOperation({
+    summary: 'As peças da semana do plano de conteúdo',
+    description:
+      'O lote de cada semana do plano (de segunda a domingo, no fuso da loja; D-PC-25), ou só o da semana pedida em `week` (a segunda-feira dela; fora do plano, 404 `semana-fora-do-plano`): a situação da vez da semana (`a_abrir`, `preparando`, `pronta` ou `descartada`), quando o lote abre (5 dias antes da semana; a que começa em menos de 5 dias quando o calendário é aprovado, na aprovação: o lote em até 24 horas) e quando chegou, e cada item aprovado com a peça: a situação, o porquê, o que mudou (`outra_foto`, `virou_foto`), o prazo da "Foto a produzir" (D-PC-24), o post na Agenda e o pedido em Aprovações com o `plan_hash`, que vai no `POST /v1/actions/approve-batch` (tudo ou nada, com a chave de acesso ou o código do app). Tirar uma peça é recusar o pedido dela (`POST /v1/actions/{id}/reject`).',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanPiecesResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  pecas(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Query({ schema: ContentPlanPiecesQuery }) query: ContentPlanPiecesQuery): Promise<ContentPlanPiecesResponse> {
+    return this.planos.pecas(auth, id, query.week);
+  }
+
+  @Post('content/plans/:id/items/:itemId/photo')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.foto_chegou', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Marcar a foto que chegou para um item',
+    description:
+      'A foto (ou, no Reels, o vídeo) de Fotos que chegou para a "Foto a produzir" de um item do calendário aprovado (D-PC-24). Só no item cuja mídia falta (409 `item-com-foto` quando ele já tem a de Fotos) e cuja peça ainda não acabou (409 `peca-ja-feita`); com o calendário fora de `aprovado`, 409 `plano-nao-aprovado`. A mídia é uma pronta das Fotos da marca (422 `foto-fora-da-marca`) que serve ao formato (422 `foto-nao-serve`: o Reels pede um vídeo; a foto e o carrossel, uma foto). A peça que esperava a foto volta para a fila na hora e entra no lote depois, sozinha (D-PC-25). O calendário aprovado não muda. Devolve as peças da semana do item. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanPiecesResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  marcarFoto(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: MarkContentPlanItemPhotoRequest }) body: MarkContentPlanItemPhotoRequest,
+  ): Promise<ContentPlanPiecesResponse> {
+    return this.planos.marcarFoto(auth, id, itemId, body);
   }
 }

@@ -363,6 +363,11 @@ export {
   ContentPlansResponse,
   CreateContentPlanRequest,
   ContentTrend,
+  ContentPlanPiece,
+  ContentPlanPiecesQuery,
+  ContentPlanPiecesResponse,
+  ContentPlanWeek,
+  MarkContentPlanItemPhotoRequest,
 } from './conteudo.js';
 export {
   CONVERSATION_MESSAGE_MAX,

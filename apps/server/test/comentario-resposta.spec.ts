@@ -138,9 +138,19 @@ describe('o lote de uma confirmação só (D-A6-93, parte 2c-2)', () => {
     expect(foraDoLote('comentario_ocultar', null)).toMatch(/^o tipo do comentário ainda não foi decidido/);
     expect(foraDoLote('comentario_responder', undefined)).toMatch(/^o comentário não está mais no Liame/);
     // Mostrar de novo e apagar a resposta são a volta de um pedido (uma por vez); as outras ferramentas, também fora.
-    for (const tool of ['comentario_mostrar', 'comentario_apagar_resposta', 'avaliacao_responder', 'post_publicar', 'orcamento_mudar']) {
-      expect(foraDoLote(tool, 'elogio'), tool).toBe('só a resposta a um comentário e ocultar um comentário entram no lote');
+    for (const tool of ['comentario_mostrar', 'comentario_apagar_resposta', 'avaliacao_responder', 'orcamento_mudar']) {
+      expect(foraDoLote(tool, 'elogio'), tool).toBe('só a resposta a um comentário, ocultar um comentário e as peças de um plano de conteúdo aprovado entram no lote');
+      // A marca de peça só vale para o post: nenhuma outra ferramenta entra por ela.
+      expect(foraDoLote(tool, 'elogio', true), tool).toBe('só a resposta a um comentário, ocultar um comentário e as peças de um plano de conteúdo aprovado entram no lote');
     }
+  });
+
+  it('PC6, parte 1 (D-PC-3 e D-PC-25): o post entra só como peça de um plano de conteúdo aprovado; o de uma pessoa ou da pauta, não', () => {
+    expect(foraDoLote('post_publicar', undefined, true)).toBeNull();
+    expect(foraDoLote('post_publicar', undefined)).toBe('no lote, só o post que é peça de um plano de conteúdo aprovado');
+    expect(foraDoLote('post_publicar', undefined, false)).toBe('no lote, só o post que é peça de um plano de conteúdo aprovado');
+    // O comentário segue a regra dele, com ou sem a marca de peça.
+    expect(foraDoLote('comentario_responder', 'reclamacao', true)).toBe('a reclamação é decidida uma por vez');
   });
 });
 

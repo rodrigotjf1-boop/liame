@@ -107,6 +107,8 @@ import { TiposDosComentariosService } from './tipos-dos-comentarios.service.js';
 import { PostsService } from '../posts/posts.service.js';
 import { PostsSugeridosLoop } from './posts-sugeridos-loop.js';
 import { PostsSugeridosService } from './posts-sugeridos.service.js';
+import { PecasDaSemanaLoop } from './pecas-da-semana-loop.js';
+import { PecasDaSemanaService } from './pecas-da-semana.service.js';
 import { VigiaService } from './vigia.service.js';
 import { CambioService } from './cambio.service.js';
 import { EscritaDoCrmService } from './escrita-do-crm.service.js';
@@ -303,6 +305,12 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
     PostsService,
     PostsSugeridosService,
     PostsSugeridosLoop,
+    // As peças da semana (PC6, parte 1; D-PC-24 e D-PC-25): a vez de cada semana do plano de conteúdo aprovado abre 5
+    // dias antes dela (a que começa em menos de 5 dias, na aprovação); o Social media escreve cada peça pelo caminho dos
+    // posts dele, e o que passa vira o post na Agenda e o pedido em Aprovações, para o lote da semana. Só com as flags
+    // `plano_conteudo`, `ia` e `social_write` ligadas e ele ativo na marca; nada é publicado daqui.
+    PecasDaSemanaService,
+    PecasDaSemanaLoop,
     // Plano e cobrança (A7, W1): a vida de cada assinatura pelo relógio (a fatura do período seguinte, os dias de atraso,
     // o fim do período, o pedido sem o primeiro pagamento). Só com a função `cobranca` ligada; nada é cobrado daqui.
     AssinaturasLoop,
