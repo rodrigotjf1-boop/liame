@@ -119,6 +119,16 @@ export function destinoDoTeste(item: { kind: string; test?: { action_id: string 
   return { href: `/aprovacoes?pedido=${item.test.action_id}`, rotulo: 'Ver o teste em Aprovações', curto: 'Ver o teste' };
 }
 
+/**
+ * O aviso do ajuste da semana do plano de conteúdo (PC8, parte 2; D-PC-28) abre a página do ajuste, na Agenda: é lá que
+ * se confere cada mudança e quem aprova post decide. Só para quem vê o plano (o servidor manda o caminho só a eles).
+ * `curto`: o do Resumo.
+ */
+export function destinoDoAjusteDoPlano(item: { kind: string; content_plan?: { id: string } | undefined }): { href: string; rotulo: string; curto: string } | null {
+  if (item.kind !== 'plano_conteudo_ajuste' || !item.content_plan?.id) return null;
+  return { href: `/agenda/plano/ajuste?plano=${encodeURIComponent(item.content_plan.id)}`, rotulo: 'Abrir o ajuste na Agenda', curto: 'Ver o ajuste' };
+}
+
 /** Para onde leva o botão de tela (os de Contas e de reconectar têm o próprio tratamento). */
 export function destinoDoAviso(acao: AcaoDoAviso): { href: string; rotulo: string } | null {
   if (acao === 'abrir-links') return { href: '/links', rotulo: 'Abrir Links e cupons' };

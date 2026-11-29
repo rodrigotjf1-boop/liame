@@ -86,7 +86,11 @@ export class PlanoDeConteudoController {
 
   @Get('content/plans/:id')
   @Permissao('campanhas.ver')
-  @ApiOperation({ summary: 'Um plano de conteúdo com o calendário', description: 'O plano e os itens do calendário, na ordem do dia e da hora, cada um com as conferências do código (R1 a R7).' })
+  @ApiOperation({
+    summary: 'Um plano de conteúdo com o calendário',
+    description:
+      'O plano e os itens do calendário, na ordem do dia e da hora, cada um com as conferências do código (R1 a R7). No plano aprovado, `end_notice` traz o aviso do fim (D-PC-28): o plano termina em até 5 dias e nenhum plano que começa depois dele foi pedido, com a mesma regra e as mesmas frases do aviso `plano_conteudo_no_fim` da Atenção; nulo fora disso ou com a função `plano_conteudo` desligada.',
+  })
   @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
   @ApiForbiddenResponse({ standardSchema: ProblemDetails })
   @ApiNotFoundResponse({ standardSchema: ProblemDetails })

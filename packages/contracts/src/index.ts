@@ -355,6 +355,7 @@ export {
   ContentPlan,
   ContentPlanCheck,
   ContentPlanDetailResponse,
+  ContentPlanEndNotice,
   ApproveContentPlanRequest,
   ContentPlanAlternative,
   SwapContentPlanItemRequest,

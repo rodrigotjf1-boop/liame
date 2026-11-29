@@ -934,6 +934,7 @@ Destino único para **conversões offline**, **Customer Match** e **enhanced con
 
 | Data | Atualização |
 | --- | --- |
+| 29/11/2026 | §2.2: **as métricas do Story reconferidas para a PC8, parte 2** (referência de Media Insights da v27.0 e guia de Insights, `developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights` e `…/instagram-platform/insights`): `likes`, `comments` e `saved` são só de Feed e Reels (a linha antiga dizia "de todo post"); o Story tem `views`, `reach`, `shares`, `replies`, `navigation`, `follows`, `profile_visits`, `profile_activity`, `link_clicks`, `total_interactions`, `reposts`, `total_views` e `facebook_views`. Nenhuma das duas páginas diz o que acontece com a métrica pedida fora do tipo da mídia [NC]: vale o pior caso (a chamada inteira recusada), e o Story passou a pedir a lista dele (ERR-257). O Story com menos de 5 pessoas responde o código 10 ("Not enough viewers…"), o mesmo da falta de permissão [O] |
 | 28/11/2026 | §2.2: **o carrossel reconferido para a PC7** do `plano-conteudo.md` (o carrossel no trilho): a v27.0 não muda o carrossel, o `photos` nem o `feed`; no Instagram, os contêineres dos itens (`is_carousel_item`), o do carrossel com a legenda (`media_type=CAROUSEL`, `children`, até 20), o `status_code` e o `media_publish`, todas as fotos cortadas pela proporção da primeira e UMA publicação por carrossel; na Página, as fotos com `published=false` e o `feed` com `message` e `attached_media`. As contradições (o limite do dia, 100 no guia e 50 na referência; o `product_tags` listado e não suportado) e o que não está escrito (o limite de itens e o vídeo junto na Página) ficam anotados. A consequência: só fotos, de 2 a 10, todas na proporção da primeira |
 | 28/11/2026 | §20.4: **o Pulso lido no código** (`dms-pulso` 0.14.0, contrato 1.8.0), para a PC4, parte 2, do `plano-conteudo.md`: a porta e a ligação, os eventos por município (até 400 dias, os tipos e a fonte de cada um), os 11 dias de comida conferidos em calendários do setor (com curadoria), o "Em alta" só com manchete de portal brasileiro (o termo do Google nunca sai cru) e os interesses (até 500 municípios). Com isso, as datas de nicho e as tendências do plano saem do Pulso, e não de tabela nem de RSS próprios do Liame (D-PC-50) |
 | 27/11/2026 | §20 (nova): **planejamento de conteúdo**, para o `plano-conteudo.md` (pedido do dono do mesmo dia). §20.1: como 23 ferramentas planejam e programam conteúdo (Later, Planoly, Buffer, Hootsuite, Sprout, Metricool, Predis.ai, Ocoya, FeedHive, SocialBee, Vista Social, Publer, Canva, Meta Business Suite, Adobe Express, mLabs, Etus, Postgrain, Reportei, Owner.com, Popmenu, Toast, BentoBox). §20.2: a API do Instagram na v27.0 (o limite de publicações escrito como 100 e como 50; a API de áudio, só para Reels, desde 01/06/2026; Trial Reels e colaboração pela API; figurinhas do Story fora da API; as métricas de hoje e as que saíram; os limites de chamadas; o post como anúncio). §20.3: o ranking pela própria Meta, a regra da originalidade estendida à foto e ao carrossel em 30/04/2026, o limite de 5 hashtags e os estudos de 2025–2026. §20.4: datas e tendências (BrasilAPI, RSS do Google Trends testado, a API em alfa, sem API para as tendências do Instagram e do TikTok). §20.5: as bibliotecas e os modelos abertos, com a licença e a data de cada um |
@@ -2062,15 +2063,17 @@ Lido na ajuda do Google Ads e na documentação da API em 27/11/2026: são os do
   - legenda de até 2.200 caracteres, 30 hashtags e 20 menções pela API;
   - `is_ai_generated` desde 22/06/2026;
   - rótulo de parceria paga desde 22/04/2026 [O].
-- **Métricas de mídia hoje:**
-  - de todo post: `views`, `reach`, `likes`, `comments`, `saved`, `shares`, `total_interactions` e `reposts`;
+- **Métricas de mídia hoje** (reconferidas na referência de Media Insights da v27.0 em 29/11/2026, para a PC8, parte 2; ERR-257):
+  - em Feed, Story e Reels: `views`, `reach`, `shares`, `total_interactions`, `reposts`, `total_views` e `facebook_views`;
+  - só no Feed e no Reels: `likes`, `comments`, `saved`, `total_likes` e `total_comments` (o Story NÃO tem; a linha antiga dizia "de todo post") [O];
   - só no Feed e no Story: `follows`, `profile_visits` e `profile_activity`;
-  - no Reels: `ig_reels_avg_watch_time`, `ig_reels_video_view_total_time`, `reels_skip_rate` (desde 03/12/2025), `crossposted_views` e `facebook_views`;
-  - no Story: `navigation`, `replies` e `link_clicks` (desde 22/06/2026) [O].
+  - no Reels: `ig_reels_avg_watch_time`, `ig_reels_video_view_total_time`, `reels_skip_rate` (desde 03/12/2025) e `crossposted_views`;
+  - no Story: `navigation`, `replies` e `link_clicks` (desde 22/06/2026) [O];
+  - o que a Meta responde quando se pede uma métrica que o tipo da mídia não tem a referência e o guia de Insights não dizem [NC]: o Liame trata como o pior caso (a chamada inteira recusada) e pede ao Story só `views`, `reach` e `shares`.
   - `views`, `total_interactions` e `reels_skip_rate` aparecem como "em desenvolvimento" [O]. `total_likes`, `total_comments` e `total_views` somam também os anúncios (desde 22/04/2026) [O].
 - **Regras da leitura:**
   - os números atrasam até 48 horas e ficam guardados por 2 anos;
-  - o Story só se lê nas 24 horas em que fica no ar (o aviso `story_insights` pega antes de sumir), e o Story com menos de 5 pessoas dá erro;
+  - o Story só se lê nas 24 horas em que fica no ar (o aviso `story_insights` pega antes de sumir), e o Story com menos de 5 pessoas dá erro (o código 10, "Not enough viewers for the media to show insights", reconferido em 29/11/2026; o mesmo código da falta de permissão);
   - os itens do carrossel não têm números;
   - `likes`, `comments`, `views` e `total_interactions` contam só o orgânico [O].
 - **Descontinuadas:**

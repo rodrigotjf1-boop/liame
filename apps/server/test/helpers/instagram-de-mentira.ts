@@ -74,6 +74,11 @@ export const SEGREDO_DO_APP = `segredo-do-app-${randomBytes(6).toString('hex')}`
 export const TOKEN_DA_PAGINA = `token-da-pagina-${randomBytes(6).toString('hex')}`;
 /** O id do app do Liame na Meta, como o dono da conversa o devolve (Z12, parte 2: o Conversation Routing). */
 export const APP_DA_META = '1234567890123';
+/**
+ * As métricas de Media Insights que o Story tem, pela referência da v27.0 lida em 29/11/2026 (`…/instagram-platform/
+ * reference/instagram-media/insights`; base §2.2). `likes`, `comments` e `saved` são só de FEED e REELS.
+ */
+const METRICAS_QUE_O_STORY_TEM = new Set(['views', 'reach', 'shares', 'replies', 'navigation', 'follows', 'profile_visits', 'profile_activity', 'total_interactions', 'reposts', 'link_clicks', 'total_views', 'facebook_views']);
 
 const objetoDe = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 
@@ -221,6 +226,8 @@ export class InstagramDeMentira {
    * `data` da resposta de `GET /{id}/insights`, como a Meta a manda. Sem números, a lista vem vazia (não zero).
    */
   readonly numeros = new Map<string, unknown[]>();
+  /** As mídias do Instagram que são Story (`media_product_type` STORY): os números delas só têm as métricas do Story. */
+  readonly midiasDeStory = new Set<string>();
   /** A autorização sem a permissão de ler os números do Instagram (`instagram_manage_insights`): a recusa (#10). */
   semPermissaoDeNumeros = false;
   /** A autorização sem a permissão de apagar no Instagram (`instagram_manage_contents`): a recusa (#10). */
@@ -300,6 +307,7 @@ export class InstagramDeMentira {
     this.perderARespostaDaPublicacao = false;
     this.perderARespostaDaFoto = false;
     this.semPermissaoDeNumeros = false;
+    this.midiasDeStory.clear();
     this.semPermissaoDeApagar = false;
     this.videoDaPaginaAoTerminar = 'publicado';
     this.perderARespostaDoVideo = false;
@@ -992,6 +1000,13 @@ export class InstagramDeMentira {
         if (!(this.paginas.get(pagina) ?? []).includes('ANALYZE')) return erro(403, 200, 'Requires the ANALYZE task on the Page');
       } else if (this.semPermissaoDeNumeros) {
         return erro(403, 10, '(#10) Application does not have permission for this action');
+      } else if (this.midiasDeStory.has(id!)) {
+        // O Story (PC8, parte 2): a referência de Media Insights da v27.0 (conferida em 29/11/2026, base §2.2) dá ao Story
+        // `views`, `reach`, `shares`, `replies`, `navigation` e outras, e não `likes`, `comments` nem `saved`. O que a Meta
+        // responde quando se pede uma métrica que o tipo da mídia não tem a página não diz [NC]: aqui, o pior caso (V125),
+        // a chamada inteira recusada.
+        const fora = params.metric.split(',').find((m) => !METRICAS_QUE_O_STORY_TEM.has(m));
+        if (fora) return erro(400, 100, `(#100) The Media Insights API does not support the ${fora} metric for this media product type`);
       }
       return { status: 200, corpo: { data: this.numeros.get(id!) ?? [], paging: {} } };
     }

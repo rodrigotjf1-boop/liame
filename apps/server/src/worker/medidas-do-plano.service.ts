@@ -27,6 +27,7 @@ import { type PublicacaoDoRaioX, raioX } from '../conteudo/raio-x.js';
 import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
+import { horaDosNumeros } from '../posts/numeros-do-post.js';
 import { pedidosDosPosts } from '../results/post-do-pedido.js';
 import { naOrdemDaFila, vezNaFila } from './ordem-da-fila.js';
 import { type JobScope, tenantFilter } from './outbox-publisher.js';
@@ -38,7 +39,9 @@ import { type JobScope, tenantFilter } from './outbox-publisher.js';
 //     de 24 horas), uma por item e janela (o índice único), enquanto o prazo da janela não passou;
 //   - a vez de cada medida, na marca da janela: os números são os da rotina dos números dos posts
 //     (`social_post_channel.metrics`, lidos de 24 em 24 horas). Se a última leitura é de antes da marca, a medida pede a
-//     leitura na hora (`metrics_next_at` = agora) e volta em 20 minutos; o Story assim é lido antes de sumir. Os pedidos
+//     leitura na hora (`metrics_next_at` = agora) e volta em 20 minutos; o Story assim é lido antes de sumir. O número vale
+//     só se foi lido depois da marca (`lidos_em`): a leitura que volta vazia guarda o número de antes, e a medida não o
+//     toma; espera a próxima leitura da rotina, sem pedir outra, e no prazo fica "sem número" (ERR-256). Os pedidos
 //     pelo link do post são os confirmados até a marca. A base é a do raio-x (a mediana do alcance e a média por mil
 //     alcançados do formato, sem o próprio post) ou, no Story e nos pedidos, a das medidas anteriores da marca. Sem o
 //     número até o prazo da janela, a medida fica "sem número", com o motivo; nunca se inventa número.
@@ -48,6 +51,8 @@ import { type JobScope, tenantFilter } from './outbox-publisher.js';
 const RESERVA = '15 minutes';
 /** Quantas publicações do Instagram o raio-x da base lê (as mais novas, como a página do raio-x). */
 const PUBLICACOES_DA_BASE = 400;
+/** A medida que espera a próxima leitura da rotina volta tantos minutos depois dela (a fila dos números roda a cada minuto). */
+const MINUTOS_DEPOIS_DA_LEITURA = 5;
 
 export type VezDaMedida = { id: string; tenantId: string; situacao: 'feito' | 'esperando' | 'desligado' | 'ocupada' | 'falhou'; resultado?: string };
 
@@ -182,25 +187,39 @@ export class MedidasDoPlanoService {
 
     const vence = new Date(m.due_at);
     const prazo = new Date(m.deadline_at);
-    const lidoDepois = m.metrics_read_at !== null && new Date(m.metrics_read_at).getTime() >= vence.getTime();
+    // A conferência (a rotina dos números leu a Meta, com ou sem número) e a hora dos próprios números são coisas
+    // diferentes (ERR-256): a leitura que volta vazia não apaga o número de antes e só anda a hora da conferência. O número
+    // vale só se FOI LIDO depois da marca (`lidos_em`); sem esse campo (o canal lido antes dele existir), vale a hora da
+    // conferência, como antes.
+    const conferidoDepois = m.metrics_read_at !== null && new Date(m.metrics_read_at).getTime() >= vence.getTime();
+    const lidosEm = horaDosNumeros(m.metrics) ?? (m.metrics_read_at ? new Date(m.metrics_read_at) : null);
+    const numerosDepois = conferidoDepois && lidosEm !== null && lidosEm.getTime() >= vence.getTime();
+    const semAcesso = m.metrics_status === 'sem_permissao' || m.metrics_status === 'sem_conta';
     if (pedeANumerosDaMeta(m.metric)) {
-      if (!lidoDepois) {
+      if (conferidoDepois && semAcesso) return this.gravarSemNumero(id, m.metrics_status!, agora, vez);
+      if (!numerosDepois) {
         if (agora.getTime() < prazo.getTime()) {
-          // A última leitura é de antes da marca: pede a leitura agora à rotina dos números e volta em 20 minutos.
-          await tx.execute(sql`
-            update liame.social_post_channel set metrics_next_at = ${agora.toISOString()}::timestamptz
-             where id = ${m.canal} and metrics_next_at is not null and metrics_next_at > ${agora.toISOString()}::timestamptz`);
-          await this.esperar(id, new Date(Math.min(agora.getTime() + MINUTOS_DE_ESPERA_DA_MEDIDA * 60_000, Math.max(prazo.getTime(), agora.getTime() + 60_000))), agora);
+          if (!conferidoDepois) {
+            // A última conferência é de antes da marca: pede a leitura agora à rotina dos números e volta em 20 minutos.
+            await tx.execute(sql`
+              update liame.social_post_channel set metrics_next_at = ${agora.toISOString()}::timestamptz
+               where id = ${m.canal} and metrics_next_at is not null and metrics_next_at > ${agora.toISOString()}::timestamptz`);
+            await this.esperar(id, new Date(Math.min(agora.getTime() + MINUTOS_DE_ESPERA_DA_MEDIDA * 60_000, Math.max(prazo.getTime(), agora.getTime() + 60_000))), agora);
+            return vez('esperando');
+          }
+          // A Meta já foi lida depois da marca e não deu número: a medida não pede outra leitura (nada de ler a Meta em
+          // laço) e espera a próxima da rotina, de 24 em 24 horas, até o prazo.
+          const proxima = m.metrics_next_at ? new Date(m.metrics_next_at).getTime() + MINUTOS_DEPOIS_DA_LEITURA * 60_000 : prazo.getTime();
+          await this.esperar(id, new Date(Math.min(prazo.getTime(), Math.max(agora.getTime() + MINUTOS_DE_ESPERA_DA_MEDIDA * 60_000, proxima))), agora);
           return vez('esperando');
         }
-        const motivo = m.metrics_status === 'sem_permissao' || m.metrics_status === 'sem_conta' ? m.metrics_status : m.metrics_status === 'sem_dados' ? 'sem_dados' : 'sem_leitura';
+        const motivo = semAcesso ? m.metrics_status! : conferidoDepois || m.metrics_status === 'sem_dados' ? 'sem_dados' : 'sem_leitura';
         return this.gravarSemNumero(id, motivo, agora, vez);
       }
-      if (m.metrics_status === 'sem_permissao' || m.metrics_status === 'sem_conta') return this.gravarSemNumero(id, m.metrics_status, agora, vez);
     }
 
-    // Os números: os da Meta só da leitura depois da marca; os pedidos pelo link, os confirmados até a marca.
-    const meta = lidoDepois && m.metrics ? m.metrics : null;
+    // Os números: os da Meta só da leitura com número depois da marca; os pedidos pelo link, os confirmados até a marca.
+    const meta = numerosDepois && m.metrics ? m.metrics : null;
     const numeros: NumerosDaMedida = {
       ...NUMEROS_VAZIOS,
       reach: contagem(meta?.reach),
@@ -213,7 +232,7 @@ export class MedidasDoPlanoService {
     };
     const base = await this.base(m, numeros, agora);
     const conta = contaDaMedida(m.metric, numeros, base);
-    const lidoEm = meta ? new Date(m.metrics_read_at!) : agora;
+    const lidoEm = meta && lidosEm ? lidosEm : agora;
     const comNumeros = Object.values(numeros).some((v) => v !== null);
     await tx.execute(sql`
       update liame.content_plan_measure

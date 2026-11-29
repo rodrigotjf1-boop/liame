@@ -1,14 +1,18 @@
 'use client';
 
-import type { ContentPlan, ContentPlanItem } from '@liame/contracts';
+import type { ContentPlan, ContentPlanItem, ContentPlanReportEntry } from '@liame/contracts';
 import { Icone } from '@/components/ui/icone';
 import { useDetalhes } from '@/lib/modo';
+import { SeloDoResultadoNaTela } from './resultado-do-item';
+import { seloDoResultado } from './resultado-textos';
 import { dataEmPalavras, formatoDoItem, midiaEmPalavras, nomeDaMetrica, nomeDaRegra, nomeDoPilar, ondeSai, produtoEmPalavras } from './textos';
 
 // Um item do calendário (P47, estado 12): a hora, o formato pelo nome e pelo ícone, o pilar, a ideia, a mídia (de Fotos ou
 // "Foto a produzir", com o prazo), o porquê e, no Lite em "Ver detalhes" (no Pro, aberto), a métrica, a chamada, o produto,
 // a data, onde sai e as regras conferidas. Trocar e tirar ficam para quem cria post, enquanto o calendário espera a
-// aprovação; o tirado fica na lista, tracejado, com "Voltar ao calendário" (D-PC-23).
+// aprovação; o tirado fica na lista, tracejado, com "Voltar ao calendário" (D-PC-23). O item que já saiu (P47, estado 23;
+// PC8, parte 2) leva o selo do resultado ("Acima da conta", "Medindo", "Sem número"…) e a frase do número, ou o motivo de
+// não haver selo, do relatório da semana.
 
 type Props = {
   item: ContentPlanItem;
@@ -25,11 +29,14 @@ type Props = {
   aoTrocar: (id: string) => void;
   aoTirar: (id: string) => void;
   aoVoltar: (id: string) => void;
+  /** O resultado do item que já saiu (o relatório da semana); nulo antes de sair ou sem o relatório. */
+  resultado?: ContentPlanReportEntry | null;
 };
 
-export function ItemDoCalendario({ item, plano, hoje, nomesDosProdutos, podeMexer, ocupado, aberto, trocando, aoAbrir, aoTrocar, aoTirar, aoVoltar }: Props) {
+export function ItemDoCalendario({ item, plano, hoje, nomesDosProdutos, podeMexer, ocupado, aberto, trocando, aoAbrir, aoTrocar, aoTirar, aoVoltar, resultado = null }: Props) {
   const { pro, aberto: detalhesAbertos, mostraPro, alternar } = useDetalhes();
   const f = formatoDoItem(item);
+  const selo = resultado ? seloDoResultado(resultado) : null;
   const tirado = item.status === 'tirado';
   const idDetalhes = `p47-det-${item.id}`;
   const produto = produtoEmPalavras(item.product_code, nomesDosProdutos);
@@ -66,8 +73,15 @@ export function ItemDoCalendario({ item, plano, hoje, nomesDosProdutos, podeMexe
           <span className="lite-chip">{nomeDoPilar(item.pillar)}</span>
           {item.status === 'trocado' && <span className="st st--info">Trocado</span>}
           {tirado && <span className="st st--espera">Tirado do plano</span>}
+          {selo && <SeloDoResultadoNaTela selo={selo} />}
         </div>
         <h4>{item.idea}</h4>
+        {resultado && selo && (
+          <p className="p47-res-linha">
+            <Icone nome="chart" pequeno />
+            <span>{selo.motivo ? `${selo.rotulo}: ${selo.motivo}` : resultado.explanation}</span>
+          </p>
+        )}
         {item.trial_reel && (
           <p className="p47-nota">
             <Icone nome="flask" pequeno />

@@ -8,11 +8,12 @@ import { FLAG_DOS_POSTS, tokenDaPagina } from '../connectors/meta/publicacao.js'
 import type { FlagService } from '../flags/flag.service.js';
 import {
   METRICAS_DA_PAGINA,
-  METRICAS_DO_INSTAGRAM,
+  metricasDoInstagram,
   NOVA_TENTATIVA_MIN,
   type NumerosDoPost,
   numerosDaPagina,
   numerosDoInstagram,
+  numerosParaGuardar,
   proximaLeitura,
 } from '../posts/numeros-do-post.js';
 import { type JobScope, tenantFilter } from './outbox-publisher.js';
@@ -22,7 +23,9 @@ import { type JobScope, tenantFilter } from './outbox-publisher.js';
 // e cada leitura roda na empresa, que confere a função dos posts (`social_write`): desligada, o canal sai da fila por um
 // dia (V106). No Instagram, o token da autorização lê `GET /{ig-media-id}/insights`; na Página, o token dela (pela lista
 // das Páginas da autorização, de quem pode ANALYZE) lê `GET /{page-post-id}/insights`. O que vem fica como o último
-// número lido; o que não vem não apaga o que já havia. Os tokens nunca vão para log nem para o banco.
+// número lido, com a hora em que veio (`lidos_em`, dentro dos números); o que não vem não apaga o que já havia, e só a
+// hora da conferência anda (PC8, parte 2; ERR-256). O Story pede só as métricas que ele tem (ERR-257). Os tokens nunca
+// vão para log nem para o banco.
 
 const META = 'meta_ads';
 /** Reserva da leitura: se o worker cair no meio, o canal volta para a fila depois disto. */
@@ -48,6 +51,8 @@ type LinhaDoCanal = {
   published_at: Date | string | null;
   brand_id: string;
   kind: string;
+  /** O formato do post (`post` ou `story`): o Story pede as métricas dele. */
+  format: string | null;
   conta_externa: string | null;
   segredo: string | null;
   conectada: boolean;
@@ -99,7 +104,7 @@ export class LeitorDosNumeros {
   private async lerCanal(tx: Tx, tenantId: string, id: string, agora: Date): Promise<VezDosNumeros> {
     const c = (
       await tx.execute<LinhaDoCanal>(sql`
-        select ch.id, ch.channel, ch.status, ch.external_id, ch.published_at, p.brand_id, p.kind,
+        select ch.id, ch.channel, ch.status, ch.external_id, ch.published_at, p.brand_id, p.kind, p.format,
                a.external_id as conta_externa, a.credential_secret_id as segredo, coalesce(${contaConectada('a')}, false) as conectada
           from liame.social_post_channel ch
           join liame.social_post p on p.id = ch.post_id and p.tenant_id = ch.tenant_id
@@ -156,7 +161,7 @@ export class LeitorDosNumeros {
 
   private async doInstagram(c: LinhaDoCanal, token: string): Promise<NumerosDoPost | null | 'sem_permissao'> {
     const versao = await this.deps.versao('instagram_insights');
-    const r = await this.chamar(c.conta_externa!, token, versao, `${c.external_id}/insights`, 'instagram_insights', { metric: METRICAS_DO_INSTAGRAM.join(',') });
+    const r = await this.chamar(c.conta_externa!, token, versao, `${c.external_id}/insights`, 'instagram_insights', { metric: metricasDoInstagram(c.format).join(',') });
     return numerosDoInstagram(r);
   }
 
@@ -192,11 +197,15 @@ export class LeitorDosNumeros {
     return r.corpo;
   }
 
-  /** Grava o resultado: os números (o que não veio não apaga o que já havia), a situação, a hora e a próxima leitura. */
+  /**
+   * Grava o resultado: os números com a hora em que vieram (o que não veio não apaga o que já havia), a situação, a hora da
+   * conferência e a próxima leitura.
+   */
   private async gravar(tx: Tx, id: string, o: { situacao?: string; numeros?: NumerosDoPost; proxima: Date | null; agora?: Date }): Promise<void> {
+    const numeros = o.numeros && o.agora ? JSON.stringify(numerosParaGuardar(o.numeros, o.agora)) : null;
     await tx.execute(sql`
       update liame.social_post_channel
-         set metrics = coalesce(${o.numeros ? JSON.stringify(o.numeros) : null}::jsonb, metrics),
+         set metrics = coalesce(${numeros}::jsonb, metrics),
              metrics_status = case when ${o.situacao ?? null}::text is null then metrics_status
                                    when ${o.situacao ?? null}::text = 'sem_dados' and metrics is not null then metrics_status
                                    else ${o.situacao ?? null}::text end,

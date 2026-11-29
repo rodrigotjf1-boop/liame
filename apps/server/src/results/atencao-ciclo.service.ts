@@ -21,6 +21,7 @@ import { custoConhecido } from '../orders/custo.js';
 import type { LoadedPolicy } from '../policy/engine.js';
 import { carregarPoliticas } from '../policy/policy.service.js';
 import { modoDaAcao, mostraNaAtencao } from '../sombra/autonomia.js';
+import { ajustesQueEsperamDasMarcas, avisoDoAjuste } from '../conteudo/ajuste-na-atencao.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
 import { planosNoFimDasMarcas } from '../conteudo/fim-do-plano.js';
 import { pedidoDaRecomendacao } from '../sombra/pedido.js';
@@ -83,6 +84,11 @@ export interface LeitorDaAtencao {
   podePedir: boolean;
   /** Vê os pedidos de ação (`campanhas.ver`). */
   vePedidos: boolean;
+  /**
+   * Aprova post (`acoes.aprovar`): decide o ajuste da semana do plano de conteúdo (PC8, parte 2). Só então o aviso dele diz
+   * "a sua decisão" (V128).
+   */
+  podeAprovar?: boolean;
 }
 
 @Injectable()
@@ -393,9 +399,24 @@ export class AtencaoCicloService {
     // O plano de conteúdo que termina em até 5 dias sem o próximo pedido (PC8, parte 1; D-PC-28): do plano guardado, só
     // na marca com a função `plano_conteudo` ligada; sem plano no fim, é uma consulta só.
     const noFim: Array<{ marca: string; aviso: ItemCiclo }> = [];
+    const planoLigado = new Map<string, boolean>();
+    const ligadoNaMarca = async (marca: string): Promise<boolean> => {
+      const ja = planoLigado.get(marca);
+      if (ja !== undefined) return ja;
+      const ligada = await this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId: linhasDasMarcas.find((m) => m.id === marca)?.tenant_id ?? null, brandId: marca }));
+      planoLigado.set(marca, ligada);
+      return ligada;
+    };
     for (const p of await planosNoFimDasMarcas(tx, marcas, instante)) {
-      const ligada = await this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId: linhasDasMarcas.find((m) => m.id === p.marca)?.tenant_id ?? null, brandId: p.marca }));
-      if (ligada) noFim.push({ marca: p.marca, aviso: { ...p.aviso, connected_account_id: null, campaign_id: null, provider: null } });
+      if (await ligadoNaMarca(p.marca)) noFim.push({ marca: p.marca, aviso: { ...p.aviso, connected_account_id: null, campaign_id: null, provider: null } });
+    }
+    // O ajuste da semana que espera a decisão (PC8, parte 2; D-PC-28): do ajuste guardado, só na marca com a função ligada;
+    // sem ajuste esperando nas marcas, é uma consulta só. Na leitura da tela, quem vê o plano recebe o caminho da página.
+    const ajustes: Array<{ marca: string; aviso: ItemCiclo; plano: { id: string; adjustment_id: string } }> = [];
+    for (const a of await ajustesQueEsperamDasMarcas(tx, marcas, instante)) {
+      if (!(await ligadoNaMarca(a.marca))) continue;
+      const texto = avisoDoAjuste({ mudancas: a.mudancas, semanas: a.semanas, expira: a.expira, fuso: a.fuso, podeDecidir: leitor ? leitor.podeAprovar === true : null });
+      ajustes.push({ marca: a.marca, aviso: { ...texto, connected_account_id: null, campaign_id: null, provider: null }, plano: { id: a.plano, adjustment_id: a.ajuste } });
     }
 
     const politicasDaMarca = new Map<string, LoadedPolicy[]>();
@@ -413,6 +434,8 @@ export class AtencaoCicloService {
     const ritmoDoAviso = new Map<ItemCiclo, { id: string; action_id: string | null }>();
     // O teste de que o aviso fala e o pedido dele em Aprovações, só na leitura da tela (R8).
     const testeDoAviso = new Map<ItemCiclo, { id: string; action_id: string | null }>();
+    // O plano e o ajuste de que o aviso fala, só na leitura da tela e para quem vê o plano (PC8, parte 2).
+    const planoDoAviso = new Map<ItemCiclo, { id: string; adjustment_id: string }>();
     const empresaDaMarca = new Map(linhasDasMarcas.map((m) => [m.id, m.tenant_id]));
     /** A escrita na plataforma está ligada para esta conta? (A flag do conector, como no pedido.) Uma conta por vez na memória. */
     const escritaLigada = new Map<string, boolean>();
@@ -530,7 +553,13 @@ export class AtencaoCicloService {
           if (leitor) testeDoAviso.set(item, { id: t.aviso.teste, action_id: leitor.vePedidos ? t.aviso.acao : null });
         }
 
-        // O plano de conteúdo que termina em até 5 dias sem o próximo (PC8, parte 1; D-PC-28).
+        // O ajuste da semana que espera a decisão (PC8, parte 2) e o plano de conteúdo que termina em até 5 dias sem o
+        // próximo (PC8, parte 1; D-PC-28).
+        for (const a of ajustes) {
+          if (a.marca !== marca) continue;
+          itens.push(a.aviso);
+          if (leitor?.vePedidos) planoDoAviso.set(a.aviso, a.plano);
+        }
         for (const p of noFim) if (p.marca === marca) itens.push(p.aviso);
 
         // O envio das vendas ao Google parou sem ninguém mandar parar: falta a permissão, ou o Google está recusando.
@@ -662,12 +691,14 @@ export class AtencaoCicloService {
         const recomendacao = recomendacaoDoAviso.get(i);
         const ritmo = ritmoDoAviso.get(i);
         const teste = testeDoAviso.get(i);
+        const plano = planoDoAviso.get(i);
         return {
           ...i,
           brand_id: marcaDoAviso.get(i) ?? null,
           ...(recomendacao ? { recommendation: recomendacao } : {}),
           ...(ritmo ? { rhythm: ritmo } : {}),
           ...(teste ? { test: teste } : {}),
+          ...(plano ? { content_plan: plano } : {}),
         };
       }),
       generated_at: agora.toISOString(),

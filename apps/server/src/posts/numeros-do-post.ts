@@ -18,8 +18,19 @@ export type NumerosDoPost = {
   reactions: number | null;
 };
 
-/** As métricas do post do feed no Instagram (`GET /{ig-media-id}/insights`). */
+/** As métricas do post do feed (e do Reels) no Instagram (`GET /{ig-media-id}/insights`). */
 export const METRICAS_DO_INSTAGRAM = ['views', 'reach', 'likes', 'comments', 'saved', 'shares'] as const;
+/**
+ * As métricas do Story no Instagram (PC8, parte 2; ERR-257). A referência de Media Insights da v27.0, conferida em
+ * 29/11/2026 (base §2.2), lista `likes`, `comments` e `saved` só para FEED e REELS; o Story tem `views`, `reach` e `shares`
+ * (e `replies`, `navigation`, que o Liame não guarda). A página não diz o que a Meta responde quando se pede uma métrica que
+ * o tipo da mídia não tem [NC]: no pior caso (V125), a chamada inteira é recusada e o Story fica sem número nenhum. Por
+ * isso o Story pede só o que ele tem.
+ */
+export const METRICAS_DO_STORY = ['views', 'reach', 'shares'] as const;
+
+/** As métricas que se pedem à mídia do Instagram, pelo formato do post: o Story tem a lista dele. */
+export const metricasDoInstagram = (formato: string | null): readonly string[] => (formato === 'story' ? METRICAS_DO_STORY : METRICAS_DO_INSTAGRAM);
 /** As métricas do post da Página (`GET /{page-post-id}/insights`). */
 export const METRICAS_DA_PAGINA = ['post_media_view', 'post_total_media_view_unique', 'post_clicks', 'post_reactions_by_type_total'] as const;
 
@@ -79,6 +90,27 @@ export function numerosDaPagina(resposta: unknown): NumerosDoPost | null {
   const m = metricas(resposta);
   const n = { ...vazio(), views: m.get('post_media_view') ?? null, reach: m.get('post_total_media_view_unique') ?? null, clicks: m.get('post_clicks') ?? null, reactions: m.get('post_reactions_by_type_total') ?? null };
   return temAlgum(n) ? n : null;
+}
+
+/**
+ * Os números como ficam guardados no canal (`social_post_channel.metrics`), com a hora em que ESTES números foram lidos
+ * (`lidos_em`; PC8, parte 2; ERR-256). A leitura que volta vazia não apaga o que havia, mas a hora da conferência
+ * (`metrics_read_at`) anda: sem a hora dos próprios números, quem mede numa marca (a medida do plano) tomava o número de
+ * antes da marca como se fosse de depois.
+ */
+export function numerosParaGuardar(n: NumerosDoPost, lidosEm: Date): NumerosDoPost & { lidos_em: string } {
+  return { ...n, lidos_em: lidosEm.toISOString() };
+}
+
+/**
+ * A hora em que os números guardados foram lidos (`lidos_em`); nula quando eles vieram de antes deste campo existir (quem
+ * mede usa, então, a hora da conferência, como antes).
+ */
+export function horaDosNumeros(guardados: Record<string, unknown> | null): Date | null {
+  const v = guardados?.lidos_em;
+  if (typeof v !== 'string') return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 /** A próxima leitura do canal: a cada 24 horas, até 30 dias depois de o post sair; depois, nenhuma (nulo). */

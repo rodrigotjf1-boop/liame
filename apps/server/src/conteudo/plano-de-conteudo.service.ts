@@ -23,6 +23,7 @@ import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
 import { diaNoFuso } from '../results/fora-do-normal.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from './conteudo.service.js';
+import { planosNoFimDasMarcas } from './fim-do-plano.js';
 import { aberturaDoLote, midiaServe, PECA_ACABOU, prazoDaFotoDaPeca, type SituacaoDaPeca, segundaDaSemana, semanasDoPlano, somarDias } from './pecas.js';
 import { diasEntre } from './regras.js';
 
@@ -188,13 +189,28 @@ export class PlanoDeConteudoService {
     ).rows;
   }
 
-  /** O plano com os itens do calendário, na ordem do dia e da hora, e o hash dos que valem (a aprovação o confere). */
-  async detalhe(_auth: AuthContext, id: string): Promise<ContentPlanDetailResponse> {
+  /**
+   * O plano com os itens do calendário, na ordem do dia e da hora, e o hash dos que valem (a aprovação o confere). No plano
+   * aprovado, o aviso do fim (PC8, parte 2): a mesma regra e as mesmas frases do aviso da Atenção (`fim-do-plano.ts`), para
+   * a tela do calendário não refazer a conta; nulo fora dos 5 dias, com o próximo pedido ou com a função desligada.
+   */
+  async detalhe(auth: AuthContext, id: string, agora = new Date()): Promise<ContentPlanDetailResponse> {
     const tx = currentTx();
     const plano = (await tx.execute<LinhaDoPlano>(sql`select ${COLUNAS} from liame.content_plan p left join liame.app_user u on u.id = p.created_by where p.id = ${id}`)).rows[0];
     if (!plano) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Plano não encontrado nesta empresa.');
     const itens = await this.itensDoPlano(id);
-    return { plan: paraResposta(plano), items: itens, content_hash: hashDosItens(itens) };
+    const resposta: ContentPlanDetailResponse = { plan: paraResposta(plano), items: itens, content_hash: hashDosItens(itens) };
+    if (plano.status !== 'aprovado') return resposta;
+    return { ...resposta, end_notice: await this.avisoDoFim(auth, plano, agora) };
+  }
+
+  /** O aviso do fim do plano aprovado (a regra de `fim-do-plano.ts`, com a função conferida); nulo quando não vale. */
+  private async avisoDoFim(auth: AuthContext, plano: LinhaDoPlano, agora: Date): Promise<ContentPlanDetailResponse['end_notice']> {
+    const doPlano = (await planosNoFimDasMarcas(currentTx(), [plano.brand_id], agora.toISOString())).find((p) => p.plano === plano.id);
+    if (!doPlano) return null;
+    const ligada = await this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId: auth.tenantId, userId: auth.userId, brandId: plano.brand_id }));
+    if (!ligada) return null;
+    return { ends_on: plano.to_day, next_day: somarDias(plano.to_day, 1), title: doPlano.aviso.title, detail: doPlano.aviso.detail };
   }
 
   /** O plano travado para mudar, com a função conferida; 404 fora da empresa. */

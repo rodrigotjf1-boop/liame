@@ -139,9 +139,9 @@ export const AttentionItem = z.strictObject({
    * ainda sem resposta, com a loja em `connected_account_id`); `resposta_recusada` (Z2: as respostas a avaliações que
    * o Google recusou nos últimos 30 dias e que por isso não aparecem no perfil, com a loja em `connected_account_id`);
    * a loja do perfil que parou de ser lida usa `conta_desconectada`, `conta_sem_permissao` e `conta_com_erro`, com
-   * `provider` nulo. O plano de conteúdo (PC8, parte 1; D-PC-28), só para a marca com a função `plano_conteudo` ligada:
-   * `plano_conteudo_no_fim` (o plano aprovado termina em até 5 dias e não há o próximo pedido), sem conta, campanha nem
-   * `provider`.
+   * `provider` nulo. O plano de conteúdo (PC8; D-PC-28), só para a marca com a função `plano_conteudo` ligada:
+   * `plano_conteudo_no_fim` (o plano aprovado termina em até 5 dias e não há o próximo pedido) e, desde a parte 2,
+   * `plano_conteudo_ajuste` (o ajuste da segunda-feira espera a decisão, até vencer), sem conta, campanha nem `provider`.
    */
   kind: Slug,
   /** `critica`, `atencao` ou `info`. */
@@ -171,6 +171,11 @@ export const AttentionItem = z.strictObject({
    * pausa do criativo que perdeu e se encerra; nulo para quem não vê os pedidos).
    */
   test: z.strictObject({ id: z.uuid(), action_id: z.uuid().nullable() }).optional(),
+  /**
+   * Só no aviso do ajuste da semana do plano de conteúdo, e só na leitura da tela, para quem vê o plano (PC8, parte 2): o
+   * plano e o ajuste de que o aviso fala. A página do ajuste fica na Agenda (`/agenda/plano/ajuste?plano=`).
+   */
+  content_plan: z.strictObject({ id: z.uuid(), adjustment_id: z.uuid() }).optional(),
 });
 export type AttentionItem = z.infer<typeof AttentionItem>;
 
