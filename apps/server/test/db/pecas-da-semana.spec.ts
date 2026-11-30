@@ -479,6 +479,47 @@ describe.skipIf(!hasDb)('as peças da semana (PC6, parte 1)', () => {
     expect(fora.map((f) => f.after.reason)).toEqual(['sem_video_que_sirva', 'sem_foto_que_sirva']);
   }, 120_000);
 
+  it('as quase iguais descansam juntas (PC3, parte 1; D-PC-37): a do grupo da foto que saiu não é a substituta nem entra no carrossel', async () => {
+    const e = await empresa('Brasa Quase Iguais');
+    const smash = await foto(e, 'Smash Clássico', 'O smash de lado');
+    const copia = await foto(e, 'Smash Clássico', 'O smash de lado, salvo de novo pelo WhatsApp');
+    const batata = await foto(e, 'Batata Rústica', 'Porção de batata com páprica');
+    // O grupo como a rotina da análise grava (a rotina e a conta estão em `test/db/qualidade-das-fotos.spec.ts`).
+    const grupo = smash < copia ? smash : copia;
+    for (const id of [smash, copia]) {
+      await ownerQuery(
+        `insert into liame.brand_photo_analysis (photo_id, tenant_id, brand_id, status, priority, phash, phash_blocks, layout, light_mean, light_high, sharpness, analyzed_at, similar_group)
+         values ($1, $2, $3, 'lida', 0, '0f0f0f0f0f0f0f0f', '{1,8193,16385,24577,32769}', $4, 50, 80, 0.8, now(), $5)`,
+        [id, e.tenantId, e.brandId, 'a'.repeat(96), grupo],
+      );
+    }
+    await ownerQuery(
+      `insert into liame.brand_photo_similar (photo_id, other_id, tenant_id, brand_id, phash_distance, layout_distance) values ($1, $2, $3, $4, 2, 0.5)`,
+      [grupo, grupo === smash ? copia : smash, e.tenantId, e.brandId],
+    );
+    const { id } = await plano(e, [
+      { day: dia(0), format: 'carrossel', foto: smash, idea: 'O smash em várias fotos' },
+      { day: dia(3), format: 'foto', idea: 'O smash de novo' },
+    ]);
+    await abrir(e, AGORA);
+    await rodar(e, AGORA);
+    // O carrossel do smash: a cópia é do mesmo produto, mas é quase igual a ele: não entra, e o carrossel vira foto.
+    const [p1, p2] = await pecas(id);
+    expect(p1).toMatchObject({ piece_status: 'pronta', piece_notes: ['virou_foto'] });
+    expect(await postDa(p1!.post_id!)).toMatchObject({ media: 'foto', photo_id: smash });
+    expect(p2).toMatchObject({ piece_status: 'esperando_foto' });
+    // A foto que não chegou até a véspera às 14h: a substituta não é a cópia (o smash saiu a menos de 21 dias e ela
+    // descansa junto); só a batata vai ao Social media.
+    simulado.doGenerateCalls.length = 0;
+    await rodar(e, as(dia(2), '14:01'));
+    const vai = JSON.stringify(simulado.doGenerateCalls[0]!.prompt);
+    expect(vai).toContain('produto \\"Batata Rústica\\"');
+    expect(vai).not.toContain('salvo de novo');
+    const depois = (await pecas(id))[1]!;
+    expect(depois).toMatchObject({ piece_status: 'pronta', piece_notes: ['outra_foto'] });
+    expect(await postDa(depois.post_id!)).toMatchObject({ photo_id: batata });
+  }, 120_000);
+
   it('V119 e V185: as regras da vez de cada semana e da peça de cada item; o post apagado não trava o item', async () => {
     const e = await empresa('Brasa Regras das Peças', []);
     const batata = await foto(e, 'Batata Rústica');

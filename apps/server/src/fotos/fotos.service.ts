@@ -2,7 +2,9 @@ import {
   BRAND_VIDEO_LIMITS,
   BrandDossierContent,
   type BrandPhoto,
+  type BrandPhotoQuality,
   type BrandPhotosResponse,
+  type BrandPhotoUsage,
   type BrandVideoUploadResponse,
   type CreateBrandVideoRequest,
   DOSSIER_CONTENT_VERSION,
@@ -20,6 +22,7 @@ import { DATABASE } from '../database/database.module.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
 import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens, ArmazemIndisponivel } from '../imagens/armazem.js';
+import { bibliotecaDasFotos, porNaFilaDaAnalise, recalcularGrupos, VEZ_DO_ENVIO } from './biblioteca.js';
 import { lerCabecalhoDoVideo, VideoIlegivel } from './cabecalho-do-video.js';
 import {
   chaveDaFoto,
@@ -35,6 +38,7 @@ import {
   recorteDoInstagram,
 } from './conferencia.js';
 import { type FotoProcessada, processarCapa, processarFoto, RecusaDaFoto, SemSharp } from './processar.js';
+import { avisosDaQualidade, FLAG_DA_BIBLIOTECA } from './qualidade.js';
 import { copiaAoEntrar, versaoDoInstagram } from './versao-do-instagram.js';
 
 // Fotos dos produtos (A6, Z4; ADR-021; protótipo P20, aprovado em 21/10/2026; D-A6-19). A empresa envia as fotos de
@@ -51,7 +55,13 @@ export const FLAG_VIDEOS = 'videos';
 export const ACAO_VIDEO_CONCLUIR = 'fotos.video_concluir';
 export const ACAO_CAPA = 'fotos.capa';
 export const ACAO_ENVIAR = 'fotos.enviar';
+/** As correções da pessoa na biblioteca por código (PC3, parte 1; D-PC-36 e D-PC-37). */
+export const ACAO_NAO_E_IGUAL = 'fotos.nao_e_igual';
+export const ACAO_FOTO_BOA = 'fotos.foto_boa';
 export const RECURSO = 'brand_photo';
+
+/** A biblioteca por código de uma foto (a análise e o uso), com a função `plano_conteudo` ligada. */
+type DaBiblioteca = { quality: BrandPhotoQuality; usage: BrandPhotoUsage };
 
 /** Quanto vale o endereço assinado de uma foto (o bucket recusa assinatura com mais de 10 minutos). */
 export const VALIDADE_DO_ENDERECO_S = 300;
@@ -174,8 +184,19 @@ export class FotosService {
     return this.flags.isEnabled(FLAG_VIDEOS, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId }));
   }
 
-  /** A foto como a tela lê, com os endereços assinados. */
-  private async paraTela(l: LinhaDaFoto, expira: Date): Promise<BrandPhoto> {
+  /** A biblioteca por código (PC3, parte 1) está ligada para a marca: a função `plano_conteudo`. */
+  private bibliotecaLigada(quem: Quem, brandId: string): Promise<boolean> {
+    return this.flags.isEnabled(FLAG_DA_BIBLIOTECA, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId }));
+  }
+
+  /** Uma foto como a lista mostra, com a biblioteca por código (na transação de quem chama). */
+  private async comBiblioteca(l: LinhaDaFoto, agora: Date): Promise<BrandPhoto> {
+    const { porFoto } = await bibliotecaDasFotos(currentTx(), l.brand_id, [{ id: l.id, kind: l.kind, width: l.width }], agora);
+    return this.paraTela(l, new Date(agora.getTime() + VALIDADE_DO_ENDERECO_S * 1000), porFoto.get(l.id));
+  }
+
+  /** A foto como a tela lê, com os endereços assinados (e, com a biblioteca ligada, a análise e o uso). */
+  private async paraTela(l: LinhaDaFoto, expira: Date, biblioteca?: DaBiblioteca): Promise<BrandPhoto> {
     let url: string;
     let miniatura: string;
     const video = l.kind === 'video';
@@ -226,6 +247,7 @@ export class FotosService {
         l.edited_at && l.edit_options
           ? { from_id: l.edited_from_id, at: iso(l.edited_at), by: l.edited_by_name, options: l.edit_options, prompt: l.edit_prompt }
           : null,
+      ...(biblioteca ? { quality: biblioteca.quality, usage: biblioteca.usage } : {}),
     };
   }
 
@@ -254,8 +276,19 @@ export class FotosService {
        order by p.created_at desc, p.id desc
        limit ${FOTOS_NA_LISTA}`);
     const expira = new Date(agora.getTime() + VALIDADE_DO_ENDERECO_S * 1000);
-    const items = await Promise.all(r.rows.map((l) => this.paraTela(l, expira)));
-    return { ...base, enabled: true, products: produtos, items, videos_enabled: await this.videosLigados(quem, brandId) };
+    // A biblioteca por código (PC3, parte 1): a análise e o uso de cada foto, numa leitura para a lista inteira.
+    const comBiblioteca = await this.bibliotecaLigada(quem, brandId);
+    const biblioteca = comBiblioteca ? await bibliotecaDasFotos(currentTx(), brandId, r.rows.map((l) => ({ id: l.id, kind: l.kind, width: l.width })), agora) : null;
+    const items = await Promise.all(r.rows.map((l) => this.paraTela(l, expira, biblioteca?.porFoto.get(l.id))));
+    return {
+      ...base,
+      enabled: true,
+      products: produtos,
+      items,
+      videos_enabled: await this.videosLigados(quem, brandId),
+      quality_enabled: comBiblioteca,
+      ...(biblioteca ? { today: biblioteca.hoje } : {}),
+    };
   }
 
   /**
@@ -344,6 +377,12 @@ export class FotosService {
         traceId: activeTraceId(),
         origin: 'api',
       });
+      // A biblioteca por código (PC3, parte 1): a foto nova entra na frente da fila da análise; a resposta já diz "analisando".
+      if (await this.bibliotecaLigada(quem, brandId)) {
+        const agora = new Date();
+        await porNaFilaDaAnalise(tx, { id, tenantId: quem.tenantId, brandId }, VEZ_DO_ENVIO, agora);
+        return this.comBiblioteca(linha, agora);
+      }
       return this.paraTela(linha, new Date(Date.now() + VALIDADE_DO_ENDERECO_S * 1000));
     });
   }
@@ -583,6 +622,8 @@ export class FotosService {
         traceId: activeTraceId(),
         origin: 'api',
       });
+      // A biblioteca por código (PC3, parte 1): a análise do vídeo é a da capa; a capa nova põe o vídeo de novo na fila.
+      if (await this.bibliotecaLigada(quem, linha.brand_id)) await porNaFilaDaAnalise(tx, { id, tenantId: quem.tenantId, brandId: linha.brand_id }, VEZ_DO_ENVIO, new Date());
       return this.videoNaTransacao(id);
     });
   }
@@ -600,5 +641,86 @@ export class FotosService {
     const linha = r.rows[0];
     if (!linha) throw naoEncontrada();
     auditDetail({ resourceId: id, before: { brand_id: linha.brand_id, product: linha.product } });
+    // A foto que sai não segura mais o grupo das quase iguais (PC3, parte 1): as outras se separam se ela as ligava.
+    await recalcularGrupos(currentTx(), linha.brand_id, new Date());
+  }
+
+  // ------------------------------------------------------------------ as correções da pessoa (PC3, parte 1; D-PC-36 e D-PC-37)
+
+  /**
+   * A foto pronta da biblioteca, travada, e a função conferida (na transação da rota). A trava é `for no key update`: a
+   * do worker que grava o par desta foto (a chave estrangeira pede só a trava da chave) não espera por ela, e a ordem das
+   * travas é a mesma do worker (a marca antes do par), sem impasse.
+   */
+  private async fotoDaBiblioteca(quem: Quem, id: string): Promise<LinhaDaFoto> {
+    const r = await currentTx().execute<LinhaDaFoto>(sql`
+      select ${COLUNAS} from liame.brand_photo p left join liame.app_user u on u.id = p.uploaded_by
+       where p.id = ${id} and p.status = 'pronta' and p.removed_at is null
+         for no key update of p`);
+    const l = r.rows[0];
+    if (!l) throw naoEncontrada();
+    if (!(await this.bibliotecaLigada(quem, l.brand_id))) {
+      throw new AppProblem(409, 'funcao-desligada', 'Função desligada', 'Os avisos das fotos não estão ligados para esta empresa.');
+    }
+    if (!this.armazem.disponivel) throw indisponivel();
+    return l;
+  }
+
+  /**
+   * "Não é igual": a pessoa diz que a foto quase igual é outra. O par sai do aviso e do grupo (a R4 deixa de juntar as
+   * duas), e a análise de novo não o refaz: a correção da pessoa vence (D-PC-36). Marcar de novo devolve a mesma foto.
+   */
+  async naoEIgual(auth: AuthContext, id: string, outra: string, agora: Date = new Date()): Promise<BrandPhoto> {
+    const quem = quemPede(auth);
+    const l = await this.fotoDaBiblioteca(quem, id);
+    const [a, b] = id < outra ? [id, outra] : [outra, id];
+    const tx = currentTx();
+    // A marca antes do par, como o worker (que trava a marca e refaz os pares da foto que analisa): sem impasse.
+    await tx.execute(sql`select id from liame.brand where id = ${l.brand_id} for no key update`);
+    const par = (
+      await tx.execute<{ dismissed_at: Date | null }>(sql`
+        select dismissed_at from liame.brand_photo_similar where photo_id = ${a} and other_id = ${b} and brand_id = ${l.brand_id} for update`)
+    ).rows[0];
+    if (!par) throw new AppProblem(404, 'par-nao-encontrado', 'Não encontramos', 'Estas duas fotos não estão marcadas como quase iguais.');
+    if (!par.dismissed_at) {
+      await tx.execute(sql`
+        update liame.brand_photo_similar set dismissed_at = ${agora.toISOString()}::timestamptz, dismissed_by = ${quem.userId}
+         where photo_id = ${a} and other_id = ${b}`);
+      await recalcularGrupos(tx, l.brand_id, agora);
+    }
+    auditDetail({ resourceId: id, after: { brand_id: l.brand_id, other_id: outra, ja_marcado: Boolean(par.dismissed_at) } });
+    return this.comBiblioteca(l, agora);
+  }
+
+  /**
+   * "A foto está boa": a pessoa tira os avisos da qualidade (escura, tremida, pequena) desta foto, e a análise de novo
+   * não os traz de volta: a correção da pessoa vence (D-PC-36). Só na foto com aviso (409 `sem-aviso`); marcar de novo
+   * devolve a mesma foto.
+   */
+  async estaBoa(auth: AuthContext, id: string, agora: Date = new Date()): Promise<BrandPhoto> {
+    const quem = quemPede(auth);
+    const l = await this.fotoDaBiblioteca(quem, id);
+    const tx = currentTx();
+    const a = (
+      await tx.execute<{ status: string; light_high: string | null; sharpness: string | null; marked_ok_at: Date | null }>(sql`
+        select status, light_high, sharpness, marked_ok_at from liame.brand_photo_analysis where photo_id = ${id} for update`)
+    ).rows[0];
+    if (!a?.marked_ok_at) {
+      const lida = a?.status === 'lida' ? a : null;
+      const avisos = avisosDaQualidade({
+        clara: lida && lida.light_high !== null ? Number(lida.light_high) : null,
+        nitidez: lida && lida.sharpness !== null ? Number(lida.sharpness) : null,
+        largura: l.width,
+        video: l.kind === 'video',
+      });
+      if (!avisos.length) throw new AppProblem(409, 'sem-aviso', 'Sem aviso', 'Esta foto não tem aviso de luz, nitidez nem tamanho.');
+      // A foto pequena pode ainda não ter a linha da análise (a vez dela não chegou): a linha nasce na fila.
+      if (!a) await porNaFilaDaAnalise(tx, { id, tenantId: quem.tenantId, brandId: l.brand_id }, VEZ_DO_ENVIO, agora);
+      await tx.execute(sql`
+        update liame.brand_photo_analysis set marked_ok_at = ${agora.toISOString()}::timestamptz, marked_ok_by = ${quem.userId}, updated_at = ${agora.toISOString()}::timestamptz
+         where photo_id = ${id} and marked_ok_at is null`);
+    }
+    auditDetail({ resourceId: id, after: { brand_id: l.brand_id, ja_marcada: Boolean(a?.marked_ok_at) } });
+    return this.comBiblioteca(l, agora);
   }
 }

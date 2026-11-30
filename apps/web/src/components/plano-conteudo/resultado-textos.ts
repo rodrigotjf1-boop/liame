@@ -95,6 +95,17 @@ export function seloDoResultado(e: Pick<ContentPlanReportEntry, 'verdict' | 'ver
   return { ...base, motivo: null };
 }
 
+/**
+ * O selo pelo veredito e pelo motivo só (o uso de uma foto em Fotos, PC3, parte 1): o mesmo selo do item; sem a base,
+ * o motivo em palavras curtas (a foto não traz o formato nem a contagem da base).
+ */
+export function seloPeloVeredito(veredito: string, motivo: string | null): SeloDoResultado {
+  const base = SELOS[veredito] ?? { rotulo: veredito, classe: 'p47-selo--sem', icone: 'info' as NomeIcone };
+  if (veredito === 'sem_numero') return { ...base, motivo: motivoSemNumero(motivo) };
+  if (veredito === 'sem_media') return { ...base, motivo: 'O raio-x do Instagram ainda não tem a base deste formato.' };
+  return { ...base, motivo: null };
+}
+
 /** O resultado de cada item, pelo id: de todas as listas de todas as semanas do relatório. */
 export function resultadosPorItem(r: Pick<ContentPlanReportResponse, 'weeks'>): Map<string, ContentPlanReportEntry> {
   const m = new Map<string, ContentPlanReportEntry>();

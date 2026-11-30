@@ -113,6 +113,7 @@ import { MedidasDoPlanoService } from './medidas-do-plano.service.js';
 import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
 import { ImagensDoRaioXService } from './imagens-do-raio-x.service.js';
 import { EstiloDasMiniaturasRotina } from './estilo-das-miniaturas.service.js';
+import { QualidadeDasFotosService } from './qualidade-das-fotos.service.js';
 import { VigiaService } from './vigia.service.js';
 import { CambioService } from './cambio.service.js';
 import { EscritaDoCrmService } from './escrita-do-crm.service.js';
@@ -328,6 +329,10 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
     // código escolhe pelo Social media, para a marca em que o Dono ou o Administrador ligou a descrição. Sem a rota de
     // modelo da tarefa, nada é baixado nem cobrado.
     EstiloDasMiniaturasRotina,
+    // A biblioteca de Fotos por código (PC3, parte 1; D-PC-37; migration 0181): a análise de cada foto e vídeo de Fotos (a
+    // impressão digital, a luz e a nitidez), as quase iguais e o grupo delas, sem guardar a imagem. Só com a função
+    // `plano_conteudo`; sem IA; só o armazenamento do próprio Liame.
+    QualidadeDasFotosService,
     // Plano e cobrança (A7, W1): a vida de cada assinatura pelo relógio (a fatura do período seguinte, os dias de atraso,
     // o fim do período, o pedido sem o primeiro pagamento). Só com a função `cobranca` ligada; nada é cobrado daqui.
     AssinaturasLoop,

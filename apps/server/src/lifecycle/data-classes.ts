@@ -269,6 +269,11 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   // de imagens. É conteúdo da empresa (a tela pede foto sem pessoas que dê para reconhecer). Fica enquanto a marca
   // existir, ou até alguém apagar; a rotina `fotos` do worker e o expurgo tiram o arquivo antes da linha.
   brand_photo: { class: 'CONFIDENTIAL', retention: 'enquanto a marca existir, ou até alguém apagar (o arquivo sai antes da linha)' },
+  // A biblioteca de Fotos por código (plano de conteúdo, PC3, parte 1; migration 0181; D-PC-37): a análise de cada mídia
+  // (a impressão digital, a luz e a nitidez; sem a imagem) e os pares de quase iguais, com a correção da pessoa e quem
+  // a fez. Saem com a foto (a chave estrangeira).
+  brand_photo_analysis: { class: 'PERSONAL', retention: 'com a foto (sai com ela); quem marcou "a foto está boa" fica ligado à análise' },
+  brand_photo_similar: { class: 'PERSONAL', retention: 'com as duas fotos (sai com qualquer uma); quem marcou "não é igual" fica ligado ao par' },
   // O DMS Graph (F4; migration 0164): a ligação da empresa (o segredo fica no cofre) e o pedido de autorização em andamento.
   dms_graph_link: { class: 'CONFIDENTIAL', retention: 'enquanto a empresa existir (a ligação desligada fica como histórico, sem o segredo)' },
   dms_graph_request: { class: 'CONFIDENTIAL', retention: '10 minutos de validade; sai no pedido seguinte da empresa, depois de 1 dia' },

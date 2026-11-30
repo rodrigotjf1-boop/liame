@@ -155,6 +155,42 @@ describe('O contexto e a mensagem do calendário (PC5, parte 2)', () => {
     expect(mensagemDoCalendario(pedido())).toBe('Monte o calendário do plano de conteúdo de 07/12/2026 a 13/12/2026, com o objetivo "Engajamento" e o destaque "TRIO 08".');
   });
 
+  it('as quase iguais (PC3, parte 1; D-PC-37) contam como a mesma foto: no contexto, na conferência e na troca', () => {
+    // A F3 e a F4 são do mesmo grupo: o último uso de cada uma já vem como o do grupo (a SQL do worker junta).
+    const fotos = pedido().fotos.map((f) => (f.ref === 'F3' || f.ref === 'F4' ? { ...f, ultimoUso: '2026-11-01', grupo: F3 } : f));
+    const p = pedido({ fotos });
+    const c = contextoDoCalendario(p);
+    expect(c).toContain('- F3 · foto · TRIO 08 · "Trio de perto" · saiu em 01/11/2026 · quase igual a F4 (contam como a mesma foto) · livre no período inteiro');
+    expect(c).toContain('- F4 · foto · TRIO 08 · "Trio com refri" · saiu em 01/11/2026 · quase igual a F3 (contam como a mesma foto) · livre no período inteiro');
+    expect(c).toContain('As fotos quase iguais entre si contam como uma foto só: só uma delas entra no calendário nesse prazo.');
+    // O grupo cobre um item só: a F2 e o grupo da F3 e da F4 dão 2 (sem o grupo, 3).
+    expect(c).toContain('As fotos livres dão no máximo para 2 itens, e o pedido tem 5: pelo menos 3 itens vão com a foto nula e foto_a_produzir (o que fotografar).');
+    // Sem grupo (nulo ou ausente), o contexto é o de antes, letra por letra (a avaliação gravada não muda).
+    expect(contextoDoCalendario(pedido({ fotos: pedido().fotos.map((f) => ({ ...f, grupo: null })) }))).toBe(contextoDoCalendario(pedido()));
+    expect(contextoDoCalendario(pedido())).not.toContain('quase igual');
+    // A conferência: o Story de 11/12 com a F4, quatro dias depois do post com a F3, sai pela R4.
+    const r = calendarioDaResposta(BOA, p, base(p));
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.itens.map((i) => i.day)).not.toContain('2026-12-11');
+      expect(r.tirados).toEqual([{ indice: 3, motivos: ['R4: A mesma foto, ou uma quase igual, em menos de 21 dias'] }]);
+    }
+    const semGrupo = calendarioDaResposta(BOA, pedido(), base(pedido()));
+    expect(semGrupo.ok && semGrupo.tirados).toEqual([]);
+    // A troca: outro item do plano com uma quase igual de fora da lista (o mesmo grupo) prende a F3 e a F4, não a F2.
+    const troca = pedidoDaTroca(p, { day: '2026-12-11', time: '18:00', format: 'foto', idea: 'O trio de novo.' }, [
+      { day: '2026-12-09', time: '19:00', format: 'foto', photoId: '019a0000-0000-7000-8000-0000000000f9', photoGroup: F3 },
+    ]);
+    expect(troca.fotos.find((f) => f.ref === 'F3')!.ultimoUso).toBe('2026-12-09');
+    expect(troca.fotos.find((f) => f.ref === 'F4')!.ultimoUso).toBe('2026-12-09');
+    expect(troca.fotos.find((f) => f.ref === 'F2')!.ultimoUso).toBeNull();
+    // Sem o grupo, a foto de outro item que não está na lista não prende nenhuma.
+    const trocaSemGrupo = pedidoDaTroca(pedido(), { day: '2026-12-11', time: '18:00', format: 'foto', idea: 'O trio de novo.' }, [
+      { day: '2026-12-09', time: '19:00', format: 'foto', photoId: '019a0000-0000-7000-8000-0000000000f9' },
+    ]);
+    expect(trocaSemGrupo.fotos.map((f) => f.ultimoUso)).toEqual(pedido().fotos.map((f) => f.ultimoUso));
+  });
+
   it('sem raio-x, sem o Regem, sem datas e sem Fotos, o contexto diz o que fazer', () => {
     const c = contextoDoCalendario(pedido({ raioX: null, produtos: null, vendasPorHora: null, datas: [], fotos: [] }));
     expect(c).toContain('a conta ainda tem poucos posts com números');

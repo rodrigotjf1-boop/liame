@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 import { Icone, type NomeIcone } from '@/components/ui/icone';
+import { CONFERINDO_A_FOTO } from './biblioteca-textos';
 import { AVISO_DE_NITIDEZ, AVISO_DEITADO, CONFERINDO_O_VIDEO, type Fase, FALHA_DE_CONEXAO, RECUSA, type Recusa, terminou, tituloDoEnvio } from './textos';
 
 // A lista do envio (P20): cada arquivo com a barra e o que aconteceu com ele (entrou; entrou com aviso; não entrou,
@@ -20,6 +21,12 @@ export type ItemDoEnvio = {
   video?: boolean;
   /** No vídeo que entrou: "Entrou: 18 segundos, em pé." (com a duração que o servidor leu). */
   texto?: string;
+  /**
+   * A biblioteca por código (PC3, parte 1; P48, estado 23): a foto que entrou e ainda está sendo conferida (a luz, a
+   * nitidez e a quase igual, no worker); o texto final chega com a análise.
+   */
+  fotoId?: string;
+  conferindo?: boolean;
 };
 
 type Props = {
@@ -27,6 +34,8 @@ type Props = {
   tituloRef: RefObject<HTMLHeadingElement | null>;
   aoTentarDeNovo: (id: string) => void;
   aoFechar: () => void;
+  /** A linha embaixo do título: o que é conferido depois de a foto entrar (com a biblioteca por código ligada). */
+  subtitulo?: string | null;
 };
 
 function Situacao({ tipo, icone, texto }: { tipo?: 'perigo' | 'aviso' | 'ok'; icone?: NomeIcone; texto: string }) {
@@ -65,7 +74,8 @@ function Linha({ item, aoTentarDeNovo }: { item: ItemDoEnvio; aoTentarDeNovo: (i
     );
   else if (item.fase === 'recusada') meio = <Situacao tipo="perigo" icone="ban" texto={RECUSA[item.recusa ?? (item.video ? 'nao_abre_video' : 'nao_abre')]} />;
   else if (item.fase === 'falhou') meio = <Situacao tipo="perigo" icone="alert-circle" texto={item.falha ?? FALHA_DE_CONEXAO} />;
-  else if (item.fase === 'aviso') meio = <Situacao tipo="aviso" icone="alert" texto={item.video ? AVISO_DEITADO : AVISO_DE_NITIDEZ} />;
+  else if (item.conferindo) meio = <Situacao icone="clock" texto={CONFERINDO_A_FOTO} />;
+  else if (item.fase === 'aviso') meio = <Situacao tipo="aviso" icone="alert" texto={item.texto ?? (item.video ? AVISO_DEITADO : AVISO_DE_NITIDEZ)} />;
   else meio = <Situacao tipo="ok" icone="check-circle" texto={item.texto ?? 'Entrou.'} />;
   return (
     <li className="ft-fila-item">
@@ -87,18 +97,21 @@ function Linha({ item, aoTentarDeNovo }: { item: ItemDoEnvio; aoTentarDeNovo: (i
   );
 }
 
-export function FilaDoEnvio({ itens, tituloRef, aoTentarDeNovo, aoFechar }: Props) {
+export function FilaDoEnvio({ itens, tituloRef, aoTentarDeNovo, aoFechar, subtitulo = null }: Props) {
   if (!itens.length) return null;
   const fases = itens.map((i) => i.fase);
   return (
     <section className="ft-fila" aria-labelledby="ft-fila-t">
       <div className="ft-fila-cab">
-        <h2 id="ft-fila-t" tabIndex={-1} ref={tituloRef}>
-          {tituloDoEnvio(
-            fases,
-            itens.map((i) => Boolean(i.video)),
-          )}
-        </h2>
+        <div>
+          <h2 id="ft-fila-t" tabIndex={-1} ref={tituloRef}>
+            {tituloDoEnvio(
+              fases,
+              itens.map((i) => Boolean(i.video)),
+            )}
+          </h2>
+          {subtitulo && <p className="card-sub">{subtitulo}</p>}
+        </div>
         {fases.every(terminou) && (
           <button className="btn btn--sm btn--ghost" type="button" data-ft-limpar onClick={aoFechar}>
             Fechar a lista

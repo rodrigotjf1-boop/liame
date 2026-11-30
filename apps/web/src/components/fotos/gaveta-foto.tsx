@@ -6,6 +6,7 @@ import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
 import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
+import { BibliotecaDaFoto } from './biblioteca-da-foto';
 import { resumoDaEdicao } from './edicao';
 import { TelaDoVideo } from './tela-do-video';
 import { type CorteDoDetalhe, tempoTxt } from './video-montado/momentos';
@@ -51,13 +52,40 @@ type Props = {
   momentos?: { videos: number; cortes: CorteDoDetalhe[] } | null;
   /** "Editar foto" pelo DMS Graph (F4): nulo sem a ligação, sem a permissão, no vídeo e na foto já editada. */
   aoEditar?: (() => void) | null;
+  /**
+   * A biblioteca por código (PC3, parte 1; P48, estado 20): hoje no fuso da loja, o nome da outra foto, "Ver a outra" e o
+   * que fazer com a correção. Nulo com a função desligada (a foto vem sem `quality`).
+   */
+  biblioteca?: {
+    hoje: string;
+    nomeDa: (id: string) => string;
+    aoVerOutra: (id: string) => void;
+    aoCorrigido: (foto: BrandPhoto, aviso: string, outrasMudaram: boolean) => void;
+  } | null;
 };
 
-export function GavetaFoto({ foto, produtos, podeMudar, apagando, agora, reserva, aoSalvar, aoPedirApagar, aoMudarLa, aoProdutosMudarem, aoFalharImagem, aoFechar, momentos = null, aoEditar = null }: Props) {
+export function GavetaFoto({
+  foto,
+  produtos,
+  podeMudar,
+  apagando,
+  agora,
+  reserva,
+  aoSalvar,
+  aoPedirApagar,
+  aoMudarLa,
+  aoProdutosMudarem,
+  aoFalharImagem,
+  aoFechar,
+  momentos = null,
+  aoEditar = null,
+  biblioteca = null,
+}: Props) {
   const ids = useId();
   const campo = useRef<HTMLSelectElement>(null);
   const fecharBt = useRef<HTMLButtonElement>(null);
   const corpo = useRef<HTMLDivElement>(null);
+  const titulo = useRef<HTMLHeadingElement>(null);
   const { ref, fechar, devolverFoco } = useDialogo({ focoInicial: podeMudar ? campo : fecharBt, reserva });
   const [produto, setProduto] = useState(foto.product ?? '');
   const [descricao, setDescricao] = useState(foto.description);
@@ -130,7 +158,9 @@ export function GavetaFoto({ foto, produtos, podeMudar, apagando, agora, reserva
         <div className="dialogo-cab">
           <div className="dlg-titulo">
             <p className="rotulo-marca">{video ? 'Vídeo' : 'Foto'}</p>
-            <h2 id={`${ids}-t`}>{nome}</h2>
+            <h2 id={`${ids}-t`} ref={titulo} tabIndex={-1}>
+              {nome}
+            </h2>
           </div>
           <button className="btn btn--icon btn--ghost" type="button" ref={fecharBt} onClick={fechar} aria-label="Fechar" disabled={enviando}>
             <Icone nome="x" />
@@ -147,6 +177,21 @@ export function GavetaFoto({ foto, produtos, podeMudar, apagando, agora, reserva
             <TelaDoVideo foto={foto} aoFalhar={aoFalharImagem} />
           ) : (
             <img className="ft-ver" src={foto.url} alt={foto.description || `Foto do produto: ${nome}`} referrerPolicy="no-referrer" onError={aoFalharImagem} />
+          )}
+          {biblioteca && foto.quality && (
+            <BibliotecaDaFoto
+              parte="avisos"
+              foto={foto}
+              hoje={biblioteca.hoje}
+              agora={agora}
+              focoDepois={titulo}
+              nomeDa={biblioteca.nomeDa}
+              podeCorrigir={podeMudar}
+              ocupada={enviando}
+              aoVerOutra={biblioteca.aoVerOutra}
+              aoCorrigido={biblioteca.aoCorrigido}
+              aoMudarLa={aoMudarLa}
+            />
           )}
           {foto.edited && (
             <p className="ft-nota">
@@ -197,7 +242,8 @@ export function GavetaFoto({ foto, produtos, podeMudar, apagando, agora, reserva
               <span>{recorte}</span>
             </p>
           )}
-          {foto.narrow_for_instagram && (
+          {/* Com a biblioteca por código, o aviso de pequena fica nos avisos dela (com "A foto está boa"). */}
+          {foto.narrow_for_instagram && !(biblioteca && foto.quality) && (
             <p className="ft-nota ft-nota--aviso">
               <Icone nome="alert" pequeno />
               <span>{NOTA_DE_NITIDEZ}</span>
@@ -277,6 +323,21 @@ export function GavetaFoto({ foto, produtos, podeMudar, apagando, agora, reserva
               </div>
             ))}
           </dl>
+          {biblioteca && foto.quality && (
+            <BibliotecaDaFoto
+              parte="uso"
+              foto={foto}
+              hoje={biblioteca.hoje}
+              agora={agora}
+              focoDepois={titulo}
+              nomeDa={biblioteca.nomeDa}
+              podeCorrigir={podeMudar}
+              ocupada={enviando}
+              aoVerOutra={biblioteca.aoVerOutra}
+              aoCorrigido={biblioteca.aoCorrigido}
+              aoMudarLa={aoMudarLa}
+            />
+          )}
         </div>
         <div className="dialogo-acoes">
           {podeMudar ? (

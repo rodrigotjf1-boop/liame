@@ -42,7 +42,9 @@ import { marcaDoCriativo } from '../criativo/base.js';
 import { DATABASE } from '../database/database.module.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
+import { fotosDoGrupo, grupoDaFoto, postDoGrupo } from '../fotos/biblioteca.js';
 import { FLAG_VIDEOS } from '../fotos/fotos.service.js';
+import { umaPorGrupo } from '../fotos/qualidade.js';
 import { destinoDoPost } from '../posts/link-do-post.js';
 import { type CanalDoPost, PROVEDOR_DO_CANAL } from '../posts/post-plano.js';
 import { PostsService } from '../posts/posts.service.js';
@@ -578,26 +580,27 @@ export class PecasDaSemanaService {
   /**
    * As mídias de Fotos do tipo pedido, prontas, que a R4 deixa usar no dia do item: nenhuma saiu (ou está para sair) num
    * post da marca a menos de 21 dias, como a foto ou como um item do carrossel, nem está no calendário para outro item a
-   * menos de 21 dias. As mais novas primeiro.
+   * menos de 21 dias. As quase iguais do mesmo grupo contam como a mesma foto (PC3, parte 1; D-PC-37). As mais novas
+   * primeiro, com o grupo de cada uma (o carrossel não leva duas do mesmo grupo).
    */
-  private async livres(tx: Tx, s: SemanaLida, item: Pick<ItemLido, 'id' | 'day'>, tipo: TipoDaMidia, fora: readonly string[], limite: number): Promise<MidiaLida[]> {
+  private async livres(tx: Tx, s: SemanaLida, item: Pick<ItemLido, 'id' | 'day'>, tipo: TipoDaMidia, fora: readonly string[], limite: number): Promise<Array<MidiaLida & { grupo: string | null }>> {
     return (
-      await tx.execute<MidiaLida>(sql`
-        select f.id, f.kind, f.product, f.description
+      await tx.execute<MidiaLida & { grupo: string | null }>(sql`
+        select f.id, f.kind, f.product, f.description, ${grupoDaFoto(sql`f.id`)} as grupo
           from liame.brand_photo f
          where f.tenant_id = ${s.alvo.tenantId} and f.brand_id = ${s.brandId} and f.status = 'pronta' and f.removed_at is null and f.kind = ${tipo}
            ${fora.length ? sql`and f.id not in ${fora}` : sql``}
            and not exists (
              select 1 from liame.social_post sp
               where sp.tenant_id = f.tenant_id and sp.brand_id = f.brand_id
-                and (sp.photo_id = f.id or exists (select 1 from liame.social_post_item si where si.post_id = sp.id and si.photo_id = f.id))
+                and ${postDoGrupo(sql`sp`, sql`f.id`)}
                 and sp.publish_at >= ((${item.day}::date - 20)::timestamp at time zone ${s.fuso})
                 and sp.publish_at < ((${item.day}::date + 21)::timestamp at time zone ${s.fuso})
                 and exists (select 1 from liame.social_post_channel c where c.post_id = sp.id and c.status in ('aguardando', 'publicando', 'publicado')))
            and not exists (
              select 1 from liame.content_plan_item o
               where o.plan_id = ${s.planId} and o.id <> ${item.id} and o.status = 'aprovado' and o.piece_status is distinct from 'fora'
-                and (o.photo_id = f.id or o.produced_photo_id = f.id)
+                and (o.photo_id in ${fotosDoGrupo(sql`f.id`)} or o.produced_photo_id in ${fotosDoGrupo(sql`f.id`)})
                 and o.day between ${item.day}::date - 20 and ${item.day}::date + 20)
          order by f.created_at desc, f.id desc
          limit ${limite}`)
@@ -642,7 +645,16 @@ export class PecasDaSemanaService {
         if (g.formato === 'story') body = { brand_id: s.brandId, format: 'story', photo_id: g.midia.id, publish_at: g.publicarEm, channels: canais };
         else if (g.formato === 'reels') body = { brand_id: s.brandId, photo_id: g.midia.id, publish_at: g.publicarEm, channels: canais };
         else {
-          const extras = g.formato === 'carrossel' ? (await this.livres(tx, s, item, 'foto_produto', [g.midia.id], 100)).filter((f) => mesmoProduto(g.midia.product, f.product)) : [];
+          // O carrossel não leva duas quase iguais (PC3, parte 1; D-PC-37): nenhuma do grupo da foto do item, uma de cada grupo.
+          const grupoDaMidia =
+            g.formato === 'carrossel' ? ((await tx.execute<{ grupo: string | null }>(sql`select ${grupoDaFoto(sql`${g.midia.id}::uuid`)} as grupo`)).rows[0]?.grupo ?? null) : null;
+          const extras =
+            g.formato === 'carrossel'
+              ? umaPorGrupo(
+                  (await this.livres(tx, s, item, 'foto_produto', [g.midia.id], 100)).filter((f) => mesmoProduto(g.midia.product, f.product)),
+                  grupoDaMidia ? [grupoDaMidia] : [],
+                )
+              : [];
           if (g.formato === 'carrossel' && extras.length + 1 >= FOTOS_NO_CARROSSEL_DA_PECA.min) {
             const fotos = [g.midia, ...extras.slice(0, FOTOS_NO_CARROSSEL_DA_PECA.max - 1)];
             body = { brand_id: s.brandId, items: fotos.map((f) => ({ photo_id: f.id })), publish_at: g.publicarEm, channels: canais };

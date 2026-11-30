@@ -11,6 +11,17 @@ import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import { useSessao } from '@/lib/sessao';
 import { AbaDoInstagram } from './aba-do-instagram';
+import {
+  CONFERENCIA_DEMOROU,
+  contagensDaBiblioteca,
+  daBiblioteca,
+  ESPERA_DA_CONFERENCIA_MS,
+  type FiltroDaBiblioteca,
+  nomeDaFoto,
+  ROTULOS_DO_FILTRO,
+  SUBTITULO_DO_ENVIO,
+  textoDoEnvioAnalisado,
+} from './biblioteca-textos';
 import { CartaoFoto } from './cartao-foto';
 import { DialogoApagarFoto } from './dialogo-apagar-foto';
 import { type AbaDasFotos, ROTULOS_DAS_ABAS } from './do-seu-instagram';
@@ -90,6 +101,8 @@ export function FotosTela() {
   const [tentativa, setTentativa] = useState(0);
   const [filtro, setFiltro] = useState('todas');
   const [tipo, setTipo] = useState<TipoNaGrade>('tudo');
+  // A biblioteca por código (PC3, parte 1; P48, estado 19): o filtro dos avisos e do descanso.
+  const [situacao, setSituacao] = useState<FiltroDaBiblioteca>('todas');
   const [aba, setAba] = useState<AbaDasFotos>('enviados');
   const [publicacao, setPublicacao] = useState<InstagramMedia | null>(null);
   const [fila, setFila] = useState<ItemDoEnvio[]>([]);
@@ -150,6 +163,7 @@ export function FotosTela() {
     setApagar(null);
     setFiltro('todas');
     setTipo('tudo');
+    setSituacao('todas');
     disparar(
       chamar(() => api.GET('/v1/brand-photos', { params: { query: { brand_id: marca } } })).then((r) => {
         if (id !== seq.current) return;
@@ -277,6 +291,43 @@ export function FotosTela() {
   }, []);
   const mudarItem = useCallback((id: string, campos: Partial<ItemDoEnvio>) => mudarFila((l) => l.map((i) => (i.id === id ? { ...i, ...campos } : i))), [mudarFila]);
 
+  // A conferência da foto que acabou de entrar (PC3, parte 1; P48, estado 23): enquanto alguma foto do envio está sendo
+  // conferida (a luz, a nitidez e a quase igual, no worker, que olha a fila de 15 em 15 segundos), a lista é lida de novo a
+  // cada 5 segundos, até 3 minutos; cada leitura que traz a análise pronta muda a linha da foto na lista do envio. A falha
+  // passageira do worker (o armazenamento que não respondeu) segue "analisando" e tenta de novo em 1 hora (V135): passados
+  // os 3 minutos, a lista para de esperar e diz que o resultado aparece na grade; a que falhou de vez diz que não deu.
+  const conferenciaDesde = useRef(0);
+  const conferindo = fila.some((i) => i.conferindo);
+  useEffect(() => {
+    if (!conferindo) return;
+    const t = setInterval(() => {
+      if (Date.now() - conferenciaDesde.current > ESPERA_DA_CONFERENCIA_MS) {
+        mudarFila((l) => l.map((i) => (i.conferindo ? { ...i, conferindo: false, texto: i.fase === 'aviso' ? undefined : CONFERENCIA_DEMOROU } : i)));
+        return;
+      }
+      disparar(reler());
+    }, 5000);
+    return () => clearInterval(t);
+  }, [conferindo, reler, mudarFila]);
+  useEffect(() => {
+    if (carga.tipo !== 'ok' || !filaRef.current.some((i) => i.conferindo)) return;
+    const lista = carga.dados.items;
+    const ditos: string[] = [];
+    mudarFila((l) =>
+      l.map((i) => {
+        if (!i.conferindo || !i.fotoId) return i;
+        const f = lista.find((x) => x.id === i.fotoId);
+        // A foto saiu da lista (apagada no meio): não há mais o que conferir.
+        if (!f) return { ...i, conferindo: false };
+        const t = textoDoEnvioAnalisado(f, (outra) => nomeDaFoto(lista.find((x) => x.id === outra)));
+        if (!t) return i;
+        ditos.push(`${i.nome}: ${t.texto}`);
+        return { ...i, conferindo: false, fase: t.fase, texto: t.texto };
+      }),
+    );
+    if (ditos.length) setAnuncio(ditos.join(' '));
+  }, [carga, mudarFila]);
+
   const entrou = useCallback((foto: BrandPhoto) => {
     setCarga((c) => (c.tipo === 'ok' && c.dados.brand_id === foto.brand_id ? { ...c, dados: { ...c.dados, items: [foto, ...c.dados.items.filter((f) => f.id !== foto.id)] } } : c));
   }, []);
@@ -366,7 +417,10 @@ export function FotosTela() {
       const r = await enviarFoto(destino, guardado.arquivo, (pct) => mudarItem(id, pct >= 100 ? { fase: 'conferindo', pct: 100 } : { fase: 'enviando', pct }));
       if (r.ok) {
         arquivos.current.delete(id);
-        mudarItem(id, { fase: r.data.narrow_for_instagram ? 'aviso' : 'ok', pct: 100 });
+        // Com a biblioteca por código (PC3, parte 1), a foto entra "analisando": a lista do envio espera a conferência.
+        const conferir = r.data.quality?.status === 'analisando';
+        if (conferir) conferenciaDesde.current = Date.now();
+        mudarItem(id, { fase: r.data.narrow_for_instagram ? 'aviso' : 'ok', pct: 100, fotoId: r.data.id, conferindo: conferir });
         entrou(r.data);
         return;
       }
@@ -516,7 +570,11 @@ export function FotosTela() {
   const nomeDaMarca = marcas?.find((m) => m.id === marca)?.name ?? 'sua marca';
   const lista = grupos(fotos, dados?.products ?? []);
   const filtroValido = filtro === 'todas' || lista.includes(filtro) ? filtro : 'todas';
-  const vistas = doTipo(visiveis(fotos, filtroValido), tipo);
+  // A biblioteca por código (PC3, parte 1): hoje no fuso da loja, com a função ligada; o filtro dos avisos e do descanso.
+  const hoje = dados?.quality_enabled ? (dados.today ?? null) : null;
+  const naGrade = (f: string, t: TipoNaGrade, s: FiltroDaBiblioteca) => daBiblioteca(doTipo(visiveis(fotos, f), t), hoje ? s : 'todas', hoje ?? '');
+  const vistas = naGrade(filtroValido, tipo, situacao);
+  const daSituacao = contagensDaBiblioteca(fotos, hoje ?? '');
   const c = contagens(fotos);
   // O filtro por tipo (P37): com a função de vídeo ligada, ou com vídeo na lista (a função desligada depois).
   const comVideos = Boolean(dados?.videos_enabled) || fotos.some(ehVideo);
@@ -617,7 +675,7 @@ export function FotosTela() {
         {!dados.can_manage && (
           <Faixa icone={<Icone nome="lock" />} titulo="Você vê as fotos, mas só o Dono, o Administrador e o Gestor enviam e apagam" texto="Se faltar a foto de um produto, peça a um deles." />
         )}
-        <FilaDoEnvio itens={fila} tituloRef={tituloDaFila} aoTentarDeNovo={tentarDeNovo} aoFechar={fecharFila} />
+        <FilaDoEnvio itens={fila} tituloRef={tituloDaFila} aoTentarDeNovo={tentarDeNovo} aoFechar={fecharFila} subtitulo={hoje ? SUBTITULO_DO_ENVIO : null} />
         {ultimaFalha && (
           <Faixa
             tipo="perigo"
@@ -665,7 +723,7 @@ export function FotosTela() {
                     disabled={t !== 'tudo' && doTipo(fotos, t).length === 0}
                     onClick={() => {
                       setTipo(t);
-                      setAnuncio(quantosNaGrade(doTipo(visiveis(fotos, filtroValido), t)));
+                      setAnuncio(quantosNaGrade(naGrade(filtroValido, t, situacao)));
                     }}
                   >
                     {rotulo}
@@ -683,10 +741,30 @@ export function FotosTela() {
                     aria-pressed={filtroValido === v}
                     onClick={() => {
                       setFiltro(v);
-                      setAnuncio(quantosNaGrade(doTipo(visiveis(fotos, v), tipo)));
+                      setAnuncio(quantosNaGrade(naGrade(v, tipo, situacao)));
                     }}
                   >
                     {rotulo} <span className="num">{c.get(v) ?? 0}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {/* Os avisos e o descanso (PC3, parte 1; P48, estado 19), com a biblioteca por código ligada. */}
+            {hoje && (
+              <div className="filtros ft-situacao" role="group" aria-label="Filtrar pelos avisos e pelo descanso">
+                {ROTULOS_DO_FILTRO.map(([v, rotulo]) => (
+                  <button
+                    key={v}
+                    className="chip"
+                    type="button"
+                    data-ft-situacao={v}
+                    aria-pressed={situacao === v}
+                    onClick={() => {
+                      setSituacao(v);
+                      setAnuncio(quantosNaGrade(naGrade(filtroValido, tipo, v)));
+                    }}
+                  >
+                    {rotulo} <span className="num">{daSituacao[v]}</span>
                   </button>
                 ))}
               </div>
@@ -698,13 +776,41 @@ export function FotosTela() {
               {/* Os vídeos sendo montados, antes das fotos (com o filtro de produto em "Todas" e o de tipo sem "Fotos"). */}
               {filtroValido === 'todas' &&
                 tipo !== 'fotos' &&
+                (!hoje || situacao === 'todas') &&
                 emCurso.map((m) => (
                   <CartaoDaMontagem key={`vm-${m.id}`} montagem={m} capa={fotos.find((f) => f.id === m.media_ids[0]) ?? null} aoAbrir={() => setMontar({ pedido: m })} />
                 ))}
               {vistas.map((f) => (
-                <CartaoFoto key={f.id} foto={f} agora={agora} aberta={aberta === f.id} aoAbrir={() => abrir(f.id)} aoFalhar={relerPorEndereco} />
+                <CartaoFoto key={f.id} foto={f} agora={agora} aberta={aberta === f.id} aoAbrir={() => abrir(f.id)} aoFalhar={relerPorEndereco} hoje={hoje} />
               ))}
             </ul>
+            {/* Os filtros juntos podem não deixar nenhuma (P48: "Nenhuma foto com estes filtros"). */}
+            {!vistas.length && !(filtroValido === 'todas' && tipo !== 'fotos' && (!hoje || situacao === 'todas') && emCurso.length) && (
+              <Estado
+                icone="search"
+                titulo="Nenhuma foto com estes filtros"
+                compacto
+                acao={
+                  <button
+                    className="btn btn--sm"
+                    type="button"
+                    data-ft-limpar-filtros
+                    onClick={() => {
+                      // O botão some com a grade de volta: o foco vai ao título da tela (V82).
+                      focar.current = { tipo: 'titulo' };
+                      setFiltro('todas');
+                      setTipo('tudo');
+                      setSituacao('todas');
+                      setAnuncio(quantosNaGrade(fotos));
+                    }}
+                  >
+                    Limpar os filtros
+                  </button>
+                }
+              >
+                Tire um filtro para ver mais fotos.
+              </Estado>
+            )}
           </>
         )}
       </>
@@ -846,6 +952,23 @@ export function FotosTela() {
               ? () => {
                   setEditando(fotoAberta.id);
                   setAberta(null);
+                }
+              : null
+          }
+          biblioteca={
+            hoje
+              ? {
+                  hoje,
+                  nomeDa: (id) => nomeDaFoto(fotos.find((f) => f.id === id)),
+                  aoVerOutra: (id) => {
+                    if (fotos.some((f) => f.id === id)) abrir(id);
+                    else avisar('A outra foto não está na lista de agora.', { tipo: 'perigo' });
+                  },
+                  aoCorrigido: (nova, aviso, outrasMudaram) => {
+                    setCarga((cg) => (cg.tipo === 'ok' ? { ...cg, dados: { ...cg.dados, items: cg.dados.items.map((f) => (f.id === nova.id ? nova : f)) } } : cg));
+                    if (outrasMudaram) disparar(reler());
+                    if (aviso) avisar(aviso);
+                  },
                 }
               : null
           }
