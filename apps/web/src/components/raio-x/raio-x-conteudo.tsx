@@ -1,24 +1,26 @@
 'use client';
 
-import type { ContentInstagramXrayResponse, VisualIdentityResponse } from '@liame/contracts';
+import type { ContentInstagramXrayResponse, ContentStyleResponse, VisualIdentityResponse } from '@liame/contracts';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Estado } from '@/components/ui/estado';
 import { Faixa } from '@/components/ui/faixa';
 import { Icone } from '@/components/ui/icone';
+import { EstiloComIa } from './estilo-com-ia';
+import type { CargaDoEstilo } from './estilo-textos';
 import { type CargaDaIdentidade, IdentidadeVisual } from './identidade-visual';
 import { type CargaDasImagens, ImagensDoRaioX } from './imagens-do-raio-x';
 import { NumerosDaConta } from './numeros-da-conta';
 import { type CargaDosProdutos, ProdutosParaOConteudo } from './produtos-para-o-conteudo';
 import { proximaLeitura, quandoFoiLido } from './textos';
 
-// O corpo da página Minha marca › Raio-x do Instagram (P48; PC1, parte 3, e PC2, parte 3), já com as respostas: a situação
-// da função e da conta (desligada, sem Instagram, duas contas), as faixas da leitura (falhou, sem a permissão de ler a
-// lista, sem a dos números), "Os números da conta", "As imagens" e a identidade visual (PC2) e, no fim, "Os produtos para
-// o conteúdo" (D-PC-35). Quem não conecta contas vê tudo, sem os botões que levam a Contas conectadas; quem não muda
-// Minha marca vê a identidade sem os botões. Fica de fora a descrição do estilo com IA (P48, estados 8 a 10).
+// O corpo da página Minha marca › Raio-x do Instagram (P48; PC1, parte 3, e PC2, partes 3 e 4), já com as respostas: a
+// situação da função e da conta (desligada, sem Instagram, duas contas), as faixas da leitura (falhou, sem a permissão de
+// ler a lista, sem a dos números), "Os números da conta", "As imagens", o estilo das fotos com IA (PC2, parte 4) e a
+// identidade visual (PC2) e, no fim, "Os produtos para o conteúdo" (D-PC-35). Quem não conecta contas vê tudo, sem os
+// botões que levam a Contas conectadas; quem não muda Minha marca vê a identidade e o estilo sem os botões.
 
-/** As imagens e a identidade visual (PC2, parte 3): as leituras e os retornos que a tela dá a elas. */
+/** As imagens, o estilo com IA e a identidade visual (PC2, partes 3 e 4): as leituras e os retornos que a tela dá a elas. */
 export type ParteDasImagens = {
   brandId: string;
   imagens: CargaDasImagens;
@@ -28,6 +30,8 @@ export type ParteDasImagens = {
   aoMudarIdentidade: (r: VisualIdentityResponse) => void;
   aoRelerIdentidade: () => void;
   aoAvisar: (texto: string, tipo?: 'ok' | 'perigo') => void;
+  /** A descrição do estilo com IA (PC2, parte 4), quando a tela a leu, com o nome da marca para a frase. */
+  estilo?: { carga: CargaDoEstilo; nomeDaMarca: string; aoMudar: (r: ContentStyleResponse) => void; aoTentarDeNovo: () => void };
 };
 
 type Props = {
@@ -163,6 +167,17 @@ export function RaioXConteudo({ r, produtos, podeConectar, agora, aoTentarProdut
       {faixas}
       {numeros}
       {parte && disponivel && <ImagensDoRaioX carga={parte.imagens} agora={agora} aoTentarDeNovo={parte.aoTentarImagens} />}
+      {parte?.estilo && disponivel && (
+        <EstiloComIa
+          carga={parte.estilo.carga}
+          brandId={parte.brandId}
+          nomeDaMarca={parte.estilo.nomeDaMarca}
+          agora={agora}
+          aoMudar={parte.estilo.aoMudar}
+          aoTentarDeNovo={parte.estilo.aoTentarDeNovo}
+          aoAvisar={parte.aoAvisar}
+        />
+      )}
       {parte && (disponivel || identidadeComAlgo) && (
         <IdentidadeVisual
           carga={parte.identidade}

@@ -6,6 +6,7 @@ import { WORKFLOW_DA_REVISAO, WORKFLOW_DO_AVISO, WORKFLOW_DO_RELATORIO, WORKFLOW
 import { WORKFLOW_DO_REVISOR } from '../src/ai/revisor/prompt.js';
 import { WORKFLOW_DO_SOCIAL, WORKFLOW_DO_SOCIAL_COMENTARIO, WORKFLOW_DO_SOCIAL_COMENTARIO_TIPO, WORKFLOW_DO_SOCIAL_POST } from '../src/ai/social/prompt.js';
 import { WORKFLOW_DO_SOCIAL_CORTES } from '../src/ai/social/cortes.js';
+import { WORKFLOW_DO_ESTILO } from '../src/ai/social/estilo.js';
 import { WORKFLOW_DO_SOCIAL_VIDEO } from '../src/ai/social/video.js';
 import { WORKFLOW as WORKFLOW_DA_CONVERSA } from '../src/conversa/conversa.service.js';
 import { EQUIPE, MEMBROS } from '../src/equipe/membros.js';
@@ -66,12 +67,13 @@ describe('Sua equipe (A3, I13b)', () => {
     expect(EQUIPE.compliance).toMatchObject({ kind: 'regra', desligavel: false, fluxos: [WORKFLOW_DO_REVISOR] });
     expect(MEMBROS.filter((m) => EQUIPE[m].kind === 'ia')).toEqual(['lia', 'analista', 'estrategista', 'pesquisador', 'criativo', 'crm', 'social']);
     // O Social media (A6; P21): os fluxos são os das rotinas dele, as sugestões de resposta, os posts, os pedidos para
-    // os comentários (Z11, parte 2d-2), o tipo do comentário (parte 2d-4c), os textos do vídeo (Z15, parte 3b) e os cortes
-    // dos melhores momentos (Z16, parte 3; o custo soma todos), e a empresa pode desligar.
+    // os comentários (Z11, parte 2d-2), o tipo do comentário (parte 2d-4c), os textos do vídeo (Z15, parte 3b), os cortes
+    // dos melhores momentos (Z16, parte 3) e o estilo das miniaturas (PC2, parte 4; o custo soma todos), e a empresa pode
+    // desligar.
     expect(EQUIPE.social).toMatchObject({
       kind: 'ia',
       desligavel: true,
-      fluxos: [WORKFLOW_DO_SOCIAL, WORKFLOW_DO_SOCIAL_POST, WORKFLOW_DO_SOCIAL_COMENTARIO, WORKFLOW_DO_SOCIAL_COMENTARIO_TIPO, WORKFLOW_DO_SOCIAL_VIDEO, WORKFLOW_DO_SOCIAL_CORTES],
+      fluxos: [WORKFLOW_DO_SOCIAL, WORKFLOW_DO_SOCIAL_POST, WORKFLOW_DO_SOCIAL_COMENTARIO, WORKFLOW_DO_SOCIAL_COMENTARIO_TIPO, WORKFLOW_DO_SOCIAL_VIDEO, WORKFLOW_DO_SOCIAL_CORTES, WORKFLOW_DO_ESTILO],
     });
     // O Criativo (A4; P12): os fluxos são o que o worker das peças grava e os textos do Google (Y9, parte 4); a empresa
     // pode desligar.

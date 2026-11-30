@@ -7,11 +7,16 @@ import {
   ContentInstagramXrayResponse,
   ContentProductsQuery,
   ContentProductsResponse,
+  ContentStyleBrandRequest,
+  ContentStyleQuery,
+  ContentStyleResponse,
+  EnableContentStyleRequest,
   ProblemDetails,
 } from '@liame/contracts';
-import { Controller, Get, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiConflictResponse,
   ApiCookieAuth,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
@@ -20,10 +25,12 @@ import {
   ApiTags,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
+import { Auditar } from '../audit/auditar.js';
 import { Auth, Permissao } from '../auth/access.js';
 import type { AuthContext } from '../context/request-context.js';
 import { SemTransacao } from '../context/sem-transacao.js';
 import { ConteudoService } from './conteudo.service.js';
+import { EstiloDasMiniaturasService } from './estilo.service.js';
 
 // O plano de conteúdo (`docs/plano-conteudo.md`, aprovado pelo dono em 28/11/2026). A PC4 não tem tela nova: as rotas
 // alimentam o plano do Estrategista (PC5) e as telas dos protótipos P47 e P48. A função `plano_conteudo` nasce desligada.
@@ -32,7 +39,10 @@ import { ConteudoService } from './conteudo.service.js';
 @ApiCookieAuth('liame_sessao')
 @Controller()
 export class ConteudoController {
-  constructor(private readonly conteudo: ConteudoService) {}
+  constructor(
+    private readonly conteudo: ConteudoService,
+    private readonly estilo: EstiloDasMiniaturasService,
+  ) {}
 
   @Get('content/products')
   @Permissao('dossie.ver')
@@ -94,5 +104,73 @@ export class ConteudoController {
   @ApiNotFoundResponse({ standardSchema: ProblemDetails })
   imagensDoRaioX(@Auth() auth: AuthContext, @Query({ schema: ContentInstagramXrayImagesQuery }) query: ContentInstagramXrayImagesQuery): Promise<ContentInstagramXrayImagesResponse> {
     return this.conteudo.imagensDoRaioX(auth, query.brand_id);
+  }
+
+  @Get('content/instagram-xray/style')
+  @Permissao('dossie.ver')
+  @ApiOperation({
+    summary: 'A descrição do estilo da marca com IA',
+    description:
+      'A descrição do estilo da marca pelas miniaturas dos posts, com IA (plano de conteúdo, PC2, parte 4; seção 5.3; D-PC-7 e D-PC-33), desligada por padrão e com o preço ao lado: `enabled`, a situação da leitura (`situation`: `desligada`, `na_fila`, `lendo`, `pronta`, `nao_liberada` quando a leitura ainda não foi liberada pelo Liame, sem custo, `esperando` ou `falhou`, com o motivo em `reason`), quando o Liame olha de novo (`next_at`: a releitura dos 30 dias, a leitura pedida ou a próxima tentativa) e quando "Ler de novo" libera (`read_again_from`, uma vez por semana). O preço: o estimado de uma leitura, no máximo (`estimate`: o maior pedido possível, com as 30 miniaturas, pela tabela de preço do Liame, pelo modelo da rota ou, sem rota, pelo mais caro da tabela), o medido (`measured`: a média das leituras desta empresa em 90 dias) e o custo da última leitura desta marca (`last_reading`). A descrição pronta (`description`): o estilo das fotos (luz, enquadramento, close do produto, pessoas e ambiente), os temas com a frequência em palavras, o tom das legendas e o jeito da marca, cada item com os posts que o mostram, pelo endereço no Instagram (a imagem não é guardada). A IA não dá número: os números são os do raio-x. `can_edit`: o Dono e o Administrador ligam e desligam.',
+  })
+  @ApiOkResponse({ standardSchema: ContentStyleResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  estiloComIa(@Auth() auth: AuthContext, @Query({ schema: ContentStyleQuery }) query: ContentStyleQuery): Promise<ContentStyleResponse> {
+    return this.estilo.ver(auth, query.brand_id);
+  }
+
+  @Post('content/instagram-xray/style/enable')
+  @HttpCode(200)
+  @Permissao('dossie.editar')
+  @Auditar('conteudo.estilo_ligar', { recurso: 'instagram_style_description' })
+  @ApiOperation({
+    summary: 'Ligar a descrição do estilo com IA',
+    description:
+      'O Dono ou o Administrador liga a descrição na marca, depois de ver o preço (D-PC-33): a leitura das miniaturas vai para a fila agora, ou, se a última leitura pedida foi há menos de uma semana, quando a semana fecha. Sem a rota de modelo da tarefa, a leitura fica `nao_liberada`, sem custo, e sai sozinha quando o Liame a liberar. `seen_estimate_usd_micros` é o preço que a pessoa viu, guardado na auditoria com o que o servidor calcula. Já ligada, nada muda. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`.',
+  })
+  @ApiOkResponse({ standardSchema: ContentStyleResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  ligarEstilo(@Auth() auth: AuthContext, @Body({ schema: EnableContentStyleRequest }) body: EnableContentStyleRequest): Promise<ContentStyleResponse> {
+    return this.estilo.ligar(auth, body);
+  }
+
+  @Post('content/instagram-xray/style/disable')
+  @HttpCode(200)
+  @Permissao('dossie.editar')
+  @Auditar('conteudo.estilo_desligar', { recurso: 'instagram_style_description' })
+  @ApiOperation({
+    summary: 'Desligar a descrição do estilo com IA',
+    description:
+      'Desliga a descrição na marca (D-PC-33): a descrição e as miniaturas lidas saem, e a identidade proposta que trazia as observações da IA é refeita sem elas. O que já foi confirmado em Minha marca continua. Já desligada, nada muda.',
+  })
+  @ApiOkResponse({ standardSchema: ContentStyleResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  desligarEstilo(@Auth() auth: AuthContext, @Body({ schema: ContentStyleBrandRequest }) body: ContentStyleBrandRequest): Promise<ContentStyleResponse> {
+    return this.estilo.desligar(auth, body.brand_id);
+  }
+
+  @Post('content/instagram-xray/style/read-again')
+  @HttpCode(200)
+  @Permissao('dossie.editar')
+  @Auditar('conteudo.estilo_ler_de_novo', { recurso: 'instagram_style_description' })
+  @ApiOperation({
+    summary: 'Ler as miniaturas de novo',
+    description:
+      '"Ler de novo" (D-PC-33): põe a leitura na fila agora, com a descrição pronta ou depois de uma leitura que falhou, uma vez por semana, contada da última leitura pedida (ao ligar ou aqui). Antes do prazo, 409 `ler-de-novo-depois`, com a data em que libera; com a leitura já a caminho, 409 `leitura-em-andamento`; desligada, 409 `descricao-desligada`; com a função `plano_conteudo` desligada, 409 `funcao-desligada`.',
+  })
+  @ApiOkResponse({ standardSchema: ContentStyleResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  lerEstiloDeNovo(@Auth() auth: AuthContext, @Body({ schema: ContentStyleBrandRequest }) body: ContentStyleBrandRequest): Promise<ContentStyleResponse> {
+    return this.estilo.lerDeNovo(auth, body.brand_id);
   }
 }

@@ -4,6 +4,7 @@ import { ExplicarService } from '../../src/ai/explicar/explicar.service.js';
 import { CambioService } from '../../src/worker/cambio.service.js';
 import { EstrategistaAgenda } from '../../src/worker/estrategista-agenda.js';
 import { EstrategistaLoop } from '../../src/worker/estrategista-loop.js';
+import { EstiloDasMiniaturasRotina } from '../../src/worker/estilo-das-miniaturas.service.js';
 import { EstrategistaService } from '../../src/worker/estrategista.service.js';
 import { ImagensDoRaioXService } from '../../src/worker/imagens-do-raio-x.service.js';
 import { PesquisaLoop } from '../../src/worker/pesquisa-loop.js';
@@ -41,6 +42,8 @@ describe.skipIf(!hasDb)('módulo do worker: todas as dependências se resolvem',
       expect(modulo.get(QueueService)).toBeInstanceOf(QueueService);
       // O raio-x das imagens (PC2, parte 1): a rotina e o que ela usa (a função e o banco).
       expect(modulo.get(ImagensDoRaioXService)).toBeInstanceOf(ImagensDoRaioXService);
+      // O estilo das miniaturas com IA (PC2, parte 4): a rotina e o que ela usa (a função, o banco e o gateway).
+      expect(modulo.get(EstiloDasMiniaturasRotina)).toBeInstanceOf(EstiloDasMiniaturasRotina);
     } finally {
       await modulo.close();
     }

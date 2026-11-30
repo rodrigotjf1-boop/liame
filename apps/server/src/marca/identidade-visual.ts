@@ -58,8 +58,21 @@ export function mesmaIdentidade(a: VisualIdentity, b: VisualIdentity): boolean {
   );
 }
 
-/** A proposta do raio-x das imagens como identidade: as cores de cada papel e os modelos da marca, com o nome de começo. */
-export function propostaDoRaioX(identidade: NonNullable<ContentImagesXray['identity']>, modelos: readonly ContentImageTemplate[]): VisualIdentity {
+/**
+ * A mesma proposta, contando as observações quando a proposta as traz (a descrição do estilo com IA, PC2, parte 4): a
+ * proposta sem observações (a do código) compara como `mesmaProposta`, e a que traz as da IA só é a mesma com as mesmas
+ * observações. Assim a descrição nova (a releitura dos 30 dias) volta como proposta mesmo com as cores já confirmadas, e
+ * as observações que a pessoa escreveu sozinha não fazem a proposta do código voltar.
+ */
+export function mesmaPropostaComObservacoes(proposta: VisualIdentity, outra: VisualIdentity): boolean {
+  return mesmaProposta(proposta, outra) && (proposta.notes === '' || comparavel(proposta.notes) === comparavel(outra.notes));
+}
+
+/**
+ * A proposta do raio-x das imagens como identidade: as cores de cada papel e os modelos da marca, com o nome de começo, e
+ * as observações de estilo que a descrição com IA escreveu (PC2, parte 4; vazias sem ela: o código não escreve observação).
+ */
+export function propostaDoRaioX(identidade: NonNullable<ContentImagesXray['identity']>, modelos: readonly ContentImageTemplate[], observacoes = ''): VisualIdentity {
   return {
     colors: { background: identidade.roles.background.hex, text: identidade.roles.text.hex, highlight: identidade.roles.highlight.hex, band: identidade.roles.band.hex },
     templates: modelosDaIdentidade(modelos).map((m) => ({
@@ -68,19 +81,24 @@ export function propostaDoRaioX(identidade: NonNullable<ContentImagesXray['ident
       text_place: m.text_place,
       with_price: precoNaMaioria(m.with_price, m.posts),
     })),
-    notes: '',
+    notes: cortar(observacoes.trim(), VISUAL_IDENTITY_LIMITS.notes),
   };
 }
 
+/** De onde vieram as observações da proposta (a descrição com IA): o texto, o dia e quantas miniaturas, para o porquê do item. */
+export type EstiloDaProposta = { notas: string; descritaEm: string | null; miniaturas: number };
+
 /**
  * Os itens da sugestão (o que a tela mostra de onde veio cada coisa e o que fica na história): as quatro cores, nas
- * posições 0 a 3, e um por modelo, na ordem da proposta. Com a identidade confirmada, a cor diferente vira "trocar" (com
- * a confirmada em `before`); a igual, e tudo sem confirmação, "incluir".
+ * posições 0 a 3, um por modelo, na ordem da proposta, e, com a descrição com IA, as observações no fim. Com a identidade
+ * confirmada, a cor (ou as observações) diferente vira "trocar" (com a confirmada em `before`); a igual, e tudo sem
+ * confirmação, "incluir".
  */
 export function itensDaProposta(
   identidade: NonNullable<ContentImagesXray['identity']>,
   modelos: readonly ContentImageTemplate[],
   confirmada: VisualIdentity | null,
+  estilo: EstiloDaProposta | null = null,
 ): BrandDossierSuggestionItem[] {
   const cores = PAPEIS.map((p): BrandDossierSuggestionItem => {
     const papel = identidade.roles[p];
@@ -102,14 +120,30 @@ export function itensDaProposta(
       why: cortar(`${m.posts} posts parecidos nas imagens. ${m.note}`.trim(), 240),
     }),
   );
-  return [...cores, ...daMarca];
+  // As observações da descrição com IA, no fim (só quando ela existe): "trocar" quando a confirmada tem outras.
+  const notas = estilo?.notas.trim() ? cortar(estilo.notas.trim(), VISUAL_IDENTITY_LIMITS.notes) : '';
+  if (!estilo || !notas) return [...cores, ...daMarca];
+  const quando = estilo.descritaEm ? ` de ${diaDe(estilo.descritaEm)}` : '';
+  const why = cortar(`a descrição do estilo pela IA${quando}, a partir de ${estilo.miniaturas} miniaturas dos posts; os números são os do raio-x`, 240);
+  const text = cortar(`Observações de estilo: ${notas}`, 160);
+  const antes = confirmada?.notes.trim() ?? '';
+  const observacoes: BrandDossierSuggestionItem =
+    antes && comparavel(antes) !== comparavel(notas) ? { op: 'trocar', text, before: cortar(`Observações de estilo: ${antes}`, 160), why } : { op: 'incluir', text, before: null, why };
+  return [...cores, ...daMarca, observacoes];
 }
 
-/** As posições dos itens da proposta que a pessoa manteve (a cor igual; o modelo que continua, mesmo com outro nome). */
+/** O dia (DD/MM/AAAA) de um instante, em UTC: o porquê do item fala do dia, não da hora. */
+const diaDe = (instante: string): string => `${instante.slice(8, 10)}/${instante.slice(5, 7)}/${instante.slice(0, 4)}`;
+
+/**
+ * As posições dos itens da proposta que a pessoa manteve (a cor igual; o modelo que continua, mesmo com outro nome; e as
+ * observações da IA, quando a proposta as traz e a confirmada ficou com elas).
+ */
 export function itensMantidos(proposta: VisualIdentity, confirmada: VisualIdentity): number[] {
   const cores = PAPEIS.flatMap((p, i) => (proposta.colors[p] === confirmada.colors[p] ? [i] : []));
   const modelos = proposta.templates.flatMap((m, i) => (confirmada.templates.some((n) => mesmoModelo(m, n)) ? [PAPEIS.length + i] : []));
-  return [...cores, ...modelos];
+  const notas = proposta.notes && comparavel(proposta.notes) === comparavel(confirmada.notes) ? [PAPEIS.length + proposta.templates.length] : [];
+  return [...cores, ...modelos, ...notas];
 }
 
 /** Os modelos sem nome repetido (sem olhar acento nem maiúscula), na ordem em que a pessoa deixou. */

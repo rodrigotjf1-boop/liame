@@ -241,6 +241,20 @@
 .rx-dl-lista small { display: block; color: var(--text-muted); font-size: var(--text-xs); }
 @container rxcard (max-width: 480px) { .rx-dl > div { grid-template-columns: minmax(0, 1fr); } }
 .rx-aviso { outline: none; border-radius: var(--radius); }
+
+/* o estilo das fotos com IA (PC2, parte 4; P48, estados 8 a 10): a descrição em lista, os posts citados por link e o
+   diálogo de ligar, com a lista do que vai empilhada no estreito (o diálogo não é o contêiner do cartão) */
+.rx-estilo { display: grid; gap: var(--sp-2); min-width: 0; }
+.rx-estilo-lista { display: grid; gap: var(--sp-2); margin: 0; padding: 0 0 0 var(--sp-4); font-size: var(--text-sm); min-width: 0; }
+.rx-estilo-lista > li { min-width: 0; overflow-wrap: anywhere; }
+.rx-estilo-lista b { font-weight: 600; }
+.rx-estilo-temas { display: grid; gap: 4px; margin: 4px 0 0; padding: 0 0 0 var(--sp-4); list-style: disc; }
+.rx-estilo-temas > li { min-width: 0; overflow-wrap: anywhere; }
+.rx-estilo-posts { color: var(--text-muted); }
+.rx-estilo-posts a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; border-radius: var(--radius-sm); }
+.rx-obs-ia { display: block; margin-top: 2px; }
+.rx-dl--dialogo { margin-top: var(--sp-3); }
+@media (max-width: 520px) { .rx-dl--dialogo > div { grid-template-columns: minmax(0, 1fr); } }
 .rx-aviso:focus-visible { box-shadow: var(--focus-ring); }
 .rx-aviso .faixa { margin-bottom: 0; }
 

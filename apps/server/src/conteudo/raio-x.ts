@@ -116,6 +116,22 @@ function diasAntes(dia: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Uma publicação no ranking do engajamento: os envios e os salvos por mil alcançados (uma casa). */
+export type NoRanking = { id: string; kind: string; permalink: string | null; published_at: string; reach: number; engagement_per_1000: number };
+
+/**
+ * O ranking dos posts pelo engajamento (os envios e os salvos por mil alcançados), do maior para o menor: só os que têm
+ * os números, que alcançaram pelo menos 100 pessoas e que já passaram das 48 horas em que os números ainda contam. É a
+ * régua dos 5 melhores e dos 5 piores do raio-x e da escolha das miniaturas que a IA lê (PC2, parte 4).
+ */
+export function rankingDoEngajamento(publicacoes: readonly PublicacaoDoRaioX[], agora: Date): NoRanking[] {
+  const engajamento = (p: PublicacaoDoRaioX) => porMil((p.shares ?? 0) + (p.saved ?? 0), p.reach ?? 0);
+  return publicacoes
+    .filter((p) => p.metrics_read_at && p.reach !== null && p.reach >= ALCANCE_MINIMO_DO_RANKING && agora.getTime() - Date.parse(p.published_at) >= HORAS_CONTANDO * 3_600_000)
+    .map((p) => ({ id: p.id, kind: p.kind, permalink: p.permalink, published_at: p.published_at, reach: p.reach ?? 0, engagement_per_1000: umaCasa(engajamento(p)) ?? 0 }))
+    .sort((a, b) => b.engagement_per_1000 - a.engagement_per_1000 || b.reach - a.reach || a.id.localeCompare(b.id));
+}
+
 /** O raio-x a partir das publicações guardadas, no fuso da loja e no dia de hoje (AAAA-MM-DD). */
 export function raioX(publicacoes: readonly PublicacaoDoRaioX[], fuso: string, hoje: string, agora: Date): RaioX {
   const comNumeros = publicacoes.filter((p) => p.metrics_read_at && p.reach !== null);
@@ -156,11 +172,7 @@ export function raioX(publicacoes: readonly PublicacaoDoRaioX[], fuso: string, h
   const ordenadas = [...publicacoes].sort((a, b) => a.published_at.localeCompare(b.published_at));
   const espacos = ordenadas.slice(1).map((p, i) => (Date.parse(p.published_at) - Date.parse(ordenadas[i]!.published_at)) / 86_400_000);
 
-  const engajamento = (p: PublicacaoDoRaioX) => porMil((p.shares ?? 0) + (p.saved ?? 0), p.reach ?? 0);
-  const elegiveis = comNumeros.filter((p) => (p.reach ?? 0) >= ALCANCE_MINIMO_DO_RANKING && agora.getTime() - Date.parse(p.published_at) >= HORAS_CONTANDO * 3_600_000);
-  const noRanking = elegiveis
-    .map((p) => ({ id: p.id, kind: p.kind, permalink: p.permalink, published_at: p.published_at, reach: p.reach ?? 0, engagement_per_1000: umaCasa(engajamento(p)) ?? 0 }))
-    .sort((a, b) => b.engagement_per_1000 - a.engagement_per_1000 || b.reach - a.reach || a.id.localeCompare(b.id));
+  const noRanking = rankingDoEngajamento(publicacoes, agora);
   const melhores = noRanking.slice(0, MELHORES_E_PIORES);
   const piores = noRanking.length > MELHORES_E_PIORES ? [...noRanking].reverse().slice(0, MELHORES_E_PIORES).filter((p) => !melhores.some((m) => m.id === p.id)) : [];
 

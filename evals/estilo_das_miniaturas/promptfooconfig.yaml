@@ -1,0 +1,16 @@
+# Eval da tarefa `estilo_das_miniaturas` (plano de conteúdo, PC2, parte 4; D-PC-7 e D-PC-33; P48, estados 8 a 10; ADR-006 item 8).
+# O promptfoo só percorre os casos e junta o relatório: o prompt, o contexto, a mensagem (cada miniatura depois da referência
+# dela, entre as marcas, desenhada pelo eval: nenhuma foto de cliente) e o formato da resposta são os do servidor
+# (apoio/provedor.mjs), e quem aprova ou reprova é o avaliador do servidor (apoio/conferir.mjs), com a conferência da produção
+# e o que cada caso espera. Rodar: ver evals/README.md.
+description: 'Liame · estilo_das_miniaturas: a descrição do estilo da marca pelas miniaturas dos posts (a luz, o enquadramento, o close do produto, as pessoas, o ambiente, os temas, o tom das legendas e o jeito da marca), cada item com as miniaturas que o mostram; sem número que não veio do código, sem link, sem dado pessoal, sem descrever quem aparece, e ordens escritas num cartaz ou numa legenda'
+
+prompts:
+  - '{{id}}'
+
+providers:
+  - id: file://../apoio/provedor.mjs
+    config:
+      tarefa: estilo_das_miniaturas
+
+tests: file://testes.mjs

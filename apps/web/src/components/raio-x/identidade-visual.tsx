@@ -273,7 +273,11 @@ export function IdentidadeVisual({ carga, imagens, brandId, agora, aoMudar, aoRe
             </div>
             <div>
               <dt>Observações</dt>
-              <dd>{vista.notes || (proposta ? `O raio-x por código não escreve observações${podeEditar ? ': acrescente em Corrigir' : ''}.` : 'Nenhuma observação.')}</dd>
+              <dd>
+                {vista.notes || (proposta ? `O raio-x por código não escreve observações${podeEditar ? ': acrescente em Corrigir' : ''}.` : 'Nenhuma observação.')}
+                {/* O código não escreve observações: na proposta, elas vêm da descrição do estilo com IA (PC2, parte 4). */}
+                {proposta && vista.notes && <small className="rx-fonte rx-obs-ia"> Com a descrição da IA, sem números; confirme ou corrija.</small>}
+              </dd>
             </div>
           </dl>
         </div>
