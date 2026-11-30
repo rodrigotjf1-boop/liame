@@ -479,7 +479,9 @@ describe.skipIf(!hasDb)('o ajuste da semana do plano de conteúdo e o aviso do f
     await ownerQuery(
       `insert into liame.content_plan (id, tenant_id, brand_id, status, from_day, to_day, objective, channels, mix, content_hash, approved_at)
        values ($1, $2, $3, 'aprovado', $4::date, $5::date, 'marca', '["instagram"]'::jsonb, '{"reels": 1, "carrossel": 0, "foto": 0, "story": 0}'::jsonb, $6, now())`,
-      [plano, empresa, marca, somarDias(hoje, -7), somarDias(segunda, 20), 'e'.repeat(64)],
+      // O início pela segunda, não por hoje: de `hoje − 7` a `segunda + 20` dava 31 a 34 dias de segunda a quinta e o banco
+      // recusa mais de 30 (`content_plan_intervalo`; ERR-263). Assim são sempre 30, e o início fica antes de hoje.
+      [plano, empresa, marca, somarDias(segunda, -10), somarDias(segunda, 20), 'e'.repeat(64)],
     );
     const ajuste = randomUUID();
     const vence = as(segunda, '09:00');
