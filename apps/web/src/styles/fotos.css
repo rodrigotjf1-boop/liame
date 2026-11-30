@@ -118,6 +118,22 @@
 .ig-tela img, .ig-tela .ig-sem-imagem { position: absolute; inset: 0; }
 .ig-tela img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .ig-legenda span { white-space: pre-line; overflow-wrap: anywhere; }
+/* Trazer para Fotos (PC3, parte 3; P48, estado 24): a ação de cada post debaixo do cartão (o botão, ou o selo com o motivo),
+   a nota das contas com "Trazer todos os que dá" e a faixa da fila. O selo e o botão quebram a linha (texto de dados, V154). */
+.ig-item { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: var(--sp-2); min-width: 0; }
+.ig-trazer { display: grid; justify-items: start; gap: 4px; min-width: 0; }
+.ig-trazer .btn { white-space: normal; max-width: 100%; text-align: left; }
+.ig-trazer .st { height: auto; min-height: 24px; max-width: 100%; white-space: normal; }
+.ig-trazer .st .ic { width: 13px; height: 13px; flex: none; }
+.ig-trazer-nota { font-size: var(--text-xs); line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
+.ig-trazer-cab { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-3); margin: 0 0 var(--sp-4); }
+.ig-trazer-cab .ig-contas { flex: 1 1 18rem; min-width: 0; margin: 0; }
+.ig-trazer-cab .btn { white-space: normal; max-width: 100%; text-align: left; }
+.ig-trazendo { margin-bottom: var(--sp-4); }
+.ig-trazendo .faixa-txt { overflow-wrap: anywhere; }
+.ig-trazendo-t { margin: 0; font-size: inherit; font-weight: 600; line-height: inherit; }
+.ig-trazendo-t:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.ft-origem a { overflow-wrap: anywhere; }
 
 /* ===== DMS Graph · editar a foto real (F4; protótipo aprovado em 22/11/2026) ===== */
 .dg-opcao { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) 0; border-top: 1px solid var(--border); min-width: 0; }

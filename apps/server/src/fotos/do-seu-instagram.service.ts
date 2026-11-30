@@ -7,9 +7,19 @@ import { type AuthContext, currentTx } from '../context/request-context.js';
 import { FlagService } from '../flags/flag.service.js';
 import { DATASET_DO_INSTAGRAM } from './do-seu-instagram.js';
 import { FLAG_FOTOS, FLAG_VIDEOS, marcaDaEmpresa, quemPede } from './fotos.service.js';
+import { type EstadoDoPost, estadosParaTrazer, trazerLigado } from './para-trazer.js';
+import { daParaTrazer, situacaoParaTrazer } from './trazer-do-instagram.js';
 
 // "Do seu Instagram" (A6 · Z10, parte 5; D-A6-71 e D-A6-83): o que a tela lê, na transação da rota. Só lê o que a
-// rotina `do-seu-instagram` do worker gravou; nenhuma chamada à Meta acontece aqui.
+// rotina `do-seu-instagram` do worker gravou; nenhuma chamada à Meta acontece aqui. Com as funções de trazer para Fotos
+// (PC3, parte 3; D-PC-38), cada post traz a situação dele (`bring`), pela régua de `situacaoParaTrazer`, e a aba as contas.
+
+/** Trazer este post para Fotos, como a tela lê (a situação, o motivo, os itens e a foto que já é ele). */
+function trazerDoPost(e: EstadoDoPost | undefined): NonNullable<InstagramMedia['bring']> | null {
+  if (!e) return null;
+  const s = situacaoParaTrazer(e);
+  return { status: s.situacao, reason: s.motivo, items: e.itens, in_photos: Math.min(e.em_fotos, 20), same_as: s.igualA ? (e.fotos.get(s.igualA) ?? null) : null };
+}
 
 type LinhaDaConta = {
   id: string;
@@ -61,6 +71,10 @@ export class DoSeuInstagramService {
     const base: InstagramMediaResponse = { brand_id: brandId, enabled: false, account: null, situation: 'desligada', read_at: null, items: [] };
     const contexto = this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId });
     if (!(await this.flags.isEnabled(FLAG_FOTOS, contexto)) || !(await this.flags.isEnabled(FLAG_VIDEOS, contexto))) return base;
+    // Trazer para Fotos (PC3, parte 3): com as três funções; quem pode trazer é quem muda Fotos.
+    const trazer = await trazerLigado(this.flags, { tenantId: quem.tenantId, userId: quem.userId, brandId });
+    const semPosts = { enabled: trazer, can_bring: auth.permissions.has('fotos.enviar'), available: 0, in_queue: 0, already: 0, not_possible: 0 };
+    base.bring = semPosts;
 
     const tx = currentTx();
     const contas = (
@@ -88,6 +102,15 @@ export class DoSeuInstagramService {
         ) as recentes
          order by views desc nulls last, published_at desc, media_id`)
     ).rows;
+    // A situação de cada post para trazer, numa leitura (as mesmas 50 que "Trazer todos os que dá" leva).
+    const estados = trazer
+      ? await estadosParaTrazer(
+          tx,
+          brandId,
+          conta.id,
+          publicacoes.map((p) => p.media_id),
+        )
+      : null;
     const items: InstagramMedia[] = publicacoes.map((p) => ({
       id: p.media_id,
       kind: p.kind,
@@ -105,7 +128,9 @@ export class DoSeuInstagramService {
         shares: numero(p.shares),
       },
       metrics_read_at: p.metrics_read_at ? iso(p.metrics_read_at) : null,
+      bring: estados ? trazerDoPost(estados.get(p.media_id)) : null,
     }));
+    const contar = (fn: (s: string) => boolean) => items.filter((i) => i.bring && fn(i.bring.status)).length;
     return {
       brand_id: brandId,
       enabled: true,
@@ -113,6 +138,13 @@ export class DoSeuInstagramService {
       situation: situacaoDaLeitura(conta),
       read_at: conta.last_success_at ? iso(conta.last_success_at) : null,
       items,
+      bring: {
+        ...semPosts,
+        available: contar(daParaTrazer),
+        in_queue: contar((s) => s === 'na_fila'),
+        already: contar((s) => s === 'em_fotos' || s === 'ja_esta'),
+        not_possible: contar((s) => s === 'nao_da'),
+      },
     };
   }
 }

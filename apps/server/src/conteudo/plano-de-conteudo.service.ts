@@ -535,7 +535,15 @@ export class PlanoDeConteudoService {
     const presa = await usoQuePrendeAFoto(tx, { tenantId: item.tenant_id, brandId: atual.brand_id, planId: id, itemId, dia: item.day, fuso: item.fuso }, foto.id);
     if (presa) {
       const quem = presa.foto === foto.id ? 'Esta foto' : 'Uma foto quase igual a esta';
-      const onde = presa.onde === 'post' ? (presa.dia > diaNoFuso(agora, item.fuso) ? `vai sair em ${ddmm(presa.dia)}` : `saiu em ${ddmm(presa.dia)}`) : `está no calendário em ${ddmm(presa.dia)}`;
+      // O post do Instagram de onde a foto foi trazida é o primeiro uso dela (PC3, parte 3; D-PC-38).
+      const onde =
+        presa.onde === 'post'
+          ? presa.dia > diaNoFuso(agora, item.fuso)
+            ? `vai sair em ${ddmm(presa.dia)}`
+            : `saiu em ${ddmm(presa.dia)}`
+          : presa.onde === 'origem'
+            ? `saiu no Instagram em ${ddmm(presa.dia)} (o post de onde ela foi trazida)`
+            : `está no calendário em ${ddmm(presa.dia)}`;
       const frase = `${quem} ${onde}, e o item é de ${ddmm(item.day)}: a mesma foto não volta em menos de 21 dias (R4). Escolha outra ou envie uma nova.`;
       throw new AppProblem(409, 'foto-descansando', 'A foto descansa pela regra dos 21 dias', frase, {}, [{ path: 'photo_id', message: frase }]);
     }

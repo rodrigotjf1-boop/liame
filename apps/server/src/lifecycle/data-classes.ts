@@ -274,6 +274,13 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   // a fez. Saem com a foto (a chave estrangeira).
   brand_photo_analysis: { class: 'PERSONAL', retention: 'com a foto (sai com ela); quem marcou "a foto está boa" fica ligado à análise' },
   brand_photo_similar: { class: 'PERSONAL', retention: 'com as duas fotos (sai com qualquer uma); quem marcou "não é igual" fica ligado ao par' },
+  // Trazer do Instagram para Fotos (plano de conteúdo, PC3, parte 3; migration 0183; D-PC-38): o pedido de trazer cada
+  // post da própria conta (o id, o tipo, o endereço e a data do post, a fila, o motivo e o resultado do post, que conta
+  // como o primeiro uso da foto; quem pediu fica ligado ao pedido) e cada item dele (entrou, já estava ou não dá, com a
+  // foto de Fotos). A foto trazida é uma linha de `brand_photo`, com o mesmo prazo e o mesmo expurgo da enviada; o pedido
+  // fica com a marca (a foto apagada de vez deixa o item sem ela).
+  brand_photo_import: { class: 'PERSONAL', retention: 'enquanto a marca existir; quem pediu fica ligado ao pedido' },
+  brand_photo_import_item: { class: 'INTERNAL', retention: 'com o pedido do post (sai com ele); a foto apagada de vez deixa o item sem ela' },
   // O DMS Graph (F4; migration 0164): a ligação da empresa (o segredo fica no cofre) e o pedido de autorização em andamento.
   dms_graph_link: { class: 'CONFIDENTIAL', retention: 'enquanto a empresa existir (a ligação desligada fica como histórico, sem o segredo)' },
   dms_graph_request: { class: 'CONFIDENTIAL', retention: '10 minutos de validade; sai no pedido seguinte da empresa, depois de 1 dia' },
