@@ -33,7 +33,7 @@
 .ft-card:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .ft-img { display: block; aspect-ratio: 1 / 1; max-width: 100%; background: var(--bg-subtle); }
 .ft-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.ft-leg { display: grid; gap: 2px; min-width: 0; padding: 0 var(--sp-3) var(--sp-3); }
+.ft-leg { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; padding: 0 var(--sp-3) var(--sp-3); }
 .ft-leg b { font-size: var(--text-sm); line-height: 1.35; overflow-wrap: anywhere; }
 .ft-leg span { font-size: var(--text-xs); line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
 .ft-leg .ft-av { display: inline-flex; align-items: center; gap: 4px; color: var(--warning); }
@@ -169,3 +169,30 @@
 .dg-na-aprovacao { display: grid; gap: var(--sp-2); justify-items: start; }
 
 .ft-gaveta input[type="range"] { width: 100%; accent-color: var(--link); }
+
+/* ===== PC3, parte 1 · A biblioteca por código (protótipo P48, estados 15, 19, 20 e 23; D-PC-36 e D-PC-37) =====
+   Os avisos e o uso no cartão, o filtro, a gaveta com a qualidade, o quase igual, o uso e o descanso. Nenhuma cor nova:
+   o aviso é o fundo de atenção com a tinta do texto (o ícone leva a cor de atenção), como a nota de aviso da gaveta. */
+.st.ft-st--aviso { background: var(--warning-soft); color: var(--text); }
+.st.ft-st--aviso .ic { color: var(--warning); }
+/* O selo no cartão estreito (a grade de 2 colunas a 320 px): em bloco, quebrando a linha, com o ícone em linha (V154;
+   "Quase igual a outra" sem quebra alargava a coluna e passava do cartão). */
+.ft-leg .ft-selo-linha .st { display: inline-block; height: auto; min-height: 24px; max-width: 100%; padding: 3px 9px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+.ft-leg .ft-selo-linha .st .ic { display: inline-block; vertical-align: -2px; margin-right: 4px; }
+.ft-leg .ft-uso { color: var(--text-muted); }
+.ft-tela .ft-situacao { margin-bottom: var(--sp-3); }
+.ft-bib { display: grid; gap: var(--sp-3); min-width: 0; }
+.ft-bib h3 { margin: 0; }
+.ft-bib-faixa { display: grid; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--radius); background: var(--warning-soft); font-size: var(--text-sm); color: var(--text); min-width: 0; }
+.ft-bib-faixa > p { display: flex; gap: var(--sp-2); margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ft-bib-faixa > p .ic { flex: none; margin-top: 2px; color: var(--warning); }
+.ft-bib-faixa > p > span { min-width: 0; }
+.ft-bib-faixa b { display: block; }
+.ft-bib-acoes { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.ft-bib-acoes .btn { white-space: normal; max-width: 100%; }
+.ft-bib-usos { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.ft-bib-usos li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px var(--sp-2); padding: var(--sp-2) 0; border-top: 1px solid var(--border); min-width: 0; font-size: var(--text-sm); }
+.ft-bib-usos li:first-child { border-top: 0; }
+.ft-bib-usos li > span { min-width: 0; overflow-wrap: anywhere; }
+.ft-bib-usos small { display: block; color: var(--text-muted); font-size: var(--text-xs); }
+.ft-bib-usos .p47-selo { flex: none; }

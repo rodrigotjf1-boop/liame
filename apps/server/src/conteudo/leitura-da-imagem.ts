@@ -186,33 +186,54 @@ function canais(dados: Buffer, n: number, quantos: 1 | 3): Uint8Array {
   return saida;
 }
 
+/** A imagem reduzida para as contas (a de 640 px no lado maior, sobre fundo branco) e as medidas do arquivo, na orientação da câmera. */
+export type ImagemReduzida = { data: Buffer; info: { width: number; height: number }; original: { largura: number; altura: number } };
+
 /**
- * Calcula a imagem: abre pelo sharp (com o teto de pixels; o que não abre sai com `nao_abre`, o grande demais com
- * `grande_demais`), reduz a 640 px no lado maior sobre fundo branco e tira a paleta, o pHash, o mapa de cores e o texto
- * na arte.
+ * Abre a imagem pelo sharp (com o teto de pixels; o que não abre sai com `nao_abre`, o grande demais com
+ * `grande_demais`) e reduz a 640 px no lado maior sobre fundo branco. A biblioteca de Fotos (PC3, parte 1) usa a mesma
+ * redução, para a impressão digital de uma foto valer contra a de outra pela régua medida aqui (§12.5).
  */
-export async function calcularImagem(bytes: Buffer, leitor: LeitorDeTexto, carregar: () => Promise<Sharp> = carregarSharp): Promise<ImagemCalculada> {
-  const sharp = await carregar();
-  let reduzida: { data: Buffer; info: { width: number; height: number } };
-  let original: { largura: number; altura: number };
+export async function reduzirParaAsContas(bytes: Buffer, sharp: Sharp): Promise<ImagemReduzida> {
   try {
-    original = medidasOrientadas(await sharp(bytes).metadata());
+    const original = medidasOrientadas(await sharp(bytes).metadata());
     if (original.largura < 1 || original.altura < 1 || original.largura > 20_000 || original.altura > 20_000) throw new Error('medidas fora do esperado');
-    reduzida = await sharp(bytes, { failOn: 'error', limitInputPixels: PIXELS_DA_MINIATURA })
+    const reduzida = await sharp(bytes, { failOn: 'error', limitInputPixels: PIXELS_DA_MINIATURA })
       .rotate()
       .resize({ width: LADO_DA_LEITURA, height: LADO_DA_LEITURA, fit: 'inside', withoutEnlargement: true })
       .flatten({ background: '#ffffff' })
       .png()
       .toBuffer({ resolveWithObject: true });
+    return { data: reduzida.data, info: reduzida.info, original };
   } catch (err) {
     const mensagem = err instanceof Error ? err.message : String(err);
     if (mensagem.includes('pixel limit')) throw new FalhaDaImagem('grande_demais', true, 'a imagem passa do teto de pixels');
     throw new FalhaDaImagem('nao_abre', true, 'o arquivo não abre como imagem');
   }
-  const [paleta, cinza, mapa] = await Promise.all([
-    sharp(reduzida.data).resize(LADO_DA_PALETA, LADO_DA_PALETA, { fit: 'inside' }).removeAlpha().raw().toBuffer({ resolveWithObject: true }),
+}
+
+/** A impressão digital da imagem reduzida: o pHash (o cinza de 32 × 32) e o mapa de cores (4 × 4); nulos sem os pixels. */
+export async function impressaoDigital(reduzida: Pick<ImagemReduzida, 'data'>, sharp: Sharp): Promise<{ phash: string | null; layout: string | null }> {
+  const [cinza, mapa] = await Promise.all([
     sharp(reduzida.data).removeAlpha().greyscale().resize(LADO_DO_PHASH, LADO_DO_PHASH, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true }),
     sharp(reduzida.data).removeAlpha().resize(4, 4, { fit: 'fill', kernel: 'cubic' }).raw().toBuffer({ resolveWithObject: true }),
+  ]);
+  return {
+    phash: phashDoCinza(canais(cinza.data, cinza.info.channels, 1)),
+    layout: mapaDeCores(canais(mapa.data, mapa.info.channels, 3).subarray(0, QUADROS_DO_MAPA * 3)),
+  };
+}
+
+/**
+ * Calcula a imagem: abre e reduz (`reduzirParaAsContas`) e tira a paleta, o pHash, o mapa de cores e o texto na arte.
+ */
+export async function calcularImagem(bytes: Buffer, leitor: LeitorDeTexto, carregar: () => Promise<Sharp> = carregarSharp): Promise<ImagemCalculada> {
+  const sharp = await carregar();
+  const reduzida = await reduzirParaAsContas(bytes, sharp);
+  const original = reduzida.original;
+  const [paleta, digital] = await Promise.all([
+    sharp(reduzida.data).resize(LADO_DA_PALETA, LADO_DA_PALETA, { fit: 'inside' }).removeAlpha().raw().toBuffer({ resolveWithObject: true }),
+    impressaoDigital(reduzida, sharp),
   ]);
   // A leitura de texto em duas passadas (a medida de 29/11/2026): a imagem como é acha a letra clara sobre a cor (a
   // faixa); a invertida em cinza, a letra escura sobre o fundo claro (o preço no selo), que a primeira perde.
@@ -220,8 +241,7 @@ export async function calcularImagem(bytes: Buffer, leitor: LeitorDeTexto, carre
   const inicio = performance.now();
   const linhas = juntarLeituras(await leitor.ler(reduzida.data), await leitor.ler(invertida));
   const ocrMs = Math.round(performance.now() - inicio);
-  const phash = phashDoCinza(canais(cinza.data, cinza.info.channels, 1));
-  const layout = mapaDeCores(canais(mapa.data, mapa.info.channels, 3).subarray(0, QUADROS_DO_MAPA * 3));
+  const { phash, layout } = digital;
   const colors = paletaDosPixels(canais(paleta.data, paleta.info.channels, 3));
   if (!phash || !layout || !colors.length) throw new FalhaDaImagem('nao_abre', true, 'a imagem não deu as contas');
   const texto = textoDaArte(linhas, reduzida.info.width, reduzida.info.height);

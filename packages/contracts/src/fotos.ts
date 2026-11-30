@@ -112,6 +112,78 @@ export const BrandVideoUploadResponse = z.strictObject({
 });
 export type BrandVideoUploadResponse = z.infer<typeof BrandVideoUploadResponse>;
 
+/**
+ * A régua da biblioteca de Fotos por código (plano de conteúdo, PC3, parte 1; D-PC-37; a medida em `plano-conteudo.md`
+ * §12.6): o servidor decide e a tela escreve os mesmos números. A foto escura: nem a parte mais clara dela (os 5% de
+ * pixels mais claros) chega a 40 de 100. A tremida: a nitidez abaixo de 0,55 (de 0 a 1). A pequena: a largura abaixo da
+ * do Instagram (`BRAND_PHOTO_LIMITS.instagramWidth`). As quase iguais descansam juntas os 21 dias da R4.
+ */
+export const BRAND_PHOTO_QUALITY = {
+  lightHighMin: 40,
+  sharpnessMin: 0.55,
+  restDays: 21,
+} as const;
+
+/**
+ * A análise da foto por código (com a função `plano_conteudo` ligada). `status`: `analisando` (na fila do worker),
+ * `pronta`, `falhou` ou `sem_capa` (o vídeo sem a capa ainda). `warnings`: `escura`, `tremida`, `pequena` e
+ * `quase_igual` (a lista pode crescer, V23); a foto marcada "está boa" não tem os três primeiros.
+ */
+export const BrandPhotoQuality = z.strictObject({
+  status: Slug,
+  /** A luz média, de 0 a 100 (a tela mostra); nula antes da análise. */
+  light_mean: z.number().min(0).max(100).nullable(),
+  /** A luz da parte mais clara (os 5% de pixels mais claros), de 0 a 100: é ela que decide a "escura". */
+  light_high: z.number().min(0).max(100).nullable(),
+  /** A nitidez, de 0 a 1; nula no vídeo, na imagem sem bordas para medir e antes da análise. */
+  sharpness: z.number().min(0).max(1).nullable(),
+  warnings: z.array(Slug),
+  /** "A foto está boa": quando e quem marcou (nulo quando a pessoa já não está na empresa); nulo sem a marca. */
+  marked_ok: z.strictObject({ at: z.iso.datetime(), by: z.string().nullable() }).nullable(),
+  /** As fotos quase iguais a esta (as que estão em Fotos, sem as marcadas "não é igual"), com a distância do pHash (de 64). */
+  similar: z.array(z.strictObject({ id: z.uuid(), phash_distance: z.int().min(0).max(64) })),
+  analyzed_at: z.iso.datetime().nullable(),
+});
+export type BrandPhotoQuality = z.infer<typeof BrandPhotoQuality>;
+
+/**
+ * Um uso da foto: `kind` é `post`, `carrossel`, `story`, `reels` ou `video_montado` (a lista pode crescer); os canais
+ * (`instagram`, `facebook`; vazio no vídeo montado); `status` `saiu` ou `agendado`; e o resultado, que é o selo da
+ * medida do plano de conteúdo (PC8: `acima`, `na_media`, `abaixo`, `sem_media`, `sem_numero`, `esperando`), ou nulo sem
+ * medida (o post fora do plano não é medido).
+ */
+export const BrandPhotoUse = z.strictObject({
+  kind: Slug,
+  channels: z.array(Slug),
+  status: Slug,
+  at: z.iso.datetime(),
+  result: Slug.nullable(),
+  /** O motivo do `sem_numero` e do `sem_media`, em código (o da PC8); nulo nos outros. */
+  result_reason: Slug.nullable(),
+  post_id: z.uuid().nullable(),
+  montage_id: z.uuid().nullable(),
+});
+export type BrandPhotoUse = z.infer<typeof BrandPhotoUse>;
+
+/**
+ * Onde e quando a foto saiu (com a função `plano_conteudo` ligada), o mais novo primeiro (até 12), e quantas vezes ao
+ * todo. `verdict`: `bem` (a última medida do plano ficou acima da conta), `mal` (abaixo) ou nulo. `rests_until`: o dia
+ * (no fuso da loja) em que ela pode voltar a um post pela R4, contando a quase igual do grupo; nulo quando ela já pode.
+ * `rests_because_of`: a quase igual cujo uso a pôs para descansar (nulo quando foi ela mesma).
+ */
+export const BrandPhotoUsage = z.strictObject({
+  items: z.array(BrandPhotoUse),
+  total: z.int().min(0),
+  verdict: Slug.nullable(),
+  rests_until: z.iso.date().nullable(),
+  rests_because_of: z.uuid().nullable(),
+});
+export type BrandPhotoUsage = z.infer<typeof BrandPhotoUsage>;
+
+/** "Não é igual": a foto quase igual que a pessoa diz que é outra (o par sai do grupo e do aviso, e não volta sozinho). */
+export const BrandPhotoNotSimilarRequest = z.strictObject({ other_id: z.uuid() });
+export type BrandPhotoNotSimilarRequest = z.infer<typeof BrandPhotoNotSimilarRequest>;
+
 export const BrandPhotosQuery = z.strictObject({ brand_id: z.uuid() });
 export type BrandPhotosQuery = z.infer<typeof BrandPhotosQuery>;
 
@@ -186,6 +258,13 @@ export const BrandPhoto = z.strictObject({
    * enviou. Só post e Story aceitam a editada. Opcional: a resposta de antes de 22/11/2026 não traz.
    */
   edited: BrandPhotoEdited.nullable().optional(),
+  /**
+   * A análise por código (PC3, parte 1; D-PC-37): a luz, a nitidez, os avisos e as quase iguais. Nula com a função
+   * `plano_conteudo` desligada. Opcional: a resposta de antes de 30/11/2026 não traz.
+   */
+  quality: BrandPhotoQuality.nullable().optional(),
+  /** Onde e quando a foto saiu, o resultado, "foi bem / foi mal" e o descanso da R4 (PC3, parte 1). Nulo como o de cima. */
+  usage: BrandPhotoUsage.nullable().optional(),
 });
 export type BrandPhoto = z.infer<typeof BrandPhoto>;
 
@@ -199,6 +278,13 @@ export const BrandPhotosResponse = z.strictObject({
   products: z.array(z.string()),
   /** A função `videos` está ligada para a empresa: a tela aceita vídeo (A6 · Z10). Opcional: a resposta de antes não traz. */
   videos_enabled: z.boolean().optional(),
+  /**
+   * A biblioteca por código (PC3, parte 1) está ligada: a função `plano_conteudo` para a empresa. Ligada, cada foto traz
+   * `quality` e `usage`. Opcional: a resposta de antes de 30/11/2026 não traz.
+   */
+  quality_enabled: z.boolean().optional(),
+  /** Hoje, no fuso da loja (AAAA-MM-DD): a tela conta os dias até a foto poder voltar. Só com `quality_enabled`. */
+  today: z.iso.date().optional(),
   /** As fotos da marca, a mais nova primeiro (até 500). */
   items: z.array(BrandPhoto),
 });

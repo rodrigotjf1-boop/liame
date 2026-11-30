@@ -1,5 +1,6 @@
 import {
   BrandPhoto,
+  BrandPhotoNotSimilarRequest,
   BrandPhotosQuery,
   BrandPhotosResponse,
   BrandPhotoUploadQuery,
@@ -35,7 +36,7 @@ import { Auth, Permissao } from '../auth/access.js';
 import type { AuthContext } from '../context/request-context.js';
 import { SemTransacao } from '../context/sem-transacao.js';
 import { DoSeuInstagramService } from './do-seu-instagram.service.js';
-import { ACAO_CAPA, ACAO_ENVIAR, ACAO_VIDEO_CONCLUIR, FotosService, RECURSO } from './fotos.service.js';
+import { ACAO_CAPA, ACAO_ENVIAR, ACAO_FOTO_BOA, ACAO_NAO_E_IGUAL, ACAO_VIDEO_CONCLUIR, FotosService, RECURSO } from './fotos.service.js';
 
 // Fotos dos produtos (A6, Z4; ADR-021; protótipo P20, aprovado em 21/10/2026). A tela Fotos: a lista, enviar uma foto
 // (o arquivo cru no corpo, um por pedido), mudar o produto ou o que aparece nela, e apagar. Nada vai para rede
@@ -61,7 +62,7 @@ export class FotosController {
   @ApiOperation({
     summary: 'As fotos dos produtos da marca',
     description:
-      'As fotos que a empresa enviou, a mais nova primeiro (até 500), com o endereço da foto e o da miniatura, assinados (valem até `urls_expire_at`, 5 minutos), e os produtos de Minha marca para o campo "Produto". Com a função `fotos` desligada para a empresa, `enabled` é `false` e a lista vem vazia. Sem o armazenamento configurado, 503 `fotos-indisponiveis`.',
+      'As fotos que a empresa enviou, a mais nova primeiro (até 500), com o endereço da foto e o da miniatura, assinados (valem até `urls_expire_at`, 5 minutos), e os produtos de Minha marca para o campo "Produto". Com a função `fotos` desligada para a empresa, `enabled` é `false` e a lista vem vazia. Sem o armazenamento configurado, 503 `fotos-indisponiveis`. Com a função `plano_conteudo` ligada (`quality_enabled`), cada foto traz a análise por código, sem IA (`quality`: a luz, a nitidez, os avisos `escura`, `tremida`, `pequena` e `quase_igual`, as quase iguais e a correção da pessoa) e o uso (`usage`: onde e quando saiu, o selo da medida do plano, "foi bem" ou "foi mal" e até quando descansa pela regra dos 21 dias, junto com a quase igual), e `today` é hoje no fuso da loja.',
   })
   @ApiOkResponse({ standardSchema: BrandPhotosResponse })
   @ApiBadRequestResponse({ standardSchema: ProblemDetails })
@@ -200,6 +201,50 @@ export class FotosController {
     @Body({ schema: UpdateBrandPhotoRequest }) body: UpdateBrandPhotoRequest,
   ): Promise<BrandPhoto> {
     return this.fotos.atualizar(auth, id, body);
+  }
+
+  // ------------------------------------------------------------------ a biblioteca por código (PC3, parte 1; D-PC-36 e D-PC-37)
+
+  @Post(':id/not-similar')
+  @HttpCode(200)
+  @Permissao('fotos.enviar')
+  @Auditar(ACAO_NAO_E_IGUAL, { recurso: RECURSO })
+  @ApiOperation({
+    summary: '"Não é igual": a foto quase igual é outra',
+    description:
+      'Com a função `plano_conteudo` ligada (409 `funcao-desligada`): a pessoa diz que a foto `other_id`, que o Liame achou quase igual a esta (a impressão digital da imagem), é outra foto. O par sai do aviso das duas e do grupo das quase iguais (o plano de conteúdo deixa de fazê-las descansar juntas), e a análise de novo não o refaz: a correção da pessoa vence. Só um par que existe (404 `par-nao-encontrado`); marcar de novo devolve a mesma foto. Devolve a foto como a lista mostra.',
+  })
+  @ApiOkResponse({ standardSchema: BrandPhoto })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiServiceUnavailableResponse({ standardSchema: ProblemDetails })
+  naoEIgual(
+    @Auth() auth: AuthContext,
+    @Param('id', { schema: ResourceId }) id: string,
+    @Body({ schema: BrandPhotoNotSimilarRequest }) body: BrandPhotoNotSimilarRequest,
+  ): Promise<BrandPhoto> {
+    return this.fotos.naoEIgual(auth, id, body.other_id);
+  }
+
+  @Post(':id/looks-good')
+  @HttpCode(200)
+  @Permissao('fotos.enviar')
+  @Auditar(ACAO_FOTO_BOA, { recurso: RECURSO })
+  @ApiOperation({
+    summary: '"A foto está boa": tirar os avisos de luz, nitidez e tamanho',
+    description:
+      'Com a função `plano_conteudo` ligada (409 `funcao-desligada`): a pessoa diz que a foto está boa, e os avisos da qualidade dela (escura, tremida, pequena para o Instagram) saem, sem voltar com a análise de novo: a correção da pessoa vence. Só na foto com um desses avisos (409 `sem-aviso`); marcar de novo devolve a mesma foto. O aviso de quase igual não muda (é o "não é igual"). Devolve a foto como a lista mostra.',
+  })
+  @ApiOkResponse({ standardSchema: BrandPhoto })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiServiceUnavailableResponse({ standardSchema: ProblemDetails })
+  estaBoa(@Auth() auth: AuthContext, @Param('id', { schema: ResourceId }) id: string): Promise<BrandPhoto> {
+    return this.fotos.estaBoa(auth, id);
   }
 
   @Delete(':id')

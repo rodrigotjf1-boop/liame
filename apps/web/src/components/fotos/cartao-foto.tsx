@@ -1,6 +1,7 @@
 import type { BrandPhoto } from '@liame/contracts';
 import { Icone } from '@/components/ui/icone';
 import { dia } from '@/lib/formato';
+import { linhaDoUso, mostraPequena, rotuloDaBiblioteca, type SeloDaFoto, selosDaFoto } from './biblioteca-textos';
 import { deitado, duracaoCurta, ehVideo, nomeDoProduto, rotuloDoCartao, rotuloDoVideo } from './textos';
 
 // Uma foto na grade (P20): a foto em quadrado (o recorte é só da vista; a foto guardada é inteira), o produto, a
@@ -15,7 +16,32 @@ type Props = {
   aoAbrir: (botao: HTMLButtonElement) => void;
   /** O endereço assinado venceu (a imagem não carregou): a tela pede a lista de novo. */
   aoFalhar: () => void;
+  /** Hoje, no fuso da loja (com a biblioteca por código ligada, PC3, parte 1): a linha do uso conta o descanso. */
+  hoje?: string | null;
 };
+
+const CLASSE_DO_SELO: Record<SeloDaFoto['tipo'], string> = { aviso: 'st ft-st--aviso', ok: 'st st--concluido', info: 'st st--espera' };
+
+/** Os selos e a linha do uso da biblioteca por código (P48, estado 15): só com a análise e o uso na foto. */
+function DaBiblioteca({ foto, hoje, agora }: { foto: BrandPhoto; hoje: string; agora: Date }) {
+  const selos = selosDaFoto(foto);
+  const uso = linhaDoUso(foto, hoje, agora);
+  return (
+    <>
+      {selos.length > 0 && (
+        <span className="ft-selo-linha">
+          {selos.map((s) => (
+            <span key={s.texto} className={CLASSE_DO_SELO[s.tipo]}>
+              <Icone nome={s.icone} pequeno />
+              {s.texto}
+            </span>
+          ))}
+        </span>
+      )}
+      {uso && <span className="ft-uso">{uso}</span>}
+    </>
+  );
+}
 
 function MidiaDoVideo({ foto, aoFalhar }: { foto: BrandPhoto; aoFalhar: () => void }) {
   return (
@@ -38,9 +64,11 @@ function MidiaDoVideo({ foto, aoFalhar }: { foto: BrandPhoto; aoFalhar: () => vo
   );
 }
 
-export function CartaoFoto({ foto, agora, aberta, aoAbrir, aoFalhar }: Props) {
+export function CartaoFoto({ foto, agora, aberta, aoAbrir, aoFalhar, hoje = null }: Props) {
   const video = ehVideo(foto);
   const ehDeitado = video && deitado(foto);
+  const pequena = mostraPequena(foto);
+  const rotulo = video ? rotuloDoVideo(foto, agora) : rotuloDoCartao({ ...foto, narrow_for_instagram: pequena }, agora);
   return (
     <li>
       <button
@@ -50,7 +78,7 @@ export function CartaoFoto({ foto, agora, aberta, aoAbrir, aoFalhar }: Props) {
         data-ft-video={video ? 'sim' : undefined}
         aria-haspopup="dialog"
         aria-expanded={aberta}
-        aria-label={video ? rotuloDoVideo(foto, agora) : rotuloDoCartao(foto, agora)}
+        aria-label={`${rotulo}${hoje ? rotuloDaBiblioteca(foto, hoje, agora) : ''}`}
         onClick={(e) => aoAbrir(e.currentTarget)}
       >
         {video ? (
@@ -81,6 +109,7 @@ export function CartaoFoto({ foto, agora, aberta, aoAbrir, aoFalhar }: Props) {
                   deitado para o Reels
                 </span>
               )}
+              {hoje && <DaBiblioteca foto={foto} hoje={hoje} agora={agora} />}
             </>
           ) : (
             <>
@@ -92,12 +121,14 @@ export function CartaoFoto({ foto, agora, aberta, aoAbrir, aoFalhar }: Props) {
               <span>
                 {foto.orientation} · {dia(foto.uploaded_at, agora)}
               </span>
-              {foto.narrow_for_instagram && (
+              {/* A foto marcada "está boa" (PC3, parte 1) fica sem o aviso: a correção da pessoa vence. */}
+              {pequena && (
                 <span className="ft-av">
                   <Icone nome="alert" pequeno />
                   pequena para o Instagram
                 </span>
               )}
+              {hoje && <DaBiblioteca foto={foto} hoje={hoje} agora={agora} />}
             </>
           )}
         </span>

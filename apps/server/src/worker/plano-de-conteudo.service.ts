@@ -33,6 +33,7 @@ import { ConteudoService, FLAG_DO_PLANO_DE_CONTEUDO, type QuemLe } from '../cont
 import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
+import { grupoDaFoto, postDoGrupo } from '../fotos/biblioteca.js';
 import { dossieParaOModelo, proibidasDaMarca } from '../marca/marca.service.js';
 import { nomesDaMarca } from '../planos/prazo.js';
 import { nomesPoliticos, REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
@@ -231,18 +232,19 @@ export class PlanoDeConteudoEstrategista {
          order by p.publish_at
          limit 200`)
     ).rows.map((a) => ({ day: a.day, time: a.time, format: a.format === 'story' ? ('story' as const) : ('feed' as const) }));
-    // As Fotos prontas, as que nunca saíram primeiro, com o último dia em que cada uma saiu num post do Liame (R4).
+    // As Fotos prontas, as que nunca saíram primeiro, com o último dia em que cada uma saiu num post do Liame (R4): como a
+    // foto do post ou como um item do carrossel, dela ou de uma quase igual do grupo (PC3, parte 1; D-PC-37), e o grupo.
     const fotos = (
-      await tx.execute<{ id: string; kind: string; product: string | null; description: string; ultimo: string | null }>(sql`
-        select f.id, f.kind, f.product, f.description,
+      await tx.execute<{ id: string; kind: string; product: string | null; description: string; ultimo: string | null; grupo: string | null }>(sql`
+        select f.id, f.kind, f.product, f.description, ${grupoDaFoto(sql`f.id`)} as grupo,
                (select to_char(max(p.publish_at at time zone ${fuso}), 'YYYY-MM-DD') from liame.social_post p
-                 where p.photo_id = f.id
+                 where ${postDoGrupo(sql`p`, sql`f.id`)}
                    and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ('aguardando', 'publicando', 'publicado'))) as ultimo
           from liame.brand_photo f
          where f.brand_id = ${item.brandId} and f.status = 'pronta' and f.removed_at is null
          order by ultimo nulls first, f.created_at desc, f.id
          limit ${FOTOS_NO_PEDIDO}`)
-    ).rows.map((f, i) => ({ ref: `F${i + 1}`, id: f.id, video: f.kind === 'video', produto: f.product, descricao: f.description || null, ultimoUso: f.ultimo }));
+    ).rows.map((f, i) => ({ ref: `F${i + 1}`, id: f.id, video: f.kind === 'video', produto: f.product, descricao: f.description || null, ultimoUso: f.ultimo, grupo: f.grupo }));
     const dossie = await dossieParaOModelo(marca.id, marca.name);
     const ranking = produtos.ranking;
     const pedido: PedidoDoCalendario = {
@@ -344,13 +346,25 @@ export class PlanoDeConteudoEstrategista {
       const base = await this.ler({ id: alvo.planId, tenantId: alvo.tenantId, brandId: alvo.brandId }, agora, 'proposto');
       if ('fim' in base) return base;
       const itens = (
-        await currentTx().execute<{ id: string; day: string; time: string; format: Formato; idea: string; photo_id: string | null; status: string; alternatives_status: string | null }>(sql`
-          select id, to_char(day, 'YYYY-MM-DD') as day, to_char(time_local, 'HH24:MI') as time, format, idea, photo_id, status, alternatives_status
-            from liame.content_plan_item where plan_id = ${alvo.planId} and status in ('proposto', 'trocado')`)
+        await currentTx().execute<{
+          id: string;
+          day: string;
+          time: string;
+          format: Formato;
+          idea: string;
+          photo_id: string | null;
+          photo_group: string | null;
+          status: string;
+          alternatives_status: string | null;
+        }>(sql`
+          select i.id, to_char(i.day, 'YYYY-MM-DD') as day, to_char(i.time_local, 'HH24:MI') as time, i.format, i.idea, i.photo_id,
+                 ${grupoDaFoto(sql`i.photo_id`)} as photo_group, i.status, i.alternatives_status
+            from liame.content_plan_item i where i.plan_id = ${alvo.planId} and i.status in ('proposto', 'trocado')`)
       ).rows;
       const alvoDoItem = itens.find((i) => i.id === alvo.itemId);
       if (!alvoDoItem || alvoDoItem.alternatives_status !== 'pedido') return { fim: { status: 'descartado' as const, motivo: 'o item não espera mais alternativas' } };
-      const outros = itens.filter((i) => i.id !== alvo.itemId).map((i) => ({ day: i.day, time: i.time, format: i.format, photoId: i.photo_id }));
+      // O grupo das quase iguais da foto de cada outro item (D-PC-37): a quase igual dela também fica presa.
+      const outros = itens.filter((i) => i.id !== alvo.itemId).map((i) => ({ day: i.day, time: i.time, format: i.format, photoId: i.photo_id, photoGroup: i.photo_group }));
       return { ...base, item: { day: alvoDoItem.day, time: alvoDoItem.time, format: alvoDoItem.format, idea: alvoDoItem.idea }, outros };
     });
     if ('fim' in lido) return lido.fim;

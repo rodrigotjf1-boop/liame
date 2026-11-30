@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { currentTx } from '../context/request-context.js';
+import { grupoDaFoto, postDoGrupo } from '../fotos/biblioteca.js';
 import type { FotoAProduzir, FotoDoAjuste, ItemDoAjuste, MedidaDoAjuste, Mix } from './ajuste.js';
 import type { Selo } from './medida.js';
 import type { ContextoDasRegras } from './regras.js';
@@ -147,11 +148,13 @@ export async function lerItensDoAjuste(plano: PlanoParaOAjuste): Promise<LidoPar
        order by p.publish_at
        limit 200`)
   ).rows.map((a) => ({ day: a.day, time: a.time, format: a.format === 'story' ? ('story' as const) : ('feed' as const) }));
+  // O último uso como a R4 do calendário conta (PC3, parte 1; D-PC-37): a foto do post ou um item do carrossel, dela ou de
+  // uma quase igual do grupo; e o grupo, para a R4 dentro do plano.
   const fotos = (
-    await tx.execute<{ id: string; kind: string; product: string | null; ultimo: string | null }>(sql`
-      select f.id, f.kind, f.product,
+    await tx.execute<{ id: string; kind: string; product: string | null; ultimo: string | null; grupo: string | null }>(sql`
+      select f.id, f.kind, f.product, ${grupoDaFoto(sql`f.id`)} as grupo,
              (select to_char(max(p.publish_at at time zone ${fuso}), 'YYYY-MM-DD') from liame.social_post p
-               where p.photo_id = f.id
+               where ${postDoGrupo(sql`p`, sql`f.id`)}
                  and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ('aguardando', 'publicando', 'publicado'))) as ultimo
         from liame.brand_photo f
        where f.brand_id = ${plano.brandId} and f.status = 'pronta' and f.removed_at is null
@@ -169,6 +172,7 @@ export async function lerItensDoAjuste(plano: PlanoParaOAjuste): Promise<LidoPar
       cap: plano.cap,
       scheduled: agendados,
       photosUsed: new Map(fotos.filter((f) => f.ultimo).map((f) => [f.id, f.ultimo!])),
+      photoGroup: new Map(fotos.filter((f) => f.grupo).map((f) => [f.id, f.grupo!])),
       // O cardápio do Regem não é lido aqui, como no calendário (R7 vira aviso); as datas são as que os itens já citam.
       productsForSale: null,
       datesAllowed: new Set(itens.map((i) => i.dateRef).filter((d): d is string => d !== null)),

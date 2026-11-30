@@ -596,9 +596,14 @@ export {
 } from './pecas.js';
 export {
   BRAND_PHOTO_LIMITS,
+  BRAND_PHOTO_QUALITY,
   BRAND_VIDEO_LIMITS,
   BrandPhoto,
+  BrandPhotoNotSimilarRequest,
+  BrandPhotoQuality,
   BrandPhotosQuery,
+  BrandPhotoUsage,
+  BrandPhotoUse,
   BrandPhotosResponse,
   BrandPhotoUploadQuery,
   BrandVideoMediaType,

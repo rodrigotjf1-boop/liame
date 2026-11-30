@@ -27,8 +27,16 @@ export type ContextoDasRegras = {
   cap: { feed: number; stories: number; feedGapMin: number };
   /** Os posts do feed e os Stories já agendados ou publicados nos dias do plano (fora do plano). */
   scheduled: ReadonlyArray<{ day: string; time: string; format: 'feed' | 'story' }>;
-  /** O último dia em que cada foto saiu (no Instagram ou no Liame), pelo id da foto. */
+  /**
+   * O último dia em que cada foto saiu (no Instagram ou no Liame), pelo id da foto. Com as quase iguais (PC3, parte 1;
+   * D-PC-37), é o último dia do grupo inteiro: quem monta o contexto já junta.
+   */
   photosUsed: ReadonlyMap<string, string>;
+  /**
+   * O grupo das quase iguais de cada foto que tem (o id da foto → a chave do grupo): na R4, as fotos do mesmo grupo são a
+   * mesma foto também dentro do plano (D-PC-37). Sem ela, cada foto é ela mesma.
+   */
+  photoGroup?: ReadonlyMap<string, string>;
   /** Os produtos à venda pelo código do Regem; nulo quando o Liame ainda não lê o cardápio (a R7 vira aviso). */
   productsForSale: ReadonlySet<string> | null;
   /** As datas que o plano pode citar (a chave de cada uma, do calendário do Liame e do Pulso). */
@@ -103,14 +111,17 @@ export function conferirItens(itens: readonly ItemProposto[], ctx: ContextoDasRe
     const pedido = ctx.mix[item.format] ?? 0;
     reg('R3', contagem[item.format] <= pedido, contagem[item.format] <= pedido ? `${contagem[item.format]} de ${pedido} do formato` : `Passou do mix: ${contagem[item.format]} de ${pedido} ${item.format}`);
 
-    // R4 · Repetição: a mesma foto não volta em menos de 21 dias, nem duas vezes no plano.
+    // R4 · Repetição: a mesma foto não volta em menos de 21 dias, nem duas vezes no plano. As quase iguais do mesmo grupo
+    // são a mesma foto (D-PC-37): a chave do plano é o grupo.
     if (item.photoId) {
+      const chave = ctx.photoGroup?.get(item.photoId) ?? item.photoId;
       const usada = ctx.photosUsed.get(item.photoId);
-      const noPlano = fotosDoPlano.get(item.photoId);
+      const noPlano = fotosDoPlano.get(chave);
       const distancia = usada ? Math.abs(diasEntre(usada, item.day)) : null;
       const dentro = (distancia === null || distancia >= DIAS_SEM_REPETIR_FOTO) && (!noPlano || Math.abs(diasEntre(noPlano, item.day)) >= DIAS_SEM_REPETIR_FOTO);
-      reg('R4', dentro, dentro ? 'Foto livre (nada em menos de 21 dias)' : `A mesma foto em menos de ${DIAS_SEM_REPETIR_FOTO} dias`);
-      fotosDoPlano.set(item.photoId, item.day);
+      const mesma = ctx.photoGroup?.has(item.photoId) ? 'A mesma foto, ou uma quase igual,' : 'A mesma foto';
+      reg('R4', dentro, dentro ? 'Foto livre (nada em menos de 21 dias)' : `${mesma} em menos de ${DIAS_SEM_REPETIR_FOTO} dias`);
+      fotosDoPlano.set(chave, item.day);
     } else reg('R4', true, 'Sem foto escolhida (a produzir)');
 
     // R5 · Mídia real: foto de Fotos ou "Foto a produzir".

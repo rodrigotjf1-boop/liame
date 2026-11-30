@@ -67,8 +67,13 @@ export interface FotoDoPedido {
   video: boolean;
   produto: string | null;
   descricao: string | null;
-  /** O último dia em que a foto saiu num post do Liame (AAAA-MM-DD), ou nulo. */
+  /**
+   * O último dia em que a foto saiu num post do Liame (AAAA-MM-DD), ou nulo. Com as quase iguais (PC3, parte 1; D-PC-37),
+   * o último dia do grupo inteiro: a foto do grupo que saiu põe as outras para descansar.
+   */
   ultimoUso: string | null;
+  /** O grupo das quase iguais (a mesma chave em todas do grupo: contam como a mesma foto na R4); nulo ou ausente sem grupo. */
+  grupo?: string | null;
 }
 
 export interface DataDoPedido {
@@ -347,13 +352,24 @@ function linhasDasFotos(p: PedidoDoCalendario, total: number): string[] {
   const livresPorProduto = new Map<string, string[]>();
   const presas: string[] = [];
   let usos = 0;
+  // As quase iguais (PC3, parte 1; D-PC-37): as do mesmo grupo contam como a mesma foto, nos dias livres e nos itens que
+  // cobrem (o grupo conta uma vez só). As referências de cada grupo, para a linha de cada uma dizer quais são.
+  const doGrupo = new Map<string, string[]>();
+  for (const f of p.fotos) if (f.grupo) doGrupo.set(f.grupo, [...(doGrupo.get(f.grupo) ?? []), f.ref]);
+  const gruposContados = new Set<string>();
   for (const f of p.fotos) {
     const livres = diasLivresDaFoto(f, dias);
-    usos += usosDaFoto(livres);
+    const doMesmoGrupo = f.grupo ?? f.id;
+    if (!gruposContados.has(doMesmoGrupo)) {
+      gruposContados.add(doMesmoGrupo);
+      usos += usosDaFoto(livres);
+    }
     const partes = [f.ref, f.video ? 'vídeo' : 'foto', f.produto ?? 'sem produto'];
     if (f.descricao) partes.push(`"${f.descricao}"`);
     // A última vez pode ser depois de hoje: um post já agendado ou, na troca, outro item do plano (`pedidoDaTroca`).
     partes.push(f.ultimoUso ? `${f.ultimoUso > p.hoje ? 'vai sair em' : 'saiu em'} ${dia(f.ultimoUso)}` : 'nunca saiu');
+    const iguais = f.grupo ? (doGrupo.get(f.grupo) ?? []).filter((r) => r !== f.ref) : [];
+    if (iguais.length) partes.push(`quase igual a ${iguais.join(', ')} (contam como a mesma foto)`);
     partes.push(livres.length === dias.length ? 'livre no período inteiro' : livres.length ? `livre só ${faixasDeDias(livres)}` : `presa no período inteiro (menos de ${DIAS_SEM_REPETIR_FOTO} dias)`);
     linhas.push(`- ${partes.join(' · ')}`);
     const chave = f.produto ?? 'sem produto';
@@ -366,6 +382,7 @@ function linhasDasFotos(p: PedidoDoCalendario, total: number): string[] {
   }
   linhas.push(`Livres no período, pelo produto da foto: ${[...livresPorProduto].map(([produto, refs]) => `${produto}: ${refs.join(', ')}`).join('; ')}.${presas.length ? ` Presas: ${presas.join(', ')}.` : ''}`);
   linhas.push(diasEntre(p.de, p.ate) < DIAS_SEM_REPETIR_FOTO ? 'Cada foto entra no calendário uma vez só.' : `Cada foto entra no calendário no máximo uma vez a cada ${DIAS_SEM_REPETIR_FOTO} dias.`);
+  if ([...doGrupo.values()].some((refs) => refs.length > 1)) linhas.push('As fotos quase iguais entre si contam como uma foto só: só uma delas entra no calendário nesse prazo.');
   linhas.push(
     usos < total
       ? `As fotos livres dão no máximo para ${itens(usos)}, e o pedido tem ${total}: pelo menos ${total - usos === 1 ? '1 item vai' : `${total - usos} itens vão`} com a foto nula e foto_a_produzir (o que fotografar).`
@@ -615,6 +632,8 @@ export function calendarioDaResposta(bruto: unknown, p: PedidoDoCalendario, base
     cap: p.teto,
     scheduled: p.agendados,
     photosUsed: new Map(p.fotos.filter((f) => f.ultimoUso).map((f) => [f.id, f.ultimoUso!])),
+    // As quase iguais do mesmo grupo são a mesma foto também dentro do plano (D-PC-37).
+    photoGroup: new Map(p.fotos.filter((f) => f.grupo).map((f) => [f.id, f.grupo!])),
     productsForSale: null,
     datesAllowed: new Set(datasDoContexto.map((d) => d.chave)),
     mix: p.mix,
@@ -666,11 +685,18 @@ export function mensagemDaTroca(item: ItemATrocar): string {
  * plano entram como agendados (contam no teto do dia) e as fotos deles contam para os 21 dias (a data mais perto do dia
  * do item vale, antes ou depois).
  */
-export function pedidoDaTroca(p: PedidoDoCalendario, item: ItemATrocar, outros: ReadonlyArray<{ day: string; time: string; format: Formato; photoId: string | null }>): PedidoDoCalendario {
+export function pedidoDaTroca(
+  p: PedidoDoCalendario,
+  item: ItemATrocar,
+  outros: ReadonlyArray<{ day: string; time: string; format: Formato; photoId: string | null; photoGroup?: string | null }>,
+): PedidoDoCalendario {
   const perto = (a: string | null, b: string): string => (a === null || Math.abs(diasEntre(b, item.day)) < Math.abs(diasEntre(a, item.day)) ? b : a);
+  // O outro item com a foto, ou com uma quase igual do mesmo grupo (D-PC-37), prende a foto como a mesma.
+  const mesma = (o: (typeof outros)[number], f: FotoDoPedido): boolean =>
+    o.photoId !== null && (o.photoId === f.id || (f.grupo != null && (o.photoGroup ?? null) === f.grupo));
   const fotos = p.fotos.map((f) => {
     let ultimo = f.ultimoUso;
-    for (const o of outros) if (o.photoId === f.id) ultimo = perto(ultimo, o.day);
+    for (const o of outros) if (mesma(o, f)) ultimo = perto(ultimo, o.day);
     return { ...f, ultimoUso: ultimo };
   });
   return {
