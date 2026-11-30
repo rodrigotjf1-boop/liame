@@ -9,12 +9,27 @@ import { api, chamar, mensagemDe, type Problema, type Resultado } from '@/lib/ap
 import { quandoComHora } from '@/lib/formato';
 import { useDetalhes } from '@/lib/modo';
 import { disparar } from '@/lib/disparar';
-import { ondeSaiu, situacaoDaAnalise, textoDaLuz, textoDaNitidez, textoDoAviso, textoDoDescanso, textoDoTamanho, textoDoVeredito } from './biblioteca-textos';
+import {
+  avisoDeixaDeLado,
+  foiMalNoPlano,
+  ondeSaiu,
+  PLANO_NAO_ESCOLHE,
+  situacaoDaAnalise,
+  textoDaLuz,
+  textoDaNitidez,
+  textoDoAviso,
+  textoDoDescanso,
+  textoDoTamanho,
+  textoDoVeredito,
+} from './biblioteca-textos';
 
 // A biblioteca por código na gaveta da foto (P48, estado 20; PC3, parte 1; D-PC-36 e D-PC-37): os avisos (a quase igual,
 // com "Ver a outra" e "Não é igual"; a escura, a tremida e a pequena, com "A foto está boa"), a qualidade (a luz, a nitidez
 // e o tamanho, com os números no Pro), onde e quando ela saiu (o selo da medida do plano, "foi bem / foi mal") e até quando
 // descansa pela regra dos 21 dias, junto com a quase igual. As correções são de quem muda Fotos; quem só vê, vê tudo.
+// A escolha do plano (PC3, parte 2; D-PC-37, segunda metade): na foto que o plano deixa de lado (`usage.left_out`, o servidor
+// decide), "O plano não escolhe esta foto sozinho; você pode escolher." nos avisos (o aviso da qualidade em aberto, com a
+// análise feita) e em "Foi mal".
 
 type Props = {
   /** Os avisos (logo depois da foto, como no P48) ou a qualidade e o uso (no fim da gaveta). */
@@ -145,9 +160,12 @@ export function BibliotecaDaFoto({ parte, foto, hoje, agora, focoDepois, nomeDa,
         {u.total > u.items.length && <p className="campo-dica">E mais {u.total - u.items.length === 1 ? '1 vez, mais antiga' : `${u.total - u.items.length} vezes, mais antigas`}.</p>}
         {semMedida && <p className="campo-dica">Só os posts do plano de conteúdo são medidos: os outros ficam sem número.</p>}
         {veredito && (
-          <p className="ft-nota">
+          <p className="ft-nota" data-ft-plano-de-lado={foiMalNoPlano(foto) ? 'foi_mal' : undefined}>
             <Icone nome={u.verdict === 'bem' ? 'trend-up' : 'trend-down'} pequeno />
-            <span>{veredito}</span>
+            <span>
+              {veredito}
+              {foiMalNoPlano(foto) ? ` ${PLANO_NAO_ESCOLHE}` : ''}
+            </span>
           </p>
         )}
         {descanso && (
@@ -213,6 +231,13 @@ export function BibliotecaDaFoto({ parte, foto, hoje, agora, focoDepois, nomeDa,
               </p>
             );
           })}
+          {/* A escolha automática do plano (PC3, parte 2; D-PC-37): o servidor diz se o aviso deixa a foto de lado. */}
+          {avisoDeixaDeLado(foto) && (
+            <p className="ft-bib-plano" data-ft-plano-de-lado="aviso">
+              <Icone nome="info" pequeno />
+              <span>{PLANO_NAO_ESCOLHE}</span>
+            </p>
+          )}
           {podeCorrigir && (
             <div className="ft-bib-acoes">
               <button className="btn btn--sm" type="button" onClick={estaBoa} disabled={travado} aria-describedby={`${ids}-boa`}>
@@ -220,6 +245,7 @@ export function BibliotecaDaFoto({ parte, foto, hoje, agora, focoDepois, nomeDa,
               </button>
               <span className="campo-dica" id={`${ids}-boa`}>
                 Tira os avisos de luz, nitidez e tamanho desta foto; eles não voltam sozinhos.
+                {avisoDeixaDeLado(foto) && !foiMalNoPlano(foto) ? ' O plano volta a poder escolhê-la.' : ''}
               </span>
             </div>
           )}

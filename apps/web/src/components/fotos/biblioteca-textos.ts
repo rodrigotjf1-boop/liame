@@ -202,8 +202,41 @@ export function textoDoDescanso(f: Pick<BrandPhoto, 'usage'>, hoje: string, nome
   if (!u?.rests_until || u.rests_until <= hoje) return null;
   const faltam = diasAte(hoje, u.rests_until);
   const quem = u.rests_because_of ? ` da quase igual "${nomeDa(u.rests_because_of)}"` : '';
-  const depois = u.verdict === 'bem' ? 'Como foi bem, ela pode voltar a um post depois.' : 'Depois, ela pode voltar a um post.';
+  // A que foi mal não volta sozinha depois do descanso (PC3, parte 2; §6.1): só a pessoa a escolhe.
+  const depois = foiMalNoPlano(f)
+    ? 'Depois, como foi mal, o plano também não a escolhe sozinho; você pode escolher.'
+    : u.verdict === 'bem'
+      ? 'Como foi bem, ela pode voltar a um post depois.'
+      : 'Depois, ela pode voltar a um post.';
   return `Descansa até ${diaCurto(u.rests_until)} (${faltam === 1 ? 'falta 1 dia' : `faltam ${faltam} dias`}): ${Q.restDays} dias depois do último uso${quem}. O plano de conteúdo não usa antes. ${depois}`;
+}
+
+// ------------------------------------------------------------------ a escolha do plano (PC3, parte 2; D-PC-37)
+
+/** O texto do P48 na gaveta (a escura e a tremida): a escolha automática deixa a foto de lado, e a pessoa pode escolher. */
+export const PLANO_NAO_ESCOLHE = 'O plano não escolhe esta foto sozinho; você pode escolher.';
+
+/** A escolha automática do plano deixa a foto de lado por um aviso da qualidade em aberto (o servidor decide: `left_out`). */
+export const avisoDeixaDeLado = (f: Pick<BrandPhoto, 'usage'>): boolean => Boolean(f.usage?.left_out?.includes('aviso'));
+/** ... ou porque ela foi mal. */
+export const foiMalNoPlano = (f: Pick<BrandPhoto, 'usage'>): boolean => Boolean(f.usage?.left_out?.includes('foi_mal'));
+
+/**
+ * Por que o plano não escolhe a mídia sozinho, numa frase (na gaveta "Escolher de Fotos" de "A produzir", ao escolher):
+ * "O plano não escolhe esta foto sozinho (está escura); você pode escolher." Nulo quando o plano pode escolher.
+ */
+export function textoDeLado(f: Pick<BrandPhoto, 'usage' | 'quality' | 'kind'>): string | null {
+  const porque: string[] = [];
+  if (avisoDeixaDeLado(f)) {
+    const w = f.quality?.warnings ?? [];
+    if (w.includes('escura')) porque.push('está escura');
+    if (w.includes('tremida')) porque.push('está tremida');
+    if (w.includes('pequena')) porque.push('é pequena para o Instagram');
+  }
+  if (foiMalNoPlano(f)) porque.push('foi mal na última vez');
+  if (!porque.length && !avisoDeixaDeLado(f)) return null;
+  const midia = f.kind === 'video' ? 'este vídeo' : 'esta foto';
+  return `O plano não escolhe ${midia} sozinho${porque.length ? ` (${juntar(porque)})` : ''}; você pode escolher.`;
 }
 
 /** "Foi bem" e "foi mal" em palavras (a regra do servidor: a última medida do plano, acima ou abaixo da conta). */

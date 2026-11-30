@@ -1,6 +1,18 @@
 'use client';
 
-import type { BrandPhoto, BrandPhotosResponse, BrandResponse, DmsGraphSituation, InstagramMedia, NewCampaignOptionsResponse, VideoMontageListResponse, VideoMontageResponse } from '@liame/contracts';
+import type {
+  BrandPhoto,
+  BrandPhotoRequest,
+  BrandPhotoRequestsResponse,
+  BrandPhotosResponse,
+  BrandResponse,
+  DmsGraphSituation,
+  InstagramMedia,
+  NewCampaignOptionsResponse,
+  VideoMontageListResponse,
+  VideoMontageResponse,
+} from '@liame/contracts';
+import { useSearchParams } from 'next/navigation';
 import { type DragEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useAvisar } from '@/components/ui/avisos';
 import { Estado } from '@/components/ui/estado';
@@ -10,6 +22,8 @@ import { useAgora } from '@/lib/agora';
 import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import { useSessao } from '@/lib/sessao';
+import { aceitaDoPedido, erroDaLigacao, rotuloDaAba, textoDaLigacao } from './a-produzir-textos';
+import { AbaAProduzir, type CargaDosPedidos } from './aba-a-produzir';
 import { AbaDoInstagram } from './aba-do-instagram';
 import {
   CONFERENCIA_DEMOROU,
@@ -30,6 +44,7 @@ import { GavetaDoInstagram } from './gaveta-do-instagram';
 import { concluirOVideo, enviarCapa, enviarFoto, hashDoArquivo, medirImagem, medirVideo, pedirEnvioDoVideo, quadroDoMeio, subirOVideo } from './enviar';
 import { FilaDoEnvio, type ItemDoEnvio } from './fila-do-envio';
 import { GavetaEditarFoto } from './gaveta-editar-foto';
+import { GavetaEscolherParaOPedido } from './gaveta-escolher-para-o-pedido';
 import { GavetaFoto } from './gaveta-foto';
 import { CartaoDaMontagem } from './video-montado/cartao';
 import { GavetaMontarVideo } from './video-montado/gaveta';
@@ -75,13 +90,18 @@ import {
 // Tudo, Fotos e Vídeos, e o vídeo na grade e na gaveta.
 // "Do seu Instagram" (A6 · Z10, parte 5b; P37 parte A; D-A6-83), também com a função `videos`: a aba ao lado de
 // "Enviados por vocês", com o que a loja já publicou no Instagram (`aba-do-instagram.tsx`). Nela não se envia nada.
+// "A produzir" (plano de conteúdo, PC3, parte 2; P48, estado 25; D-PC-39), com a função `plano_conteudo` (a biblioteca por
+// código ligada): a aba com os pedidos do plano (`GET /v1/brand-photos/to-produce`), aberta também pelo calendário
+// (`?marca=&aba=produzir&pedido=`, a cada chegada, V148). "Enviar a foto" usa o envio desta tela com o pedido junto: a lista
+// do envio aparece em "Enviados por vocês" (como no P48), e a foto que entra e termina a conferência vai para o pedido
+// (`POST /v1/brand-photos/to-produce/{id}/photo`). "Escolher de Fotos" abre a gaveta com as fotos que servem.
 
 type Medidas = { duracaoMs: number; largura: number; altura: number };
 /** O arquivo de cada item da lista; no vídeo, também onde o envio parou (a nova tentativa recomeça dali). */
 type Guardado = { arquivo: File; hash: string | null; deNovo: boolean; medidas?: Medidas | null; videoId?: string; subiu?: boolean };
 
 type Carga = { tipo: 'carregando' } | { tipo: 'ok'; dados: BrandPhotosResponse } | { tipo: 'erro'; problema: Problema };
-type Foco = { tipo: 'titulo' } | { tipo: 'fila' } | { tipo: 'foto'; indice: number };
+type Foco = { tipo: 'titulo' } | { tipo: 'fila' } | { tipo: 'foto'; indice: number } | { tipo: 'produzir' };
 
 /** Ler a lista de novo por endereço vencido: no máximo uma vez a cada 20 segundos (a imagem que falha não vira laço). */
 const ESPERA_DA_RELEITURA_MS = 20_000;
@@ -90,9 +110,24 @@ export function FotosTela() {
   const { pode } = useSessao();
   const avisar = useAvisar();
   const podeVer = pode('fotos.ver');
+  const params = useSearchParams();
+  const marcaDoEndereco = params.get('marca');
+  const abaDoEndereco = params.get('aba');
+  const pedidoDoEndereco = params.get('pedido');
   const titulo = useRef<HTMLHeadingElement>(null);
   const tituloDaFila = useRef<HTMLHeadingElement>(null);
+  const tituloDosPedidos = useRef<HTMLHeadingElement>(null);
   const seletor = useRef<HTMLInputElement>(null);
+  // "A produzir" (PC3, parte 2): os pedidos da marca, o pedido marcado pelo endereço, o do envio e o da gaveta.
+  const seletorDoPedido = useRef<HTMLInputElement>(null);
+  const pedidoDoEnvio = useRef<BrandPhotoRequest | null>(null);
+  const [pedidos, setPedidos] = useState<CargaDosPedidos>({ tipo: 'carregando' });
+  const [tentativaPedidos, setTentativaPedidos] = useState(0);
+  const [destacado, setDestacado] = useState<string | null>(null);
+  const [escolhendo, setEscolhendo] = useState<BrandPhotoRequest | null>(null);
+  const seqPedidos = useRef(0);
+  const ligouPelaGaveta = useRef(false);
+  const rolouPara = useRef<string | null>(null);
   const grade = useRef<HTMLUListElement>(null);
   const [marcas, setMarcas] = useState<BrandResponse[] | null>(null);
   const [erroMarcas, setErroMarcas] = useState<Problema | null>(null);
@@ -146,6 +181,16 @@ export function FotosTela() {
   useEffect(() => {
     if (podeVer) disparar(carregarMarcas());
   }, [podeVer, carregarMarcas]);
+
+  // O pedido vindo do calendário (`?marca=&aba=produzir&pedido=`) vale a cada chegada (V148): o efeito, que o React recria
+  // cada vez que a tela escondida volta a aparecer, leva à marca do pedido e à aba "A produzir", com o pedido marcado.
+  useEffect(() => {
+    if (abaDoEndereco !== 'produzir') return;
+    if (marcaDoEndereco && marcas?.some((b) => b.id === marcaDoEndereco)) setMarca(marcaDoEndereco);
+    setAba('produzir');
+    setDestacado(pedidoDoEndereco);
+    rolouPara.current = null;
+  }, [abaDoEndereco, pedidoDoEndereco, marcaDoEndereco, marcas]);
 
   useEffect(() => {
     montada.current = true;
@@ -231,6 +276,7 @@ export function FotosTela() {
     focar.current = null;
     let el: HTMLElement | null = null;
     if (alvo.tipo === 'fila') el = tituloDaFila.current;
+    else if (alvo.tipo === 'produzir') el = tituloDosPedidos.current;
     else if (alvo.tipo === 'foto') {
       const cartoes = grade.current?.querySelectorAll<HTMLElement>('[data-ft-foto]') ?? [];
       el = cartoes[Math.min(alvo.indice, cartoes.length - 1)] ?? document.querySelector<HTMLElement>('[data-ft-enviar]');
@@ -302,7 +348,7 @@ export function FotosTela() {
     if (!conferindo) return;
     const t = setInterval(() => {
       if (Date.now() - conferenciaDesde.current > ESPERA_DA_CONFERENCIA_MS) {
-        mudarFila((l) => l.map((i) => (i.conferindo ? { ...i, conferindo: false, texto: i.fase === 'aviso' ? undefined : CONFERENCIA_DEMOROU } : i)));
+        mudarFila((l) => l.map((i) => (i.conferindo ? { ...i, conferindo: false, texto: i.video ? i.texto : i.fase === 'aviso' ? undefined : CONFERENCIA_DEMOROU } : i)));
         return;
       }
       disparar(reler());
@@ -321,6 +367,8 @@ export function FotosTela() {
         if (!f) return { ...i, conferindo: false };
         const t = textoDoEnvioAnalisado(f, (outra) => nomeDaFoto(lista.find((x) => x.id === outra)));
         if (!t) return i;
+        // O vídeo de um pedido (PC3, parte 2) espera a conferência da capa só para ir ao pedido: a linha dele fica como estava.
+        if (i.video) return { ...i, conferindo: false };
         ditos.push(`${i.nome}: ${t.texto}`);
         return { ...i, conferindo: false, fase: t.fase, texto: t.texto };
       }),
@@ -387,7 +435,10 @@ export function FotosTela() {
       }
       arquivos.current.delete(id);
       const ehDeitado = deitado(video);
-      mudarItem(id, { fase: ehDeitado ? 'aviso' : 'ok', pct: 100, texto: ehDeitado || !video.video ? undefined : entrouOVideo(video.video.duration_ms) });
+      // O vídeo de um pedido de "A produzir" espera a conferência da capa (a quase igual) antes de ir ao pedido.
+      const conferir = Boolean(item.pedido) && video.quality?.status === 'analisando';
+      if (conferir) conferenciaDesde.current = Date.now();
+      mudarItem(id, { fase: ehDeitado ? 'aviso' : 'ok', pct: 100, texto: ehDeitado || !video.video ? undefined : entrouOVideo(video.video.duration_ms), fotoId: video.id, conferindo: conferir });
       entrou(video);
     },
     [entrou, mudarItem, reler],
@@ -467,27 +518,99 @@ export function FotosTela() {
   // "Do seu Instagram" vem com os vídeos; na aba dele, a tela não recebe arquivo (arrastar não envia).
   const comInstagram = Boolean(dados?.enabled && dados.videos_enabled);
   const naAbaDoInstagram = comInstagram && aba === 'instagram';
-  const recebeArquivo = podeEnviar && !naAbaDoInstagram;
+  // "A produzir" (PC3, parte 2) vem com a biblioteca por código (a função `plano_conteudo`): na aba dela, o envio é pelo
+  // botão de cada pedido (arrastar para a tela não envia, para a foto não entrar sem o pedido).
+  const comProduzir = Boolean(dados?.enabled && dados.quality_enabled);
+  const naAbaProduzir = comProduzir && aba === 'produzir';
+  const recebeArquivo = podeEnviar && !naAbaDoInstagram && !naAbaProduzir;
+
+  // Os pedidos de "A produzir" da marca: ao abrir a marca (com a função) e de novo depois de uma recusa que muda a lista.
+  const lerPedidos = useCallback(async (m: string) => {
+    const vez = ++seqPedidos.current;
+    const r = await chamar(() => api.GET('/v1/brand-photos/to-produce', { params: { query: { brand_id: m } } }));
+    // Só a leitura mais nova vale (V64): a resposta de uma ligação também conta como a mais nova.
+    if (vez !== seqPedidos.current || !montada.current) return;
+    setPedidos(r.ok ? { tipo: 'ok', dados: r.data } : { tipo: 'erro', problema: r.problema });
+  }, []);
+  useEffect(() => {
+    if (!marca || !comProduzir) return;
+    setPedidos({ tipo: 'carregando' });
+    disparar(lerPedidos(marca));
+  }, [marca, comProduzir, tentativaPedidos, lerPedidos]);
+  /** A lista que a ligação devolveu vale como a leitura mais nova, se ainda é a da marca da tela. */
+  const aplicarPedidos = useCallback(
+    (r: BrandPhotoRequestsResponse) => {
+      if (r.brand_id !== marca) return;
+      seqPedidos.current += 1;
+      setPedidos({ tipo: 'ok', dados: r });
+    },
+    [marca],
+  );
+
+  // O envio que já sabe o pedido (PC3, parte 2): a foto que entrou e terminou a conferência vai para o pedido, uma vez.
+  const ligarDoEnvio = useCallback(
+    async (itemId: string, pedido: { id: string; oQue: string }, fotoId: string) => {
+      mudarItem(itemId, { pedido: { ...pedido, ligacao: 'ligando' } });
+      const r = await chamar(() => api.POST('/v1/brand-photos/to-produce/{id}/photo', { params: { path: { id: pedido.id } }, body: { photo_id: fotoId } }));
+      if (!montada.current) return;
+      if (r.ok) {
+        mudarItem(itemId, { pedido: { ...pedido, ligacao: 'ligada' } });
+        aplicarPedidos(r.data);
+        setAnuncio(textoDaLigacao('ligada', pedido.oQue));
+        return;
+      }
+      const e = erroDaLigacao(r.problema);
+      mudarItem(itemId, { pedido: { ...pedido, ligacao: 'nao_ligou', motivo: e.texto } });
+      setAnuncio(textoDaLigacao('nao_ligou', pedido.oQue, e.texto));
+      if (e.reler && marcaDoEnvio.current) disparar(lerPedidos(marcaDoEnvio.current));
+    },
+    [aplicarPedidos, lerPedidos, mudarItem],
+  );
+  useEffect(() => {
+    for (const i of fila) {
+      if (i.pedido?.ligacao !== 'esperando' || !i.fotoId || i.conferindo || (i.fase !== 'ok' && i.fase !== 'aviso')) continue;
+      disparar(ligarDoEnvio(i.id, { id: i.pedido.id, oQue: i.pedido.oQue }, i.fotoId));
+    }
+  }, [fila, ligarDoEnvio]);
+
+  // O pedido que o calendário abriu aparece na tela uma vez por chegada (a lista pode ser longa).
+  useEffect(() => {
+    if (!naAbaProduzir || !destacado || pedidos.tipo !== 'ok' || rolouPara.current === destacado) return;
+    const el = document.getElementById(`pedido-${destacado}`);
+    if (!el) return;
+    rolouPara.current = destacado;
+    el.scrollIntoView({ block: 'center' });
+  }, [naAbaProduzir, destacado, pedidos]);
+
+  /** "Enviar a foto" de um pedido: o seletor de arquivo dele, que aceita só o que serve ao item (um arquivo). */
+  function enviarParaOPedido(p: BrandPhotoRequest) {
+    const seletorDele = seletorDoPedido.current;
+    if (!seletorDele) return;
+    pedidoDoEnvio.current = p;
+    seletorDele.accept = aceitaDoPedido(p, podeVideo);
+    seletorDele.click();
+  }
 
   const receber = useCallback(
-    (lista: File[]) => {
+    (lista: File[], pedido: BrandPhotoRequest | null = null) => {
       if (!podeEnviar || !marca || !lista.length) return;
       marcaDoEnvio.current = marca;
       const sobra = Math.max(0, lista.length - POR_VEZ);
       if (sobra) avisar(foraDoLote(sobra));
+      const doPedido = pedido ? { pedido: { id: pedido.id, oQue: pedido.what, ligacao: 'esperando' as const } } : {};
       const novos: ItemDoEnvio[] = lista.slice(0, POR_VEZ).map((arquivo) => {
         const id = `e${++seqDoArquivo.current}`;
         // O vídeo, com a função ligada (sem ela, ele cai na conferência da foto: "só JPEG, PNG ou WebP").
         if (podeVideo && ehArquivoDeVideo(arquivo)) {
           const recusaDoVideo = conferirArquivoDeVideo(arquivo);
-          if (recusaDoVideo) return { id, nome: arquivo.name, fase: 'recusada', recusa: recusaDoVideo, pct: 0, previa: null, video: true };
+          if (recusaDoVideo) return { id, nome: arquivo.name, fase: 'recusada', recusa: recusaDoVideo, pct: 0, previa: null, video: true, ...doPedido };
           arquivos.current.set(id, { arquivo, hash: null, deNovo: false });
-          return { id, nome: arquivo.name, fase: 'na_fila', pct: 0, previa: URL.createObjectURL(arquivo), video: true };
+          return { id, nome: arquivo.name, fase: 'na_fila', pct: 0, previa: URL.createObjectURL(arquivo), video: true, ...doPedido };
         }
         const recusa = conferirArquivo(arquivo);
-        if (recusa) return { id, nome: arquivo.name, fase: 'recusada', recusa, pct: 0, previa: null };
+        if (recusa) return { id, nome: arquivo.name, fase: 'recusada', recusa, pct: 0, previa: null, ...doPedido };
         arquivos.current.set(id, { arquivo, hash: null, deNovo: false });
-        return { id, nome: arquivo.name, fase: 'na_fila', pct: 0, previa: URL.createObjectURL(arquivo) };
+        return { id, nome: arquivo.name, fase: 'na_fila', pct: 0, previa: URL.createObjectURL(arquivo), ...doPedido };
       });
       mudarFila((l) => {
         for (const i of l) if (terminou(i.fase) && i.previa) URL.revokeObjectURL(i.previa);
@@ -643,31 +766,53 @@ export function FotosTela() {
       </div>
     );
   } else {
-    // As abas (P37): "Enviados por vocês" e "Do seu Instagram", só com a função `videos`.
-    const abas = comInstagram ? (
-      <div className="seg ig-abas" role="group" aria-label="De onde">
-        {ROTULOS_DAS_ABAS.map(([a, rotulo]) => (
-          <button
-            key={a}
-            type="button"
-            data-ig-aba={a}
-            aria-pressed={aba === a}
-            onClick={() => {
-              setAba(a);
-              setAberta(null);
-              setPublicacao(null);
-              setAnuncio(rotulo);
-            }}
-          >
-            {rotulo}
-          </button>
-        ))}
-      </div>
-    ) : null;
+    // As abas (P37 e P48): "Enviados por vocês", "Do seu Instagram" (com a função `videos`) e "A produzir" (com a biblioteca
+    // por código, PC3 parte 2), com quantos pedidos abertos. Sem nenhuma das duas funções, a tela não tem abas.
+    const nPedidos = pedidos.tipo === 'ok' ? pedidos.dados.items.length : null;
+    const rotulos: Array<[AbaDasFotos, string]> = [
+      ...ROTULOS_DAS_ABAS.filter(([a]) => a === 'enviados' || comInstagram),
+      ...(comProduzir ? [['produzir', rotuloDaAba(nPedidos)] as [AbaDasFotos, string]] : []),
+    ];
+    const abaVista: AbaDasFotos = naAbaDoInstagram ? 'instagram' : naAbaProduzir ? 'produzir' : 'enviados';
+    const abas =
+      comInstagram || comProduzir ? (
+        <div className="seg ig-abas" role="group" aria-label="De onde">
+          {rotulos.map(([a, rotulo]) => (
+            <button
+              key={a}
+              type="button"
+              data-ig-aba={a}
+              aria-pressed={abaVista === a}
+              onClick={() => {
+                setAba(a);
+                setAberta(null);
+                setPublicacao(null);
+                setAnuncio(rotulo);
+              }}
+            >
+              {rotulo}
+            </button>
+          ))}
+        </div>
+      ) : null;
     corpo = naAbaDoInstagram && marca ? (
       <>
         {abas}
         <AbaDoInstagram key={marca} marca={marca} agora={agora} aberta={publicacao?.id ?? null} aoAbrir={setPublicacao} aoAnunciar={setAnuncio} />
+      </>
+    ) : naAbaProduzir ? (
+      <>
+        {abas}
+        <AbaAProduzir
+          carga={pedidos}
+          agora={agora}
+          destacado={destacado}
+          escolhendo={escolhendo?.id ?? null}
+          tituloRef={tituloDosPedidos}
+          aoTentar={() => setTentativaPedidos((t) => t + 1)}
+          aoEnviar={enviarParaOPedido}
+          aoEscolher={setEscolhendo}
+        />
       </>
     ) : (
       <>
@@ -907,6 +1052,23 @@ export function FotosTela() {
             receber(escolhidos);
           }}
         />
+        {/* O envio de um pedido de "A produzir" (PC3, parte 2): um arquivo, com o pedido junto; a lista do envio aparece em
+            "Enviados por vocês", como no P48, e a foto vai para o pedido quando entra e termina a conferência. */}
+        <input
+          ref={seletorDoPedido}
+          type="file"
+          hidden
+          data-ft-seletor-pedido
+          onChange={(e) => {
+            const escolhido = e.currentTarget.files?.[0];
+            e.currentTarget.value = '';
+            const p = pedidoDoEnvio.current;
+            if (!escolhido || !p) return;
+            setAba('enviados');
+            focar.current = { tipo: 'fila' };
+            receber([escolhido], p);
+          }}
+        />
         {corpo}
         {arrastando && (
           <div className="ft-arraste" aria-hidden="true">
@@ -1041,6 +1203,30 @@ export function FotosTela() {
           reserva={titulo}
           aoFechar={() => setCampanhaDoReels(null)}
           aoCriado={() => disparar(lerOpcoesDaCampanha(marca))}
+        />
+      )}
+      {naAbaProduzir && escolhendo && dados && (
+        <GavetaEscolherParaOPedido
+          key={`pedido-${escolhendo.id}`}
+          pedido={escolhendo}
+          fotos={dados.items}
+          reserva={tituloDosPedidos}
+          aoLigou={(r) => {
+            // O pedido some da lista: o foco vai ao título da aba (V82), e o aviso diz o que mudou.
+            ligouPelaGaveta.current = true;
+            focar.current = { tipo: 'produzir' };
+            aplicarPedidos(r);
+            avisar(`${escolhendo.media === 'video' ? 'Vídeo ligado' : 'Foto ligada'} ao pedido. O item do plano voltou a ter mídia.`);
+          }}
+          aoReler={() => {
+            if (marca) disparar(lerPedidos(marca));
+          }}
+          aoFechar={() => {
+            const feito = ligouPelaGaveta.current;
+            ligouPelaGaveta.current = false;
+            setEscolhendo(null);
+            return feito;
+          }}
         />
       )}
       {apagar && (

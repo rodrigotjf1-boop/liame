@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { currentTx } from '../context/request-context.js';
-import { grupoDaFoto, postDoGrupo } from '../fotos/biblioteca.js';
+import { fotosDeLadoNaEscolha, grupoDaFoto, postDoGrupo } from '../fotos/biblioteca.js';
 import type { FotoAProduzir, FotoDoAjuste, ItemDoAjuste, MedidaDoAjuste, Mix } from './ajuste.js';
 import type { Selo } from './medida.js';
 import type { ContextoDasRegras } from './regras.js';
@@ -161,10 +161,14 @@ export async function lerItensDoAjuste(plano: PlanoParaOAjuste): Promise<LidoPar
        order by ultimo nulls first, f.created_at desc, f.id
        limit ${FOTOS_LIDAS}`)
   ).rows;
+  // As fotos que o ajuste oferece na troca ("o tema que foi bem volta com outra foto") são escolha automática: sem as que o
+  // plano deixa de lado (PC3, parte 2; D-PC-37, segunda metade: o aviso da qualidade em aberto e a que foi mal). O último
+  // uso e o grupo continuam de todas (a R4 dos itens que já levam uma delas, escolhida antes do aviso ou pela pessoa).
+  const deLado = await fotosDeLadoNaEscolha(tx, plano.brandId);
   return {
     itens,
     semanasAbertas,
-    fotos: fotos.map((f) => ({ id: f.id, kind: f.kind, product: f.product })),
+    fotos: fotos.filter((f) => !deLado.has(f.id)).map((f) => ({ id: f.id, kind: f.kind, product: f.product })),
     ctx: {
       from: plano.de,
       to: plano.ate,

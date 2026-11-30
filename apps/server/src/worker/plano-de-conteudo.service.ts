@@ -1,5 +1,5 @@
 import type { ContentDate, ContentInstagramXray } from '@liame/contracts';
-import { type Database, uuidv7 } from '@liame/database';
+import { type Database, type Tx, uuidv7 } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import {
@@ -33,7 +33,7 @@ import { ConteudoService, FLAG_DO_PLANO_DE_CONTEUDO, type QuemLe } from '../cont
 import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
-import { grupoDaFoto, postDoGrupo } from '../fotos/biblioteca.js';
+import { fotosDeLadoNaEscolha, grupoDaFoto, postDoGrupo } from '../fotos/biblioteca.js';
 import { dossieParaOModelo, proibidasDaMarca } from '../marca/marca.service.js';
 import { nomesDaMarca } from '../planos/prazo.js';
 import { nomesPoliticos, REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
@@ -84,6 +84,30 @@ export interface AlvoDaTroca {
 
 /** O que a troca deu: as alternativas prontas, ou o motivo de não terem vindo (a fila decide o que fazer). */
 export type ResultadoDaTrocaNoWorker = Exclude<ResultadoDoPlanoDeConteudo, { status: 'proposto' }> | { status: 'pronto'; alternativas: number };
+
+/**
+ * As Fotos que o Estrategista recebe para o calendário (e para a troca de um item): as prontas, as que nunca saíram
+ * primeiro, com o último dia em que cada uma saiu num post do Liame (R4): como a foto do post ou como um item do
+ * carrossel, dela ou de uma quase igual do grupo (PC3, parte 1; D-PC-37), e o grupo. Sem as que a escolha automática deixa
+ * de lado (PC3, parte 2; D-PC-37, segunda metade: o aviso da qualidade em aberto e a que foi mal, `fotosDeLadoNaEscolha`):
+ * o filtro vai no `where`, antes do teto, e a conta "as fotos livres dão no máximo para N itens" do contexto sai desta
+ * lista já filtrada. Sem análise e sem medida (a avaliação gravada, a marca antes da PC3), a lista é a de antes.
+ */
+export async function fotosDoCalendario(tx: Tx, brandId: string, fuso: string): Promise<PedidoDoCalendario['fotos']> {
+  const deLado = [...(await fotosDeLadoNaEscolha(tx, brandId)).keys()];
+  return (
+    await tx.execute<{ id: string; kind: string; product: string | null; description: string; ultimo: string | null; grupo: string | null }>(sql`
+      select f.id, f.kind, f.product, f.description, ${grupoDaFoto(sql`f.id`)} as grupo,
+             (select to_char(max(p.publish_at at time zone ${fuso}), 'YYYY-MM-DD') from liame.social_post p
+               where ${postDoGrupo(sql`p`, sql`f.id`)}
+                 and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ('aguardando', 'publicando', 'publicado'))) as ultimo
+        from liame.brand_photo f
+       where f.brand_id = ${brandId} and f.status = 'pronta' and f.removed_at is null
+         ${deLado.length ? sql`and f.id not in ${deLado}` : sql``}
+       order by ultimo nulls first, f.created_at desc, f.id
+       limit ${FOTOS_NO_PEDIDO}`)
+  ).rows.map((f, i) => ({ ref: `F${i + 1}`, id: f.id, video: f.kind === 'video', produto: f.product, descricao: f.description || null, ultimoUso: f.ultimo, grupo: f.grupo }));
+}
 
 const MENSAGEM_SEM_INSTAGRAM = 'Conecte o Instagram da marca em Contas conectadas para o Liame montar o plano.';
 const MENSAGEM_DUAS_CONTAS = 'A marca tem duas contas do Instagram: deixe uma só em Contas conectadas e peça o plano de novo.';
@@ -232,19 +256,7 @@ export class PlanoDeConteudoEstrategista {
          order by p.publish_at
          limit 200`)
     ).rows.map((a) => ({ day: a.day, time: a.time, format: a.format === 'story' ? ('story' as const) : ('feed' as const) }));
-    // As Fotos prontas, as que nunca saíram primeiro, com o último dia em que cada uma saiu num post do Liame (R4): como a
-    // foto do post ou como um item do carrossel, dela ou de uma quase igual do grupo (PC3, parte 1; D-PC-37), e o grupo.
-    const fotos = (
-      await tx.execute<{ id: string; kind: string; product: string | null; description: string; ultimo: string | null; grupo: string | null }>(sql`
-        select f.id, f.kind, f.product, f.description, ${grupoDaFoto(sql`f.id`)} as grupo,
-               (select to_char(max(p.publish_at at time zone ${fuso}), 'YYYY-MM-DD') from liame.social_post p
-                 where ${postDoGrupo(sql`p`, sql`f.id`)}
-                   and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ('aguardando', 'publicando', 'publicado'))) as ultimo
-          from liame.brand_photo f
-         where f.brand_id = ${item.brandId} and f.status = 'pronta' and f.removed_at is null
-         order by ultimo nulls first, f.created_at desc, f.id
-         limit ${FOTOS_NO_PEDIDO}`)
-    ).rows.map((f, i) => ({ ref: `F${i + 1}`, id: f.id, video: f.kind === 'video', produto: f.product, descricao: f.description || null, ultimoUso: f.ultimo, grupo: f.grupo }));
+    const fotos = await fotosDoCalendario(tx, item.brandId, fuso);
     const dossie = await dossieParaOModelo(marca.id, marca.name);
     const ranking = produtos.ranking;
     const pedido: PedidoDoCalendario = {

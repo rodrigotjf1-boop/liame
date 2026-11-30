@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from '../src/conteudo/conteudo.service.js';
 import { type ContextoDasRegras, conferirItens, DIAS_SEM_REPETIR_FOTO, type ItemProposto } from '../src/conteudo/regras.js';
 import { analisarImagem, type FotoAnalisada } from '../src/fotos/analise-da-foto.js';
+import { aindaConferindo, MINUTOS_CONFERINDO, VEZ_DA_BIBLIOTECA, VEZ_DO_ENVIO } from '../src/fotos/biblioteca.js';
 import {
   avisosDaQualidade,
   comoFoi,
@@ -11,6 +12,7 @@ import {
   LIMIAR_DA_PARTE_CLARA,
   listaDoPostgres,
   luzDoCinza,
+  motivosDeLado,
   NITIDEZ_MINIMA,
   nitidezDoCinza,
   pedacosDoPhash,
@@ -262,5 +264,51 @@ describe('A R4 com o grupo das quase iguais (PC3, parte 1; D-PC-37)', () => {
     expect(r4(c[0]!)).toEqual({ rule: 'R4', ok: false, note: 'A mesma foto, ou uma quase igual, em menos de 21 dias' });
     const sem = conferirItens([item('2026-12-05', B)], ctx({ photosUsed: new Map([[B, '2026-11-30']]) }));
     expect(r4(sem[0]!)).toEqual({ rule: 'R4', ok: false, note: 'A mesma foto em menos de 21 dias' });
+  });
+});
+
+describe('A escolha automática do plano deixa de lado a foto com aviso e a que foi mal (PC3, parte 2; D-PC-37)', () => {
+  const foto = (o: Partial<Parameters<typeof motivosDeLado>[0]> = {}) => ({ analisada: true, avisos: [] as string[], marcadaBoa: false, veredito: null, ...o });
+
+  it('o aviso da qualidade em aberto deixa de lado: a escura, a tremida e a pequena; a marcada boa volta', () => {
+    for (const aviso of ['escura', 'tremida', 'pequena']) expect(motivosDeLado(foto({ avisos: [aviso] }))).toEqual(['aviso']);
+    expect(motivosDeLado(foto({ avisos: ['escura', 'tremida'] }))).toEqual(['aviso']);
+    expect(motivosDeLado(foto({ avisos: ['escura'], marcadaBoa: true }))).toEqual([]);
+    expect(motivosDeLado(foto())).toEqual([]);
+  });
+
+  it('a sem análise entra (como antes da PC3), mesmo pequena; a quase igual entra (ela já descansa junto pela R4)', () => {
+    expect(motivosDeLado(foto({ analisada: false, avisos: ['pequena'] }))).toEqual([]);
+    expect(motivosDeLado(foto({ avisos: ['quase_igual'] }))).toEqual([]);
+    // As contas da tela: a foto de 800 px sem análise avisa a pequena, e o plano pode escolhê-la.
+    expect(avisosDaQualidade({ clara: null, nitidez: null, largura: 800, video: false })).toEqual(['pequena']);
+  });
+
+  it('a que foi mal fica de lado sem prazo, só pelo veredito (a última medida decidida abaixo da conta); a que foi bem, não', () => {
+    expect(motivosDeLado(foto({ veredito: 'mal' }))).toEqual(['foi_mal']);
+    expect(motivosDeLado(foto({ analisada: false, veredito: 'mal' }))).toEqual(['foi_mal']);
+    expect(motivosDeLado(foto({ veredito: 'mal', avisos: ['escura'] }))).toEqual(['aviso', 'foi_mal']);
+    // "A foto está boa" é a correção da qualidade, não do resultado: a que foi mal continua de lado.
+    expect(motivosDeLado(foto({ veredito: 'mal', avisos: ['escura'], marcadaBoa: true }))).toEqual(['foi_mal']);
+    expect(motivosDeLado(foto({ veredito: 'bem' }))).toEqual([]);
+    // Só a pessoa a traz de volta: saindo de novo, a última medida decidida (na média ou acima) troca o veredito.
+    expect(comoFoi([{ dia: '2026-11-20', resultado: 'na_media' }, { dia: '2026-10-01', resultado: 'abaixo' }])).toBeNull();
+    expect(comoFoi([{ dia: '2026-11-20', resultado: 'sem_numero' }, { dia: '2026-10-01', resultado: 'abaixo' }])).toBe('mal');
+  });
+
+  it('a ligação espera a conferência da foto que acabou de entrar só por um prazo: a rotina parada não prende a ligação', () => {
+    const agora = new Date('2026-12-01T15:00:00Z');
+    const entrou = (minutos: number) => new Date(agora.getTime() - minutos * 60_000);
+    const nova = { status: 'na_fila', priority: VEZ_DO_ENVIO, attempts: 0, updatedAt: entrou(0) };
+    expect(aindaConferindo(nova, agora)).toBe(true);
+    expect(aindaConferindo({ ...nova, updatedAt: entrou(MINUTOS_CONFERINDO - 1) }, agora)).toBe(true);
+    // Passado o prazo (a rotina da análise parada), a ligação segue: a R4 da própria foto continua valendo.
+    expect(aindaConferindo({ ...nova, updatedAt: entrou(MINUTOS_CONFERINDO) }, agora)).toBe(false);
+    expect(aindaConferindo({ ...nova, updatedAt: entrou(60 * 24) }, agora)).toBe(false);
+    // Só a primeira conferência da entrada: a já lida, a que já tentou, a da biblioteca antiga e a sem análise ligam.
+    expect(aindaConferindo({ ...nova, status: 'lida' }, agora)).toBe(false);
+    expect(aindaConferindo({ ...nova, attempts: 1 }, agora)).toBe(false);
+    expect(aindaConferindo({ ...nova, priority: VEZ_DA_BIBLIOTECA }, agora)).toBe(false);
+    expect(aindaConferindo({ status: null, priority: null, attempts: null, updatedAt: null }, agora)).toBe(false);
   });
 });

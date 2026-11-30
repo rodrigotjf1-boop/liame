@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 import { Icone, type NomeIcone } from '@/components/ui/icone';
+import { type LigacaoDoEnvio, textoDaLigacao } from './a-produzir-textos';
 import { CONFERINDO_A_FOTO } from './biblioteca-textos';
 import { AVISO_DE_NITIDEZ, AVISO_DEITADO, CONFERINDO_O_VIDEO, type Fase, FALHA_DE_CONEXAO, RECUSA, type Recusa, terminou, tituloDoEnvio } from './textos';
 
@@ -27,6 +28,11 @@ export type ItemDoEnvio = {
    */
   fotoId?: string;
   conferindo?: boolean;
+  /**
+   * O pedido de "A produzir" que este envio atende (PC3, parte 2; D-PC-39): a foto que entra e termina a conferência vai
+   * para o pedido (`esperando` → `ligando` → `ligada` ou `nao_ligou`, com o motivo do servidor).
+   */
+  pedido?: { id: string; oQue: string; ligacao: LigacaoDoEnvio; motivo?: string };
 };
 
 type Props = {
@@ -77,6 +83,15 @@ function Linha({ item, aoTentarDeNovo }: { item: ItemDoEnvio; aoTentarDeNovo: (i
   else if (item.conferindo) meio = <Situacao icone="clock" texto={CONFERINDO_A_FOTO} />;
   else if (item.fase === 'aviso') meio = <Situacao tipo="aviso" icone="alert" texto={item.texto ?? (item.video ? AVISO_DEITADO : AVISO_DE_NITIDEZ)} />;
   else meio = <Situacao tipo="ok" icone="check-circle" texto={item.texto ?? 'Entrou.'} />;
+  // O pedido de "A produzir" (PC3, parte 2): para onde a foto vai depois de entrar, e se foi.
+  const p = item.pedido;
+  let pedido = null;
+  if (p) {
+    if (item.fase === 'recusada' || item.fase === 'falhou') pedido = <Situacao icone="link" texto={`O pedido "${p.oQue}" continua em A produzir.`} />;
+    else if (p.ligacao === 'ligada') pedido = <Situacao tipo="ok" icone="link" texto={textoDaLigacao('ligada', p.oQue)} />;
+    else if (p.ligacao === 'nao_ligou') pedido = <Situacao tipo="perigo" icone="alert-circle" texto={textoDaLigacao('nao_ligou', p.oQue, p.motivo)} />;
+    else pedido = <Situacao icone="link" texto={textoDaLigacao(p.ligacao, p.oQue)} />;
+  }
   return (
     <li className="ft-fila-item">
       <span className="ft-fila-mini" aria-hidden="true">
@@ -85,6 +100,7 @@ function Linha({ item, aoTentarDeNovo }: { item: ItemDoEnvio; aoTentarDeNovo: (i
       <span className="ft-fila-txt">
         <span className="ft-fila-nome">{item.nome}</span>
         {meio}
+        {pedido}
       </span>
       {item.fase === 'falhou' && (
         <button className="btn btn--sm" type="button" data-ft-de-novo-item={item.id} onClick={() => aoTentarDeNovo(item.id)}>

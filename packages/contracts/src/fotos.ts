@@ -177,6 +177,13 @@ export const BrandPhotoUsage = z.strictObject({
   verdict: Slug.nullable(),
   rests_until: z.iso.date().nullable(),
   rests_because_of: z.uuid().nullable(),
+  /**
+   * Por que a escolha automática do plano de conteúdo deixa esta foto de lado (PC3, parte 2; D-PC-37): `aviso` (um aviso
+   * de luz, nitidez ou tamanho em aberto, com a análise feita e sem a marca "a foto está boa") e `foi_mal` (a lista pode
+   * crescer, V23). Vazia quando o plano pode escolhê-la sozinho. A pessoa pode escolher a foto mesmo assim. Opcional: a
+   * resposta de antes de 30/11/2026 não traz.
+   */
+  left_out: z.array(Slug).optional(),
 });
 export type BrandPhotoUsage = z.infer<typeof BrandPhotoUsage>;
 
@@ -298,6 +305,57 @@ export const UpdateBrandPhotoRequest = z
   })
   .refine((b) => b.product !== undefined || b.description !== undefined, { error: 'Mande o produto, o que aparece na foto, ou os dois.' });
 export type UpdateBrandPhotoRequest = z.infer<typeof UpdateBrandPhotoRequest>;
+
+// "A produzir" (plano de conteúdo, PC3, parte 2; D-PC-39; protótipo P48, estado 25): as fotos e os vídeos que o plano de
+// conteúdo precisa e a biblioteca não tem. Cada pedido é um item do calendário aprovado com a "Foto a produzir" (D-PC-24)
+// que ainda espera a mídia: o id do pedido é o do item do plano. Sai da lista quando a foto é ligada, quando o item sai do
+// plano (ou o plano sai de `aprovado`), quando a peça da semana é feita sem ela e quando a hora do item passa.
+
+/** Um pedido de "A produzir": o que mostrar, se é foto ou vídeo, o prazo e o item do plano que espera a mídia. */
+export const BrandPhotoRequest = z.strictObject({
+  /** O pedido: o id do item do calendário que espera a mídia. */
+  id: z.uuid(),
+  plan_id: z.uuid(),
+  /** O que mostrar, como o Estrategista escreveu ("o que fotografar"). */
+  what: z.string(),
+  /** `foto` ou `video` (o Reels pede vídeo; o Story aceita os dois). A lista pode crescer (V23). */
+  media: Slug,
+  /**
+   * Até quando a mídia entra na peça da semana (D-PC-24): o começo do dia do lote (5 dias antes da semana, D-PC-25) ou, na
+   * semana da aprovação, a véspera do item às 14h. Depois dele, a peça usa outra de Fotos ou o item sai.
+   */
+  due_at: z.iso.datetime(),
+  /** O item do plano: o dia e a hora (no fuso da loja), o formato (`foto`, `carrossel`, `reels`, `story`), a ideia e o porquê. */
+  item: z.strictObject({
+    day: z.iso.date(),
+    time: z.string().regex(/^[0-9]{2}:[0-9]{2}$/),
+    format: Slug,
+    idea: z.string(),
+    why: z.string(),
+  }),
+  /** A peça da semana: `no_plano` (a semana ainda não abriu), `esperando` ou `esperando_foto`. A lista pode crescer (V23). */
+  piece_status: Slug,
+});
+export type BrandPhotoRequest = z.infer<typeof BrandPhotoRequest>;
+
+export const BrandPhotoRequestsQuery = z.strictObject({ brand_id: z.uuid() });
+export type BrandPhotoRequestsQuery = z.infer<typeof BrandPhotoRequestsQuery>;
+
+export const BrandPhotoRequestsResponse = z.strictObject({
+  brand_id: z.uuid(),
+  /** A função `plano_conteudo` está ligada para a empresa. Desligada, a lista vem vazia. */
+  enabled: z.boolean(),
+  /** Quem pede pode ligar a foto ao pedido: muda Fotos (`fotos.enviar`) e mexe no plano (`campanhas.operar`). */
+  can_link: z.boolean(),
+  /** Os pedidos abertos, o prazo mais perto primeiro. */
+  items: z.array(BrandPhotoRequest),
+  generated_at: z.iso.datetime(),
+});
+export type BrandPhotoRequestsResponse = z.infer<typeof BrandPhotoRequestsResponse>;
+
+/** Ligar a foto (ou o vídeo) de Fotos ao pedido de "A produzir". */
+export const LinkBrandPhotoRequest = z.strictObject({ photo_id: z.uuid() });
+export type LinkBrandPhotoRequest = z.infer<typeof LinkBrandPhotoRequest>;
 
 // "Do seu Instagram" (A6 · Z10, parte 5; D-A6-71 e D-A6-83): o que a loja já publicou na conta do Instagram ligada à
 // marca, lido uma vez por dia pelo worker, com os números. Nada aqui foi enviado para o Liame: a miniatura é a do

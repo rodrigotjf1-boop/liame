@@ -246,6 +246,39 @@ export function voltaEm(ultimoDoGrupo: string | null, hoje: string): string | nu
   return diasEntre(hoje, dia) > 0 ? dia : null;
 }
 
+// ---------------------------------------------------------------- a escolha automática do plano (PC3, parte 2)
+
+/** Por que a escolha automática do plano deixa a foto de lado: um aviso da qualidade em aberto, ou ela foi mal. */
+export const MOTIVOS_DE_LADO = ['aviso', 'foi_mal'] as const;
+export type MotivoDeLado = (typeof MOTIVOS_DE_LADO)[number];
+
+/**
+ * Os motivos de a escolha automática do plano de conteúdo deixar a foto de lado (D-PC-37, segunda metade; §6.1). Vale
+ * para o Estrategista do calendário, para a troca de foto do ajuste do plano (PC8) e para a escolha das peças da semana
+ * (a substituta e as fotos a mais do carrossel, PC6). A pessoa pode escolher a foto mesmo assim (o "Novo post", "Marcar a
+ * foto que chegou", "A produzir"): o plano só não a escolhe sozinho.
+ *   - `aviso`: um aviso da qualidade em aberto (escura, tremida ou pequena para o Instagram), sem a marca "a foto está boa".
+ *     Só com a análise feita (`analisada`): a foto ainda sem análise (na fila, a que falhou, o vídeo sem capa) entra na
+ *     escolha, como entrava antes da PC3. A análise é o que acende os avisos no plano: sem ela, a foto está "a conferir", e
+ *     a biblioteca de uma marca que ainda não foi analisada (a que acabou de ligar o plano, com as fotos antigas na fila de
+ *     10 em 10 minutos) dá ao plano a mesma lista de antes, letra por letra; o tamanho sozinho é a régua de Fotos de antes
+ *     (ADR-021), que sempre avisou e nunca tirou a foto do plano. A quase igual NÃO conta aqui: ela já descansa junto com a
+ *     outra pela R4 (o grupo), e não é um defeito da foto.
+ *   - `foi_mal`: a última medida decidida dela num post do plano ficou abaixo da conta (`comoFoi`). A §6.1 diz "a que foi
+ *     bem pode voltar depois de um tempo; a que foi mal fica de lado": só a que foi bem ganha prazo (os 21 dias da R4).
+ *     Então a que foi mal fica de lado SEM prazo, até a própria pessoa a trazer de volta: escolhendo-a (num post feito à
+ *     mão, ou ligando-a a um item do plano) e ela saindo de novo com a medida decidida na média ou acima, quando a última
+ *     medida deixa de ser "abaixo". O tempo sozinho não traz de volta, e "a foto está boa" também não (é a correção da
+ *     qualidade, não do resultado). O veredito é o da própria foto (o que a tela mostra): a quase igual dela não herda.
+ */
+export function motivosDeLado(f: { analisada: boolean; avisos: readonly string[]; marcadaBoa: boolean; veredito: string | null }): MotivoDeLado[] {
+  const motivos: MotivoDeLado[] = [];
+  const qualidade = new Set<string>(AVISOS_DA_QUALIDADE);
+  if (f.analisada && !f.marcadaBoa && f.avisos.some((a) => qualidade.has(a))) motivos.push('aviso');
+  if (f.veredito === 'mal') motivos.push('foi_mal');
+  return motivos;
+}
+
 // ---------------------------------------------------------------- foi bem / foi mal
 
 /** O resultado de um uso: o selo da medida da PC8 (`acima`, `na_media`, `abaixo`, `sem_media`, `sem_numero`, `esperando`) ou nulo sem medida. */
