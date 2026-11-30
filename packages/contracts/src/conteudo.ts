@@ -400,6 +400,85 @@ export const ContentInstagramXrayImagesResponse = z.strictObject({
 });
 export type ContentInstagramXrayImagesResponse = z.infer<typeof ContentInstagramXrayImagesResponse>;
 
+// PC2, parte 4: a descrição do estilo da marca pelas miniaturas, com IA (seção 5.3; D-PC-7 e D-PC-33; P48, estados 8 a 10).
+// Desligada por padrão e com o preço ao lado: o Dono ou o Administrador liga por marca; a IA lê as miniaturas que o código
+// escolhe ao ligar e a cada 30 dias, e "Ler de novo" vale uma vez por semana; cada leitura anota o custo. A descrição entra
+// nas observações da identidade proposta; desligar a apaga (o que já foi confirmado continua). A imagem não é guardada.
+
+export const ContentStyleQuery = z.strictObject({ brand_id: z.uuid() });
+export type ContentStyleQuery = z.infer<typeof ContentStyleQuery>;
+
+/** Um post citado por um item da descrição: o id da publicação, o endereço no Instagram (a imagem não é guardada) e o dia. */
+export const ContentStylePost = z.strictObject({ id: z.string().max(40), permalink: z.string().max(500).nullable(), published_at: z.string().nullable() });
+export type ContentStylePost = z.infer<typeof ContentStylePost>;
+
+const TextoDoEstilo = z.string().min(1).max(300);
+const PostsDoItem = z.array(ContentStylePost).max(6);
+
+export const ContentStyleDescription = z.strictObject({
+  /** O estilo das fotos: um item por aspecto (`luz`, `enquadramento`, `close_do_produto`, `pessoas`, `ambiente`), nesta ordem. */
+  style: z.array(z.strictObject({ aspect: Slug, text: TextoDoEstilo, media: PostsDoItem })).max(5),
+  /**
+   * Os temas: um item por tema (`produto`, `promocao`, `bastidor`, `cliente`, `data`), nesta ordem, com a frequência em
+   * palavras (`quase_sempre`, `as_vezes`, `raramente`, `nunca`; o que nunca aparece não cita post).
+   */
+  themes: z.array(z.strictObject({ theme: Slug, frequency: Slug, text: TextoDoEstilo, media: PostsDoItem })).max(5),
+  captions_tone: z.strictObject({ text: TextoDoEstilo, media: PostsDoItem }),
+  brand_way: z.strictObject({ text: TextoDoEstilo, media: PostsDoItem }),
+  /** Quantas miniaturas foram ao modelo. */
+  miniatures: z.number().int().min(0).max(30),
+});
+export type ContentStyleDescription = z.infer<typeof ContentStyleDescription>;
+
+export const ContentStyleResponse = z.strictObject({
+  brand_id: z.uuid(),
+  /** Como na rota das imagens: `disponivel`, `desligado_pela_liame`, `sem_conta` ou `duas_contas`. */
+  availability: z.strictObject({ status: Slug }),
+  /** Ligada pelo Dono ou pelo Administrador (desligada por padrão). */
+  enabled: z.boolean(),
+  /**
+   * A leitura: `desligada`, `na_fila`, `lendo`, `pronta`, `nao_liberada` (a leitura ainda não foi liberada pelo Liame: sem
+   * a rota de modelo da tarefa, nada vai ao modelo e nada é cobrado), `esperando` (com o motivo) ou `falhou` (com o motivo).
+   */
+  situation: Slug,
+  /**
+   * O porquê da espera ou da falha: `sem_rota`, `funcao_desligada`, `ia_desligada`, `funcionario_desligado`, `travada`,
+   * `teto`, `limite_usuario`, `sem_conta`, `imagens_lendo`, `poucas_miniaturas`, `sem_miniaturas`, `indisponivel`,
+   * `entrada_grande`, `formato`, `miniatura_fora`, `numero_fora`, `link`, `dado_pessoal`, `pessoa_descrita`; nulo sem eles.
+   */
+  reason: Slug.nullable(),
+  /** Quando o Liame olha de novo: a leitura pedida, a releitura dos 30 dias ou a próxima tentativa; nulo desligada. */
+  next_at: z.string().nullable(),
+  /** Quando "Ler de novo" libera (uma vez por semana, contada da última leitura pedida); nulo quando pode agora. */
+  read_again_from: z.string().nullable(),
+  /** Pode ligar, desligar e pedir "Ler de novo" (o Dono e o Administrador). */
+  can_edit: z.boolean(),
+  /**
+   * O preço estimado de uma leitura, no máximo (o maior pedido possível pela tabela de preço do Liame): `basis` é `rota`
+   * (o modelo da rota da tarefa) ou `tabela` (sem rota: o modelo mais caro da tabela). Nulo sem preço na tabela.
+   */
+  estimate: z.strictObject({ usd_micros: Micros, basis: Slug }).nullable(),
+  /** O preço medido: a média das leituras desta empresa que chegaram ao fim (90 dias). Nulo sem nenhuma. */
+  measured: z.strictObject({ usd_micros: Micros, readings: z.number().int().min(1) }).nullable(),
+  /** A última leitura desta marca que chegou ao modelo: o custo dela (a soma das tentativas) e quando. */
+  last_reading: z.strictObject({ cost_usd_micros: Micros, at: z.string() }).nullable(),
+  /** A descrição pronta (a última que passou na conferência); nula sem ela. */
+  description: ContentStyleDescription.nullable(),
+  described_at: z.string().nullable(),
+  enabled_at: z.string().nullable(),
+  enabled_by: z.strictObject({ id: z.uuid(), name: z.string() }).nullable(),
+  generated_at: z.string(),
+});
+export type ContentStyleResponse = z.infer<typeof ContentStyleResponse>;
+
+/** Ligar a descrição: a marca e o preço que a pessoa viu no diálogo (nulo sem preço), que vai para a auditoria. */
+export const EnableContentStyleRequest = z.strictObject({ brand_id: z.uuid(), seen_estimate_usd_micros: Micros.nullable() });
+export type EnableContentStyleRequest = z.infer<typeof EnableContentStyleRequest>;
+
+/** Desligar a descrição ou pedir "Ler de novo": só a marca. */
+export const ContentStyleBrandRequest = z.strictObject({ brand_id: z.uuid() });
+export type ContentStyleBrandRequest = z.infer<typeof ContentStyleBrandRequest>;
+
 // PC5, parte 1: o plano de conteúdo (seção 2 e 7; P47; D-PC-4, D-PC-15 e D-PC-19 a D-PC-29). A pessoa pede um plano de
 // uma semana a 31 dias; o Estrategista monta o calendário (parte 2); a pessoa aprova o calendário com um clique (D-PC-22) e
 // as peças por semana (parte 3). Nada publica nem gasta por aqui. Sob a função `plano_conteudo`.

@@ -280,6 +280,10 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   // cores, a impressão digital, onde há texto na arte, se há preço escrito e a medida da leitura. A imagem nunca é
   // guardada (o worker baixa, calcula e descarta), nem o texto lido. Sai com a publicação (a chave estrangeira).
   instagram_media_image: { class: 'INTERNAL', retention: 'com a publicação do Instagram (sai com ela e com a conta conectada)' },
+  // A descrição do estilo da marca pelas miniaturas, com IA (plano de conteúdo, PC2, parte 4; migration 0180; D-PC-7 e
+  // D-PC-33): ligada ou não (e quem ligou), a fila da leitura, a descrição conferida, os posts que foram ao modelo (o id;
+  // a imagem nunca é guardada), quando a última leitura foi pedida e o custo dela. Desligar apaga a descrição e os posts.
+  instagram_style_description: { class: 'CONFIDENTIAL', retention: 'com a marca; desligar apaga a descrição e os posts lidos (ficam a hora e o custo da última leitura)' },
   // Os comentários dos posts da marca (A6, Z11, parte 1, migration 0123; D-A6-86): o post de onde vêm (a legenda, o
   // endereço e a miniatura no endereço da Meta, sem arquivo) e cada comentário, com o texto, o @ ou o nome de quem
   // comentou, a hora, as curtidas e se está oculto; sem a foto do perfil. O texto é de terceiro: sai 90 dias depois de

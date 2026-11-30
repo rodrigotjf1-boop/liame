@@ -1,6 +1,7 @@
 import type { FuncionarioDef, PromptDef } from '../registro/definicoes.js';
 import { TAREFA_SOCIAL_CORTES } from './cortes.js';
 import { TAREFA_SOCIAL_DIRECT } from './direct.js';
+import { TAREFA_ESTILO_DAS_MINIATURAS } from './estilo.js';
 import { TAREFA_SOCIAL_VIDEO } from './video.js';
 
 // O funcionário de Social media (A6, Z6; protótipos P21 e P31, aprovados pelo dono em 21/10/2026), na parte das
@@ -194,12 +195,14 @@ export const PROMPT_SOCIAL_COMENTARIO_TIPO: PromptDef = {
  * O funcionário de Social media: escreve as sugestões de resposta às avaliações, desde a v3 (A6, Z11) também aos
  * comentários dos posts, e, desde a v2 (A6, Z6, os posts), os
  * posts dos dias da pauta. Desde a v4 (A6, Z11, parte 2d-4a), também decide o tipo do comentário que a regra do Liame
- * deixa sem tipo. Desde a v5 (A6, Z15, parte 3b), também propõe os textos do vídeo montado pelo Liame. Nenhuma
- * ferramenta: quem confere é o código, quem decide é uma pessoa.
+ * deixa sem tipo. Desde a v5 (A6, Z15, parte 3b), também propõe os textos do vídeo montado pelo Liame. Desde a v8
+ * (plano de conteúdo, PC2, parte 4; D-PC-7 e D-PC-33), também descreve o estilo da marca pelas miniaturas que o código
+ * escolhe, na marca em que o Dono ou o Administrador ligou a descrição. Nenhuma ferramenta: quem confere é o código,
+ * quem decide é uma pessoa.
  */
 export const SOCIAL: FuncionarioDef = {
   key: 'social',
-  version: 7,
+  version: 8,
   name: 'Social media',
   cargo: 'Posts e avaliações',
   responsabilidades: [
@@ -210,6 +213,7 @@ export const SOCIAL: FuncionarioDef = {
     'Propor o título, a linha do preço e a chamada do vídeo montado pelo Liame sobre as fotos da loja, com o preço só o de uma oferta em vigor, para uma pessoa usar, ajustar e pedir o vídeo',
     'Escrever sugestões de resposta da marca numa conversa do Direct ou do Messenger: uma para a pergunta, só com o que Minha marca diz, e três caminhos para a reclamação, para uma pessoa da equipe escolher, ajustar e mandar',
     'Escolher os cortes, a ordem e a legenda de um vídeo curto com os vídeos reais da loja, vendo quadros dos vídeos que a pessoa escolheu, para ela conferir, ajustar e pedir o vídeo',
+    'Descrever o estilo das fotos, os temas, o tom das legendas e o jeito da marca, vendo as miniaturas dos posts que o sistema escolhe, sem dar número, para a identidade visual proposta que a pessoa confirma ou corrige',
     'Entregar cada sugestão e cada post para a conferência do Compliance, antes de uma pessoa ver e decidir',
     'Nunca prometer desconto, brinde ou reembolso numa resposta, nem citar o nome de quem avaliou ou comentou; nunca criar imagem nem usar foto de fora',
   ],
@@ -222,6 +226,7 @@ export const SOCIAL: FuncionarioDef = {
     { task: TAREFA_SOCIAL_VIDEO, prompt: 'social.video' },
     { task: TAREFA_SOCIAL_DIRECT, prompt: 'social.direct' },
     { task: TAREFA_SOCIAL_CORTES, prompt: 'social.cortes' },
+    { task: TAREFA_ESTILO_DAS_MINIATURAS, prompt: 'social.estilo' },
   ],
   ativoPorPadrao: true,
 };

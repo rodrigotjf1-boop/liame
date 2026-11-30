@@ -112,6 +112,7 @@ import { PecasDaSemanaService } from './pecas-da-semana.service.js';
 import { MedidasDoPlanoService } from './medidas-do-plano.service.js';
 import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
 import { ImagensDoRaioXService } from './imagens-do-raio-x.service.js';
+import { EstiloDasMiniaturasRotina } from './estilo-das-miniaturas.service.js';
 import { VigiaService } from './vigia.service.js';
 import { CambioService } from './cambio.service.js';
 import { EscritaDoCrmService } from './escrita-do-crm.service.js';
@@ -323,6 +324,10 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
     // da marca, por código no worker (as cores, a impressão digital, o texto na arte e o preço escrito), sem guardar a
     // imagem. Só com a função `plano_conteudo`; sem IA.
     ImagensDoRaioXService,
+    // O estilo das miniaturas com IA (PC2, parte 4; D-PC-7 e D-PC-33; migration 0180): a leitura das miniaturas que o
+    // código escolhe pelo Social media, para a marca em que o Dono ou o Administrador ligou a descrição. Sem a rota de
+    // modelo da tarefa, nada é baixado nem cobrado.
+    EstiloDasMiniaturasRotina,
     // Plano e cobrança (A7, W1): a vida de cada assinatura pelo relógio (a fatura do período seguinte, os dias de atraso,
     // o fim do período, o pedido sem o primeiro pagamento). Só com a função `cobranca` ligada; nada é cobrado daqui.
     AssinaturasLoop,

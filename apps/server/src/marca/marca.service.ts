@@ -27,6 +27,7 @@ import { uuidv7 } from '@liame/database';
 import { Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { ConteudoService, FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
+import { observacoesDaIa } from '../conteudo/estilo.service.js';
 import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
 import { AppProblem, ValidationProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
@@ -56,7 +57,7 @@ import {
   itensDaProposta,
   itensMantidos,
   mesmaIdentidade,
-  mesmaProposta,
+  mesmaPropostaComObservacoes,
   propostaDoRaioX,
   recusasDaIdentidade,
   vistaDaIdentidade,
@@ -497,14 +498,16 @@ export class MarcaService {
     if (raioX.availability.status === 'desligado_pela_liame') return tirar();
     const identidade = raioX.reading?.situation === 'pronta' ? (raioX.images?.identity ?? null) : null;
     if (!identidade || !raioX.images) return pendente;
-    const lida = VisualIdentity.safeParse(propostaDoRaioX(identidade, raioX.images.templates));
+    // As observações de estilo da descrição com IA (PC2, parte 4), quando ela está ligada e pronta; sem ela, vazias.
+    const estilo = await observacoesDaIa(marca.id);
+    const lida = VisualIdentity.safeParse(propostaDoRaioX(identidade, raioX.images.templates, estilo.notas));
     if (!lida.success) {
       logger.warn(`marca ${marca.id}: a proposta do raio-x não passa no contrato da identidade; a pendente fica como está`);
       return pendente;
     }
     const proposta = lida.data;
     const confirmada = atual?.content.visual ?? null;
-    if (confirmada && mesmaProposta(proposta, confirmada)) return tirar();
+    if (confirmada && mesmaPropostaComObservacoes(proposta, confirmada)) return tirar();
     const decidida = (
       await tx.execute<{ proposal: unknown }>(sql`
         select proposal from liame.brand_dossier_suggestion
@@ -512,10 +515,13 @@ export class MarcaService {
          order by decided_at desc limit 1`)
     ).rows[0];
     const jaDecidida = decidida ? VisualIdentity.safeParse(decidida.proposal) : null;
-    if (jaDecidida?.success && mesmaProposta(proposta, jaDecidida.data)) return tirar();
-    const itens = itensDaProposta(identidade, raioX.images.templates, confirmada);
+    if (jaDecidida?.success && mesmaPropostaComObservacoes(proposta, jaDecidida.data)) return tirar();
+    const itens = itensDaProposta(identidade, raioX.images.templates, confirmada, estilo.notas ? estilo : null);
     const daPendente = pendente ? VisualIdentity.safeParse(pendente.proposal) : null;
-    if (pendente && daPendente?.success && mesmaProposta(proposta, daPendente.data) && mesmosItens(pendente.items, itens)) return pendente;
+    // A pendente só fica se for a mesma inteira, com as mesmas observações (com elas ou sem elas: desligar a IA a troca).
+    if (pendente && daPendente?.success && mesmaPropostaComObservacoes(proposta, daPendente.data) && proposta.notes === daPendente.data.notes && mesmosItens(pendente.items, itens)) {
+      return pendente;
+    }
     await tirar();
     const nova = (
       await tx.execute<LinhaDaProposta>(sql`

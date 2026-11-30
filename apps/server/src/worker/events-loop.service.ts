@@ -55,6 +55,7 @@ import { PecasDaSemanaLoop } from './pecas-da-semana-loop.js';
 import { MedidasDoPlanoService } from './medidas-do-plano.service.js';
 import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
 import { ImagensDoRaioXService } from './imagens-do-raio-x.service.js';
+import { EstiloDasMiniaturasRotina } from './estilo-das-miniaturas.service.js';
 import { SugestoesDeRespostaLoop } from './sugestoes-de-resposta-loop.js';
 import { PedidosDosComentariosLoop } from './pedidos-dos-comentarios-loop.js';
 import { TiposDosComentariosLoop } from './tipos-dos-comentarios-loop.js';
@@ -130,6 +131,7 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
     private readonly medidasDoPlano: MedidasDoPlanoService,
     private readonly ajusteDoPlano: AjusteDoPlanoRotina,
     private readonly imagensDoRaioX: ImagensDoRaioXService,
+    private readonly estiloDasMiniaturas: EstiloDasMiniaturasRotina,
     private readonly assinaturas: AssinaturasLoop,
     private readonly avisosDeAtraso: AvisosDeAtrasoService,
     private readonly avisosDoApagamento: AvisosDoApagamentoService,
@@ -309,6 +311,10 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
       // 5 (o lote cheio emenda o seguinte). Só com a função `plano_conteudo`; sem IA; só o arquivo da miniatura da Meta.
       this.loop('imagens-do-raio-x-abrir', 200, 600_000, (n) => this.imagensDoRaioX.abrir(n)),
       this.loop('imagens-do-raio-x', 5, 60_000, async (n) => (await this.imagensDoRaioX.executarLote(n)).length),
+      // O estilo das miniaturas com IA (PC2, parte 4; D-PC-7 e D-PC-33): a fila das marcas com a descrição ligada (a
+      // leitura ao ligar, a do "Ler de novo" e a dos 30 dias) é olhada a cada minuto, em lotes de 2. Sem a rota de modelo
+      // da tarefa, a marca espera "ainda não liberada", sem baixar nada e sem custo.
+      this.loop('estilo-das-miniaturas', 2, 60_000, async (n) => (await this.estiloDasMiniaturas.executarLote(n)).length),
       // Plano e cobrança (A7, W1): cada assinatura passa uma vez por dia, no começo do dia da empresa; a fila é olhada
       // de 5 em 5 minutos. Com a função `cobranca` desligada, a assinatura espera parada.
       this.loop('assinaturas', 20, 300_000, async (n) => (await this.assinaturas.executarLote(n)).length),

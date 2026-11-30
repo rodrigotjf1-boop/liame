@@ -14,6 +14,7 @@ import { PESQUISADOR, PROMPT_PESQUISADOR } from '../pesquisador/prompt.js';
 import { PROMPT_REVISOR } from '../revisor/prompt.js';
 import { PROMPT_SOCIAL_CORTES } from '../social/cortes.js';
 import { PROMPT_SOCIAL_DIRECT } from '../social/direct.js';
+import { PROMPT_SOCIAL_ESTILO } from '../social/estilo.js';
 import { PROMPT_SOCIAL_COMENTARIO, PROMPT_SOCIAL_COMENTARIO_TIPO, PROMPT_SOCIAL_POST, PROMPT_SOCIAL_RESPOSTA, SOCIAL } from '../social/prompt.js';
 import { PROMPT_SOCIAL_VIDEO } from '../social/video.js';
 import { LEITURAS } from './leituras.defs.js';
@@ -73,7 +74,9 @@ export interface FuncionarioDef {
  * prompt e o eval antes da rotina; a rota da tarefa `social_comentario` entrou depois das duas rodadas pagas, autorizadas
  * pelo dono, na migration 0126, com a versão 2 do prompt (a 1 reprovou na primeira rodada). O tipo do comentário pela
  * IA (`social.comentario_tipo`, A6, Z11, parte 2d-4a) do mesmo jeito: o prompt e o eval antes da rotina; a rota entrou
- * depois das duas rodadas pagas, na migration 0127, com o Haiku 5.5 (o mais barato que passou).
+ * depois das duas rodadas pagas, na migration 0127, com o Haiku 5.5 (o mais barato que passou). O estilo das miniaturas
+ * (`social.estilo`, plano de conteúdo, PC2, parte 4) do mesmo jeito: o prompt, a rotina e o eval antes; a rota da tarefa
+ * `estilo_das_miniaturas` só depois das duas rodadas pagas aprovadas pelo dono, e até lá a leitura fica "ainda não liberada".
  */
 export const PROMPTS: PromptDef[] = [
   PROMPT_EXPLICAR_RESULTADOS,
@@ -92,6 +95,7 @@ export const PROMPTS: PromptDef[] = [
   PROMPT_SOCIAL_VIDEO,
   PROMPT_SOCIAL_DIRECT,
   PROMPT_SOCIAL_CORTES,
+  PROMPT_SOCIAL_ESTILO,
 ];
 export const FUNCIONARIOS: FuncionarioDef[] = [ANALISTA, LIA, ESTRATEGISTA, PESQUISADOR, CRIATIVO, CRM, SOCIAL];
 

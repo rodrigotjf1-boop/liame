@@ -293,8 +293,8 @@ export class AiGateway {
     const tamanho = req.instructions.length + (req.context?.length ?? 0) + req.messages.reduce((n, m) => n + textoDa(m).length, 0);
     // A imagem: só nas tarefas da lista, só na mensagem da pessoa, só JPEG e dentro dos tetos (D-A6-82). O log diz a
     // quantidade, nunca a imagem. Não há reserva de custo antes da chamada (o teto confere o gasto já feito): o custo das
-    // imagens entra pelo uso que o fornecedor devolve, como o do texto, e os tetos daqui (16 imagens de até 768 px)
-    // limitam o que um pedido pode custar.
+    // imagens entra pelo uso que o fornecedor devolve, como o do texto, e os tetos de cada tarefa (`LIMITES_DAS_IMAGENS`:
+    // 16 quadros de até 768 px nos cortes, 30 miniaturas de até 512 px no estilo) limitam o que um pedido pode custar.
     const imagens = req.messages.flatMap(imagensDa);
     const semImagem = req.messages.some((m) => m.role === 'assistant' && imagensDa(m).length > 0) ? 'imagem na mensagem do modelo' : problemaDasImagens(req.task, imagens);
     if (semImagem) {

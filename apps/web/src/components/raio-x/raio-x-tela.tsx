@@ -1,6 +1,6 @@
 'use client';
 
-import type { BrandResponse, ContentInstagramXrayImagesResponse, ContentInstagramXrayResponse, VisualIdentityResponse } from '@liame/contracts';
+import type { BrandResponse, ContentInstagramXrayImagesResponse, ContentInstagramXrayResponse, ContentStyleResponse, VisualIdentityResponse } from '@liame/contracts';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -11,6 +11,7 @@ import { useAgora } from '@/lib/agora';
 import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import { useSessao } from '@/lib/sessao';
+import { type CargaDoEstilo, estiloLendo } from './estilo-textos';
 import type { CargaDaIdentidade } from './identidade-visual';
 import type { CargaDasImagens } from './imagens-do-raio-x';
 import { leituraAndando } from './imagens-textos';
@@ -18,12 +19,15 @@ import type { CargaDosProdutos } from './produtos-para-o-conteudo';
 import { RaioXConteudo } from './raio-x-conteudo';
 
 // Minha marca › Raio-x do Instagram (mockups/prototipo-raio-x-biblioteca.html, P48 aprovado em 28/11/2026; plano de
-// conteúdo, PC1, parte 3, e PC2, parte 3; D-PC-30 a D-PC-32): o que a marca já publicou e o que deu resultado, por código,
-// sem IA (`GET /v1/content/instagram-xray`), as imagens (`GET /v1/content/instagram-xray/images`), a identidade visual
-// (`GET /v1/brand-dossier/visual-identity`) e o ranking dos produtos do Regem (`GET /v1/content/products`), cada leitura
-// com o seu erro. Veem quem vê Minha marca (`dossie.ver`); a função `plano_conteudo` é liberada pela Liame por empresa. O
-// Liame lê o Instagram uma vez por dia, então os números não são relidos sozinhos; as imagens, sim, enquanto a leitura
-// delas anda no worker (de minuto em minuto, até 20 minutos sem mudar), e a identidade quando a leitura termina.
+// conteúdo, PC1, parte 3, e PC2, partes 3 e 4; D-PC-30 a D-PC-33): o que a marca já publicou e o que deu resultado, por
+// código, sem IA (`GET /v1/content/instagram-xray`), as imagens (`GET /v1/content/instagram-xray/images`), o estilo das
+// fotos com IA (`GET /v1/content/instagram-xray/style`), a identidade visual (`GET /v1/brand-dossier/visual-identity`) e o
+// ranking dos produtos do Regem (`GET /v1/content/products`), cada leitura com o seu erro. Veem quem vê Minha marca
+// (`dossie.ver`); a função `plano_conteudo` é liberada pela Liame por empresa. O Liame lê o Instagram uma vez por dia,
+// então os números não são relidos sozinhos; as imagens, sim, enquanto a leitura delas anda no worker (de minuto em
+// minuto, até 20 minutos sem mudar), e a identidade quando a leitura termina. O estilo com IA é relido enquanto a leitura
+// dele anda (o worker olha a fila a cada minuto; de 20 em 20 segundos, até 10 minutos sem mudar), e a identidade é relida
+// quando ele muda (a descrição entra nas observações da proposta; desligar as tira).
 
 type Carga = { tipo: 'carregando' } | { tipo: 'ok'; marca: string; r: ContentInstagramXrayResponse } | { tipo: 'erro'; marca: string; problema: Problema };
 type CargaProdutos = CargaDosProdutos & { marca?: string };
@@ -34,6 +38,11 @@ const INTERVALO_DAS_IMAGENS_MS = 60_000;
 const ESPERA_DAS_IMAGENS_MS = 20 * 60_000;
 /** O que muda na leitura das imagens (para saber se ela andou). */
 const assinaturaDasImagens = (r: ContentInstagramXrayImagesResponse): string => `${r.reading?.situation ?? ''}:${r.reading?.read ?? 0}:${r.reading?.failed ?? 0}`;
+/** A releitura do estilo com IA enquanto a leitura anda (o worker olha a fila a cada minuto e lê em segundos). */
+const INTERVALO_DO_ESTILO_MS = 20_000;
+const ESPERA_DO_ESTILO_MS = 10 * 60_000;
+/** O que muda no estilo (para saber se a leitura andou e se a identidade precisa ser relida). */
+const assinaturaDoEstilo = (r: ContentStyleResponse): string => `${r.enabled}:${r.situation}:${r.described_at ?? ''}`;
 
 export function RaioXTela() {
   const { pode } = useSessao();
@@ -59,6 +68,11 @@ export function RaioXTela() {
   const seqIdentidade = useRef(0);
   const ultimaDasImagens = useRef<{ marca: string; assinatura: string; andando: boolean } | null>(null);
   const imagensMudaramEm = useRef(0);
+  const [estilo, setEstilo] = useState<DaMarca<CargaDoEstilo>>(null);
+  const [tentativaEstilo, setTentativaEstilo] = useState(0);
+  const seqEstilo = useRef(0);
+  const ultimoEstilo = useRef<{ marca: string; assinatura: string } | null>(null);
+  const estiloMudouEm = useRef(0);
   const agora = useAgora(60_000, carga);
   const marcaPedida = params.get('marca');
   const partePedida = params.get('parte');
@@ -169,6 +183,63 @@ export function RaioXTela() {
     return () => clearInterval(t);
   }, [imagensAndando, marca, lerImagens]);
 
+  // O estilo com IA (PC2, parte 4): a leitura da tela e a de fundo, enquanto a leitura anda no worker. Quando a descrição
+  // muda (ficou pronta, foi desligada), a identidade é lida de novo: as observações da proposta vêm dela.
+  const lerEstilo = useCallback(
+    async (brandId: string, deFundo: boolean) => {
+      const id = ++seqEstilo.current;
+      if (!deFundo) setEstilo({ marca: brandId, carga: { tipo: 'carregando' } });
+      const r = await chamar(() => api.GET('/v1/content/instagram-xray/style', { params: { query: { brand_id: brandId } } }));
+      if (id !== seqEstilo.current) return;
+      if (!r.ok) {
+        // Na releitura de fundo, a falha deixa a tela como estava; a próxima volta tenta de novo.
+        if (!deFundo) setEstilo({ marca: brandId, carga: { tipo: 'erro', texto: mensagemDe(r.problema) } });
+        return;
+      }
+      const antes = ultimoEstilo.current?.marca === brandId ? ultimoEstilo.current : null;
+      const assinatura = assinaturaDoEstilo(r.data);
+      if (!antes || antes.assinatura !== assinatura) estiloMudouEm.current = Date.now();
+      ultimoEstilo.current = { marca: brandId, assinatura };
+      setEstilo({ marca: brandId, carga: { tipo: 'ok', r: r.data } });
+      if (antes && antes.assinatura !== assinatura) disparar(lerIdentidade(brandId, true));
+    },
+    [lerIdentidade],
+  );
+
+  useEffect(() => {
+    if (!marca) return;
+    ultimoEstilo.current = null;
+    estiloMudouEm.current = Date.now();
+    disparar(lerEstilo(marca, false));
+  }, [marca, tentativaEstilo, lerEstilo]);
+
+  const estiloDaMarca: CargaDoEstilo = estilo && estilo.marca === marca ? estilo.carga : { tipo: 'carregando' };
+  const estiloAndando = estiloDaMarca.tipo === 'ok' && estiloLendo(estiloDaMarca.r);
+  useEffect(() => {
+    if (!estiloAndando || !marca) return;
+    const t = setInterval(() => {
+      if (Date.now() - estiloMudouEm.current > ESPERA_DO_ESTILO_MS) {
+        clearInterval(t);
+        return;
+      }
+      disparar(lerEstilo(marca, true));
+    }, INTERVALO_DO_ESTILO_MS);
+    return () => clearInterval(t);
+  }, [estiloAndando, marca, lerEstilo]);
+
+  const mudarEstilo = useCallback(
+    (r: ContentStyleResponse) => {
+      // A resposta de ligar, desligar ou "Ler de novo" vale mais que qualquer leitura em andamento; a identidade é relida.
+      seqEstilo.current += 1;
+      if (!marca) return;
+      ultimoEstilo.current = { marca, assinatura: assinaturaDoEstilo(r) };
+      estiloMudouEm.current = Date.now();
+      setEstilo({ marca, carga: { tipo: 'ok', r } });
+      disparar(lerIdentidade(marca, true));
+    },
+    [marca, lerIdentidade],
+  );
+
   const identidadeDaMarca: CargaDaIdentidade = identidade && identidade.marca === marca ? identidade.carga : { tipo: 'carregando' };
 
   // O link "Abrir no raio-x" da parte Identidade visual (Minha marca) leva ao cartão dela: o foco vai para o título dele a
@@ -258,6 +329,7 @@ export function RaioXTela() {
                 aoMudarIdentidade: mudarIdentidade,
                 aoRelerIdentidade: () => disparar(lerIdentidade(marca, true)),
                 aoAvisar: (texto, tipo = 'ok') => avisar(texto, { tipo }),
+                estilo: { carga: estiloDaMarca, nomeDaMarca, aoMudar: mudarEstilo, aoTentarDeNovo: () => setTentativaEstilo((t) => t + 1) },
               }
             : undefined
         }
