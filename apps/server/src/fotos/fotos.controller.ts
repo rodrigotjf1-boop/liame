@@ -1,6 +1,8 @@
 import {
   BrandPhoto,
   BrandPhotoNotSimilarRequest,
+  BrandPhotoRequestsQuery,
+  BrandPhotoRequestsResponse,
   BrandPhotosQuery,
   BrandPhotosResponse,
   BrandPhotoUploadQuery,
@@ -8,6 +10,7 @@ import {
   CreateBrandVideoRequest,
   InstagramMediaQuery,
   InstagramMediaResponse,
+  LinkBrandPhotoRequest,
   ProblemDetails,
   ResourceId,
   UpdateBrandPhotoRequest,
@@ -35,6 +38,7 @@ import { Auditar } from '../audit/auditar.js';
 import { Auth, Permissao } from '../auth/access.js';
 import type { AuthContext } from '../context/request-context.js';
 import { SemTransacao } from '../context/sem-transacao.js';
+import { ACAO_LIGAR_AO_PEDIDO, AProduzirService } from './a-produzir.service.js';
 import { DoSeuInstagramService } from './do-seu-instagram.service.js';
 import { ACAO_CAPA, ACAO_ENVIAR, ACAO_FOTO_BOA, ACAO_NAO_E_IGUAL, ACAO_VIDEO_CONCLUIR, FotosService, RECURSO } from './fotos.service.js';
 
@@ -55,6 +59,7 @@ export class FotosController {
   constructor(
     private readonly fotos: FotosService,
     private readonly doSeuInstagram: DoSeuInstagramService,
+    private readonly aProduzir: AProduzirService,
   ) {}
 
   @Get()
@@ -86,6 +91,46 @@ export class FotosController {
   @ApiNotFoundResponse({ standardSchema: ProblemDetails })
   doInstagram(@Auth() auth: AuthContext, @Query({ schema: InstagramMediaQuery }) query: InstagramMediaQuery): Promise<InstagramMediaResponse> {
     return this.doSeuInstagram.ler(auth, query.brand_id);
+  }
+
+  // ------------------------------------------------------------------ "A produzir" (PC3, parte 2; D-PC-39; P48, estado 25)
+
+  @Get('to-produce')
+  @Permissao('fotos.ver')
+  @ApiOperation({
+    summary: '"A produzir": as fotos e os vídeos que o plano de conteúdo precisa',
+    description:
+      'Com a função `plano_conteudo` ligada (`enabled`; desligada, a lista vem vazia): os pedidos abertos da marca, o prazo mais perto primeiro. Cada pedido é um item do calendário aprovado com a "Foto a produzir" que ainda espera a mídia (D-PC-24): o id é o do item, com o que mostrar (`what`), se é foto ou vídeo (`media`), o prazo (`due_at`: o começo do dia do lote, 5 dias antes da semana, ou, na semana da aprovação, a véspera do item às 14h), o item (o dia, a hora, o formato, a ideia e o porquê) e a situação da peça. O pedido sai da lista quando a foto é ligada, quando o item sai do plano (ou o plano sai de `aprovado`), quando a peça da semana é feita sem ela e quando a hora do item passa. `can_link` diz se quem pede pode ligar a foto (`fotos.enviar` e `campanhas.operar`).',
+  })
+  @ApiOkResponse({ standardSchema: BrandPhotoRequestsResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  aProduzirDaMarca(@Auth() auth: AuthContext, @Query({ schema: BrandPhotoRequestsQuery }) query: BrandPhotoRequestsQuery): Promise<BrandPhotoRequestsResponse> {
+    return this.aProduzir.listar(auth, query.brand_id);
+  }
+
+  @Post('to-produce/:id/photo')
+  @HttpCode(200)
+  @Permissao('fotos.enviar', 'campanhas.operar')
+  @Auditar(ACAO_LIGAR_AO_PEDIDO, { recurso: 'content_plan_item' })
+  @ApiOperation({
+    summary: 'Ligar uma foto de Fotos a um pedido de "A produzir"',
+    description:
+      'A foto (no Reels, o vídeo) pronta de Fotos vai para o item do plano que a pediu, e a peça da semana passa a usá-la (a que esperava a foto volta para a fila na hora e entra no lote depois, sozinha; D-PC-25). Pede as duas permissões: mudar Fotos (`fotos.enviar`) e mexer no plano (`campanhas.operar`). As mesmas regras de "Marcar a foto que chegou" no calendário: o calendário aprovado (409 `plano-nao-aprovado`), o item nele (409 `item-fora`) e sem a foto de Fotos (409 `item-com-foto`), a peça ainda por fazer (409 `peca-ja-feita`), a hora do item ainda por vir (409 `pedido-vencido`), sem outra foto ligada (409 `pedido-atendido`); a foto pronta da marca (422 `foto-fora-da-marca`), que serve ao formato (422 `foto-nao-serve`), já conferida na entrada (409 `foto-conferindo`, por alguns segundos depois do envio) e livre pela regra dos 21 dias no dia do item, ela e a quase igual dela (409 `foto-descansando`, com o dia e a foto que a prendem). A foto com aviso de luz, nitidez ou tamanho, ou que foi mal, pode ser ligada: o plano não a escolhe sozinho, a pessoa pode. Ligar de novo a mesma foto, com a peça ainda por fazer, devolve o mesmo. O pedido que não existe (ou de outra empresa) responde 404 `pedido-nao-encontrado`. Devolve a lista de agora. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`.',
+  })
+  @ApiOkResponse({ standardSchema: BrandPhotoRequestsResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  ligarAoPedido(
+    @Auth() auth: AuthContext,
+    @Param('id', { schema: ResourceId }) id: string,
+    @Body({ schema: LinkBrandPhotoRequest }) body: LinkBrandPhotoRequest,
+  ): Promise<BrandPhotoRequestsResponse> {
+    return this.aProduzir.ligar(auth, id, body.photo_id);
   }
 
   @Post()

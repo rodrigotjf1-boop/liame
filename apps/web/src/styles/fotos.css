@@ -196,3 +196,31 @@
 .ft-bib-usos li > span { min-width: 0; overflow-wrap: anywhere; }
 .ft-bib-usos small { display: block; color: var(--text-muted); font-size: var(--text-xs); }
 .ft-bib-usos .p47-selo { flex: none; }
+/* A escolha do plano (PC3, parte 2; D-PC-37): a frase do P48 na faixa dos avisos, com o ícone de informação. */
+.ft-bib-faixa > p.ft-bib-plano .ic { color: var(--link); }
+
+/* ===== PC3, parte 2 · "A produzir" (P48, estado 25; D-PC-39): os pedidos do plano de conteúdo em Fotos ===== */
+.ft-produzir-card { container: ftprod / inline-size; }
+.ft-produzir-cab { display: grid; gap: 2px; min-width: 0; }
+.ft-produzir-cab h2 { font-size: var(--text-md); outline: none; overflow-wrap: anywhere; }
+.ft-produzir-cab .card-sub { overflow-wrap: anywhere; }
+.ft-produzir { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.ft-pedido { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-4); align-items: start; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); font-size: var(--text-sm); min-width: 0; scroll-margin-top: var(--sp-6); }
+/* O pedido que o calendário abriu (?pedido=): a borda do foco, sem mudar o tamanho. */
+.ft-pedido[aria-current="true"] { border-color: var(--foco); box-shadow: 0 0 0 1px var(--foco); }
+.ft-pedido-txt { display: grid; gap: 4px; min-width: 0; }
+.ft-pedido-txt > b { font-size: var(--text-base); font-weight: 600; overflow-wrap: anywhere; }
+.ft-pedido-txt > span { color: var(--text-muted); overflow-wrap: anywhere; }
+.ft-pedido-txt > span b { color: var(--text); font-weight: 600; }
+.ft-pedido-txt > span b.ft-pedido-passou { color: var(--danger); }
+.ft-pedido-link { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+.ft-pedido-link:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
+.ft-pedido-acoes { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; min-width: 0; }
+.ft-pedido-acoes .btn { white-space: normal; max-width: 100%; text-align: center; }
+@container ftprod (max-width: 520px) {
+  .ft-pedido { grid-template-columns: minmax(0, 1fr); }
+  .ft-pedido-acoes { justify-content: flex-start; }
+}
+.ft-produzir-esq { display: grid; gap: var(--sp-3); }
+.ft-produzir-esq .esqueleto { height: 96px; border-radius: var(--radius-lg); }
+.ft-gaveta-pedido .btn { white-space: normal; max-width: 100%; text-align: center; }

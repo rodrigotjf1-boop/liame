@@ -447,6 +447,7 @@ export function CalendarioTela() {
         aoTentarPecas={() => setTentativaPecas((t) => t + 1)}
         marcandoFoto={foto.aberto}
         aoMarcarFoto={foto.abrir}
+        podeVerFotos={podeVerFotos}
         resultados={resultados}
         ajustes={
           medidasDoPlano?.ajustes

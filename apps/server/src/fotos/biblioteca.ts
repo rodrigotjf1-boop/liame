@@ -3,12 +3,13 @@ import type { Tx } from '@liame/database';
 import { type SQL, sql } from 'drizzle-orm';
 import { medidaFinal } from '../conteudo/medida.js';
 import { diaNoFuso } from '../results/fora-do-normal.js';
-import { type AvisoDaQualidade, avisosDaQualidade, comoFoi, gruposDasQuaseIguais, voltaEm } from './qualidade.js';
+import { type AvisoDaQualidade, avisosDaQualidade, comoFoi, gruposDasQuaseIguais, type MotivoDeLado, motivosDeLado, voltaEm } from './qualidade.js';
 
 // A biblioteca de Fotos por código, do lado do banco (plano de conteúdo, PC3, parte 1; §6.1; D-PC-37): o grupo das quase
 // iguais (refeito a cada análise, a cada "não é igual" e a cada foto apagada), as fotos do grupo para a R4 (a SQL que o Estrategista, o ajuste
-// do plano e as peças da semana usam) e, para a tela de Fotos, a qualidade e o uso de cada foto. Tudo na transação de
-// quem chama; as contas são as de `qualidade.ts`.
+// do plano e as peças da semana usam) e, para a tela de Fotos, a qualidade e o uso de cada foto. Na parte 2, as fotos que a
+// escolha automática do plano deixa de lado (`fotosDeLadoNaEscolha`) e o que prende uma foto pela R4 no dia de um item
+// (`usoQuePrendeAFoto`, para a ligação de "A produzir"). Tudo na transação de quem chama; as contas são as de `qualidade.ts`.
 
 /** As situações do canal que contam como uso do post (o que saiu e o que está para sair), como a R4 sempre contou. */
 export const CANAL_QUE_CONTA = sql`('aguardando', 'publicando', 'publicado')`;
@@ -31,6 +32,124 @@ export function grupoDaFoto(foto: SQL): SQL {
 export function postDoGrupo(p: SQL, foto: SQL): SQL {
   return sql`(${p}.photo_id in ${fotosDoGrupo(foto)}
               or exists (select 1 from liame.social_post_item si where si.post_id = ${p}.id and si.photo_id in ${fotosDoGrupo(foto)}))`;
+}
+
+/**
+ * A janela da R4 em volta do dia de um item do plano, no fuso da loja: o post `sp` que sai (ou saiu) de 20 dias antes a 20
+ * dias depois do dia (os 21 dias de `DIAS_SEM_REPETIR_FOTO`, para os dois lados). A mesma janela na escolha das peças da
+ * semana (`fotosLivresDaPeca`) e na ligação da foto a um pedido de "A produzir" (`usoQuePrendeAFoto`).
+ */
+export function postNaJanelaDaR4(sp: SQL, dia: string, fuso: string): SQL {
+  return sql`${sp}.publish_at >= ((${dia}::date - 20)::timestamp at time zone ${fuso}) and ${sp}.publish_at < ((${dia}::date + 21)::timestamp at time zone ${fuso})`;
+}
+
+/** A mesma janela para outro item do calendário (`o`): o dia dele de 20 dias antes a 20 dias depois. */
+export function itemNaJanelaDaR4(o: SQL, dia: string): SQL {
+  return sql`${o}.day between ${dia}::date - 20 and ${dia}::date + 20`;
+}
+
+/** O que prende a foto pela R4 no dia do item: o post (ou o outro item do plano), o dia dele e a foto do grupo que ele usou. */
+export type UsoQuePrende = { onde: 'post' | 'item'; dia: string; foto: string };
+
+/**
+ * A foto (ou a quase igual dela) está presa pela R4 no dia do item? Devolve o uso mais perto do dia (um post da marca que
+ * saiu ou está para sair, ou outro item aprovado do mesmo plano, dentro da janela) ou nulo quando ela está livre. As
+ * mesmas condições de `fotosLivresDaPeca` (a escolha das peças), para a ligação de "A produzir" recusar o que a escolha
+ * automática deixaria de fora. Na transação de quem chama.
+ */
+export async function usoQuePrendeAFoto(
+  tx: Tx,
+  alvo: { tenantId: string; brandId: string; planId: string; itemId: string; dia: string; fuso: string },
+  fotoId: string,
+): Promise<UsoQuePrende | null> {
+  const foto = sql`${fotoId}::uuid`;
+  const r = await tx.execute<{ onde: 'post' | 'item'; dia: string; foto: string }>(sql`
+    select x.onde, x.dia, x.foto from (
+      select 'post' as onde, to_char(sp.publish_at at time zone ${alvo.fuso}, 'YYYY-MM-DD') as dia,
+             case when sp.photo_id in ${fotosDoGrupo(foto)} then sp.photo_id
+                  else (select si.photo_id from liame.social_post_item si where si.post_id = sp.id and si.photo_id in ${fotosDoGrupo(foto)} order by si.position limit 1) end as foto
+        from liame.social_post sp
+       where sp.tenant_id = ${alvo.tenantId} and sp.brand_id = ${alvo.brandId}
+         and ${postDoGrupo(sql`sp`, foto)}
+         and ${postNaJanelaDaR4(sql`sp`, alvo.dia, alvo.fuso)}
+         and exists (select 1 from liame.social_post_channel c where c.post_id = sp.id and c.status in ${CANAL_QUE_CONTA})
+      union all
+      select 'item' as onde, to_char(o.day, 'YYYY-MM-DD') as dia,
+             case when o.photo_id in ${fotosDoGrupo(foto)} then o.photo_id else o.produced_photo_id end as foto
+        from liame.content_plan_item o
+       where o.plan_id = ${alvo.planId} and o.id <> ${alvo.itemId} and o.status = 'aprovado' and o.piece_status is distinct from 'fora'
+         and (o.photo_id in ${fotosDoGrupo(foto)} or o.produced_photo_id in ${fotosDoGrupo(foto)})
+         and ${itemNaJanelaDaR4(sql`o`, alvo.dia)}
+    ) x
+    order by abs(x.dia::date - ${alvo.dia}::date), x.dia, x.onde
+    limit 1`);
+  return r.rows[0] ?? null;
+}
+
+/**
+ * As fotos da marca que a escolha automática do plano de conteúdo deixa de lado (D-PC-37, segunda metade; §6.1), com os
+ * motivos (`motivosDeLado`): o aviso da qualidade em aberto, com a análise feita, e a que foi mal. O Estrategista do
+ * calendário, a troca de foto do ajuste do plano e a escolha das peças da semana tiram estas da lista que oferecem; a
+ * tela de Fotos diz o mesmo na gaveta (`usage.left_out`). Duas leituras da marca inteira, na transação de quem chama: as
+ * análises lidas sem a marca "está boa" e as medidas do plano dos posts com foto (nunca uma leitura por foto).
+ */
+export async function fotosDeLadoNaEscolha(tx: Tx, brandId: string): Promise<Map<string, MotivoDeLado[]>> {
+  const deLado = new Map<string, MotivoDeLado[]>();
+  const lidas = (
+    await tx.execute<{ photo_id: string; light_high: string | number | null; sharpness: string | number | null; kind: string; width: number }>(sql`
+      select a.photo_id, a.light_high, a.sharpness, f.kind, f.width
+        from liame.brand_photo_analysis a
+        join liame.brand_photo f on f.id = a.photo_id and f.status = 'pronta' and f.removed_at is null
+       where a.brand_id = ${brandId} and a.status = 'lida' and a.marked_ok_at is null`)
+  ).rows;
+  for (const l of lidas) {
+    const avisos = avisosDaQualidade({ clara: numero(l.light_high), nitidez: numero(l.sharpness), largura: l.width, video: l.kind === 'video' });
+    const motivos = motivosDeLado({ analisada: true, avisos, marcadaBoa: false, veredito: null });
+    if (motivos.length) deLado.set(l.photo_id, motivos);
+  }
+  for (const [foto, veredito] of await veredictosDasFotos(tx, brandId)) {
+    const motivos = motivosDeLado({ analisada: false, avisos: [], marcadaBoa: false, veredito });
+    if (motivos.length) deLado.set(foto, [...(deLado.get(foto) ?? []), ...motivos]);
+  }
+  return deLado;
+}
+
+/** O teto das linhas de medida lidas para o "foi bem / foi mal" (cada post do plano tem até 3 medidas). */
+const MEDIDAS_LIDAS = 20_000;
+
+/**
+ * "Foi bem / foi mal" de cada foto da marca que saiu num post medido do plano (a mesma regra da tela: `medidaFinal` de cada
+ * post, e `comoFoi` sobre os posts da foto, o mais novo primeiro). A foto do post e os itens do carrossel contam.
+ */
+async function veredictosDasFotos(tx: Tx, brandId: string): Promise<Map<string, 'bem' | 'mal'>> {
+  const fuso = await fusoDaMarca(tx, brandId);
+  const linhas = (
+    await tx.execute<{ photo_id: string; post_id: string; at: Date | string; day: string; span: '24h' | '48h' | '7d'; status: 'esperando' | 'feito'; result: string | null }>(sql`
+      select ph.photo_id, p.id as post_id, coalesce((select min(c.published_at) from liame.social_post_channel c where c.post_id = p.id and c.status = 'publicado'), p.publish_at) as at,
+             to_char(p.publish_at at time zone ${fuso}, 'YYYY-MM-DD') as day, m.span, m.status, m.result
+        from liame.content_plan_measure m
+        join liame.social_post p on p.id = m.post_id and p.brand_id = ${brandId}
+        cross join lateral (select p.photo_id as photo_id union select si.photo_id from liame.social_post_item si where si.post_id = p.id) ph
+       where ph.photo_id is not null
+         and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ${CANAL_QUE_CONTA})
+       limit ${MEDIDAS_LIDAS}`)
+  ).rows;
+  // As medidas de cada post de cada foto; o resultado do post é o da medida final (a de 7 dias, se feita; senão, a de 48 horas).
+  const porFoto = new Map<string, Map<string, { at: string; dia: string; medidas: Array<{ span: '24h' | '48h' | '7d'; status: 'esperando' | 'feito'; result: string | null }> }>>();
+  for (const l of linhas) {
+    const posts = porFoto.get(l.photo_id) ?? new Map();
+    const post = posts.get(l.post_id) ?? { at: iso(l.at), dia: l.day, medidas: [] };
+    post.medidas.push({ span: l.span, status: l.status, result: l.result });
+    posts.set(l.post_id, post);
+    porFoto.set(l.photo_id, posts);
+  }
+  const vereditos = new Map<string, 'bem' | 'mal'>();
+  for (const [foto, posts] of porFoto) {
+    const usos = [...posts.values()].sort((a, b) => b.at.localeCompare(a.at)).map((p) => ({ dia: p.dia, resultado: medidaFinal(p.medidas)?.result ?? null }));
+    const v = comoFoi(usos);
+    if (v) vereditos.set(foto, v);
+  }
+  return vereditos;
 }
 
 /**
@@ -77,6 +196,22 @@ export async function recalcularGrupos(tx: Tx, brandId: string, agora: Date): Pr
 /** A vez da mídia que acabou de entrar (a pessoa espera o aviso) e a das que já estavam na biblioteca (atrás das novas). */
 export const VEZ_DO_ENVIO = 0;
 export const VEZ_DA_BIBLIOTECA = 1;
+
+/**
+ * Por quanto tempo a ligação de "A produzir" espera a conferência da mídia que acabou de entrar (a análise da vez do envio
+ * leva segundos). Passado o prazo, a ligação segue sem ela (a R4 da própria foto continua valendo; só a quase igual ainda
+ * não é conhecida): com a rotina da análise parada, a recusa "tente de novo em alguns segundos" não pode durar para sempre.
+ */
+export const MINUTOS_CONFERINDO = 10;
+
+/** A mídia ainda está na primeira conferência da entrada (na fila, na vez do envio, sem tentativa), dentro do prazo? */
+export function aindaConferindo(
+  a: { status: string | null; priority: number | null; attempts: number | null; updatedAt: Date | string | null },
+  agora: Date,
+): boolean {
+  if (a.status !== 'na_fila' || a.priority !== VEZ_DO_ENVIO || a.attempts !== 0 || a.updatedAt === null) return false;
+  return agora.getTime() - new Date(a.updatedAt).getTime() < MINUTOS_CONFERINDO * 60_000;
+}
 
 /**
  * Põe a mídia na fila da análise (na transação de quem chama): a nova entra; a que já tinha a análise volta para a fila
@@ -311,12 +446,15 @@ export async function bibliotecaDasFotos(
       }
     }
     const descansaAte = voltaEm(ultimo, hoje);
+    const veredito = comoFoi(usos.filter((u) => u.post_id).map((u) => ({ dia: u.dia, resultado: u.result })));
     const usage: BrandPhotoUsage = {
       items: usos.slice(0, USOS_NA_FOTO).map(({ dia: _dia, ...u }) => u),
       total: usos.length,
-      verdict: comoFoi(usos.filter((u) => u.post_id).map((u) => ({ dia: u.dia, resultado: u.result }))),
+      verdict: veredito,
       rests_until: descansaAte,
       rests_because_of: descansaAte ? porCausaDe : null,
+      // A escolha automática do plano (PC3, parte 2): a mesma regra de `fotosDeLadoNaEscolha`, com o que esta leitura já tem.
+      left_out: motivosDeLado({ analisada: lida, avisos: qualidade, marcadaBoa: Boolean(marcada), veredito }),
     };
     porFoto.set(f.id, { quality, usage });
   }

@@ -135,6 +135,9 @@
 .p47-prod-txt > b { font-size: var(--text-base); font-weight: 600; overflow-wrap: anywhere; }
 .p47-prod-txt > span { color: var(--text-muted); overflow-wrap: anywhere; }
 .p47-prod-txt > span b { color: var(--text); font-weight: 600; }
+/* O caminho para o pedido em Fotos › A produzir (PC3, parte 2). */
+.p47-prod-txt .p47-link { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+.p47-prod-txt .p47-link:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
 .p47-prod-acoes { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; }
 @container p47card (max-width: 560px) {
   .p47-prod { grid-template-columns: 56px minmax(0, 1fr); }

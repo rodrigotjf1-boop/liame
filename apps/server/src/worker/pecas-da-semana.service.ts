@@ -42,7 +42,7 @@ import { marcaDoCriativo } from '../criativo/base.js';
 import { DATABASE } from '../database/database.module.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
-import { fotosDoGrupo, grupoDaFoto, postDoGrupo } from '../fotos/biblioteca.js';
+import { CANAL_QUE_CONTA, fotosDeLadoNaEscolha, fotosDoGrupo, grupoDaFoto, itemNaJanelaDaR4, postDoGrupo, postNaJanelaDaR4 } from '../fotos/biblioteca.js';
 import { FLAG_VIDEOS } from '../fotos/fotos.service.js';
 import { umaPorGrupo } from '../fotos/qualidade.js';
 import { destinoDoPost } from '../posts/link-do-post.js';
@@ -96,7 +96,7 @@ export type VezDaSemana =
   | { status: 'descartada'; motivo: string }
   | { status: 'fora' };
 
-type MidiaLida = { id: string; kind: TipoDaMidia; product: string | null; description: string };
+export type MidiaLida = { id: string; kind: TipoDaMidia; product: string | null; description: string };
 
 type ItemLido = {
   id: string;
@@ -139,6 +139,46 @@ type PecaLida =
 
 /** O item saiu da espera enquanto a peça era montada (outra volta a tratou): o post não pode ficar. */
 class ForaDaFila extends Error {}
+
+/**
+ * As mídias de Fotos do tipo pedido, prontas, que a escolha automática da peça pode usar no dia do item (a substituta da
+ * "Foto a produzir" que não chegou e as fotos a mais do carrossel): pela R4, nenhuma saiu (ou está para sair) num post da
+ * marca a menos de 21 dias, como a foto ou como um item do carrossel, nem está no calendário para outro item a menos de 21
+ * dias, e as quase iguais do mesmo grupo contam como a mesma foto (PC3, parte 1; D-PC-37); e sem as que o plano deixa de
+ * lado (PC3, parte 2; D-PC-37, segunda metade: o aviso da qualidade em aberto e a que foi mal, `fotosDeLadoNaEscolha`), no
+ * `where`, antes do teto. As mais novas primeiro, com o grupo de cada uma (o carrossel não leva duas do mesmo grupo).
+ */
+export async function fotosLivresDaPeca(
+  tx: Tx,
+  alvo: { tenantId: string; brandId: string; planId: string; fuso: string },
+  item: { id: string; day: string },
+  tipo: TipoDaMidia,
+  fora: readonly string[],
+  limite: number,
+): Promise<Array<MidiaLida & { grupo: string | null }>> {
+  const deLado = [...(await fotosDeLadoNaEscolha(tx, alvo.brandId)).keys()];
+  const semEstas = [...new Set([...fora, ...deLado])];
+  return (
+    await tx.execute<MidiaLida & { grupo: string | null }>(sql`
+      select f.id, f.kind, f.product, f.description, ${grupoDaFoto(sql`f.id`)} as grupo
+        from liame.brand_photo f
+       where f.tenant_id = ${alvo.tenantId} and f.brand_id = ${alvo.brandId} and f.status = 'pronta' and f.removed_at is null and f.kind = ${tipo}
+         ${semEstas.length ? sql`and f.id not in ${semEstas}` : sql``}
+         and not exists (
+           select 1 from liame.social_post sp
+            where sp.tenant_id = f.tenant_id and sp.brand_id = f.brand_id
+              and ${postDoGrupo(sql`sp`, sql`f.id`)}
+              and ${postNaJanelaDaR4(sql`sp`, item.day, alvo.fuso)}
+              and exists (select 1 from liame.social_post_channel c where c.post_id = sp.id and c.status in ${CANAL_QUE_CONTA}))
+         and not exists (
+           select 1 from liame.content_plan_item o
+            where o.plan_id = ${alvo.planId} and o.id <> ${item.id} and o.status = 'aprovado' and o.piece_status is distinct from 'fora'
+              and (o.photo_id in ${fotosDoGrupo(sql`f.id`)} or o.produced_photo_id in ${fotosDoGrupo(sql`f.id`)})
+              and ${itemNaJanelaDaR4(sql`o`, item.day)})
+       order by f.created_at desc, f.id desc
+       limit ${limite}`)
+  ).rows;
+}
 
 /** O fuso da loja do plano (a do plano, ou a primeira da marca), como o resto do plano de conteúdo lê. */
 const fusoDoPlano = (p: SQL): SQL => sql`coalesce(
@@ -577,34 +617,9 @@ export class PecasDaSemanaService {
     return { story: false, formato: item.format, publicarEm: publicarEm.toISOString(), pedido, base: baseDoPedidoDePost(pedido, s.marca), fotoDa, substituta: !propria };
   }
 
-  /**
-   * As mídias de Fotos do tipo pedido, prontas, que a R4 deixa usar no dia do item: nenhuma saiu (ou está para sair) num
-   * post da marca a menos de 21 dias, como a foto ou como um item do carrossel, nem está no calendário para outro item a
-   * menos de 21 dias. As quase iguais do mesmo grupo contam como a mesma foto (PC3, parte 1; D-PC-37). As mais novas
-   * primeiro, com o grupo de cada uma (o carrossel não leva duas do mesmo grupo).
-   */
-  private async livres(tx: Tx, s: SemanaLida, item: Pick<ItemLido, 'id' | 'day'>, tipo: TipoDaMidia, fora: readonly string[], limite: number): Promise<Array<MidiaLida & { grupo: string | null }>> {
-    return (
-      await tx.execute<MidiaLida & { grupo: string | null }>(sql`
-        select f.id, f.kind, f.product, f.description, ${grupoDaFoto(sql`f.id`)} as grupo
-          from liame.brand_photo f
-         where f.tenant_id = ${s.alvo.tenantId} and f.brand_id = ${s.brandId} and f.status = 'pronta' and f.removed_at is null and f.kind = ${tipo}
-           ${fora.length ? sql`and f.id not in ${fora}` : sql``}
-           and not exists (
-             select 1 from liame.social_post sp
-              where sp.tenant_id = f.tenant_id and sp.brand_id = f.brand_id
-                and ${postDoGrupo(sql`sp`, sql`f.id`)}
-                and sp.publish_at >= ((${item.day}::date - 20)::timestamp at time zone ${s.fuso})
-                and sp.publish_at < ((${item.day}::date + 21)::timestamp at time zone ${s.fuso})
-                and exists (select 1 from liame.social_post_channel c where c.post_id = sp.id and c.status in ('aguardando', 'publicando', 'publicado')))
-           and not exists (
-             select 1 from liame.content_plan_item o
-              where o.plan_id = ${s.planId} and o.id <> ${item.id} and o.status = 'aprovado' and o.piece_status is distinct from 'fora'
-                and (o.photo_id in ${fotosDoGrupo(sql`f.id`)} or o.produced_photo_id in ${fotosDoGrupo(sql`f.id`)})
-                and o.day between ${item.day}::date - 20 and ${item.day}::date + 20)
-         order by f.created_at desc, f.id desc
-         limit ${limite}`)
-    ).rows;
+  /** As mídias livres para a peça (`fotosLivresDaPeca`), com o plano e a marca da semana. */
+  private livres(tx: Tx, s: SemanaLida, item: Pick<ItemLido, 'id' | 'day'>, tipo: TipoDaMidia, fora: readonly string[], limite: number): Promise<Array<MidiaLida & { grupo: string | null }>> {
+    return fotosLivresDaPeca(tx, { tenantId: s.alvo.tenantId, brandId: s.brandId, planId: s.planId, fuso: s.fuso }, item, tipo, fora, limite);
   }
 
   /** O nome do produto pelo código do Regem (o mais recente nos pedidos da marca), para o Social media; nulo sem venda recente. */

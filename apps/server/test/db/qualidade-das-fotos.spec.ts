@@ -377,8 +377,11 @@ describe.skipIf(!hasDb)('a biblioteca de Fotos por código: a análise, o quase 
     expect(uso(a.id).items).toEqual([
       { kind: 'post', channels: ['instagram'], status: 'saiu', at: daqui(-5).toISOString(), result: 'acima', result_reason: null, post_id: p1, montage_id: null },
     ]);
-    // A cópia (a quase igual de A) nunca saiu, e descansa junto, por causa de A.
-    expect(uso(copia.id)).toEqual({ items: [], total: 0, verdict: null, rests_until: somar(diaDo(daqui(-5)), 21), rests_because_of: a.id });
+    // A cópia (a quase igual de A) nunca saiu, e descansa junto, por causa de A. Ela é a do WhatsApp (640 px): pequena, com
+    // a análise feita, a escolha automática do plano a deixa de lado (PC3, parte 2); a quase igual sozinha não deixaria.
+    expect(uso(copia.id)).toEqual({ items: [], total: 0, verdict: null, rests_until: somar(diaDo(daqui(-5)), 21), rests_because_of: a.id, left_out: ['aviso'] });
+    // B e C foram mal (a última medida decidida abaixo da conta): o plano não as escolhe sozinho; A foi bem.
+    expect([a, b, c].map((f) => uso(f.id).left_out)).toEqual([[], ['foi_mal'], ['foi_mal']]);
     // B: o carrossel de 30 dias atrás, abaixo da conta (foi mal), e o vídeo montado; já pode voltar.
     expect(uso(b.id)).toMatchObject({ total: 2, verdict: 'mal', rests_until: null });
     expect(uso(b.id).items.map((u) => [u.kind, u.channels, u.status, u.result, u.post_id, u.montage_id])).toEqual([

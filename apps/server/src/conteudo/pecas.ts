@@ -1,4 +1,5 @@
 import type { Tx } from '@liame/database';
+import { type SQL, sql } from 'drizzle-orm';
 import { funcionarioAtivo } from '../ai/registro/ativacao.js';
 import { caracteres } from '../ai/social/post.js';
 import { ITEM_NO_PEDIDO } from '../ai/social/post-contexto.js';
@@ -127,6 +128,15 @@ export function midiaServe(formato: string, tipo: string | null | undefined): bo
   if (formato === 'reels') return tipo === 'video';
   if (formato === 'story') return true;
   return tipo === 'foto_produto';
+}
+
+/**
+ * `midiaServe` no banco, para o filtro ir no `where` (os pedidos de "A produzir", PC3, parte 2): a mesma regra, com o
+ * formato do item e o tipo da mídia como expressões SQL. O tipo nulo (a mídia que não está pronta) não serve. O teste
+ * confere as duas versões em todos os formatos e tipos (V74).
+ */
+export function midiaServeNoBanco(formato: SQL, tipo: SQL): SQL {
+  return sql`coalesce((${tipo}) in ('foto_produto', 'video') and ((${formato}) = 'story' or ((${formato}) = 'reels') = ((${tipo}) = 'video')), false)`;
 }
 
 /** O tipo da mídia que o formato pede às Fotos quando a do item não serve (o Story procura foto). */

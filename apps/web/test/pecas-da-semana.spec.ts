@@ -594,6 +594,16 @@ describe('o calendário aprovado', () => {
     expect(chegou).not.toContain(`data-p47-foto="${id(103)}"`);
   });
 
+  it('a "Foto a produzir" que falta leva ao pedido em Fotos › A produzir, para quem vê Fotos (PC3, parte 2)', () => {
+    const html = calendario({ podeVerFotos: true });
+    expect(html).toContain(`<a class="p47-link" data-p47-a-produzir="${id(103)}" href="/fotos?marca=${MARCA}&amp;aba=produzir&amp;pedido=${id(103)}">Ver em Fotos › A produzir`);
+    // Só na que falta: a que saiu do lote e a que usou outra de Fotos não têm mais pedido.
+    expect(conta(html, 'data-p47-a-produzir=')).toBe(1);
+    expect(calendario()).not.toContain('data-p47-a-produzir=');
+    const proposto = calendario({ podeVerFotos: true, d: { ...detalhe, plan: plano({ status: 'proposto', approved_at: null }) }, pecas: null });
+    expect(proposto).not.toContain('data-p47-a-produzir=');
+  });
+
   it('quem não cria post não marca a foto; o calendário que espera a aprovação não tem os lotes; a leitura que falhou', () => {
     expect(calendario({ podeOperar: false })).not.toContain('data-p47-foto=');
     const proposto = calendario({ d: { ...detalhe, plan: plano({ status: 'proposto', approved_at: null }) }, pecas: null });

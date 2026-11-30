@@ -80,6 +80,8 @@ type Props = {
   /** A gaveta "Marcar a foto que chegou" do item está aberta. */
   marcandoFoto?: string | null;
   aoMarcarFoto?: (itemId: string) => void;
+  /** Quem vê Fotos: a "Foto a produzir" que falta leva ao pedido em Fotos › A produzir (PC3, parte 2; D-PC-39). */
+  podeVerFotos?: boolean;
   /** O resultado de cada item que já saiu (o relatório da semana, PC8, parte 2), pelo id do item. */
   resultados?: ReadonlyMap<string, ContentPlanReportEntry> | null;
   /** Os ajustes do plano (PC8, parte 2): o que espera a decisão e o mais novo; nulo sem a leitura. */
@@ -359,6 +361,15 @@ export function CalendarioConteudo(props: Props) {
                         <span>
                           Prazo: <b>{foto?.estado === 'falta' && foto.prazo ? foto.prazo : f.prazo}</b>
                           {!foto && f.venceu ? ' (já passou)' : ''}
+                        </span>
+                      )}
+                      {/* O pedido em Fotos › A produzir (PC3, parte 2; D-PC-39): lá se envia a foto ou se escolhe uma de Fotos. */}
+                      {p.status === 'aprovado' && props.podeVerFotos && (!foto || foto.estado === 'falta') && (
+                        <span>
+                          <Link className="p47-link" href={`/fotos?marca=${p.brand_id}&aba=produzir&pedido=${i.id}`} data-p47-a-produzir={i.id}>
+                            Ver em Fotos › A produzir
+                            <span className="sr-only"> ({f.oQue})</span>
+                          </Link>
                         </span>
                       )}
                     </div>

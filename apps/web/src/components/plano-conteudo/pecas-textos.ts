@@ -333,7 +333,8 @@ export function fotoDoItem(peca: ContentPlanPiece): FotoDoItem {
 /** A recusa de marcar a foto: o que pede ler de novo (a peça mudou, o plano saiu de aprovado). */
 export function erroDaFoto(p: Problema): { texto: string; reler: boolean } {
   const texto = p.status >= 500 && p.trace_id ? `${p.detail ?? p.title} Código de rastreio: ${p.trace_id}` : (p.detail ?? p.errors?.[0]?.message ?? p.title);
-  return { texto, reler: ['plano-nao-aprovado', 'item-com-foto', 'peca-ja-feita', 'nao-encontrado', 'funcao-desligada'].includes(p.code) };
+  // A PC3, parte 2, acrescentou à ligação a hora do item que passou e a foto já ligada por Fotos › A produzir.
+  return { texto, reler: ['plano-nao-aprovado', 'item-com-foto', 'peca-ja-feita', 'nao-encontrado', 'funcao-desligada', 'pedido-vencido', 'pedido-atendido'].includes(p.code) };
 }
 
 /** As peças de uma resposta, pelo item (para a "Foto a produzir" do calendário). */

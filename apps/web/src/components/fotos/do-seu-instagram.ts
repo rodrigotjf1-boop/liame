@@ -7,7 +7,8 @@ import { dia, diaHora, inteiro, quandoComHora } from '@/lib/formato';
 // miniatura é a do próprio Instagram, no endereço da Meta. A gaveta só mostra: as ações que o protótipo desenhou além da
 // leitura ("Usar num post de novo", "Pôr um texto no vídeo", "Usar como base de um anúncio") ficam para depois.
 
-export type AbaDasFotos = 'enviados' | 'instagram';
+/** As abas de Fotos: "Enviados por vocês", "Do seu Instagram" e "A produzir" (PC3, parte 2; o rótulo dela leva a contagem). */
+export type AbaDasFotos = 'enviados' | 'instagram' | 'produzir';
 export type TipoNoInstagram = 'tudo' | 'reels' | 'posts';
 
 export const ROTULOS_DAS_ABAS: [AbaDasFotos, string][] = [
