@@ -1,8 +1,9 @@
 import { CONTENT_FORMATS, type ContentInstagramXray } from '@liame/contracts';
 import { z } from 'zod';
+import { chavesDoNome, textoComparavel } from '../../conteudo/produtos.js';
 import { FAIXAS_DE_HORA, MINIMO_POR_FORMATO } from '../../conteudo/raio-x.js';
 import { type Conferencia, type ContextoDasRegras, conferirItens, DIAS_SEM_REPETIR_FOTO, diasEntre, HORA_MAXIMA, HORA_MINIMA, type ItemProposto } from '../../conteudo/regras.js';
-import { conferirTexto } from '../../policy/texto.js';
+import { conferirTexto, nomesPoliticos } from '../../policy/texto.js';
 import { dia } from '../registro/formatos.js';
 import { conferirNumeros } from '../verificador-numeros.js';
 
@@ -147,8 +148,40 @@ export function diasDoPeriodo(de: string, ate: string): string[] {
 /** A chave guardada da data (`date_ref`): a origem, o dia e o nome. */
 export const chaveDaData = (origem: string, d: string, nome: string): string => `${origem}:${d}:${nome}`.slice(0, 200);
 
-/** As linhas do raio-x para o modelo, com os números como a tela os mostra. */
-export function linhasDoRaioX(x: ContentInstagramXray): string[] {
+/**
+ * As datas que vão ao modelo e que um item pode citar: a de nome político ou eleitoral fica de fora, pela mesma regra do
+ * nome político da marca (`nomesPoliticos`, que nem chama a IA). Sem a data no contexto, o modelo não tem o que citar nem
+ * o que explicar que deixou de fora (a 6ª rodada paga escreveu "sem data cívica de eleição" no resumo, e o Compliance
+ * recusou o calendário). Vale no contexto e na conferência: o item que citar a data de fora sai pela R6.
+ */
+export function datasDoModelo(datas: readonly DataDoPedido[]): DataDoPedido[] {
+  return datas.filter((d) => nomesPoliticos([d.nome]).length === 0);
+}
+
+/** As semanas do período (de segunda a domingo, cortadas no começo e no fim do período), em ordem. */
+export function semanasDoPeriodo(de: string, ate: string): Array<[string, string]> {
+  const semanas: Array<[string, string]> = [];
+  for (const d of diasDoPeriodo(de, ate)) {
+    const ultima = semanas[semanas.length - 1];
+    if (ultima && new Date(`${d}T12:00:00Z`).getUTCDay() !== 1) ultima[1] = d;
+    else semanas.push([d, d]);
+  }
+  return semanas;
+}
+
+/** O Reels de teste no contexto: no objetivo de seguidores, um por semana do período; nos outros, nenhum (regra 9). */
+function linhaDoReelsDeTeste(p: PedidoDoCalendario): string {
+  if (p.objetivo !== 'seguidores' || p.mix.reels === 0) return 'Reels de teste (reels_de_teste verdadeiro): nenhum neste plano; reels_de_teste vai falso em todo item.';
+  const semanas = semanasDoPeriodo(p.de, p.ate).map(([a, b]) => (a === b ? `em ${a}` : `de ${a} a ${b}`));
+  return `Reels de teste (reels_de_teste verdadeiro): no máximo um em cada semana do período (${semanas.join('; ')}), só em Reels; os outros itens vão com reels_de_teste falso. O "teste" que o porquê diz sem raio-x não é o Reels de teste.`;
+}
+
+/**
+ * As linhas do raio-x para o modelo, com os números como a tela os mostra. Com `semVagaNoFeed` (o dia da semana e os dias
+ * do período sem vaga no feed), o melhor horário que cai num dia lotado diz isso: o contexto não oferece horário de post
+ * do feed em dia sem vaga (a 5ª e a 6ª rodadas pagas puseram um post do feed no domingo cheio, o melhor horário do raio-x).
+ */
+export function linhasDoRaioX(x: ContentInstagramXray, semVagaNoFeed?: ReadonlyMap<number, readonly string[]>): string[] {
   const linhas: string[] = [];
   const formatos = x.formats
     .filter((f) => f.posts > 0)
@@ -167,7 +200,9 @@ export function linhasDoRaioX(x: ContentInstagramXray): string[] {
     .map((c) => {
       const faixa = FAIXAS_DE_HORA.find((f) => f.id === c.band);
       const horas = faixa ? ` (${faixa.de}h às ${faixa.ate}h)` : '';
-      return `${DIAS_DA_SEMANA[c.weekday]} ${NOME_DA_FAIXA[c.band] ?? c.band}${horas}: alcance mediano ${inteiro(c.reach_median)} em ${c.posts} posts`;
+      const lotados = semVagaNoFeed?.get(c.weekday) ?? [];
+      const lotado = lotados.length ? `, mas neste plano ${lotados.join(' e ')} não tem vaga no feed (só Stories)` : '';
+      return `${DIAS_DA_SEMANA[c.weekday]} ${NOME_DA_FAIXA[c.band] ?? c.band}${horas}: alcance mediano ${inteiro(c.reach_median)} em ${c.posts} posts${lotado}`;
     });
   if (melhores.length) linhas.push(`- Melhores horários pelo alcance: ${melhores.join('; ')}.`);
   if (x.when.weekdays_without_posts.length) linhas.push(`- Dias da semana sem post: ${x.when.weekdays_without_posts.map((d) => DIAS_DA_SEMANA[d]).join(', ')}.`);
@@ -178,6 +213,166 @@ export function linhasDoRaioX(x: ContentInstagramXray): string[] {
     );
   }
   if (x.captions.with_question_pct !== null) linhas.push(`- Legendas com pergunta: ${inteiro(x.captions.with_question_pct)}% dos posts.`);
+  return linhas;
+}
+
+const minutosDaHora = (hora: string): number => {
+  const [h, m] = hora.split(':').map(Number);
+  return (h ?? 0) * 60 + (m ?? 0);
+};
+const horaDosMinutos = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+/** O lugar que sobra num dia do período, pela mesma conta da R2 (`conferirItens`): o teto do dia, o espaço entre posts do feed e o agendado. */
+export interface LugarDoDia {
+  dia: string;
+  /** Quantos posts do feed ainda cabem no dia: o teto menos o agendado, e só o que cabe nas horas livres. */
+  feed: number;
+  /** As faixas de hora (em minutos do dia) em que um post do feed pode sair, quando um post do feed agendado aperta o dia; nulo sem aperto. */
+  janelas: Array<[number, number]> | null;
+  stories: number;
+  agendados: Array<{ time: string; format: 'feed' | 'story' }>;
+}
+
+/**
+ * O que cabe em cada dia do período, já descontado o que está agendado: a conta que o modelo erra quando a faz sozinho
+ * (a 1ª rodada paga, de 29/11/2026, pôs post do feed em dia cheio). É a régua da R2: o post do feed a menos de
+ * `feedGapMin` minutos de outro sai; exatamente no espaço, vale.
+ */
+export function lugarDosDias(p: PedidoDoCalendario): LugarDoDia[] {
+  const espaco = p.teto.feedGapMin;
+  return diasDoPeriodo(p.de, p.ate).map((d) => {
+    const doDia = p.agendados.filter((a) => a.day === d).sort((a, b) => a.time.localeCompare(b.time));
+    const horasDoFeed = doDia.filter((a) => a.format === 'feed').map((a) => minutosDaHora(a.time));
+    const sobraFeed = Math.max(0, p.teto.feed - horasDoFeed.length);
+    const sobraStories = Math.max(0, p.teto.stories - (doDia.length - horasDoFeed.length));
+    // As horas livres para o feed: a janela do dia sem o espaço em volta de cada post do feed já agendado.
+    let janelas: Array<[number, number]> = [[HORA_MINIMA * 60, HORA_MAXIMA * 60]];
+    if (espaco > 0) {
+      for (const t of horasDoFeed) {
+        janelas = janelas.flatMap(([a, b]): Array<[number, number]> => [
+          ...(a <= t - espaco ? [[a, Math.min(b, t - espaco)] as [number, number]] : []),
+          ...(b >= t + espaco ? [[Math.max(a, t + espaco), b] as [number, number]] : []),
+        ]);
+      }
+    }
+    // Quantos posts do feed ainda entram nas horas livres, um depois do outro com o espaço entre eles.
+    let cabem = 0;
+    let proxima = Number.NEGATIVE_INFINITY;
+    for (const [a, b] of janelas) {
+      let h = Math.max(a, proxima);
+      while (cabem < sobraFeed && h <= b) {
+        cabem += 1;
+        proxima = h + espaco;
+        h = proxima;
+      }
+    }
+    return { dia: d, feed: cabem, janelas: horasDoFeed.length && espaco > 0 ? janelas : null, stories: sobraStories, agendados: doDia.map((a) => ({ time: a.time, format: a.format })) };
+  });
+}
+
+/** Os dias do período em que a foto pode sair, pela régua da R4: a 21 dias ou mais da última vez, antes ou depois. */
+export function diasLivresDaFoto(f: FotoDoPedido, dias: readonly string[]): string[] {
+  return dias.filter((d) => !f.ultimoUso || Math.abs(diasEntre(f.ultimoUso, d)) >= DIAS_SEM_REPETIR_FOTO);
+}
+
+/** Quantos itens uma foto cobre nos dias livres dela: uma vez, e de novo só 21 dias depois (a R4 dentro do plano). */
+export function usosDaFoto(livres: readonly string[]): number {
+  let usos = 0;
+  let ultimo: string | null = null;
+  for (const d of livres) {
+    if (ultimo === null || diasEntre(ultimo, d) >= DIAS_SEM_REPETIR_FOTO) {
+      usos += 1;
+      ultimo = d;
+    }
+  }
+  return usos;
+}
+
+/**
+ * A foto é do produto da lista? O produto da foto vem de Minha marca e o da lista, do Regem: casam pelo mesmo jeito do
+ * ranking (`chavesDoNome`, palavras inteiras, sem acento nem maiúscula), num sentido ou no outro.
+ */
+export function fotoDoProduto(produtoDaFoto: string | null, nomeDoProduto: string): boolean {
+  if (!produtoDaFoto) return false;
+  const daFoto = ` ${textoComparavel(produtoDaFoto)} `;
+  const doProduto = ` ${textoComparavel(nomeDoProduto)} `;
+  return chavesDoNome(nomeDoProduto).some((c) => daFoto.includes(` ${c} `)) || chavesDoNome(produtoDaFoto).some((c) => doProduto.includes(` ${c} `));
+}
+
+/** Os dias livres em faixas seguidas ("de 2026-12-10 a 2026-12-13", "em 2026-12-07"). */
+function faixasDeDias(livres: readonly string[]): string {
+  const faixas: Array<[string, string]> = [];
+  for (const d of livres) {
+    const ultima = faixas[faixas.length - 1];
+    if (ultima && diasEntre(ultima[1], d) === 1) ultima[1] = d;
+    else faixas.push([d, d]);
+  }
+  return faixas.map(([a, b]) => (a === b ? `em ${a}` : `de ${a} a ${b}`)).join(' e ');
+}
+
+/** As vagas em palavras: "nenhuma vaga no feed", "1 vaga no feed", "2 vagas de Stories". */
+const vagas = (n: number, de: string): string => (n === 0 ? `nenhuma vaga ${de}` : n === 1 ? `1 vaga ${de}` : `${n} vagas ${de}`);
+
+/** As linhas do que cabe em cada dia e no período, em vagas, para o modelo copiar e contar em vez de calcular. */
+function linhasDoLugar(p: PedidoDoCalendario): string[] {
+  const lugares = lugarDosDias(p);
+  const linhas = lugares.map((l) => {
+    const horas = l.janelas ? `, só ${l.janelas.map(([a, b]) => (a === b ? `às ${horaDosMinutos(a)}` : `entre ${horaDosMinutos(a)} e ${horaDosMinutos(b)}`)).join(' ou ')}` : '';
+    // Mais de um post do feed no dia: o espaço entre eles também (a 3ª rodada pôs dois a 2 h um do outro).
+    const entreEles = l.feed > 1 && p.teto.feedGapMin > 0 ? `, a pelo menos ${Math.round(p.teto.feedGapMin / 60)} h um do outro` : '';
+    const feed = l.feed === 0 ? vagas(0, 'no feed') : `${vagas(l.feed, 'no feed')}${horas}${entreEles}`;
+    const agendado = l.agendados.length ? ` (já agendado: ${l.agendados.map((a) => `${a.format === 'story' ? 'Story' : 'post do feed'} às ${a.time}`).join(', ')})` : '';
+    return `- ${l.dia} (${diaDaSemana(l.dia)}): ${feed}; ${vagas(l.stories, 'de Stories')}${agendado}`;
+  });
+  const cabeFeed = lugares.reduce((s, l) => s + l.feed, 0);
+  const cabeStories = lugares.reduce((s, l) => s + l.stories, 0);
+  const pedeFeed = p.mix.reels + p.mix.carrossel + p.mix.foto;
+  linhas.push(`No período há ${vagas(cabeFeed, 'no feed')} e ${vagas(cabeStories, 'de Stories')}; o pedido usa ${pedeFeed} no feed e ${p.mix.story} de Stories.`);
+  if (pedeFeed > cabeFeed || p.mix.story > cabeStories) {
+    linhas.push('O pedido não cabe no teto, e o teto vence: ponha só os itens que cabem, sem passar o teto de nenhum dia, e diga no resumo que o resto não coube.');
+  } else {
+    // O pedido que ocupa todas as vagas não deixa escolha: o dia de cada post sai da lista (a 3ª rodada pôs três num dia de dois).
+    if (pedeFeed > 0 && pedeFeed === cabeFeed) linhas.push('Os posts do feed do pedido ocupam todas as vagas do período: ponha em cada dia exatamente os posts do feed que cabem nele.');
+    if (p.mix.story > 0 && p.mix.story === cabeStories) linhas.push('Os Stories do pedido ocupam todas as vagas do período: ponha em cada dia exatamente os Stories que cabem nele.');
+  }
+  return linhas;
+}
+
+const itens = (n: number): string => (n === 1 ? '1 item' : `${n} itens`);
+
+/** As linhas das Fotos: cada uma com os dias em que está livre, e quantos itens as livres cobrem. */
+function linhasDasFotos(p: PedidoDoCalendario, total: number): string[] {
+  const dias = diasDoPeriodo(p.de, p.ate);
+  const linhas = ['Fotos e vídeos de Fotos (cite pela referência; no fim de cada linha, se ela está livre no período):'];
+  const livresPorProduto = new Map<string, string[]>();
+  const presas: string[] = [];
+  let usos = 0;
+  for (const f of p.fotos) {
+    const livres = diasLivresDaFoto(f, dias);
+    usos += usosDaFoto(livres);
+    const partes = [f.ref, f.video ? 'vídeo' : 'foto', f.produto ?? 'sem produto'];
+    if (f.descricao) partes.push(`"${f.descricao}"`);
+    // A última vez pode ser depois de hoje: um post já agendado ou, na troca, outro item do plano (`pedidoDaTroca`).
+    partes.push(f.ultimoUso ? `${f.ultimoUso > p.hoje ? 'vai sair em' : 'saiu em'} ${dia(f.ultimoUso)}` : 'nunca saiu');
+    partes.push(livres.length === dias.length ? 'livre no período inteiro' : livres.length ? `livre só ${faixasDeDias(livres)}` : `presa no período inteiro (menos de ${DIAS_SEM_REPETIR_FOTO} dias)`);
+    linhas.push(`- ${partes.join(' · ')}`);
+    const chave = f.produto ?? 'sem produto';
+    if (!livres.length) presas.push(f.ref);
+    else livresPorProduto.set(chave, [...(livresPorProduto.get(chave) ?? []), f.ref]);
+  }
+  if (!usos) {
+    linhas.push('Nenhuma foto está livre no período: todo item vai com foto nula e foto_a_produzir (o que fotografar).');
+    return linhas;
+  }
+  linhas.push(`Livres no período, pelo produto da foto: ${[...livresPorProduto].map(([produto, refs]) => `${produto}: ${refs.join(', ')}`).join('; ')}.${presas.length ? ` Presas: ${presas.join(', ')}.` : ''}`);
+  linhas.push(diasEntre(p.de, p.ate) < DIAS_SEM_REPETIR_FOTO ? 'Cada foto entra no calendário uma vez só.' : `Cada foto entra no calendário no máximo uma vez a cada ${DIAS_SEM_REPETIR_FOTO} dias.`);
+  linhas.push(
+    usos < total
+      ? `As fotos livres dão no máximo para ${itens(usos)}, e o pedido tem ${total}: pelo menos ${total - usos === 1 ? '1 item vai' : `${total - usos} itens vão`} com a foto nula e foto_a_produzir (o que fotografar).`
+      : `As fotos livres dão no máximo para ${itens(usos)}, e o pedido tem ${total}.`,
+  );
+  // Sobrar foto livre não obriga a usá-la: a foto vai só no item que ela mostra.
+  linhas.push('A foto vai só no item que ela mostra: no item de um produto, só uma foto livre dele (a lista de produtos diz quais); sem nenhuma, foto_a_produzir, mesmo que sobrem fotos livres.');
   return linhas;
 }
 
@@ -200,9 +395,6 @@ export function contextoDoCalendario(p: PedidoDoCalendario): string {
     `Hoje: ${dia(p.hoje)} (${diaDaSemana(p.hoje)}). As horas são do fuso da loja.`,
     `Marca: ${p.marca}.`,
     '',
-    `Período do plano: de ${dia(p.de)} a ${dia(p.ate)}, ${dias.length} dias:`,
-    ...dias.map((d) => `- ${d} (${diaDaSemana(d)})`),
-    '',
     `Objetivo: ${o.nome}. Pesa mais: ${o.pesa}. Medido por: ${o.medido}.`,
     p.destaque ? `Destaque pedido: ${p.destaque.kind} "${p.destaque.label}".` : 'Destaque pedido: nenhum.',
     `Canais: Instagram${p.canais.includes('pagina') ? ', com cópia na Página do Facebook' : ''}.`,
@@ -210,13 +402,23 @@ export function contextoDoCalendario(p: PedidoDoCalendario): string {
     `Teto por dia: até ${p.teto.feed} post(s) no feed (foto, carrossel ou Reels) e até ${p.teto.stories} Stories; entre dois posts do feed, pelo menos ${Math.round(p.teto.feedGapMin / 60)} h. Toda hora entre ${String(HORA_MINIMA).padStart(2, '0')}:00 e ${HORA_MAXIMA}:00.`,
     `A mesma foto não volta em menos de ${DIAS_SEM_REPETIR_FOTO} dias.`,
     p.meta ? `Meta do plano: ${p.meta.metric}, ${inteiro(p.meta.target)}.` : 'Meta do plano: nenhuma definida.',
+    // As semanas do Reels de teste contadas pelo código (a 6ª rodada marcou os dois Reels da mesma semana).
+    linhaDoReelsDeTeste(p),
     '',
-    'Já agendado nesses dias (conta no teto do dia):',
-    ...(p.agendados.length ? p.agendados.map((a) => `- ${a.day} ${a.time} · ${a.format === 'story' ? 'Story' : 'post do feed'}`) : ['- nada']),
+    // O que cabe em cada dia vem contado pelo código, com o que já está agendado: o modelo copia melhor do que calcula.
+    `Período do plano: de ${dia(p.de)} a ${dia(p.ate)}, ${dias.length === 1 ? '1 dia' : `${dias.length} dias`}. O que ainda cabe em cada dia, em vagas (o teto menos o que já está agendado; cada post do feed do calendário ocupa uma vaga no feed do dia dele, e cada Story, uma vaga de Stories):`,
+    ...linhasDoLugar(p),
     '',
   ];
-  if (p.raioX) linhas.push('Raio-x do Instagram da marca (as publicações lidas, no fuso da loja):', ...linhasDoRaioX(p.raioX), '');
-  else linhas.push(`Raio-x do Instagram: a conta ainda tem poucos posts com números. Use o padrão do mercado (Reels e carrossel no fim da tarde e à noite, Stories ao longo do dia) e diga no porquê que o item é teste.`, '');
+  // O dia da semana dos melhores horários que, neste plano, não tem vaga no feed.
+  const semVagaNoFeed = new Map<number, string[]>();
+  for (const l of lugarDosDias(p)) {
+    if (l.feed > 0) continue;
+    const semana = new Date(`${l.dia}T12:00:00Z`).getUTCDay();
+    semVagaNoFeed.set(semana, [...(semVagaNoFeed.get(semana) ?? []), l.dia]);
+  }
+  if (p.raioX) linhas.push('Raio-x do Instagram da marca (as publicações lidas, no fuso da loja):', ...linhasDoRaioX(p.raioX, semVagaNoFeed), '');
+  else linhas.push(`Raio-x do Instagram: a conta ainda tem poucos posts com números. Use o padrão do mercado (Reels e carrossel no fim da tarde e à noite, Stories ao longo do dia) e escreva "teste" no porquê de todo item.`, '');
   if (p.vendasPorHora && p.vendasPorHora.some((n) => n > 0)) {
     const horas = p.vendasPorHora.map((n, h) => (n > 0 ? `${h}h ${n}` : null)).filter(Boolean);
     linhas.push(`Pedidos da loja por hora (as 4 semanas completas até ontem): ${horas.join(', ')}.`, '');
@@ -224,33 +426,34 @@ export function contextoDoCalendario(p: PedidoDoCalendario): string {
   if (p.produtos === null) linhas.push('Produtos: o Liame ainda não lê as vendas desta marca. Não cite produto pelo código.', '');
   else if (!p.produtos.length) linhas.push('Produtos: nenhuma venda nas 4 semanas até ontem. Não cite produto pelo código.', '');
   else {
-    linhas.push('Produtos que mais vendem (o código do Regem, o nome, os pedidos das 4 semanas completas até ontem, a tendência e o destaque):');
+    linhas.push('Produtos que mais vendem (o código do Regem, o nome, os pedidos das 4 semanas completas até ontem, a tendência, o destaque e as fotos livres dele):');
+    // As fotos livres de cada produto: o item do produto só usa uma delas (a 4ª e a 5ª rodadas puseram a foto de outro
+    // produto, ou a sem produto, no item do produto que não tinha foto livre).
+    const livres = p.fotos.filter((f) => diasLivresDaFoto(f, dias).length > 0);
     for (const pr of p.produtos) {
       const destaques = pr.destaques.map((d) => NOME_DO_DESTAQUE[d]).filter(Boolean);
-      linhas.push(`- ${pr.codigo} · ${pr.nome} · ${pr.pedidos} pedidos · ${pr.tendencia}${destaques.length ? ` · ${destaques.join('; ')}` : ''}`);
+      const suas = livres.filter((f) => fotoDoProduto(f.produto, pr.nome)).map((f) => f.ref);
+      const fotos = !p.fotos.length ? '' : suas.length ? ` · fotos livres dele: ${suas.join(', ')}` : ' · nenhuma foto livre dele: o item dele vai com foto_a_produzir';
+      linhas.push(`- ${pr.codigo} · ${pr.nome} · ${pr.pedidos} pedidos · ${pr.tendencia}${destaques.length ? ` · ${destaques.join('; ')}` : ''}${fotos}`);
     }
     linhas.push('');
   }
-  if (!p.datas.length) linhas.push('Datas do período: nenhuma no calendário.', '');
+  // A data de nome político não vai ao modelo (`datasDoModelo`).
+  const datas = datasDoModelo(p.datas);
+  if (!datas.length) linhas.push('Datas do período: nenhuma no calendário.', '');
   else {
     linhas.push('Datas do período (só estas; cite pela referência):');
-    for (const d of p.datas) {
+    for (const d of datas) {
       const periodo = d.fim !== d.dia ? `${d.dia} a ${d.fim}` : `${d.dia} (${diaDaSemana(d.dia)})`;
-      linhas.push(`- ${d.ref}: ${periodo} · ${d.nome} · ${d.tipo}${d.combinaComOCardapio ? ' · combina com o cardápio' : ''} · fonte: ${d.fonte}`);
+      // Até que dia a data pode ser citada (no dia dela ou antes): na troca, o plano traz datas que acabaram antes do item.
+      const ate = d.fim < p.de ? 'já terminou antes do período: não cite' : d.fim >= p.ate ? 'pode ser citada em qualquer dia do período' : `só em item até ${d.fim}`;
+      linhas.push(`- ${d.ref}: ${periodo} · ${d.nome} · ${d.tipo}${d.combinaComOCardapio ? ' · combina com o cardápio' : ''} · fonte: ${d.fonte} · ${ate}`);
     }
     linhas.push('');
   }
   if (!p.fotos.length) linhas.push('Fotos: vazio. Todo item vai como Foto a produzir.', '');
-  else {
-    linhas.push('Fotos e vídeos de Fotos (cite pela referência):');
-    for (const f of p.fotos) {
-      const partes = [f.ref, f.video ? 'vídeo' : 'foto', f.produto ?? 'sem produto'];
-      if (f.descricao) partes.push(`"${f.descricao}"`);
-      partes.push(f.ultimoUso ? `saiu em ${dia(f.ultimoUso)}` : 'nunca saiu');
-      linhas.push(`- ${partes.join(' · ')}`);
-    }
-    linhas.push('');
-  }
+  // Cada foto com os dias em que está livre (a R4 contada pelo código) e quantos itens as livres cobrem.
+  else linhas.push(...linhasDasFotos(p, total), '');
   linhas.push('Dossiê da marca:', p.dossie ?? `MARCA: ${p.marca} (sem dossiê preenchido: siga o tom neutro e direto).`);
   return linhas.join('\n');
 }
@@ -337,7 +540,9 @@ export function calendarioDaResposta(bruto: unknown, p: PedidoDoCalendario, base
   if (!numerosDoResumo.ok) return { ok: false, recusa: 'numero', detalhe: numerosDoResumo.fora.map((n) => `resumo: ${n}`) };
 
   const fotos = new Map(p.fotos.map((f) => [f.ref.toUpperCase(), f]));
-  const datas = new Map(p.datas.map((d) => [d.ref.toUpperCase(), d]));
+  // Só as datas que foram ao modelo: a de nome político ficou de fora e não pode ser citada (sai pela R6).
+  const datasDoContexto = datasDoModelo(p.datas);
+  const datas = new Map(datasDoContexto.map((d) => [d.ref.toUpperCase(), d]));
   const codigos = new Set((p.produtos ?? []).map((pr) => pr.codigo));
   const tirados: Array<{ indice: number; motivos: string[] }> = [];
   type Candidato = { indice: number; item: Omit<ItemDoCalendario, 'position' | 'checks'>; proposto: ItemProposto };
@@ -411,7 +616,7 @@ export function calendarioDaResposta(bruto: unknown, p: PedidoDoCalendario, base
     scheduled: p.agendados,
     photosUsed: new Map(p.fotos.filter((f) => f.ultimoUso).map((f) => [f.id, f.ultimoUso!])),
     productsForSale: null,
-    datesAllowed: new Set(p.datas.map((d) => d.chave)),
+    datesAllowed: new Set(datasDoContexto.map((d) => d.chave)),
     mix: p.mix,
   };
   const conferidos = conferirItens(

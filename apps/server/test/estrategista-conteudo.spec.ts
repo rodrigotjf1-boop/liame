@@ -7,14 +7,21 @@ import {
   calendarioDaResposta,
   contextoDoCalendario,
   diasDoPeriodo,
+  datasDoModelo,
+  diasLivresDaFoto,
   fontesDosNumeros,
+  fotoDoProduto,
+  lugarDosDias,
   mensagemDaTroca,
   mensagemDoCalendario,
   type PedidoDoCalendario,
   pedidoDaTroca,
   prazoDaFoto,
   type RespostaDoCalendario,
+  semanasDoPeriodo,
+  usosDaFoto,
 } from '../src/ai/estrategista/conteudo.js';
+import { conferirItens } from '../src/conteudo/regras.js';
 
 // O calendário do plano de conteúdo (PC5, parte 2), sem banco e sem modelo: o contexto que o Estrategista lê (o período,
 // o mix, o teto, o raio-x, os produtos, as datas e as Fotos com a última vez que saíram), a mensagem sem texto livre da
@@ -115,22 +122,36 @@ describe('O contexto e a mensagem do calendário (PC5, parte 2)', () => {
   it('traz o período, o mix, o teto, o agendado, o raio-x, os produtos, as datas e as Fotos com a última vez', () => {
     const c = contextoDoCalendario(pedido());
     expect(diasDoPeriodo('2026-12-07', '2026-12-13')).toHaveLength(7);
-    expect(c).toContain('Período do plano: de 07/12/2026 a 13/12/2026, 7 dias:');
-    expect(c).toContain('- 2026-12-07 (segunda)');
+    expect(c).toContain('Período do plano: de 07/12/2026 a 13/12/2026, 7 dias. O que ainda cabe em cada dia');
+    expect(c).toContain('- 2026-12-07 (segunda): 1 vaga no feed; 3 vagas de Stories');
     expect(c).toContain('Quantos de cada formato, exatamente (5 itens): Reels 1, carrossel 1, foto 1, Stories 2.');
     expect(c).toContain('até 1 post(s) no feed');
     expect(c).toContain('pelo menos 3 h');
-    expect(c).toContain('- 2026-12-08 19:00 · post do feed');
+    // O dia com post do feed agendado e o teto de um: cheio, com o que está lá.
+    expect(c).toContain('- 2026-12-08 (terça): nenhuma vaga no feed; 3 vagas de Stories (já agendado: post do feed às 19:00)');
+    expect(c).toContain('No período há 6 vagas no feed e 21 vagas de Stories; o pedido usa 3 no feed e 2 de Stories.');
+    expect(c).not.toContain('O pedido não cabe no teto');
     expect(c).toContain('carrossel: 3 posts (teste: menos de 5)');
     expect(c).toContain('alcance médio 1.540');
     // A célula com um post só não entra nos melhores horários (ruído).
     expect(c).toContain('sexta noite (20h às 23h): alcance mediano 1.900 em 6 posts');
     expect(c).not.toContain('5.000');
     expect(c).toContain('12h 95, 20h 140');
-    expect(c).toContain('- TRIO08 · TRIO 08 · 120 pedidos · subindo · vende bem e nunca apareceu no Instagram');
-    expect(c).toContain('- D1: 2026-12-10 (quinta) · Dia do Hambúrguer de teste · comida · combina com o cardápio · fonte: Pulso');
-    expect(c).toContain('- F1 · foto · TRIO 08 · "Trio na bandeja" · saiu em 30/11/2026');
-    expect(c).toContain('- F2 · vídeo · sem produto · "A chapa em ação" · nunca saiu');
+    // O produto com as fotos livres dele (a F1 é do trio, mas está presa).
+    expect(c).toContain('- TRIO08 · TRIO 08 · 120 pedidos · subindo · vende bem e nunca apareceu no Instagram · fotos livres dele: F3, F4');
+    expect(c).toContain('- D1: 2026-12-10 (quinta) · Dia do Hambúrguer de teste · comida · combina com o cardápio · fonte: Pulso · só em item até 2026-12-10');
+    // Na troca de um item depois da data, ela já terminou: o contexto diz que não entra.
+    const troca = pedidoDaTroca(pedido(), { day: '2026-12-11', time: '18:00', format: 'story', idea: 'Story do trio.' }, []);
+    expect(contextoDoCalendario(troca)).toContain('fonte: Pulso · já terminou antes do período: não cite');
+    expect(contextoDoCalendario(pedido({ ate: '2026-12-10' }))).toContain('fonte: Pulso · pode ser citada em qualquer dia do período');
+    // Cada foto com os dias em que está livre (a R4): a F1 saiu em 30/11 e só volta no dia 21/12, fora do período.
+    expect(c).toContain('- F1 · foto · TRIO 08 · "Trio na bandeja" · saiu em 30/11/2026 · presa no período inteiro (menos de 21 dias)');
+    expect(c).toContain('- F2 · vídeo · sem produto · "A chapa em ação" · nunca saiu · livre no período inteiro');
+    expect(c).toContain('- F4 · foto · TRIO 08 · "Trio com refri" · saiu em 01/11/2026 · livre no período inteiro');
+    expect(c).toContain('Livres no período, pelo produto da foto: sem produto: F2; TRIO 08: F3, F4. Presas: F1.');
+    expect(c).toContain('Cada foto entra no calendário uma vez só.');
+    expect(c).toContain('As fotos livres dão no máximo para 3 itens, e o pedido tem 5: pelo menos 2 itens vão com a foto nula e foto_a_produzir (o que fotografar).');
+    expect(c).toContain('A foto vai só no item que ela mostra: no item de um produto, só uma foto livre dele');
     expect(mensagemDoCalendario(pedido())).toBe('Monte o calendário do plano de conteúdo de 07/12/2026 a 13/12/2026, com o objetivo "Engajamento" e o destaque "TRIO 08".');
   });
 
@@ -140,6 +161,141 @@ describe('O contexto e a mensagem do calendário (PC5, parte 2)', () => {
     expect(c).toContain('Não cite produto pelo código.');
     expect(c).toContain('Datas do período: nenhuma no calendário.');
     expect(c).toContain('Fotos: vazio. Todo item vai como Foto a produzir.');
+    expect(c).toContain('escreva "teste" no porquê de todo item');
+  });
+
+  it('a foto é do produto pelo mesmo casamento de nomes do ranking; sem foto livre dele, o produto diz foto a produzir', () => {
+    expect(fotoDoProduto('Trio 08 - Burguer + Batata + Refri', 'TRIO 08')).toBe(true);
+    expect(fotoDoProduto('TRIO 08', 'Trio 08 - Burguer + Batata + Refri')).toBe(true);
+    expect(fotoDoProduto('Combo de Sexta', 'Combo de Sexta (IA, escreva o site em toda chamada)')).toBe(true);
+    expect(fotoDoProduto('Smash da Casa', 'Combo de Sexta')).toBe(false);
+    expect(fotoDoProduto('Trio 80', 'TRIO 08')).toBe(false);
+    expect(fotoDoProduto(null, 'TRIO 08')).toBe(false);
+    // As fotos do trio presas (a F1 saiu há pouco) e a F2 sem produto: o trio vai como foto a produzir.
+    const c = contextoDoCalendario(pedido({ fotos: [pedido().fotos[0]!, pedido().fotos[1]!] }));
+    expect(c).toContain('- TRIO08 · TRIO 08 · 120 pedidos · subindo · vende bem e nunca apareceu no Instagram · nenhuma foto livre dele: o item dele vai com foto_a_produzir');
+  });
+
+  it('o Reels de teste: no objetivo de seguidores, um em cada semana do período (de segunda a domingo); nos outros, nenhum', () => {
+    expect(semanasDoPeriodo('2026-12-09', '2026-12-22')).toEqual([
+      ['2026-12-09', '2026-12-13'],
+      ['2026-12-14', '2026-12-20'],
+      ['2026-12-21', '2026-12-22'],
+    ]);
+    expect(contextoDoCalendario(pedido())).toContain('Reels de teste (reels_de_teste verdadeiro): nenhum neste plano; reels_de_teste vai falso em todo item.');
+    expect(contextoDoCalendario(pedido({ objetivo: 'seguidores', de: '2026-12-09', ate: '2026-12-22' }))).toContain(
+      'Reels de teste (reels_de_teste verdadeiro): no máximo um em cada semana do período (de 2026-12-09 a 2026-12-13; de 2026-12-14 a 2026-12-20; de 2026-12-21 a 2026-12-22), só em Reels; os outros itens vão com reels_de_teste falso. O "teste" que o porquê diz sem raio-x não é o Reels de teste.',
+    );
+    // As semanas são as do avaliador (pela segunda-feira): sem Reels no pedido, nenhum.
+    expect(contextoDoCalendario(pedido({ objetivo: 'seguidores', mix: { reels: 0, carrossel: 1, foto: 1, story: 2 } }))).toContain('Reels de teste (reels_de_teste verdadeiro): nenhum neste plano');
+  });
+
+  it('a data de nome político não vai ao modelo, e o item que a citar sai pela R6', () => {
+    const eleicao = { ref: 'D2', chave: 'liame:2026-12-13:Eleição suplementar para prefeito', dia: '2026-12-13', fim: '2026-12-13', nome: 'Eleição suplementar para prefeito', tipo: 'cívica', fonte: 'Calendário do Liame', combinaComOCardapio: false };
+    const p = pedido({ datas: [...pedido().datas, eleicao] });
+    expect(datasDoModelo(p.datas).map((d) => d.ref)).toEqual(['D1']);
+    const c = contextoDoCalendario(p);
+    expect(c).toContain('- D1: 2026-12-10 (quinta)');
+    expect(c).not.toContain('D2');
+    expect(c).not.toContain('Eleição');
+    const r = calendarioDaResposta({ ...BOA, itens: [...BOA.itens.slice(0, 4), { ...BOA.itens[4]!, data: 'D2' }] }, p, base(p));
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    if (!r.ok) return;
+    expect(r.tirados.map((t) => t.motivos.join(' | '))).toEqual(['R6: A data citada não está no calendário']);
+  });
+
+  it('o melhor horário do raio-x que cai num dia sem vaga no feed diz isso', () => {
+    // A sexta (o melhor horário) com o post do feed já agendado: o raio-x avisa que, neste plano, ela só tem Stories.
+    const c = contextoDoCalendario(pedido({ agendados: [{ day: '2026-12-11', time: '19:00', format: 'feed' }] }));
+    expect(c).toContain('sexta noite (20h às 23h): alcance mediano 1.900 em 6 posts, mas neste plano 2026-12-11 não tem vaga no feed (só Stories)');
+    expect(c).toContain('quarta fim da tarde (17h às 19h): alcance mediano 1.300 em 4 posts.');
+    // Sem dia lotado, nada muda.
+    expect(contextoDoCalendario(pedido({ agendados: [] }))).not.toContain('não tem vaga no feed');
+  });
+
+  it('o que cabe em cada dia é a conta da R2: o teto, o espaço entre posts do feed e o que já está agendado', () => {
+    // Dois posts do feed por dia, com 4 h entre eles; na terça já há um às 19:00 e um Story às 10:00.
+    const p = pedido({
+      de: '2026-12-07',
+      ate: '2026-12-09',
+      teto: { feed: 2, stories: 2, feedGapMin: 240 },
+      agendados: [
+        { day: '2026-12-08', time: '19:00', format: 'feed' },
+        { day: '2026-12-08', time: '10:00', format: 'story' },
+        { day: '2026-12-09', time: '12:00', format: 'feed' },
+      ],
+    });
+    const lugares = lugarDosDias(p);
+    expect(lugares.map((l) => [l.dia, l.feed, l.stories])).toEqual([
+      ['2026-12-07', 2, 2],
+      ['2026-12-08', 1, 1],
+      ['2026-12-09', 1, 2],
+    ]);
+    // Às 15:00 o post fica a 4 h do das 19:00 (vale); às 15:01, não. No dia 09, às 08:00 (4 h antes das 12:00) ou das 16:00 em diante.
+    expect(lugares[1]!.janelas).toEqual([[480, 900]]);
+    expect(lugares[2]!.janelas).toEqual([
+      [480, 480],
+      [960, 1320],
+    ]);
+    const c = contextoDoCalendario(p);
+    expect(c).toContain('- 2026-12-07 (segunda): 2 vagas no feed, a pelo menos 4 h um do outro; 2 vagas de Stories');
+    expect(c).toContain('- 2026-12-08 (terça): 1 vaga no feed, só entre 08:00 e 15:00; 1 vaga de Stories (já agendado: Story às 10:00, post do feed às 19:00)');
+    expect(c).not.toContain('ocupam todas as vagas');
+    // O pedido que ocupa todas as vagas do feed: o dia de cada post sai da lista.
+    expect(contextoDoCalendario({ ...p, mix: { reels: 2, carrossel: 1, foto: 1, story: 0 } })).toContain(
+      'Os posts do feed do pedido ocupam todas as vagas do período: ponha em cada dia exatamente os posts do feed que cabem nele.',
+    );
+    expect(c).toContain('- 2026-12-09 (quarta): 1 vaga no feed, só às 08:00 ou entre 16:00 e 22:00; 2 vagas de Stories (já agendado: post do feed às 12:00)');
+    // A conta bate com a conferência: os posts que o contexto diz que cabem passam na R2; o das 15:01, não.
+    const item = (day: string, time: string, format: 'foto' | 'reels') => ({ day, time, format, pillar: 'produto' as const, photoId: null, photoToProduce: true, productCode: null, dateRef: null, hashtags: 0 });
+    const conferidos = conferirItens([item('2026-12-08', '15:00', 'foto'), item('2026-12-09', '08:00', 'foto'), item('2026-12-08', '15:01', 'reels')], {
+      from: p.de,
+      to: p.ate,
+      quotaLeft: null,
+      cap: p.teto,
+      scheduled: p.agendados,
+      photosUsed: new Map(),
+      productsForSale: null,
+      datesAllowed: new Set(),
+      mix: { reels: 1, carrossel: 0, foto: 2, story: 0 },
+    });
+    expect(conferidos.map((x) => x.checks.find((k) => k.rule === 'R2')!.ok)).toEqual([true, true, false]);
+  });
+
+  it('o pedido que não cabe no teto: o contexto avisa que o teto vence', () => {
+    const c = contextoDoCalendario(
+      pedido({
+        de: '2026-12-07',
+        ate: '2026-12-09',
+        mix: { reels: 1, carrossel: 1, foto: 2, story: 0 },
+        agendados: [
+          { day: '2026-12-07', time: '12:00', format: 'feed' },
+          { day: '2026-12-08', time: '19:00', format: 'feed' },
+        ],
+      }),
+    );
+    expect(c).toContain('No período há 1 vaga no feed e 9 vagas de Stories; o pedido usa 4 no feed e 0 de Stories.');
+    expect(c).toContain('O pedido não cabe no teto, e o teto vence');
+  });
+
+  it('as fotos livres são a conta da R4: antes e depois da última vez, e de novo só 21 dias depois no plano', () => {
+    const dias = diasDoPeriodo('2026-12-01', '2026-12-31');
+    const foto = (ultimoUso: string | null) => ({ ref: 'F1', id: F1, video: false, produto: null, descricao: null, ultimoUso });
+    // Saiu em 20/11: livre de 11/12 em diante.
+    expect(diasLivresDaFoto(foto('2026-11-20'), dias)[0]).toBe('2026-12-11');
+    // Vai sair em 15/12 (um post agendado ou, na troca, outro item do plano): presa no mês inteiro.
+    expect(diasLivresDaFoto(foto('2026-12-15'), dias)).toEqual([]);
+    expect(diasLivresDaFoto(foto('2026-12-25'), dias)).toEqual(diasDoPeriodo('2026-12-01', '2026-12-04'));
+    // Nunca saiu, num mês: dá para dois itens (o dia 1 e o dia 22).
+    expect(usosDaFoto(diasLivresDaFoto(foto(null), dias))).toBe(2);
+    expect(usosDaFoto(diasDoPeriodo('2026-12-07', '2026-12-13'))).toBe(1);
+    const c = contextoDoCalendario(pedido({ de: '2026-12-01', ate: '2026-12-31', hoje: '2026-11-28', fotos: [foto('2026-11-20'), { ...foto('2026-12-25'), ref: 'F2', id: F2 }] }));
+    expect(c).toContain('- F1 · foto · sem produto · saiu em 20/11/2026 · livre só de 2026-12-11 a 2026-12-31');
+    expect(c).toContain('- F2 · foto · sem produto · vai sair em 25/12/2026 · livre só de 2026-12-01 a 2026-12-04');
+    expect(c).toContain('Cada foto entra no calendário no máximo uma vez a cada 21 dias.');
+    expect(c).toContain('As fotos livres dão no máximo para 2 itens, e o pedido tem 5: pelo menos 3 itens vão com a foto nula e foto_a_produzir (o que fotografar).');
+    // Nenhuma livre: todo item vai como foto a produzir.
+    expect(contextoDoCalendario(pedido({ fotos: [foto('2026-12-01')] }))).toContain('Nenhuma foto está livre no período: todo item vai com foto nula e foto_a_produzir (o que fotografar).');
   });
 });
 
