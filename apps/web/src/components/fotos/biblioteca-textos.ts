@@ -191,6 +191,9 @@ export function textoDoAviso(aviso: 'escura' | 'tremida' | 'pequena', f: Pick<Br
 /** Onde saiu: "Post no Instagram e na Página", "Carrossel no Instagram", "Story no Instagram" ou "Num vídeo montado pelo Liame". */
 export function ondeSaiu(u: Pick<BrandPhotoUse, 'kind' | 'channels'>): string {
   if (u.kind === 'video_montado') return 'Num vídeo montado pelo Liame';
+  // A foto trazida do Instagram (PC3, parte 3; D-PC-38): o post de onde ela veio é o primeiro uso.
+  if (u.kind === 'origem_post') return 'Post no Instagram, de onde ela veio';
+  if (u.kind === 'origem_carrossel') return 'Carrossel no Instagram, de onde ela veio';
   const tipo = u.kind === 'carrossel' ? 'Carrossel' : u.kind === 'story' ? 'Story' : u.kind === 'reels' ? 'Reels' : 'Post';
   const canais = u.channels.map((c) => (c === 'instagram' ? 'no Instagram' : c === 'facebook' ? 'na Página' : c));
   return canais.length ? `${tipo} ${juntar(canais)}` : tipo;
@@ -239,9 +242,19 @@ export function textoDeLado(f: Pick<BrandPhoto, 'usage' | 'quality' | 'kind'>): 
   return `O plano não escolhe ${midia} sozinho${porque.length ? ` (${juntar(porque)})` : ''}; você pode escolher.`;
 }
 
-/** "Foi bem" e "foi mal" em palavras (a regra do servidor: a última medida do plano, acima ou abaixo da conta). */
-export function textoDoVeredito(veredito: string | null | undefined): string | null {
-  if (veredito === 'bem') return 'Foi bem: a última vez que saiu num post do plano de conteúdo, ficou acima da conta.';
-  if (veredito === 'mal') return 'Foi mal: a última vez que saiu num post do plano de conteúdo, ficou abaixo da conta.';
+/**
+ * "Foi bem" e "foi mal" em palavras (a regra do servidor: a última medida decidida, acima ou abaixo da conta). Quando ela
+ * é a do post do Instagram de onde a foto foi trazida (o primeiro uso, PC3, parte 3), a frase diz isso.
+ */
+export function textoDoVeredito(veredito: string | null | undefined, daOrigem = false): string | null {
+  const onde = daOrigem ? 'no post do Instagram de onde ela veio' : 'num post do plano de conteúdo';
+  if (veredito === 'bem') return `Foi bem: a última vez que saiu ${onde}, ficou acima da conta.`;
+  if (veredito === 'mal') return `Foi mal: a última vez que saiu ${onde}, ficou abaixo da conta.`;
   return null;
+}
+
+/** A última medida decidida (acima, na média ou abaixo) da foto é a do post de origem (PC3, parte 3; os usos vêm do mais novo). */
+export function vereditoDaOrigem(f: Pick<BrandPhoto, 'usage'>): boolean {
+  const decidida = f.usage?.items.find((u) => u.result === 'acima' || u.result === 'abaixo' || u.result === 'na_media');
+  return Boolean(decidida && (decidida.kind === 'origem_post' || decidida.kind === 'origem_carrossel'));
 }

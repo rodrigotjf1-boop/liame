@@ -25,6 +25,7 @@ import {
   notaDoRecorte,
   quemEnviou,
 } from './textos';
+import { textoDaOrigem } from './trazer-textos';
 
 // Uma foto (P20, gaveta à direita): a foto inteira, as notas para o Instagram, o produto (os de Minha marca, ou "Sem
 // produto"), o que aparece nela (opcional), as medidas e quem enviou. Quem envia muda e apaga; quem só vê, vê.
@@ -127,6 +128,7 @@ export function GavetaFoto({
     setErro({ texto: mensagemDe(r.problema), produto: false });
   }
 
+  const origem = textoDaOrigem(foto, agora);
   const fatos: [string, string][] = [
     ...(podeMudar ? [] : ([['Produto', nome], ...(foto.description ? [['O que aparece', foto.description]] : [])] as [string, string][])),
     ...((video
@@ -137,7 +139,9 @@ export function GavetaFoto({
         ]
       : [
           ['Medidas', medidas(foto)],
-          ['Enviada', quemEnviou(foto, agora)],
+          // A foto trazida do Instagram (PC3, parte 3; D-PC-38; P48): a origem, e quem pediu para trazer.
+          ...(origem ? [['Origem', origem]] : []),
+          [origem ? 'Trazida' : 'Enviada', quemEnviou(foto, agora)],
         ]) as [string, string][]),
   ];
 
@@ -323,6 +327,14 @@ export function GavetaFoto({
               </div>
             ))}
           </dl>
+          {foto.origin?.permalink && (
+            <p className="ft-nota ft-origem" data-ft-origem={foto.origin.media_id}>
+              <Icone nome="instagram" pequeno />
+              <a href={foto.origin.permalink} target="_blank" rel="noopener noreferrer">
+                Ver o post de onde ela veio
+              </a>
+            </p>
+          )}
           {biblioteca && foto.quality && (
             <BibliotecaDaFoto
               parte="uso"

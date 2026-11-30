@@ -33,7 +33,7 @@ import { ConteudoService, FLAG_DO_PLANO_DE_CONTEUDO, type QuemLe } from '../cont
 import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
-import { fotosDeLadoNaEscolha, grupoDaFoto, postDoGrupo } from '../fotos/biblioteca.js';
+import { fotosDeLadoNaEscolha, grupoDaFoto, ultimoUsoDaR4 } from '../fotos/biblioteca.js';
 import { dossieParaOModelo, proibidasDaMarca } from '../marca/marca.service.js';
 import { nomesDaMarca } from '../planos/prazo.js';
 import { nomesPoliticos, REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
@@ -88,7 +88,8 @@ export type ResultadoDaTrocaNoWorker = Exclude<ResultadoDoPlanoDeConteudo, { sta
 /**
  * As Fotos que o Estrategista recebe para o calendário (e para a troca de um item): as prontas, as que nunca saíram
  * primeiro, com o último dia em que cada uma saiu num post do Liame (R4): como a foto do post ou como um item do
- * carrossel, dela ou de uma quase igual do grupo (PC3, parte 1; D-PC-37), e o grupo. Sem as que a escolha automática deixa
+ * carrossel, dela ou de uma quase igual do grupo (PC3, parte 1; D-PC-37), ou no post do Instagram de onde ela foi trazida
+ * (o primeiro uso, PC3, parte 3; D-PC-38; `ultimoUsoDaR4`), e o grupo. Sem as que a escolha automática deixa
  * de lado (PC3, parte 2; D-PC-37, segunda metade: o aviso da qualidade em aberto e a que foi mal, `fotosDeLadoNaEscolha`):
  * o filtro vai no `where`, antes do teto, e a conta "as fotos livres dão no máximo para N itens" do contexto sai desta
  * lista já filtrada. Sem análise e sem medida (a avaliação gravada, a marca antes da PC3), a lista é a de antes.
@@ -97,10 +98,7 @@ export async function fotosDoCalendario(tx: Tx, brandId: string, fuso: string): 
   const deLado = [...(await fotosDeLadoNaEscolha(tx, brandId)).keys()];
   return (
     await tx.execute<{ id: string; kind: string; product: string | null; description: string; ultimo: string | null; grupo: string | null }>(sql`
-      select f.id, f.kind, f.product, f.description, ${grupoDaFoto(sql`f.id`)} as grupo,
-             (select to_char(max(p.publish_at at time zone ${fuso}), 'YYYY-MM-DD') from liame.social_post p
-               where ${postDoGrupo(sql`p`, sql`f.id`)}
-                 and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ('aguardando', 'publicando', 'publicado'))) as ultimo
+      select f.id, f.kind, f.product, f.description, ${grupoDaFoto(sql`f.id`)} as grupo, ${ultimoUsoDaR4(sql`f.id`, fuso)} as ultimo
         from liame.brand_photo f
        where f.brand_id = ${brandId} and f.status = 'pronta' and f.removed_at is null
          ${deLado.length ? sql`and f.id not in ${deLado}` : sql``}

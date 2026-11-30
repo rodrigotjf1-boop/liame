@@ -42,7 +42,16 @@ import { marcaDoCriativo } from '../criativo/base.js';
 import { DATABASE } from '../database/database.module.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
-import { CANAL_QUE_CONTA, fotosDeLadoNaEscolha, fotosDoGrupo, grupoDaFoto, itemNaJanelaDaR4, postDoGrupo, postNaJanelaDaR4 } from '../fotos/biblioteca.js';
+import {
+  CANAL_QUE_CONTA,
+  fotosDeLadoNaEscolha,
+  fotosDoGrupo,
+  grupoDaFoto,
+  itemNaJanelaDaR4,
+  origemNaJanelaDaR4,
+  postDoGrupo,
+  postNaJanelaDaR4,
+} from '../fotos/biblioteca.js';
 import { FLAG_VIDEOS } from '../fotos/fotos.service.js';
 import { umaPorGrupo } from '../fotos/qualidade.js';
 import { destinoDoPost } from '../posts/link-do-post.js';
@@ -144,7 +153,8 @@ class ForaDaFila extends Error {}
  * As mídias de Fotos do tipo pedido, prontas, que a escolha automática da peça pode usar no dia do item (a substituta da
  * "Foto a produzir" que não chegou e as fotos a mais do carrossel): pela R4, nenhuma saiu (ou está para sair) num post da
  * marca a menos de 21 dias, como a foto ou como um item do carrossel, nem está no calendário para outro item a menos de 21
- * dias, e as quase iguais do mesmo grupo contam como a mesma foto (PC3, parte 1; D-PC-37); e sem as que o plano deixa de
+ * dias, nem veio de um post do Instagram publicado a menos de 21 dias (o primeiro uso da foto trazida, PC3, parte 3;
+ * D-PC-38), e as quase iguais do mesmo grupo contam como a mesma foto (PC3, parte 1; D-PC-37); e sem as que o plano deixa de
  * lado (PC3, parte 2; D-PC-37, segunda metade: o aviso da qualidade em aberto e a que foi mal, `fotosDeLadoNaEscolha`), no
  * `where`, antes do teto. As mais novas primeiro, com o grupo de cada uma (o carrossel não leva duas do mesmo grupo).
  */
@@ -175,6 +185,7 @@ export async function fotosLivresDaPeca(
             where o.plan_id = ${alvo.planId} and o.id <> ${item.id} and o.status = 'aprovado' and o.piece_status is distinct from 'fora'
               and (o.photo_id in ${fotosDoGrupo(sql`f.id`)} or o.produced_photo_id in ${fotosDoGrupo(sql`f.id`)})
               and ${itemNaJanelaDaR4(sql`o`, item.day)})
+         and not ${origemNaJanelaDaR4(sql`f.id`, item.day, alvo.fuso)}
        order by f.created_at desc, f.id desc
        limit ${limite}`)
   ).rows;

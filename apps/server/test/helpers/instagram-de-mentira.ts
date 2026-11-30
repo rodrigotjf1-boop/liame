@@ -44,6 +44,12 @@ import { idNumericoDeMentira } from './id-de-mentira.js';
 // do que pode faltar (V125): `media_url` não vem no vídeo com áudio protegido ou licenciado (a música do Instagram), e
 // `like_count` não vem quando a conta esconde as curtidas. O post publicado fora do Liame entra por `publicadoForaDoLiame`.
 //
+// Trazer para Fotos (PC3, parte 3), pela mesma referência e pela da aresta `children` lidas em 30/11/2026 (`…/
+// instagram-graph-api/reference/ig-media/children`, base §20.2): `GET /{ig-media-id}` com `fields` devolve o tipo e o
+// arquivo, e `children{id,media_type,media_url}` traz os itens do álbum (a página mostra só o `id` no exemplo: os outros
+// campos vêm pela expansão de campos do objeto de mídia). O pior caso (V125): o vídeo do carrossel sem o `media_url`, e o
+// post que não existe mais com o código 100 e o subcódigo 33, como qualquer objeto que a Meta não acha.
+//
 // Comentários (A6, Z11, parte 1), pelas páginas oficiais lidas em 07/11/2026 (base §2.2):
 //   - Instagram, `GET /{v}/{ig-media-id}/comments` (`…/instagram-graph-api/reference/ig-media/comments` e `…/ig-comment`):
 //     até 50 por consulta, do mais novo para o mais velho, só os de primeiro nível; as respostas pelo campo `replies`
@@ -100,10 +106,15 @@ export type PostNoInstagram = {
   /** Nulo: a conta esconde as curtidas (o campo não vem). */
   like_count?: number | null;
   comments_count?: number;
+  /**
+   * Os itens do carrossel (`children`; PC3, parte 3): o id, o tipo e o arquivo (nulo: a Meta não manda, o vídeo com
+   * música do Instagram dentro do carrossel).
+   */
+  filhos?: Array<{ id: string; media_type: 'IMAGE' | 'VIDEO'; media_url?: string | null }>;
 };
 
 /** O que se pode dizer de um post publicado fora do Liame (A6, Z10, parte 5). */
-export type PostForaDoLiame = Partial<Pick<PostNoInstagram, 'caption' | 'media_type' | 'media_product_type' | 'media_url' | 'thumbnail_url' | 'like_count' | 'comments_count'>> & {
+export type PostForaDoLiame = Partial<Pick<PostNoInstagram, 'caption' | 'media_type' | 'media_product_type' | 'media_url' | 'thumbnail_url' | 'like_count' | 'comments_count' | 'filhos'>> & {
   /** Há quantas horas saiu. */
   horas?: number;
 };
@@ -738,6 +749,33 @@ export class InstagramDeMentira {
     return { status: 200, corpo: { data: todos.slice(p.inicio, p.fim).map((c) => this.comentarioDoInstagram(c, comRespostas)), paging: p.paging } };
   }
 
+  /**
+   * O post pedido sozinho (`GET /{ig-media-id}?fields=…`; PC3, parte 3), pela referência do objeto de mídia e da aresta
+   * `children` lidas em 30/11/2026 (base §20.2): o id, o tipo, o produto e o arquivo (que não vem no vídeo com música do
+   * Instagram) e, com `children{…}` pedido, os itens do carrossel com o id, o tipo e o arquivo de cada um.
+   */
+  private oPost(p: PostNoInstagram, campos: string): Record<string, unknown> {
+    const tipo = p.media_type ?? 'IMAGE';
+    const filhos = tipo === 'CAROUSEL_ALBUM' && campos.includes('children{') ? (p.filhos ?? []) : null;
+    return {
+      id: p.id,
+      media_type: tipo,
+      media_product_type: p.media_product_type ?? 'FEED',
+      ...(p.media_url === null ? {} : { media_url: p.media_url ?? `https://scontent.cdninstagram.com/v/${p.id}.jpg?oe=teste` }),
+      ...(filhos
+        ? {
+            children: {
+              data: filhos.map((f) => ({
+                id: f.id,
+                media_type: f.media_type,
+                ...(f.media_url === null ? {} : { media_url: f.media_url ?? `https://scontent.cdninstagram.com/v/${f.id}.jpg?oe=teste` }),
+              })),
+            },
+          }
+        : {}),
+    };
+  }
+
   /** O post como a lista da conta o descreve, só com os campos pedidos (`fields`). */
   private naLista(p: PostNoInstagram, campos: string[]): Record<string, unknown> {
     const tipo = p.media_type ?? 'IMAGE';
@@ -1171,6 +1209,8 @@ export class InstagramDeMentira {
       const c = this.conteineres.get(id!);
       if (c && params.fields === 'status_code') return { status: 200, corpo: { status_code: c.status, id: c.id } };
       const p = this.posts.find((x) => x.id === id);
+      // Trazer para Fotos (PC3, parte 3): o post com o tipo, o arquivo e, pedidos, os itens do carrossel.
+      if (p && (params.fields ?? '').split(',').includes('media_type')) return { status: 200, corpo: this.oPost(p, params.fields ?? '') };
       if (p) return { status: 200, corpo: { permalink: p.permalink, id: p.id } };
       const s = this.stories.find((x) => x.id === id);
       if (s) return { status: 200, corpo: { permalink: s.url, id: s.id } };

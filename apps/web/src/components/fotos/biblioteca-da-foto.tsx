@@ -21,6 +21,7 @@ import {
   textoDoDescanso,
   textoDoTamanho,
   textoDoVeredito,
+  vereditoDaOrigem,
 } from './biblioteca-textos';
 
 // A biblioteca por código na gaveta da foto (P48, estado 20; PC3, parte 1; D-PC-36 e D-PC-37): os avisos (a quase igual,
@@ -71,7 +72,7 @@ export function BibliotecaDaFoto({ parte, foto, hoje, agora, focoDepois, nomeDa,
   const avisos = AVISOS_DA_QUALIDADE.filter((a) => q.warnings.includes(a));
   const situacao = situacaoDaAnalise(foto);
   const descanso = textoDoDescanso(foto, hoje, nomeDa);
-  const veredito = textoDoVeredito(u.verdict);
+  const veredito = textoDoVeredito(u.verdict, vereditoDaOrigem(foto));
   const semMedida = u.items.some((x) => x.post_id && !x.result);
   const travado = ocupada || fazendo !== null;
 

@@ -100,13 +100,19 @@ type LinhaDaFoto = {
   edited_by_name: string | null;
   edit_options: FotoEdicaoOpcoes | null;
   edit_prompt: string | null;
+  // A foto trazida do Instagram (PC3, parte 3; migration 0183): o post de onde ela veio; nula na enviada.
+  origin: { media_id: string; kind: string; permalink: string | null; published_at: string; position: number; items: number | null } | null;
 };
 
 const COLUNAS = sql`p.id, p.brand_id, p.product, p.description, p.width, p.height, p.bytes, p.object_key, p.created_at,
   p.uploaded_by, u.name as uploaded_by_name, p.kind, p.duration_ms, p.media_type, p.has_audio, p.has_cover, p.montage_id,
   p.instagram_status, p.instagram_bytes, p.instagram_width, p.instagram_height,
   p.edited_at, p.edited_from_id, p.edit_options, p.edit_prompt,
-  (select e.name from liame.app_user e where e.id = p.edited_by) as edited_by_name`;
+  (select e.name from liame.app_user e where e.id = p.edited_by) as edited_by_name,
+  (select json_build_object('media_id', i.media_id, 'kind', i.kind, 'permalink', i.permalink, 'published_at', i.published_at,
+                            'position', it.position, 'items', i.items)
+     from liame.brand_photo_import_item it join liame.brand_photo_import i on i.id = it.import_id
+    where it.photo_id = p.id and it.status = 'entrou') as origin`;
 
 export function quemPede(auth: AuthContext): Quem {
   if (!auth.tenantId) throw new AppProblem(403, 'sem-empresa-ativa', 'Escolha uma empresa', 'Selecione uma empresa com acesso ativo.');
@@ -248,6 +254,20 @@ export class FotosService {
           ? { from_id: l.edited_from_id, at: iso(l.edited_at), by: l.edited_by_name, options: l.edit_options, prompt: l.edit_prompt }
           : null,
       ...(biblioteca ? { quality: biblioteca.quality, usage: biblioteca.usage } : {}),
+      // A foto trazida do Instagram (PC3, parte 3; D-PC-38): o post de onde ela veio (a gaveta mostra a origem).
+      ...(l.origin
+        ? {
+            origin: {
+              source: 'instagram',
+              media_id: l.origin.media_id,
+              kind: l.origin.kind,
+              permalink: l.origin.permalink,
+              published_at: iso(l.origin.published_at),
+              position: Number(l.origin.position),
+              items: l.origin.items === null ? null : Number(l.origin.items),
+            },
+          }
+        : {}),
     };
   }
 

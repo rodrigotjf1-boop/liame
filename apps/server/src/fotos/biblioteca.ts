@@ -10,6 +10,9 @@ import { type AvisoDaQualidade, avisosDaQualidade, comoFoi, gruposDasQuaseIguais
 // do plano e as peças da semana usam) e, para a tela de Fotos, a qualidade e o uso de cada foto. Na parte 2, as fotos que a
 // escolha automática do plano deixa de lado (`fotosDeLadoNaEscolha`) e o que prende uma foto pela R4 no dia de um item
 // (`usoQuePrendeAFoto`, para a ligação de "A produzir"). Tudo na transação de quem chama; as contas são as de `qualidade.ts`.
+// Na parte 3 (D-PC-38), a foto trazida do Instagram tem o post de onde veio como o PRIMEIRO USO: a data dele e o resultado
+// dele contam em todo lugar que lê o uso (a R4 do Estrategista, do ajuste, das peças e da ligação; o "foi bem / foi mal";
+// a lista de usos e o descanso da tela), pelas mesmas consultas (`ultimoUsoDaR4`, `origemNaJanelaDaR4`, `origensDaMarca`).
 
 /** As situações do canal que contam como uso do post (o que saiu e o que está para sair), como a R4 sempre contou. */
 export const CANAL_QUE_CONTA = sql`('aguardando', 'publicando', 'publicado')`;
@@ -40,7 +43,69 @@ export function postDoGrupo(p: SQL, foto: SQL): SQL {
  * semana (`fotosLivresDaPeca`) e na ligação da foto a um pedido de "A produzir" (`usoQuePrendeAFoto`).
  */
 export function postNaJanelaDaR4(sp: SQL, dia: string, fuso: string): SQL {
-  return sql`${sp}.publish_at >= ((${dia}::date - 20)::timestamp at time zone ${fuso}) and ${sp}.publish_at < ((${dia}::date + 21)::timestamp at time zone ${fuso})`;
+  return naJanelaDaR4(sql`${sp}.publish_at`, dia, fuso);
+}
+
+/** O instante dentro da janela da R4 em volta do dia de um item (de 20 dias antes a 20 dias depois, no fuso da loja). */
+function naJanelaDaR4(instante: SQL, dia: string, fuso: string): SQL {
+  return sql`${instante} >= ((${dia}::date - 20)::timestamp at time zone ${fuso}) and ${instante} < ((${dia}::date + 21)::timestamp at time zone ${fuso})`;
+}
+
+/**
+ * A foto `foto` (ou uma do grupo dela) veio de um post do Instagram (D-PC-38) e o post de origem cumpre `onde` (sobre o
+ * pedido `i`): o post de origem conta como um uso da foto. A origem é o item que entrou (`it.status = 'entrou'`).
+ */
+function origemDoGrupo(foto: SQL, onde: SQL): SQL {
+  return sql`exists (select 1 from liame.brand_photo_import_item it join liame.brand_photo_import i on i.id = it.import_id
+                      where it.status = 'entrou' and it.photo_id in ${fotosDoGrupo(foto)} and ${onde})`;
+}
+
+/** A foto (ou a quase igual dela) veio de um post do Instagram publicado dentro da janela da R4 do dia (D-PC-38). */
+export function origemNaJanelaDaR4(foto: SQL, dia: string, fuso: string): SQL {
+  return origemDoGrupo(foto, naJanelaDaR4(sql`i.published_at`, dia, fuso));
+}
+
+/**
+ * O último dia (no fuso da loja, `AAAA-MM-DD`) em que a foto `foto` ou uma do grupo dela foi usada, como a R4 conta: o
+ * post da marca que saiu ou está para sair (a foto do post ou um item do carrossel) e o post do Instagram de onde ela foi
+ * trazida (o primeiro uso, D-PC-38). Nulo quando nunca. A consulta única do Estrategista do calendário e do ajuste do plano
+ * (ERR-264: uma régua só para todos os que contam o uso).
+ */
+export function ultimoUsoDaR4(foto: SQL, fuso: string): SQL {
+  return sql`(select to_char(max(u.quando at time zone ${fuso}), 'YYYY-MM-DD') from (
+      select p.publish_at as quando from liame.social_post p
+       where ${postDoGrupo(sql`p`, foto)}
+         and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ${CANAL_QUE_CONTA})
+      union all
+      select i.published_at from liame.brand_photo_import_item it join liame.brand_photo_import i on i.id = it.import_id
+       where it.status = 'entrou' and it.photo_id in ${fotosDoGrupo(foto)}) u)`;
+}
+
+/** A origem de uma foto trazida do Instagram, como o uso dela lê (D-PC-38). */
+export type OrigemDaFoto = {
+  photo_id: string;
+  kind: string;
+  permalink: string | null;
+  published_at: Date | string;
+  day: string;
+  result: string | null;
+  result_reason: string | null;
+};
+
+/** O teto das origens lidas de uma marca (a aba traz até 50 posts por vez; o carrossel, até 20 fotos cada). */
+const ORIGENS_LIDAS = 5000;
+
+/** As origens das fotos da marca trazidas do Instagram (D-PC-38), com o dia no fuso da loja (na transação de quem chama). */
+export async function origensDaMarca(tx: Tx, brandId: string, fuso: string): Promise<OrigemDaFoto[]> {
+  return (
+    await tx.execute<OrigemDaFoto>(sql`
+      select it.photo_id, i.kind, i.permalink, i.published_at, to_char(i.published_at at time zone ${fuso}, 'YYYY-MM-DD') as day, i.result, i.result_reason
+        from liame.brand_photo_import_item it
+        join liame.brand_photo_import i on i.id = it.import_id
+       where it.brand_id = ${brandId} and it.status = 'entrou' and it.photo_id is not null
+       order by i.published_at desc, it.photo_id
+       limit ${ORIGENS_LIDAS}`)
+  ).rows;
 }
 
 /** A mesma janela para outro item do calendário (`o`): o dia dele de 20 dias antes a 20 dias depois. */
@@ -48,8 +113,11 @@ export function itemNaJanelaDaR4(o: SQL, dia: string): SQL {
   return sql`${o}.day between ${dia}::date - 20 and ${dia}::date + 20`;
 }
 
-/** O que prende a foto pela R4 no dia do item: o post (ou o outro item do plano), o dia dele e a foto do grupo que ele usou. */
-export type UsoQuePrende = { onde: 'post' | 'item'; dia: string; foto: string };
+/**
+ * O que prende a foto pela R4 no dia do item: o post (ou o outro item do plano, ou o post do Instagram de onde a foto foi
+ * trazida, `origem`), o dia dele e a foto do grupo que ele usou.
+ */
+export type UsoQuePrende = { onde: 'post' | 'item' | 'origem'; dia: string; foto: string };
 
 /**
  * A foto (ou a quase igual dela) está presa pela R4 no dia do item? Devolve o uso mais perto do dia (um post da marca que
@@ -63,7 +131,7 @@ export async function usoQuePrendeAFoto(
   fotoId: string,
 ): Promise<UsoQuePrende | null> {
   const foto = sql`${fotoId}::uuid`;
-  const r = await tx.execute<{ onde: 'post' | 'item'; dia: string; foto: string }>(sql`
+  const r = await tx.execute<UsoQuePrende>(sql`
     select x.onde, x.dia, x.foto from (
       select 'post' as onde, to_char(sp.publish_at at time zone ${alvo.fuso}, 'YYYY-MM-DD') as dia,
              case when sp.photo_id in ${fotosDoGrupo(foto)} then sp.photo_id
@@ -80,6 +148,14 @@ export async function usoQuePrendeAFoto(
        where o.plan_id = ${alvo.planId} and o.id <> ${alvo.itemId} and o.status = 'aprovado' and o.piece_status is distinct from 'fora'
          and (o.photo_id in ${fotosDoGrupo(foto)} or o.produced_photo_id in ${fotosDoGrupo(foto)})
          and ${itemNaJanelaDaR4(sql`o`, alvo.dia)}
+      union all
+      -- O post do Instagram de onde a foto (ou a quase igual dela) foi trazida: o primeiro uso (D-PC-38).
+      select 'origem' as onde, to_char(i.published_at at time zone ${alvo.fuso}, 'YYYY-MM-DD') as dia, it.photo_id as foto
+        from liame.brand_photo_import_item it
+        join liame.brand_photo_import i on i.id = it.import_id
+       where i.tenant_id = ${alvo.tenantId} and i.brand_id = ${alvo.brandId} and it.status = 'entrou'
+         and it.photo_id in ${fotosDoGrupo(foto)}
+         and ${naJanelaDaR4(sql`i.published_at`, alvo.dia, alvo.fuso)}
     ) x
     order by abs(x.dia::date - ${alvo.dia}::date), x.dia, x.onde
     limit 1`);
@@ -143,10 +219,20 @@ async function veredictosDasFotos(tx: Tx, brandId: string): Promise<Map<string, 
     posts.set(l.post_id, post);
     porFoto.set(l.photo_id, posts);
   }
-  const vereditos = new Map<string, 'bem' | 'mal'>();
+  const usosPorFoto = new Map<string, Array<{ at: string; dia: string; resultado: string | null }>>();
   for (const [foto, posts] of porFoto) {
-    const usos = [...posts.values()].sort((a, b) => b.at.localeCompare(a.at)).map((p) => ({ dia: p.dia, resultado: medidaFinal(p.medidas)?.result ?? null }));
-    const v = comoFoi(usos);
+    usosPorFoto.set(
+      foto,
+      [...posts.values()].map((p) => ({ at: p.at, dia: p.dia, resultado: medidaFinal(p.medidas)?.result ?? null })),
+    );
+  }
+  // O post do Instagram de onde a foto foi trazida é o primeiro uso dela, com o resultado dele (D-PC-38).
+  for (const o of await origensDaMarca(tx, brandId, fuso)) {
+    usosPorFoto.set(o.photo_id, [...(usosPorFoto.get(o.photo_id) ?? []), { at: iso(o.published_at), dia: o.day, resultado: o.result }]);
+  }
+  const vereditos = new Map<string, 'bem' | 'mal'>();
+  for (const [foto, usos] of usosPorFoto) {
+    const v = comoFoi([...usos].sort((a, b) => b.at.localeCompare(a.at)).map((u) => ({ dia: u.dia, resultado: u.resultado })));
     if (v) vereditos.set(foto, v);
   }
   return vereditos;
@@ -384,6 +470,23 @@ export async function bibliotecaDasFotos(
     };
     for (const foto of new Set(p.photos)) usosDaFoto.set(foto, [...(usosDaFoto.get(foto) ?? []), uso]);
   }
+  // O post do Instagram de onde a foto foi trazida (D-PC-38): o primeiro uso, com o resultado dele, na lista, na R4 (o
+  // descanso, também o da quase igual do grupo) e no "foi bem / foi mal".
+  for (const o of await origensDaMarca(tx, brandId, fuso)) {
+    const uso: BrandPhotoUse & { dia: string } = {
+      kind: o.kind === 'carrossel' ? 'origem_carrossel' : 'origem_post',
+      channels: ['instagram'],
+      status: 'saiu',
+      at: iso(o.published_at),
+      result: o.result,
+      result_reason: o.result === 'sem_numero' || o.result === 'sem_media' ? o.result_reason : null,
+      post_id: null,
+      montage_id: null,
+      permalink: o.permalink,
+      dia: o.day,
+    };
+    usosDaFoto.set(o.photo_id, [...(usosDaFoto.get(o.photo_id) ?? []), uso]);
+  }
   // Os vídeos montados pelo Liame que usaram a foto (o uso fica na lista; a R4 conta só os posts).
   const montagens = (
     await tx.execute<{ id: string; created_at: Date | string; media: string[]; day: string }>(sql`
@@ -446,7 +549,8 @@ export async function bibliotecaDasFotos(
       }
     }
     const descansaAte = voltaEm(ultimo, hoje);
-    const veredito = comoFoi(usos.filter((u) => u.post_id).map((u) => ({ dia: u.dia, resultado: u.result })));
+    // Os posts (os do Liame e o de origem, D-PC-38) dão o veredito; o vídeo montado não tem medida.
+    const veredito = comoFoi(usos.filter((u) => u.kind !== 'video_montado').map((u) => ({ dia: u.dia, resultado: u.result })));
     const usage: BrandPhotoUsage = {
       items: usos.slice(0, USOS_NA_FOTO).map(({ dia: _dia, ...u }) => u),
       total: usos.length,
