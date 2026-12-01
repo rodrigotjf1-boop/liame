@@ -37,7 +37,17 @@ import {
   raioDoBairro,
   VALIDADE_DA_BUSCA_DA_META_MS,
 } from './bairros-da-campanha.js';
-import { levaAoCardapio, OBJETIVOS_DO_TOPO, type ObjetivoDaCampanhaNova, PARTE_DO_TOPO_NO_MES, PUBLICO_MINIMO_NO_RAIO, recursoDaCampanhaNova } from './campanha-nova-plano.js';
+import {
+  levaAoCardapio,
+  OBJETIVOS_DO_TOPO,
+  type ObjetivoDaCampanhaNova,
+  PALAVRAS_DO_POST,
+  PARTE_DO_TOPO_NO_MES,
+  PUBLICO_MINIMO_NO_RAIO,
+  recursoDaCampanhaNova,
+  type TipoDoPost,
+  tipoQueViraAnuncio,
+} from './campanha-nova-plano.js';
 import { type PublicoEstimado, publicoNoRaio, publicoSuficiente } from './publico-no-raio.js';
 
 // A campanha nova na Meta, criada pausada (A4, X5, parte 1; P10 aprovado em 05/10/2026; D-A4-31, D-A4-35, D-A4-40 e
@@ -161,6 +171,7 @@ type LinhaDaCampanhaNova = {
   piece_version: number | null;
   media_id: string | null;
   instagram_media_id: string | null;
+  instagram_media_kind: string | null;
   reels_caption: string | null;
   reels_permalink: string | null;
   reels_thumbnail_url: string | null;
@@ -198,6 +209,7 @@ function resposta(l: LinhaDaCampanhaNova): NewCampaignResponse {
     piece_version: l.piece_version,
     media_id: l.media_id,
     instagram_media_id: l.instagram_media_id,
+    instagram_kind: l.instagram_media_kind,
     reels:
       l.instagram_media_id !== null && l.reels_published_at !== null
         ? { caption: l.reels_caption ?? '', permalink: l.reels_permalink, thumbnail_url: l.reels_thumbnail_url, published_at: new Date(l.reels_published_at).toISOString() }
@@ -249,10 +261,12 @@ export class CampanhasNovasService {
     const ligada = await this.flags.isEnabled(FLAG_DA_CAMPANHA_NOVA, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId: body.brand_id }));
     if (!ligada) throw conflito('funcao-desligada', 'Função desligada', 'A campanha nova não está ligada para esta empresa.');
 
-    // A origem: a peça aprovada (na versão atual) com a foto ou o vídeo pronto de Fotos, ou o Reels (D-A4-46).
-    const reels = body.instagram_media_id ?? null;
+    // A origem: a peça aprovada (na versão atual) com a foto ou o vídeo pronto de Fotos, ou o post do Instagram (o Reels,
+    // D-A4-46; a foto e o carrossel, PC9, parte 1).
+    const post = body.instagram_media_id ?? null;
     let versaoDaPeca: number | null = null;
-    if (reels === null) {
+    let tipoDoPost: TipoDoPost | null = null;
+    if (post === null) {
       const peca = (
         await tx.execute<{ status: string; version: number }>(sql`
           select status, version from liame.ad_piece where id = ${body.piece_id!} and tenant_id = ${quem.tenantId} and brand_id = ${body.brand_id}`)
@@ -279,15 +293,15 @@ export class CampanhasNovasService {
     if (bloqueio) throw bloqueio;
     const contaDeAnuncios = anuncios[0]!;
 
-    // O Reels do Instagram ligado à Página: o anúncio sai em nome dela e do Instagram dela, e a Meta só aceita o post
-    // desse perfil. Ele precisa estar na leitura de Fotos › Do seu Instagram.
-    if (reels !== null) {
+    // O post do Instagram ligado à Página: o anúncio sai em nome dela e do Instagram dela, e a Meta só aceita o post
+    // desse perfil. Ele precisa estar na leitura de Fotos › Do seu Instagram (o Story não está: a leitura não o guarda).
+    if (post !== null) {
       const instagramDaPagina = paginas[0]!.instagram_id;
       if (!instagramDaPagina) {
         throw recusa(
           'sem-instagram-na-pagina',
           'A Página não tem o Instagram ligado',
-          'O anúncio de um Reels sai em nome do Instagram ligado à Página da marca. Ligue o Instagram à Página na Meta e conecte de novo em Contas conectadas.',
+          'O anúncio de um post do Instagram sai em nome do Instagram ligado à Página da marca. Ligue o Instagram à Página na Meta e conecte de novo em Contas conectadas.',
           'instagram_media_id',
         );
       }
@@ -295,19 +309,30 @@ export class CampanhasNovasService {
         await tx.execute<{ kind: string }>(sql`
           select im.kind from liame.instagram_media im
             join liame.connected_account ig on ig.id = im.connected_account_id and ig.tenant_id = im.tenant_id
-           where im.tenant_id = ${quem.tenantId} and im.brand_id = ${body.brand_id} and im.media_id = ${reels}
+           where im.tenant_id = ${quem.tenantId} and im.brand_id = ${body.brand_id} and im.media_id = ${post}
              and ig.provider = 'instagram' and ig.external_id = ${instagramDaPagina} and ${contaConectada('ig')}
            limit 1`)
       ).rows[0];
+      // O código ficou do Reels (o contrato não muda): vale para todo post.
       if (!doPerfil) {
         throw recusa(
           'reels-nao-encontrado',
-          'Reels não encontrado',
-          'O Reels não está em Fotos › Do seu Instagram, no Instagram ligado à Página da marca.',
+          'Post não encontrado',
+          'O post não está em Fotos › Do seu Instagram, no Instagram ligado à Página da marca.',
           'instagram_media_id',
         );
       }
-      if (doPerfil.kind !== 'reels') throw recusa('nao-e-reels', 'Não é um Reels', 'Só o Reels vira campanha por aqui. Para a foto, use Criativos.', 'instagram_media_id');
+      // O Reels, a foto e o carrossel (PC9, parte 1). O vídeo do feed fica de fora: a Meta recusa o post do Instagram TV, e
+      // a leitura não separa um do outro.
+      tipoDoPost = tipoQueViraAnuncio(doPerfil.kind);
+      if (!tipoDoPost) {
+        throw recusa(
+          'tipo-de-post-nao-aceito',
+          'Este post não vira campanha por aqui',
+          'Por aqui, viram campanha o Reels, a foto e o carrossel do Instagram. Para o vídeo, use um vídeo de Fotos numa peça de Criativos.',
+          'instagram_media_id',
+        );
+      }
     }
     if (emMenorUnidade(body.daily_budget_micros, contaDeAnuncios.currency) === null) {
       throw recusa('verba-invalida', 'Verba inválida', 'A verba diária não pode ter fração de centavo.', 'daily_budget_micros');
@@ -386,9 +411,9 @@ export class CampanhasNovasService {
     }
     const publico = estimativa.status === 'pronta' ? estimativa.publico : null;
 
-    // O pedido anterior com a mesma peça (ou o mesmo Reels) que já se encerrou em Aprovações (recusado, expirado, ou que
+    // O pedido anterior com a mesma peça (ou o mesmo post) que já se encerrou em Aprovações (recusado, expirado, ou que
     // falhou no meio) sai do caminho: a campanha nova dele fica cancelada (ou não criada, se já tinha começado na Meta).
-    const mesmaOrigem = reels === null ? sql`c.piece_id = ${body.piece_id!}` : sql`c.brand_id = ${body.brand_id} and c.instagram_media_id = ${reels}`;
+    const mesmaOrigem = post === null ? sql`c.piece_id = ${body.piece_id!}` : sql`c.brand_id = ${body.brand_id} and c.instagram_media_id = ${post}`;
     await tx.execute(sql`
       update liame.ad_campaign_new c
          set status = case when c.status = 'criando' then 'nao_criada' else 'cancelada' end,
@@ -398,20 +423,19 @@ export class CampanhasNovasService {
        where c.tenant_id = ${quem.tenantId} and ${mesmaOrigem} and c.status in ('pedida', 'criando')
          and r.id = c.action_id and r.tenant_id = c.tenant_id and r.status in ${ENCERRADOS}`);
 
-    // A campanha nova e o pedido. O segundo pedido com a mesma peça (ou o mesmo Reels) espera o primeiro (os índices
-    // únicos de peça e de Reels em aberto).
+    // A campanha nova e o pedido. O segundo pedido com a mesma peça (ou o mesmo post) espera o primeiro (os índices
+    // únicos de peça e de post em aberto). O tipo do post fica guardado (0185): o estado aprovado diz o que vira anúncio.
     const id = uuidv7();
     const nova = await tx.execute(sql`
-      insert into liame.ad_campaign_new (id, tenant_id, brand_id, ad_account_id, page_account_id, piece_id, piece_version, media_id, instagram_media_id, unit_id,
+      insert into liame.ad_campaign_new (id, tenant_id, brand_id, ad_account_id, page_account_id, piece_id, piece_version, media_id, instagram_media_id, instagram_media_kind, unit_id,
                                          name, objective, radius_km, districts, daily_budget_micros, end_date, link, audience_lower, audience_upper, created_by)
-      values (${id}, ${quem.tenantId}, ${body.brand_id}, ${contaDeAnuncios.id}, ${paginas[0]!.id}, ${body.piece_id ?? null}, ${versaoDaPeca}, ${body.media_id ?? null}, ${reels}, ${body.unit_id},
+      values (${id}, ${quem.tenantId}, ${body.brand_id}, ${contaDeAnuncios.id}, ${paginas[0]!.id}, ${body.piece_id ?? null}, ${versaoDaPeca}, ${body.media_id ?? null}, ${post}, ${tipoDoPost}, ${body.unit_id},
               ${body.name}, ${body.objective}, ${body.radius_km ?? null}, ${bairros ? JSON.stringify(bairros) : null}::jsonb, ${body.daily_budget_micros}, ${body.end_date ?? null}, ${link}, ${publico?.de ?? null}, ${publico?.ate ?? null}, ${quem.userId})
       on conflict do nothing
       returning id`);
     if (!nova.rows[0]) {
-      throw reels === null
-        ? conflito('ja-pedida', 'Já existe um pedido com esta peça', 'Já existe um pedido de campanha com esta peça esperando aprovação. Decida esse antes de pedir outro.')
-        : conflito('ja-pedida', 'Já existe um pedido com este Reels', 'Já existe um pedido de campanha com este Reels esperando aprovação. Decida esse antes de pedir outro.');
+      const com = tipoDoPost === null ? 'esta peça' : PALAVRAS_DO_POST[tipoDoPost].este;
+      throw conflito('ja-pedida', `Já existe um pedido com ${com}`, `Já existe um pedido de campanha com ${com} esperando aprovação. Decida esse antes de pedir outro.`);
     }
     const pedido = await this.actions.pedirPelaRota(auth, {
       tool: 'campanha_criar',
@@ -430,7 +454,8 @@ export class CampanhasNovasService {
         piece_id: body.piece_id ?? null,
         piece_version: versaoDaPeca,
         media_id: body.media_id ?? null,
-        instagram_media_id: reels,
+        instagram_media_id: post,
+        instagram_media_kind: tipoDoPost,
         unit_id: body.unit_id,
         objective: body.objective,
         radius_km: body.radius_km ?? null,
@@ -489,7 +514,7 @@ export class CampanhasNovasService {
     const { policies, timezone } = await this.policies.load(tx, quem.tenantId, query.brand_id);
     type Ultima = { campaign_id: string; status: NewCampaignResponse['status']; active: boolean; action_id: string | null };
     // A situação que vale, como no `obter`: o pedido que se encerrou em Aprovações sem criar (recusado, expirado ou que
-    // falhou) deixa a campanha cancelada (fora daqui: a peça ou o Reels volta a poder pedir) ou não criada, se já tinha
+    // falhou) deixa a campanha cancelada (fora daqui: a peça ou o post volta a poder pedir) ou não criada, se já tinha
     // começado na Meta. A situação guardada só muda no pedido seguinte; lida crua, a peça ficava em "Espera a aprovação"
     // depois da recusa, sem o botão de pedir de novo (ERR-230).
     const situacaoQueVale = sql`case when c.status = 'criando' and coalesce(r.status in ${ENCERRADOS}, false) then 'nao_criada' else c.status end`;
@@ -876,7 +901,7 @@ export class CampanhasNovasService {
     const quem = this.quem(auth);
     // O pedido que se encerrou em Aprovações sem criar: cancelada (ou não criada, se já tinha começado na Meta).
     const r = await currentTx().execute<LinhaDaCampanhaNova>(sql`
-      select c.id, c.brand_id, c.piece_id, c.piece_version, c.media_id, c.instagram_media_id,
+      select c.id, c.brand_id, c.piece_id, c.piece_version, c.media_id, c.instagram_media_id, c.instagram_media_kind,
              im.caption as reels_caption, im.permalink as reels_permalink, im.thumbnail_url as reels_thumbnail_url, im.published_at as reels_published_at,
              c.unit_id, c.name, c.objective, c.radius_km::text, c.districts, c.daily_budget_micros::text,
              c.end_date::text as end_date, c.link, c.audience_lower::text, c.audience_upper::text,
@@ -893,7 +918,8 @@ export class CampanhasNovasService {
                order by a.created_at desc limit 1) as pending_action_id
         from liame.ad_campaign_new c
         left join liame.action_request r on r.id = c.action_id and r.tenant_id = c.tenant_id
-        -- O Reels (D-A4-46) como a leitura do Instagram da marca guardou; o mais novo, se a marca tiver lido por duas contas.
+        -- O post (o Reels, D-A4-46; a foto e o carrossel, PC9) como a leitura do Instagram da marca guardou; o mais novo,
+        -- se a marca tiver lido por duas contas.
         left join lateral (
           select x.caption, x.permalink, x.thumbnail_url, x.published_at from liame.instagram_media x
            where c.instagram_media_id is not null and x.tenant_id = c.tenant_id and x.brand_id = c.brand_id and x.media_id = c.instagram_media_id

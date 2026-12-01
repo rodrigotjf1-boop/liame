@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { postNaoPode, postSaiu } from '../src/actions/campanha-nova-na-meta.js';
 import {
   campanhaNovaDoRecurso,
   type EstadoDaCampanhaNova,
   fimDoDia,
   MELHORIAS_DO_CRIATIVO,
+  PALAVRAS_DO_POST,
   parametrosDaCampanha,
   parametrosDoAnuncio,
   parametrosDoConjunto,
@@ -14,8 +16,11 @@ import {
   planoDePausar,
   rastreioDoAnuncio,
   recursoDaCampanhaNova,
+  tipoDoPostNoEstado,
+  tipoQueViraAnuncio,
   verbaNaMenorUnidade,
 } from '../src/campanhas/campanha-nova-plano.js';
+import { tipoDaPublicacao } from '../src/fotos/do-seu-instagram.js';
 
 // A4 · X5, parte 1, sem rede e sem banco: o plano da ferramenta `campanha_criar` e os parâmetros de cada objeto na Meta,
 // pela referência reconferida em 11/11/2026 (D-A4-40): o objetivo de cada destino, a verba no conjunto sem dividir, o
@@ -143,7 +148,7 @@ describe('a campanha nova (A4 · X5, parte 1)', () => {
     const reels = estado({ nome: 'Reels de 18/09 · novembro', peca: null, midia: { id: '17900000000000042', tipo: 'reels', legenda: 'Smash duplo saindo da chapa. Peça pelo link da bio.' } });
     const p = planoDaCampanhaNova(reels);
     expect(p.ok && p.desejado.situacao).toBe('criada');
-    const c = parametrosDoCriativo(reels, { tipo: 'reels', id: '17900000000000042' });
+    const c = parametrosDoCriativo(reels, { tipo: 'post_do_instagram', id: '17900000000000042' });
     // O guia "Use Posts as Instagram Ads": `object_id`, `instagram_user_id`, `source_instagram_media_id` e o botão; nada de
     // `object_story_spec` (o texto e o vídeo são os do post).
     expect(c).toMatchObject({ object_id: '1234567890', instagram_user_id: '17840000000000001', source_instagram_media_id: '17900000000000042', url_tags: rastreioDoAnuncio() });
@@ -151,15 +156,63 @@ describe('a campanha nova (A4 · X5, parte 1)', () => {
     expect(JSON.parse(c.call_to_action!)).toEqual({ type: 'ORDER_NOW', value: { link: 'https://cardapio.exemplo.com.br/mister-centro' } });
     expect(Object.keys(JSON.parse(c.degrees_of_freedom_spec!).creative_features_spec)).toHaveLength(MELHORIAS_DO_CRIATIVO.length);
     // No WhatsApp, o botão da conversa, sem o rastreio de site.
-    const w = parametrosDoCriativo({ ...reels, objetivo: 'whatsapp', link: null }, { tipo: 'reels', id: '17900000000000042' });
+    const w = parametrosDoCriativo({ ...reels, objetivo: 'whatsapp', link: null }, { tipo: 'post_do_instagram', id: '17900000000000042' });
     expect(JSON.parse(w.call_to_action!)).toEqual({ type: 'WHATSAPP_MESSAGE', value: { app_destination: 'WHATSAPP', link: 'https://api.whatsapp.com/send' } });
     expect(w.url_tags).toBeUndefined();
     // O Reels sem o Instagram da Página não vira anúncio; a origem é uma ou outra, nunca as duas nem nenhuma.
     expect(planoDaCampanhaNova({ ...reels, instagram: null }).ok).toBe(false);
-    expect(() => parametrosDoCriativo({ ...reels, instagram: null }, { tipo: 'reels', id: '17900000000000042' })).toThrow();
+    expect(() => parametrosDoCriativo({ ...reels, instagram: null }, { tipo: 'post_do_instagram', id: '17900000000000042' })).toThrow();
     expect(planoDaCampanhaNova({ ...reels, peca: estado().peca }).ok).toBe(false);
     expect(planoDaCampanhaNova(estado({ peca: null })).ok).toBe(false);
     expect(planoDaCampanhaNova({ ...reels, midia: { id: 'nao-e-numero', tipo: 'reels', legenda: '' } }).ok).toBe(false);
+    // O estado do Reels segue no formato de antes (os pedidos já guardados e o hash deles): a mensagem também.
+    expect(planoDaCampanhaNova({ ...reels, instagram: null })).toEqual({ ok: false, motivo: 'O Reels é da conta do Instagram ligada à Página: conecte o Instagram da marca antes.' });
+  });
+
+  it('a foto e o carrossel publicados (PC9, parte 1): o mesmo caminho do Reels, com o tipo no estado; o vídeo do feed e o Story ficam de fora', () => {
+    // Os tipos que viram campanha: a regra única do contrato, para o servidor e a tela.
+    expect(['reels', 'foto', 'carrossel', 'video', 'story', 'STORY', 'ad', ''].map((k) => tipoQueViraAnuncio(k))).toEqual(['reels', 'foto', 'carrossel', null, null, null, null, null]);
+    // A leitura de "Do seu Instagram" não guarda o Story (nem o anúncio): ele nunca chega ao pedido.
+    expect(tipoDaPublicacao('IMAGE', 'STORY')).toBeNull();
+    expect(tipoDaPublicacao('VIDEO', 'STORY')).toBeNull();
+    expect(tipoDaPublicacao('IMAGE', 'FEED')).toBe('foto');
+    expect(tipoDaPublicacao('CAROUSEL_ALBUM', 'FEED')).toBe('carrossel');
+
+    for (const formato of ['foto', 'carrossel'] as const) {
+      const post = estado({ nome: 'Foto de 18/09 · novembro', peca: null, midia: { id: '17900000000000077', tipo: 'post', formato, legenda: 'O smash da casa.' } });
+      expect(tipoDoPostNoEstado(post.midia)).toBe(formato);
+      const p = planoDaCampanhaNova(post);
+      expect(p.ok && p.desejado.midia).toEqual({ id: '17900000000000077', tipo: 'post', formato, legenda: 'O smash da casa.' });
+      // O criativo é o do guia, igual ao do Reels: o próprio post, sem `object_story_spec`.
+      const c = parametrosDoCriativo(post, { tipo: 'post_do_instagram', id: '17900000000000077' });
+      expect(c).toMatchObject({ object_id: '1234567890', instagram_user_id: '17840000000000001', source_instagram_media_id: '17900000000000077' });
+      expect(c.object_story_spec).toBeUndefined();
+      // O post e a peça juntos, ou o post sem o Instagram da Página, não passam.
+      expect(planoDaCampanhaNova({ ...post, peca: estado().peca }).ok).toBe(false);
+    }
+    const foto = estado({ peca: null, midia: { id: '17900000000000077', tipo: 'post', formato: 'foto', legenda: '' } });
+    expect(planoDaCampanhaNova({ ...foto, instagram: null })).toEqual({ ok: false, motivo: 'A foto é da conta do Instagram ligada à Página: conecte o Instagram da marca antes.' });
+    const carrossel = estado({ peca: null, midia: { id: '17900000000000078', tipo: 'post', formato: 'carrossel', legenda: '' } });
+    expect(planoDaCampanhaNova({ ...carrossel, instagram: null })).toEqual({ ok: false, motivo: 'O carrossel é da conta do Instagram ligada à Página: conecte o Instagram da marca antes.' });
+    // O vídeo do feed e o Story não entram no estado do post.
+    for (const formato of ['video', 'story']) {
+      expect(planoDaCampanhaNova({ ...foto, midia: { id: '17900000000000079', tipo: 'post', formato, legenda: '' } })).toEqual({ ok: false, motivo: 'Esta ferramenta é para uma campanha nova do Liame.' });
+    }
+  });
+
+  it('o texto certo por tipo de post (PC9, parte 1): o Reels como antes; a foto e o carrossel com o gênero de cada um', () => {
+    // O Reels, palavra por palavra como na X5, parte 6.
+    expect(postSaiu('reels')).toBe('O Reels desta campanha saiu do Instagram da marca (ou da leitura do Liame): a campanha não foi criada.');
+    expect(postNaoPode('reels')).toBe(
+      'A Meta não deixa este Reels virar anúncio (por exemplo, com música do Instagram ou um filtro interativo): a campanha não foi criada, e nada foi criado na Meta. Use um vídeo de Fotos.',
+    );
+    expect(postSaiu('foto')).toBe('A foto desta campanha saiu do Instagram da marca (ou da leitura do Liame): a campanha não foi criada.');
+    expect(postSaiu('carrossel')).toBe('O carrossel desta campanha saiu do Instagram da marca (ou da leitura do Liame): a campanha não foi criada.');
+    expect(postNaoPode('foto')).toBe(
+      'A Meta não deixa esta foto virar anúncio (por exemplo, com música do Instagram ou um filtro interativo): a campanha não foi criada, e nada foi criado na Meta. Use uma foto de Fotos, numa peça de Criativos.',
+    );
+    expect(postNaoPode('carrossel')).toMatch(/^A Meta não deixa este carrossel virar anúncio /);
+    expect(Object.keys(PALAVRAS_DO_POST)).toEqual(['reels', 'foto', 'carrossel']);
   });
 });
 

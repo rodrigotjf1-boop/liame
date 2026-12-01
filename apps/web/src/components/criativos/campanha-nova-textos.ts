@@ -1,6 +1,9 @@
 import {
   type BrandPhoto,
+  type InstagramMedia,
+  instagramKindForCampaign,
   NEW_CAMPAIGN_DISTRICTS_MAX,
+  type NewCampaignInstagramKind,
   type NewCampaignAudienceResponse,
   type NewCampaignDistrict,
   type NewCampaignObjective,
@@ -241,16 +244,116 @@ export function erroDoPedido(p: Problema): { campo: CampoComErro | null; texto: 
   return { campo: (p.code && porCodigo[p.code]) || null, texto };
 }
 
-// ---------------------------------------------------------------- a campanha a partir de um Reels (A4, X5, parte 6)
+// ------------------------------------------- a campanha a partir de um post do Instagram (A4, X5, parte 6; PC9, parte 1)
 
-/** O dia em que o Reels foi publicado, no fuso da loja: "18/09". */
+/** O dia em que o post foi publicado, no fuso da loja: "18/09". */
 export const diaDoReels = (publicadoEm: string): string =>
   new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' }).format(new Date(publicadoEm));
 
-/** O nome que a gaveta sugere: "Reels de 18/09 · novembro" (o mês de hoje, como na peça). */
-export function nomeDaCampanhaDoReels(publicadoEm: string, hoje: string): string {
+/**
+ * O post vira campanha nova por aqui: o Reels (X5, parte 6) e, desde a PC9, parte 1, a foto e o carrossel. A mesma
+ * regra do servidor (`instagramKindForCampaign`, no contrato): o vídeo do feed fica de fora, e o Story não está na aba.
+ */
+export const postViraCampanha = (p: Pick<InstagramMedia, 'kind'>): boolean => instagramKindForCampaign(p.kind) !== null;
+
+/**
+ * As palavras de cada tipo de post nas frases da campanha, com o gênero dele (V121: o artigo vai junto com o nome). O
+ * Reels fica com as palavras do P42; a foto e o carrossel dizem o que são, sem estado novo. `post`: quando o tipo não
+ * veio (a campanha de antes da 0185 não chega aqui sem ele; é a reserva).
+ */
+export type PalavrasDoPost = {
+  /** "Reels de 18/09", "Foto de 18/09" (o nome do post e o da campanha sugerida). */
+  nome: string;
+  /** Como a aba "Do seu Instagram" chama o cartão: "Reels de 18/09" ou "post de 18/09". */
+  cartao: string;
+  o: string;
+  um: string;
+  este: string;
+  ele: string;
+  pelo: string;
+  /** "onde o Reels foi postado", "onde a foto foi postada". */
+  postado: string;
+  /** O que fica como está no post (o primeiro item de "o que fica"). */
+  fica: string;
+  /** O nome da miniatura na prévia (o texto alternativo). */
+  capa: string;
+  /** A miniatura que não veio. */
+  semCapa: string;
+  /** Para outro texto, o caminho. */
+  outroTexto: string;
+};
+
+const OUTRO_TEXTO_DA_FOTO = 'Para outro texto, o caminho é uma peça aprovada em Criativos, com uma foto de Fotos.';
+
+export const PALAVRAS_DO_POST: Record<NewCampaignInstagramKind | 'post', PalavrasDoPost> = {
+  reels: {
+    nome: 'Reels',
+    cartao: 'Reels',
+    o: 'o Reels',
+    um: 'um Reels',
+    este: 'este Reels',
+    ele: 'ele',
+    pelo: 'pelo Reels',
+    postado: 'onde o Reels foi postado',
+    fica: 'O vídeo e a legenda',
+    capa: 'Capa do Reels',
+    semCapa: 'A capa do Reels não veio do Instagram.',
+    outroTexto: 'Para outro texto, o caminho é um vídeo novo, com o texto no próprio vídeo, e um anúncio com ele.',
+  },
+  foto: {
+    nome: 'Foto',
+    cartao: 'post',
+    o: 'a foto',
+    um: 'uma foto',
+    este: 'esta foto',
+    ele: 'ela',
+    pelo: 'pela foto',
+    postado: 'onde a foto foi postada',
+    fica: 'A foto e a legenda',
+    capa: 'Foto',
+    semCapa: 'A foto não veio do Instagram.',
+    outroTexto: OUTRO_TEXTO_DA_FOTO,
+  },
+  carrossel: {
+    nome: 'Carrossel',
+    cartao: 'post',
+    o: 'o carrossel',
+    um: 'um carrossel',
+    este: 'este carrossel',
+    ele: 'ele',
+    pelo: 'pelo carrossel',
+    postado: 'onde o carrossel foi postado',
+    fica: 'Os itens do carrossel e a legenda',
+    capa: 'Capa do carrossel',
+    semCapa: 'A capa do carrossel não veio do Instagram.',
+    outroTexto: OUTRO_TEXTO_DA_FOTO,
+  },
+  post: {
+    nome: 'Post',
+    cartao: 'post',
+    o: 'o post',
+    um: 'um post',
+    este: 'este post',
+    ele: 'ele',
+    pelo: 'pelo post',
+    postado: 'onde o post foi publicado',
+    fica: 'A mídia e a legenda',
+    capa: 'Miniatura do post',
+    semCapa: 'A miniatura do post não veio do Instagram.',
+    outroTexto: OUTRO_TEXTO_DA_FOTO,
+  },
+};
+
+/** As palavras do post pelo tipo (o da aba ou o que a campanha guardou); sem um tipo que vire campanha, as de "post". */
+export const palavrasDoPost = (kind: string | null | undefined): PalavrasDoPost => PALAVRAS_DO_POST[instagramKindForCampaign(kind ?? '') ?? 'post'];
+
+/** A primeira letra em maiúscula ("O Reels", "A foto"). */
+export const comMaiuscula = (t: string): string => t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1);
+
+/** O nome que a gaveta sugere: "Reels de 18/09 · novembro", "Foto de 18/09 · novembro" (o mês de hoje, como na peça). */
+export function nomeDaCampanhaDoPost(kind: string, publicadoEm: string, hoje: string): string {
   const mes = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' }).format(new Date(`${hoje}T12:00:00Z`));
-  return `Reels de ${diaDoReels(publicadoEm)} · ${mes}`.slice(0, 80);
+  return `${palavrasDoPost(kind).nome} de ${diaDoReels(publicadoEm)} · ${mes}`.slice(0, 80);
 }
 
 /** A legenda fala do link da bio: no anúncio, o botão já leva ao destino (a nota da prévia, P42). */
@@ -260,8 +363,18 @@ export function notaDoLinkDaBio(objetivo: NewCampaignObjective): string {
   return `A legenda fala do link da bio, porque é a do post. No anúncio, o botão “${OBJETIVOS[objetivo].botao}” já leva ${objetivo === 'whatsapp' ? 'à conversa' : 'ao cardápio'}.`;
 }
 
-/** A Meta pergunta antes (D-A4-46): a nota da gaveta. */
-export const NOTA_DA_ELEGIBILIDADE = 'Antes, o Liame pergunta à Meta se este Reels pode virar anúncio: o Reels com música do Instagram ou com filtro interativo não pode.';
+/**
+ * A Meta pergunta antes (D-A4-46; PC9, parte 1): a nota da gaveta. O guia "Use Posts as Instagram Ads" dá os mesmos
+ * motivos para qualquer post: a música protegida e os elementos interativos, como os filtros.
+ */
+export function notaDaElegibilidade(kind: string): string {
+  const p = palavrasDoPost(kind);
+  return `Antes, o Liame pergunta à Meta se ${p.este} pode virar anúncio: ${p.o} com música do Instagram ou com filtro interativo não pode.`;
+}
+
+/** A recusa da Página sem o Instagram ligado: a mesma frase do servidor (`sem-instagram-na-pagina`). */
+export const SEM_INSTAGRAM_NA_PAGINA =
+  'O anúncio de um post do Instagram sai em nome do Instagram ligado à Página da marca. Ligue o Instagram à Página na Meta e conecte de novo em Contas conectadas.';
 
 /** O que a campanha vai fazer, em palavras (o efeito do P10): nasce pausada; ativada, quanto gasta por dia. */
 export function efeitoDaCampanha(verba: string): string {

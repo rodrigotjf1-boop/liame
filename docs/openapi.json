@@ -161343,7 +161343,7 @@
     },
     "/v1/new-campaigns": {
       "post": {
-        "description": "A peça aprovada em Criativos, com a foto ou o vídeo pronto de Fotos (`piece_id` e `media_id`), ou um Reels já publicado no Instagram da Página (`instagram_media_id`, de Fotos › Do seu Instagram; o anúncio usa o post como está, o vídeo e a legenda, e antes de criar o Liame pergunta à Meta se ele pode virar anúncio), vira um pedido em Aprovações (a ferramenta `campanha_criar`): depois da aprovação com o código do app, o Liame cria na Meta a campanha, o conjunto (o raio em volta da loja, de 1 a 15 km, 18 anos ou mais, a verba diária e o fim, se houver) e o anúncio, todos pausados, em nome da Página da marca e com as melhorias automáticas da Meta desligadas. \"Pedidos pelo cardápio\" leva ao cardápio da loja, com o rastreio do Liame nos parâmetros de URL; \"conversas no WhatsApp\" abre a conversa no WhatsApp da Página. Ativar é outro pedido. Precisa da função `campanha_nova` (409 `funcao-desligada`); a escrita na Meta (`meta_write`) vale na execução. Conflitos (409): `sem-conta-de-anuncios`, `varias-contas-de-anuncios`, `sem-pagina`, `varias-paginas`, `ja-pedida` (a peça, ou o Reels, já tem um pedido em aberto). Recusas (422): `peca-nao-encontrada`, `peca-nao-aprovada`, `midia-fora-das-fotos`, `video-sem-capa`, `sem-instagram-na-pagina` (o Reels sem o Instagram ligado à Página), `reels-nao-encontrado` (fora de Fotos › Do seu Instagram, ou de outro perfil), `nao-e-reels`, `verba-invalida`, `loja-nao-encontrada`, `loja-sem-endereco` (o ponto da loja não está no endereço), `sem-cardapio`, `acima-do-teto` (a verba passa do teto por campanha) e `fim-no-passado`. O trilho também pode recusar (a política, a trava).",
+        "description": "A peça aprovada em Criativos, com a foto ou o vídeo pronto de Fotos (`piece_id` e `media_id`), ou um post já publicado no Instagram da Página (`instagram_media_id`, de Fotos › Do seu Instagram: o Reels e, desde a PC9, parte 1, a foto e o carrossel; o anúncio usa o post como está, a mídia e a legenda, e antes de criar o Liame pergunta à Meta se ele pode virar anúncio, `boost_eligibility_info`; o tipo do post fica guardado na campanha, `instagram_kind` na resposta), vira um pedido em Aprovações (a ferramenta `campanha_criar`): depois da aprovação com o código do app, o Liame cria na Meta a campanha, o conjunto (o raio em volta da loja, de 1 a 15 km, 18 anos ou mais, a verba diária e o fim, se houver) e o anúncio, todos pausados, em nome da Página da marca e com as melhorias automáticas da Meta desligadas. \"Pedidos pelo cardápio\" leva ao cardápio da loja, com o rastreio do Liame nos parâmetros de URL; \"conversas no WhatsApp\" abre a conversa no WhatsApp da Página. Ativar é outro pedido. Precisa da função `campanha_nova` (409 `funcao-desligada`); a escrita na Meta (`meta_write`) vale na execução. Conflitos (409): `sem-conta-de-anuncios`, `varias-contas-de-anuncios`, `sem-pagina`, `varias-paginas`, `ja-pedida` (a peça, ou o post, já tem um pedido em aberto). Recusas (422): `peca-nao-encontrada`, `peca-nao-aprovada`, `midia-fora-das-fotos`, `video-sem-capa`, `sem-instagram-na-pagina` (o post sem o Instagram ligado à Página), `reels-nao-encontrado` (o nome ficou do Reels e vale para todo post: fora de Fotos › Do seu Instagram, de outro perfil, ou um Story, que a leitura não guarda), `tipo-de-post-nao-aceito` (o vídeo do feed: a Meta recusa o post do Instagram TV, e a leitura não separa um do outro; desde a PC9, parte 1, a foto e o carrossel deixaram de ser recusados, e o `nao-e-reels` saiu), `verba-invalida`, `loja-nao-encontrada`, `loja-sem-endereco` (o ponto da loja não está no endereço), `sem-cardapio`, `acima-do-teto` (a verba passa do teto por campanha) e `fim-no-passado`. O trilho também pode recusar (a política, a trava).",
         "operationId": "CampanhasNovasController_criar",
         "parameters": [],
         "requestBody": {
@@ -161476,6 +161476,14 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "instagram_kind": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 60,
+                      "pattern": "^[a-z0-9_]+$"
                     },
                     "reels": {
                       "type": [
@@ -161713,6 +161721,7 @@
                     "piece_version",
                     "media_id",
                     "instagram_media_id",
+                    "instagram_kind",
                     "reels",
                     "unit_id",
                     "name",
@@ -162133,6 +162142,14 @@
                         "null"
                       ]
                     },
+                    "instagram_kind": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 60,
+                      "pattern": "^[a-z0-9_]+$"
+                    },
                     "reels": {
                       "type": [
                         "object",
@@ -162369,6 +162386,7 @@
                     "piece_version",
                     "media_id",
                     "instagram_media_id",
+                    "instagram_kind",
                     "reels",
                     "unit_id",
                     "name",
@@ -162727,7 +162745,7 @@
     },
     "/v1/new-campaigns/options": {
       "get": {
-        "description": "Para a gaveta \"Campanha nova, pausada\" (P42): se a função `campanha_nova` está ligada para a marca; o que impede pedir agora (`blocks`, com o mesmo `code` e as mesmas palavras da recusa do pedido: `funcao-desligada`, `sem-conta-de-anuncios`, `varias-contas-de-anuncios`, `sem-pagina`, `varias-paginas`); a conta de anúncios, a Página que assina o anúncio e o Instagram ligado a ela; as lojas da marca, cada uma com o endereço, se o ponto está no endereço (a campanha só nasce assim), o raio de entrega e se \"pedidos pelo cardápio\" vale para ela (com o porquê, quando não); o teto por campanha da Meta; e a campanha nova mais recente de cada peça (a cancelada fica fora). Só leitura. Marca de outra empresa, 404.",
+        "description": "Para a gaveta \"Campanha nova, pausada\" (P42): se a função `campanha_nova` está ligada para a marca; o que impede pedir agora (`blocks`, com o mesmo `code` e as mesmas palavras da recusa do pedido: `funcao-desligada`, `sem-conta-de-anuncios`, `varias-contas-de-anuncios`, `sem-pagina`, `varias-paginas`); a conta de anúncios, a Página que assina o anúncio e o Instagram ligado a ela; as lojas da marca, cada uma com o endereço, se o ponto está no endereço (a campanha só nasce assim), o raio de entrega e se \"pedidos pelo cardápio\" vale para ela (com o porquê, quando não); o teto por campanha da Meta; e a campanha nova mais recente de cada peça (`by_piece`) e de cada post do Instagram (`by_reels`: o nome ficou do Reels, e desde a PC9, parte 1, a lista traz também a foto e o carrossel), a cancelada fora. Só leitura. Marca de outra empresa, 404.",
         "operationId": "CampanhasNovasController_opcoes",
         "parameters": [
           {
@@ -164165,7 +164183,7 @@
     },
     "/v1/new-campaigns/{id}": {
       "get": {
-        "description": "O que foi pedido, a situação (`pedida`, `criando`, `criada`, `nao_criada` com o porquê, ou `cancelada`) e o que já existe na Meta. A de outra empresa, ou que não existe, 404.",
+        "description": "O que foi pedido, a situação (`pedida`, `criando`, `criada`, `nao_criada` com o porquê, ou `cancelada`) e o que já existe na Meta. Na campanha a partir de um post do Instagram, o tipo dele (`instagram_kind`: `reels`, `foto` ou `carrossel`, desde a PC9, parte 1; a lista pode crescer) e o post como a leitura guardou (`reels`, o nome ficou do Reels; nulo se o post saiu da leitura). A de outra empresa, ou que não existe, 404.",
         "operationId": "CampanhasNovasController_obter",
         "parameters": [
           {
@@ -164226,6 +164244,14 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "instagram_kind": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 60,
+                      "pattern": "^[a-z0-9_]+$"
                     },
                     "reels": {
                       "type": [
@@ -164463,6 +164489,7 @@
                     "piece_version",
                     "media_id",
                     "instagram_media_id",
+                    "instagram_kind",
                     "reels",
                     "unit_id",
                     "name",

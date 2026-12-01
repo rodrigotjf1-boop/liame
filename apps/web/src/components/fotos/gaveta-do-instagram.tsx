@@ -3,18 +3,20 @@
 import type { InstagramMedia, NewCampaignOptionsResponse } from '@liame/contracts';
 import Link from 'next/link';
 import { type RefObject, useId, useRef, useState } from 'react';
-import { situacaoDaCampanha } from '@/components/criativos/campanha-nova-textos';
+import { comMaiuscula, palavrasDoPost, postViraCampanha, situacaoDaCampanha } from '@/components/criativos/campanha-nova-textos';
 import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
 import { comMusicaDoInstagram, ehReels, fatosDaPublicacao, NOTA_DA_MUSICA, nomeDaPublicacao } from './do-seu-instagram';
 
 // Uma publicação do Instagram ("Do seu Instagram", A6 · Z10, parte 5b; P37 parte A; D-A6-83), na gaveta à direita: a
 // miniatura (a capa, no Reels), a legenda, os números e o link para ver no Instagram. O vídeo não toca dentro do Liame.
-// No Reels, com a campanha nova ligada, "Usar como base de um anúncio" (A4, X5, parte 6; P42; D-A4-46) abre a gaveta da
-// campanha nova por cima desta; as outras ações do protótipo ficam para depois (D-A6-83, item 4).
+// No Reels (A4, X5, parte 6; P42; D-A4-46) e, desde a PC9, parte 1, na foto e no carrossel, com a campanha nova ligada,
+// "Usar como base de um anúncio" abre a gaveta da campanha nova por cima desta; o vídeo do feed fica sem o bloco (a
+// regra do servidor, `postViraCampanha`). As outras ações do protótipo ficam para depois (D-A6-83, item 4).
 
-/** A campanha nova a partir deste Reels: em que pé está a última, quem pode pedir e o que abre a gaveta. */
-export type CampanhaDoReels = {
+/** A campanha nova a partir deste post: em que pé está a última, quem pode pedir e o que abre a gaveta. */
+export type CampanhaDoPost = {
+  /** A campanha nova mais recente deste post (`by_reels`: o nome ficou do Reels e vale para todo post). */
   atual: NewCampaignOptionsResponse['by_reels'][number] | null;
   podePedir: boolean;
   aoUsar: () => void;
@@ -25,7 +27,7 @@ type Props = {
   agora: Date;
   reserva: RefObject<HTMLElement | null>;
   /** Nula sem a função `campanha_nova`, ou quando as opções dela não abriram. */
-  campanha?: CampanhaDoReels | null;
+  campanha?: CampanhaDoPost | null;
   aoFechar: () => void;
 };
 
@@ -99,7 +101,7 @@ export function GavetaDoInstagram({ publicacao, agora, reserva, campanha = null,
               </div>
             ))}
           </dl>
-          {reels && campanha && <CampanhaDoReelsNaGaveta campanha={campanha} ids={ids} />}
+          {postViraCampanha(publicacao) && campanha && <CampanhaDoPostNaGaveta campanha={campanha} tipo={publicacao.kind} ids={ids} />}
         </div>
         <div className="dialogo-acoes">
           {publicacao.permalink && (
@@ -118,11 +120,15 @@ export function GavetaDoInstagram({ publicacao, agora, reserva, campanha = null,
   );
 }
 
-/** A campanha nova a partir do Reels: o botão da gaveta, ou em que pé está a campanha deste Reels (como na peça). */
-function CampanhaDoReelsNaGaveta({ campanha, ids }: { campanha: CampanhaDoReels; ids: string }) {
+/**
+ * A campanha nova a partir do post (o Reels, a foto ou o carrossel): o botão da gaveta, ou em que pé está a campanha
+ * deste post (como na peça), com as palavras de cada tipo.
+ */
+function CampanhaDoPostNaGaveta({ campanha, tipo, ids }: { campanha: CampanhaDoPost; tipo: string; ids: string }) {
   const atual = campanha.atual;
   const andando = atual && (atual.status === 'pedida' || atual.status === 'criando');
   const situacao = atual ? situacaoDaCampanha(atual) : null;
+  const p = palavrasDoPost(tipo);
   return (
     <section className="cn-na-peca ig-campanha" aria-labelledby={`${ids}-cn-t`}>
       <div className="card-cab">
@@ -134,11 +140,11 @@ function CampanhaDoReelsNaGaveta({ campanha, ids }: { campanha: CampanhaDoReels;
       <p className="campo-dica">
         {atual
           ? andando
-            ? 'Este Reels já tem um pedido de campanha: decida em Aprovações antes de pedir outro.'
+            ? `${comMaiuscula(p.este)} já tem um pedido de campanha: decida em Aprovações antes de pedir outro.`
             : atual.status === 'nao_criada'
-              ? 'A última campanha com este Reels não foi criada: o motivo está em Aprovações. Dá para pedir de novo.'
-              : 'A campanha com este Reels já existe na Meta. Ativar e pausar ficam em Aprovações.'
-          : 'O Reels vira uma campanha na Meta como está no post, criada pausada: não aparece para ninguém e não gasta até você ativar. Antes, o Liame pergunta à Meta se ele pode virar anúncio: post com música protegida ou com filtro interativo não pode.'}
+              ? `A última campanha com ${p.este} não foi criada: o motivo está em Aprovações. Dá para pedir de novo.`
+              : `A campanha com ${p.este} já existe na Meta. Ativar e pausar ficam em Aprovações.`
+          : `${comMaiuscula(p.o)} vira uma campanha na Meta como está no post, criada pausada: não aparece para ninguém e não gasta até você ativar. Antes, o Liame pergunta à Meta se ${p.ele} pode virar anúncio: post com música protegida ou com filtro interativo não pode.`}
       </p>
       <div className="vazio-acoes">
         {campanha.podePedir && !andando && (

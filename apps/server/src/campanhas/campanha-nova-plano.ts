@@ -1,3 +1,4 @@
+import { instagramKindForCampaign, type NewCampaignInstagramKind } from '@liame/contracts';
 import { z } from 'zod';
 import { REGRAS } from '../links/construtor.js';
 import { BairroDaCampanha, bairrosEscritos, lugaresDoRaio, lugaresDosBairros, MAXIMO_DE_BAIRROS } from './bairros-da-campanha.js';
@@ -47,7 +48,10 @@ export const EstadoDaCampanhaNova = z.object({
   marca: z.string().regex(UUID),
   nome: z.string().min(1).max(80),
   objetivo: z.enum(OBJETIVOS_DA_CAMPANHA_NOVA),
-  /** A peça aprovada; nula na campanha a partir de um Reels (A4, X5, parte 6; D-A4-46: o texto é a legenda do post). */
+  /**
+   * A peça aprovada; nula na campanha a partir de um post do Instagram (A4, X5, parte 6, D-A4-46; PC9, parte 1: o texto
+   * é a legenda do post).
+   */
   peca: z
     .object({
       id: z.string().regex(UUID),
@@ -58,12 +62,14 @@ export const EstadoDaCampanhaNova = z.object({
     })
     .nullable(),
   /**
-   * A foto ou o vídeo de Fotos, ou o Reels já publicado (o id dele no Instagram e a legenda, como estão). A capa do Reels
-   * fica de fora: o endereço dela vence, e o estado aprovado não pode mudar sozinho.
+   * A foto ou o vídeo de Fotos, ou o post já publicado no Instagram (o id dele e a legenda, como estão): o Reels (X5,
+   * parte 6, no formato de antes, que os pedidos já guardados têm) ou, desde a PC9, parte 1, a foto e o carrossel (`post`,
+   * com o formato). A capa e a miniatura ficam de fora: o endereço delas vence, e o estado aprovado não pode mudar sozinho.
    */
   midia: z.union([
     z.object({ id: z.string().regex(UUID), tipo: z.enum(['foto', 'video']), arquivo: z.string().min(1) }),
     z.object({ id: z.string().regex(/^[0-9]{1,40}$/), tipo: z.literal('reels'), legenda: z.string().max(2200) }),
+    z.object({ id: z.string().regex(/^[0-9]{1,40}$/), tipo: z.literal('post'), formato: z.enum(['foto', 'carrossel']), legenda: z.string().max(2200) }),
   ]),
   pagina: z.object({ id: z.string().min(1), nome: z.string() }),
   instagram: z.object({ id: z.string().min(1), nome: z.string() }).nullable(),
@@ -87,6 +93,38 @@ export type EstadoDaCampanhaNova = z.infer<typeof EstadoDaCampanhaNova>;
 
 export type PlanoDaCampanhaNova = { ok: true; desejado: EstadoDaCampanhaNova } | { ok: false; motivo: string };
 
+// ------------------------------------------------------------ o post do Instagram (X5, parte 6; PC9, parte 1)
+
+/**
+ * Os tipos de post do Instagram que viram campanha nova (a mesma lista do contrato, `NEW_CAMPAIGN_INSTAGRAM_KINDS`): o
+ * Reels, a foto e o carrossel. O guia "Use Posts as Instagram Ads" da Meta (lido em 30/11/2026, v27.0) aceita o post do
+ * feed com uma foto, um vídeo, um carrossel ou um Reels e o Story ativo, e recusa o post do Instagram TV. Ficam de fora:
+ * o vídeo do feed (`video`: a leitura não o separa do post do Instagram TV, que a Meta recusa) e o Story (a leitura de
+ * "Do seu Instagram" não o guarda: ele some em 24 horas e não está no perfil).
+ */
+export type TipoDoPost = NewCampaignInstagramKind;
+export const tipoQueViraAnuncio = instagramKindForCampaign;
+
+/** O tipo do post no estado do pedido: o Reels no formato de antes; a foto e o carrossel em `post`, com o formato. */
+export function tipoDoPostNoEstado(midia: EstadoDaCampanhaNova['midia']): TipoDoPost | null {
+  if (midia.tipo === 'reels') return 'reels';
+  if (midia.tipo === 'post') return midia.formato;
+  return null;
+}
+
+/**
+ * As palavras do post em cada frase, com o gênero dele (V121: o artigo vai junto com o nome): "o Reels", "a foto", "o
+ * carrossel"; e o que usar quando a Meta não deixa o post virar anúncio (o mesmo formato vindo de Fotos, por Criativos).
+ */
+export const PALAVRAS_DO_POST: Record<TipoDoPost, { o: string; este: string; outro: string }> = {
+  reels: { o: 'o Reels', este: 'este Reels', outro: 'Use um vídeo de Fotos.' },
+  foto: { o: 'a foto', este: 'esta foto', outro: 'Use uma foto de Fotos, numa peça de Criativos.' },
+  carrossel: { o: 'o carrossel', este: 'este carrossel', outro: 'Use uma foto de Fotos, numa peça de Criativos.' },
+};
+
+/** A primeira letra em maiúscula ("O Reels", "A foto"). */
+export const comMaiuscula = (t: string): string => t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1);
+
 /**
  * O plano da ferramenta `campanha_criar`: a campanha nova pedida vira criada (pausada). O que já foi criado, recusado
  * ou cancelado não volta a ser pedido. Função pura.
@@ -101,10 +139,11 @@ export function planoDaCampanhaNova(before: unknown): PlanoDaCampanhaNova {
   if (levaAoCardapio(e.objetivo) !== (e.link !== null)) return { ok: false, motivo: 'O destino da campanha não bate com o objetivo.' };
   if ((e.raio_km === null) === !e.bairros?.length) return { ok: false, motivo: 'Quem vê a campanha é o raio em volta da loja ou os bairros: um dos dois.' };
   if (e.objetivo === 'seguidores' && !e.instagram) return { ok: false, motivo: 'Seguidores no Instagram pede o Instagram ligado à Página: conecte o Instagram da marca antes.' };
-  // As duas origens (D-A4-46): a peça com a foto ou o vídeo de Fotos, ou o Reels sozinho (o texto é a legenda dele).
-  const doReels = e.midia.tipo === 'reels';
-  if (doReels !== (e.peca === null)) return { ok: false, motivo: 'A campanha nova tem a peça com a mídia de Fotos, ou só o Reels.' };
-  if (doReels && !e.instagram) return { ok: false, motivo: 'O Reels é da conta do Instagram ligada à Página: conecte o Instagram da marca antes.' };
+  // As duas origens (D-A4-46; PC9, parte 1): a peça com a foto ou o vídeo de Fotos, ou o post do Instagram sozinho (o
+  // Reels, a foto ou o carrossel; o texto é a legenda dele).
+  const post = tipoDoPostNoEstado(e.midia);
+  if ((post !== null) !== (e.peca === null)) return { ok: false, motivo: 'A campanha nova tem a peça com a mídia de Fotos, ou só o post do Instagram.' };
+  if (post && !e.instagram) return { ok: false, motivo: `${comMaiuscula(PALAVRAS_DO_POST[post].o)} é da conta do Instagram ligada à Página: conecte o Instagram da marca antes.` };
   return { ok: true, desejado: { ...e, situacao: 'criada' } };
 }
 
@@ -283,9 +322,10 @@ export function rastreioDoAnuncio(): string {
 
 /**
  * A mídia do criativo: a foto pelo endereço assinado do armazenamento (a Meta a guarda na biblioteca da conta); o vídeo
- * pelo id que a Meta deu, com a capa pelo endereço assinado.
+ * pelo id que a Meta deu, com a capa pelo endereço assinado; o post do Instagram (o Reels, a foto ou o carrossel) pelo
+ * id dele, como está.
  */
-export type MidiaNaMeta = { tipo: 'foto'; imagem: string } | { tipo: 'video'; videoId: string; capa: string } | { tipo: 'reels'; id: string };
+export type MidiaNaMeta = { tipo: 'foto'; imagem: string } | { tipo: 'video'; videoId: string; capa: string } | { tipo: 'post_do_instagram'; id: string };
 
 /** O link do WhatsApp no anúncio que abre a conversa (o exemplo oficial do clique para o WhatsApp). */
 export const LINK_DO_WHATSAPP = 'https://api.whatsapp.com/send';
@@ -305,10 +345,12 @@ export function parametrosDoCriativo(e: EstadoDaCampanhaNova, midia: MidiaNaMeta
       ? { type: 'VIEW_INSTAGRAM_PROFILE', value: { link } }
       : { type: 'WHATSAPP_MESSAGE', value: { app_destination: 'WHATSAPP', link } };
   const melhorias = Object.fromEntries(MELHORIAS_DO_CRIATIVO.map((m) => [m, { enroll_status: 'OPT_OUT' }]));
-  // O Reels já publicado (A4, X5, parte 6; D-A4-46): o próprio post, pela referência "Use Posts as Instagram Ads" (lida
-  // em 12/11/2026): a Página (`object_id`), a conta do Instagram e o id do post; o Liame põe só o botão e o rastreio.
-  if (midia.tipo === 'reels') {
-    if (!e.instagram) throw new Error('o Reels precisa da conta do Instagram ligada à Página');
+  // O post já publicado (o Reels, A4, X5, parte 6, D-A4-46; a foto e o carrossel, PC9, parte 1): o próprio post, pela
+  // referência "Use Posts as Instagram Ads" (lida em 12/11/2026 e de novo em 30/11/2026, v27.0: o mesmo pedido para o
+  // post do feed com uma foto, um vídeo, um carrossel ou um Reels): a Página (`object_id`), a conta do Instagram e o id
+  // do post; o Liame põe só o botão e o rastreio.
+  if (midia.tipo === 'post_do_instagram') {
+    if (!e.instagram) throw new Error('o post do Instagram precisa da conta do Instagram ligada à Página');
     return {
       name: `${e.nome} · criativo`,
       object_id: e.pagina.id,
