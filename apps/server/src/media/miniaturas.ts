@@ -76,9 +76,31 @@ export async function baixarMiniatura(url: URL, buscar: typeof fetch = fetch, te
   if (!r.ok) throw new Error(`a plataforma respondeu ${r.status}`);
   if (!(r.headers.get('content-type') ?? '').startsWith('image/')) throw new Error('a resposta não é uma imagem');
   if (Number(r.headers.get('content-length') ?? '0') > LIMITE_DA_MINIATURA) throw new Error('miniatura maior que o esperado');
-  const buf = Buffer.from(await r.arrayBuffer());
-  if (buf.length === 0 || buf.length > LIMITE_DA_MINIATURA) throw new Error('miniatura vazia ou maior que o esperado');
+  const buf = await lerAteOTeto(r, LIMITE_DA_MINIATURA);
+  if (buf.length === 0) throw new Error('miniatura vazia ou maior que o esperado');
   return buf;
+}
+
+/**
+ * Lê o corpo contando os bytes enquanto chegam e para (cancelando o resto) ao passar do teto: sem o `content-length`
+ * (a resposta em partes), o `arrayBuffer()` guardaria o corpo inteiro na memória antes de qualquer conferência.
+ */
+async function lerAteOTeto(r: Response, teto: number): Promise<Buffer> {
+  if (!r.body) return Buffer.alloc(0);
+  const leitor = r.body.getReader();
+  const partes: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > teto) {
+      await leitor.cancel().catch(() => undefined);
+      throw new Error('miniatura maior que o esperado');
+    }
+    partes.push(value);
+  }
+  return Buffer.concat(partes, total);
 }
 
 /** Regrava a miniatura em JPEG, sobre fundo branco, cabendo em 480 × 480, sem os metadados. */

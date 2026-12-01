@@ -1,4 +1,5 @@
 import {
+  BringInstagramMediaRequest,
   BrandPhoto,
   BrandPhotoNotSimilarRequest,
   BrandPhotoRequestsQuery,
@@ -6,8 +7,10 @@ import {
   BrandPhotosQuery,
   BrandPhotosResponse,
   BrandPhotoUploadQuery,
+  BrandVideoSegmentsResponse,
   BrandVideoUploadResponse,
   CreateBrandVideoRequest,
+  InstagramMediaParam,
   InstagramMediaQuery,
   InstagramMediaResponse,
   LinkBrandPhotoRequest,
@@ -41,6 +44,8 @@ import { SemTransacao } from '../context/sem-transacao.js';
 import { ACAO_LIGAR_AO_PEDIDO, AProduzirService } from './a-produzir.service.js';
 import { DoSeuInstagramService } from './do-seu-instagram.service.js';
 import { ACAO_CAPA, ACAO_ENVIAR, ACAO_FOTO_BOA, ACAO_NAO_E_IGUAL, ACAO_VIDEO_CONCLUIR, FotosService, RECURSO } from './fotos.service.js';
+import { ACAO_TRAZER_DO_INSTAGRAM, RECURSO_DO_PEDIDO } from './trazer-do-instagram.js';
+import { TrazerDoInstagramService } from './trazer-do-instagram.service.js';
 
 // Fotos dos produtos (A6, Z4; ADR-021; protótipo P20, aprovado em 21/10/2026). A tela Fotos: a lista, enviar uma foto
 // (o arquivo cru no corpo, um por pedido), mudar o produto ou o que aparece nela, e apagar. Nada vai para rede
@@ -60,6 +65,7 @@ export class FotosController {
     private readonly fotos: FotosService,
     private readonly doSeuInstagram: DoSeuInstagramService,
     private readonly aProduzir: AProduzirService,
+    private readonly trazerDoInstagram: TrazerDoInstagramService,
   ) {}
 
   @Get()
@@ -91,6 +97,48 @@ export class FotosController {
   @ApiNotFoundResponse({ standardSchema: ProblemDetails })
   doInstagram(@Auth() auth: AuthContext, @Query({ schema: InstagramMediaQuery }) query: InstagramMediaQuery): Promise<InstagramMediaResponse> {
     return this.doSeuInstagram.ler(auth, query.brand_id);
+  }
+
+  // ------------------------------------------------------------------ trazer do Instagram (PC3, parte 3; D-PC-38; P48, estado 24)
+
+  @Post('instagram/import-all')
+  @HttpCode(200)
+  @Permissao('fotos.enviar')
+  @Auditar(ACAO_TRAZER_DO_INSTAGRAM, { recurso: RECURSO_DO_PEDIDO })
+  @ApiOperation({
+    summary: '"Trazer todos os que dá": os posts do Instagram da marca para Fotos',
+    description:
+      'Com as funções `fotos`, `videos` e `plano_conteudo` ligadas (409 `funcao-desligada`) e uma conta do Instagram conectada à marca (409 `sem-instagram`; com duas, 409 `duas-contas`): os posts que a aba "Do seu Instagram" mostra (os 50 mais novos) que dá para trazer (`bring.status` `pode`, e os que não vieram, `nao_veio`) entram na fila, num pedido só. O Liame traz cada um em segundo plano, um de cada vez: pede o post à Meta na hora (o endereço do arquivo vence), baixa só do endereço da Meta, com o teto de 10 MB conferido enquanto chega e o tipo pelos bytes, e guarda como a foto enviada (as mesmas conferências, a cópia em JPEG com até 2.048 px, a miniatura, o mesmo prazo e o mesmo expurgo). O carrossel entra item por item; o Reels com música do Instagram (a Meta não entrega o arquivo) e o vídeo ficam de fora, com o motivo; o mesmo arquivo que já está em Fotos não entra de novo, e o post que o Liame publicou com uma foto de Fotos já está lá. A foto trazida leva a origem (o post e a data) e o resultado daquele post como o primeiro uso (a regra dos 21 dias e o "foi bem / foi mal"). Devolve a aba de agora, com a situação de cada post e as contas (`bring`). Quem só vê Fotos recebe 403.',
+  })
+  @ApiOkResponse({ standardSchema: InstagramMediaResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  trazerTodosDoInstagram(@Auth() auth: AuthContext, @Body({ schema: BringInstagramMediaRequest }) body: BringInstagramMediaRequest): Promise<InstagramMediaResponse> {
+    return this.trazerDoInstagram.trazerTodos(auth, body.brand_id);
+  }
+
+  @Post('instagram/:mediaId/import')
+  @HttpCode(200)
+  @Permissao('fotos.enviar')
+  @Auditar(ACAO_TRAZER_DO_INSTAGRAM, { recurso: RECURSO_DO_PEDIDO })
+  @ApiOperation({
+    summary: '"Trazer para Fotos": um post do Instagram da marca',
+    description:
+      'As mesmas funções e a mesma conta de "Trazer todos os que dá" (409 `funcao-desligada`, `sem-instagram`, `duas-contas`). O post é um dos que a leitura de "Do seu Instagram" guardou (404 `publicacao-nao-encontrada`). Entra na fila na frente dos de "todos os que dá", e o Liame o traz em segundo plano, com as mesmas regras. Pedir de novo o que já está na fila devolve o mesmo; o que já está em Fotos (o trazido, o mesmo arquivo ou o post que o Liame publicou com uma foto de Fotos) responde 409 `ja-em-fotos`; o que não dá (o Reels com música do Instagram, o vídeo, o post em que nenhum item dá), 409 `nao-da-para-trazer`. O que não veio pode ser pedido de novo, e o post trazido cujas fotos foram apagadas de Fotos também. Devolve a aba de agora. Quem só vê Fotos recebe 403.',
+  })
+  @ApiOkResponse({ standardSchema: InstagramMediaResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  trazerDoInstagramUm(
+    @Auth() auth: AuthContext,
+    @Param('mediaId', { schema: InstagramMediaParam }) mediaId: string,
+    @Body({ schema: BringInstagramMediaRequest }) body: BringInstagramMediaRequest,
+  ): Promise<InstagramMediaResponse> {
+    return this.trazerDoInstagram.trazer(auth, body.brand_id, mediaId);
   }
 
   // ------------------------------------------------------------------ "A produzir" (PC3, parte 2; D-PC-39; P48, estado 25)
@@ -290,6 +338,24 @@ export class FotosController {
   @ApiServiceUnavailableResponse({ standardSchema: ProblemDetails })
   estaBoa(@Auth() auth: AuthContext, @Param('id', { schema: ResourceId }) id: string): Promise<BrandPhoto> {
     return this.fotos.estaBoa(auth, id);
+  }
+
+  // ------------------------------------------------------------------ os trechos do vídeo (PC3, parte 4; P48, estado `fotos-video`)
+
+  @Get(':id/segments')
+  @Permissao('fotos.ver')
+  @ApiOperation({
+    summary: 'Os trechos de um vídeo de Fotos, pela troca de cena e pelo som',
+    description:
+      'Cada vídeo de Fotos é lido uma vez em segundo plano pelo serviço de montagem do Liame (o ffmpeg, sem IA): os trechos marcados pela troca de cena (de 1 a 12 s; o longo se divide; até 100), o som de cada um (`forte`, `medio`, `baixo` ou `sem_som`, pela força em dBFS) e o movimento (a parte da imagem que muda a cada 0,2 s, de 0 a 100; "Mais movimento" a partir de 70), com a miniatura de um quadro do meio de cada trecho (assinada: vale até `urls_expire_at`, 5 minutos). `status`: `desligada` (as funções `fotos` ou `plano_conteudo` desligadas para a empresa: o resto vem vazio), `lendo` (na fila; a tela lê de novo), `pronto` ou `falhou` (com o motivo em `reason`). Só o vídeo que está em Fotos (a foto, e o que não existe, 404 `foto-nao-encontrada`). Sem o armazenamento configurado, 503 `fotos-indisponiveis`.',
+  })
+  @ApiOkResponse({ standardSchema: BrandVideoSegmentsResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiServiceUnavailableResponse({ standardSchema: ProblemDetails })
+  trechos(@Auth() auth: AuthContext, @Param('id', { schema: ResourceId }) id: string): Promise<BrandVideoSegmentsResponse> {
+    return this.fotos.trechos(auth, id);
   }
 
   @Delete(':id')

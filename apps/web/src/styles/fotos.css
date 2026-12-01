@@ -118,6 +118,22 @@
 .ig-tela img, .ig-tela .ig-sem-imagem { position: absolute; inset: 0; }
 .ig-tela img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .ig-legenda span { white-space: pre-line; overflow-wrap: anywhere; }
+/* Trazer para Fotos (PC3, parte 3; P48, estado 24): a ação de cada post debaixo do cartão (o botão, ou o selo com o motivo),
+   a nota das contas com "Trazer todos os que dá" e a faixa da fila. O selo e o botão quebram a linha (texto de dados, V154). */
+.ig-item { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: var(--sp-2); min-width: 0; }
+.ig-trazer { display: grid; justify-items: start; gap: 4px; min-width: 0; }
+.ig-trazer .btn { white-space: normal; max-width: 100%; text-align: left; }
+.ig-trazer .st { height: auto; min-height: 24px; max-width: 100%; white-space: normal; }
+.ig-trazer .st .ic { width: 13px; height: 13px; flex: none; }
+.ig-trazer-nota { font-size: var(--text-xs); line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
+.ig-trazer-cab { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-3); margin: 0 0 var(--sp-4); }
+.ig-trazer-cab .ig-contas { flex: 1 1 18rem; min-width: 0; margin: 0; }
+.ig-trazer-cab .btn { white-space: normal; max-width: 100%; text-align: left; }
+.ig-trazendo { margin-bottom: var(--sp-4); }
+.ig-trazendo .faixa-txt { overflow-wrap: anywhere; }
+.ig-trazendo-t { margin: 0; font-size: inherit; font-weight: 600; line-height: inherit; }
+.ig-trazendo-t:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.ft-origem a { overflow-wrap: anywhere; }
 
 /* ===== DMS Graph · editar a foto real (F4; protótipo aprovado em 22/11/2026) ===== */
 .dg-opcao { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) 0; border-top: 1px solid var(--border); min-width: 0; }
@@ -198,6 +214,23 @@
 .ft-bib-usos .p47-selo { flex: none; }
 /* A escolha do plano (PC3, parte 2; D-PC-37): a frase do P48 na faixa dos avisos, com o ícone de informação. */
 .ft-bib-faixa > p.ft-bib-plano .ic { color: var(--link); }
+
+/* ===== PC3, parte 4 · Os trechos do vídeo (P48, estado `fotos-video`): a linha do tempo, a lista e os selos ===== */
+.ft-trechos { container: fttrechos / inline-size; display: grid; gap: var(--sp-3); min-width: 0; }
+.ft-trechos h3 { margin: 0; }
+/* Cada trecho com a largura da duração; a cor diz o movimento (decorativa: a lista diz o mesmo em texto). */
+.ft-linha-tempo { display: grid; gap: 2px; height: 26px; min-width: 0; }
+.ft-linha-tempo i { min-width: 0; border-radius: 4px; background: color-mix(in srgb, var(--chart-foco) var(--m, 30%), var(--chart-grade)); }
+.ft-trechos-lista { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.ft-trecho { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-3); align-items: center; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); min-width: 0; }
+.ft-trecho > img, .ft-trecho-sem { display: block; width: 56px; height: 56px; border-radius: 6px; object-fit: cover; background: var(--bg-subtle); }
+.ft-trecho-txt { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.ft-trecho-txt b { font-weight: 600; }
+.ft-trecho-txt small { color: var(--text-muted); font-size: var(--text-xs); }
+@container fttrechos (max-width: 380px) {
+  .ft-trecho { grid-template-columns: 56px minmax(0, 1fr); }
+  .ft-trecho > .st { grid-column: 2; justify-self: start; }
+}
 
 /* ===== PC3, parte 2 · "A produzir" (P48, estado 25; D-PC-39): os pedidos do plano de conteúdo em Fotos ===== */
 .ft-produzir-card { container: ftprod / inline-size; }

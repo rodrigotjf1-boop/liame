@@ -66,8 +66,9 @@ export class QualidadeDasFotosService {
   ) {}
 
   /**
-   * Abre a vez das mídias de Fotos ainda sem a análise (e do vídeo sem capa que já tem), marca por marca, só nas marcas
-   * com a função `plano_conteudo` ligada. Em páginas, continuando de onde a anterior parou.
+   * Abre a vez das mídias de Fotos ainda sem a análise (e do vídeo sem capa que já tem; e a dos trechos do vídeo que ainda
+   * não tem, PC3 parte 4), marca por marca, só nas marcas com a função `plano_conteudo` ligada. Em páginas, continuando de
+   * onde a anterior parou.
    */
   async abrir(marcasPorPagina = MARCAS_POR_PAGINA, agora = new Date(), scope: JobScope = {}): Promise<number> {
     if (!this.database) return 0;
@@ -84,7 +85,7 @@ export class QualidadeDasFotosService {
               from liame.brand_photo f
               left join liame.brand_photo_analysis a on a.photo_id = f.id
              where f.status = 'pronta' and f.removed_at is null
-               and (a.photo_id is null or (a.status = 'sem_capa' and f.has_cover))
+               and (a.photo_id is null or (a.status = 'sem_capa' and f.has_cover) or (f.kind = 'video' and a.segments_status is null))
                ${cursor ? sql`and (f.tenant_id, f.brand_id) > (${cursor.tenant_id}::uuid, ${cursor.brand_id}::uuid)` : sql``}
                ${tenantFilter(scope, sql`f.tenant_id`)}
              order by f.tenant_id, f.brand_id
@@ -108,20 +109,31 @@ export class QualidadeDasFotosService {
   /** A vez das mídias da marca que já estavam na biblioteca: atrás das que acabam de entrar. */
   private async abrirDaMarca(tenantId: string, brandId: string, agora: Date): Promise<number> {
     const ref = sql`${agora.toISOString()}::timestamptz`;
+    // O vídeo ganha também a vez dos trechos (PC3, parte 4), atrás dos que acabam de entrar.
     const novas = await currentTx().execute(sql`
-      insert into liame.brand_photo_analysis (photo_id, tenant_id, brand_id, status, priority, next_at, created_at, updated_at)
-      select f.id, f.tenant_id, f.brand_id, 'na_fila', ${VEZ_DA_BIBLIOTECA}, ${ref}, ${ref}, ${ref}
+      insert into liame.brand_photo_analysis (photo_id, tenant_id, brand_id, status, priority, next_at, segments_status, segments_next_at, created_at, updated_at)
+      select f.id, f.tenant_id, f.brand_id, 'na_fila', ${VEZ_DA_BIBLIOTECA}, ${ref},
+             case when f.kind = 'video' then 'na_fila' end, case when f.kind = 'video' then ${ref} end, ${ref}, ${ref}
         from liame.brand_photo f
        where f.tenant_id = ${tenantId} and f.brand_id = ${brandId} and f.status = 'pronta' and f.removed_at is null
          and not exists (select 1 from liame.brand_photo_analysis a where a.photo_id = f.id)
       on conflict (photo_id) do nothing`);
+    // O vídeo analisado antes da parte 4 (sem a vez dos trechos): a vez abre atrás dos novos (a da qualidade, se ela ainda
+    // espera, fica como está). A hora da análise (`updated_at`) não muda: o "ainda conferindo" da PC3 lê por ela.
+    const semTrechos = await currentTx().execute(sql`
+      update liame.brand_photo_analysis a
+         set segments_status = 'na_fila', segments_next_at = ${ref}, segments_attempts = 0, segments_reason = null,
+             priority = case when a.status = 'na_fila' then a.priority else ${VEZ_DA_BIBLIOTECA} end
+        from liame.brand_photo f
+       where f.id = a.photo_id and a.tenant_id = ${tenantId} and a.brand_id = ${brandId} and a.segments_status is null
+         and f.kind = 'video' and f.status = 'pronta' and f.removed_at is null`);
     // O vídeo que esperava a capa e já tem: volta para a fila (o envio da capa já põe; esta volta pega o que escapou).
     const comCapa = await currentTx().execute(sql`
       update liame.brand_photo_analysis a set status = 'na_fila', priority = ${VEZ_DA_BIBLIOTECA}, next_at = ${ref}, reason = null, attempts = 0, updated_at = ${ref}
         from liame.brand_photo f
        where f.id = a.photo_id and a.tenant_id = ${tenantId} and a.brand_id = ${brandId} and a.status = 'sem_capa'
          and f.has_cover and f.status = 'pronta' and f.removed_at is null`);
-    return (novas.rowCount ?? 0) + (comCapa.rowCount ?? 0);
+    return (novas.rowCount ?? 0) + (comCapa.rowCount ?? 0) + (semTrechos.rowCount ?? 0);
   }
 
   /** Um lote curto: reserva as mídias devidas (a vez do envio primeiro; na mesma vez, a mais atrasada) e analisa cada uma, na ordem da fila. */

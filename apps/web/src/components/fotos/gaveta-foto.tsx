@@ -9,6 +9,7 @@ import { disparar } from '@/lib/disparar';
 import { BibliotecaDaFoto } from './biblioteca-da-foto';
 import { resumoDaEdicao } from './edicao';
 import { TelaDoVideo } from './tela-do-video';
+import { TrechosDoVideo } from './trechos-do-video';
 import { type CorteDoDetalhe, tempoTxt } from './video-montado/momentos';
 import {
   canaisDoVideo,
@@ -25,6 +26,7 @@ import {
   notaDoRecorte,
   quemEnviou,
 } from './textos';
+import { textoDaOrigem } from './trazer-textos';
 
 // Uma foto (P20, gaveta à direita): a foto inteira, as notas para o Instagram, o produto (os de Minha marca, ou "Sem
 // produto"), o que aparece nela (opcional), as medidas e quem enviou. Quem envia muda e apaga; quem só vê, vê.
@@ -62,6 +64,11 @@ type Props = {
     aoVerOutra: (id: string) => void;
     aoCorrigido: (foto: BrandPhoto, aviso: string, outrasMudaram: boolean) => void;
   } | null;
+  /**
+   * "Montar um vídeo com este" nos trechos do vídeo (PC3, parte 4; P48, estado `fotos-video`): abre "Montar um vídeo" no
+   * modelo Os melhores momentos, com este vídeo. Nulo quando não dá (quem só vê, a função desligada, o vídeo que não serve).
+   */
+  aoMontarComEste?: (() => void) | null;
 };
 
 export function GavetaFoto({
@@ -80,6 +87,7 @@ export function GavetaFoto({
   momentos = null,
   aoEditar = null,
   biblioteca = null,
+  aoMontarComEste = null,
 }: Props) {
   const ids = useId();
   const campo = useRef<HTMLSelectElement>(null);
@@ -127,6 +135,7 @@ export function GavetaFoto({
     setErro({ texto: mensagemDe(r.problema), produto: false });
   }
 
+  const origem = textoDaOrigem(foto, agora);
   const fatos: [string, string][] = [
     ...(podeMudar ? [] : ([['Produto', nome], ...(foto.description ? [['O que aparece', foto.description]] : [])] as [string, string][])),
     ...((video
@@ -137,7 +146,9 @@ export function GavetaFoto({
         ]
       : [
           ['Medidas', medidas(foto)],
-          ['Enviada', quemEnviou(foto, agora)],
+          // A foto trazida do Instagram (PC3, parte 3; D-PC-38; P48): a origem, e quem pediu para trazer.
+          ...(origem ? [['Origem', origem]] : []),
+          [origem ? 'Trazida' : 'Enviada', quemEnviou(foto, agora)],
         ]) as [string, string][]),
   ];
 
@@ -193,6 +204,10 @@ export function GavetaFoto({
               aoMudarLa={aoMudarLa}
             />
           )}
+          {/* Os trechos do vídeo (PC3, parte 4; P48, estado `fotos-video`), com a biblioteca por código ligada. A chave pelo
+              vídeo: a gaveta que passa para outro vídeo ("ver a outra") começa a parte do zero, sem os trechos nem o prazo
+              do anterior. */}
+          {video && biblioteca && <TrechosDoVideo key={`trechos-${foto.id}`} foto={foto} aoMontar={aoMontarComEste} aoMudarLa={aoMudarLa} />}
           {foto.edited && (
             <p className="ft-nota">
               <Icone nome="info" pequeno />
@@ -323,6 +338,14 @@ export function GavetaFoto({
               </div>
             ))}
           </dl>
+          {foto.origin?.permalink && (
+            <p className="ft-nota ft-origem" data-ft-origem={foto.origin.media_id}>
+              <Icone nome="instagram" pequeno />
+              <a href={foto.origin.permalink} target="_blank" rel="noopener noreferrer">
+                Ver o post de onde ela veio
+              </a>
+            </p>
+          )}
           {biblioteca && foto.quality && (
             <BibliotecaDaFoto
               parte="uso"

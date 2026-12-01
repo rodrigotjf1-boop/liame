@@ -147,7 +147,8 @@ export const BrandPhotoQuality = z.strictObject({
 export type BrandPhotoQuality = z.infer<typeof BrandPhotoQuality>;
 
 /**
- * Um uso da foto: `kind` é `post`, `carrossel`, `story`, `reels` ou `video_montado` (a lista pode crescer); os canais
+ * Um uso da foto: `kind` é `post`, `carrossel`, `story`, `reels`, `video_montado` ou, na foto trazida do Instagram (PC3,
+ * parte 3), `origem_post` e `origem_carrossel`, o post de onde ela veio (a lista pode crescer); os canais
  * (`instagram`, `facebook`; vazio no vídeo montado); `status` `saiu` ou `agendado`; e o resultado, que é o selo da
  * medida do plano de conteúdo (PC8: `acima`, `na_media`, `abaixo`, `sem_media`, `sem_numero`, `esperando`), ou nulo sem
  * medida (o post fora do plano não é medido).
@@ -162,8 +163,30 @@ export const BrandPhotoUse = z.strictObject({
   result_reason: Slug.nullable(),
   post_id: z.uuid().nullable(),
   montage_id: z.uuid().nullable(),
+  /**
+   * O endereço do post no Instagram, no uso que é a origem da foto trazida de lá (PC3, parte 3; D-PC-38: `kind`
+   * `origem_post` ou `origem_carrossel`, o post de onde a foto veio, que conta como o primeiro uso). Opcional: os outros
+   * usos e a resposta de antes de 30/11/2026 não trazem.
+   */
+  permalink: z.string().nullable().optional(),
 });
 export type BrandPhotoUse = z.infer<typeof BrandPhotoUse>;
+
+/**
+ * De onde veio a foto trazida do Instagram (PC3, parte 3; D-PC-38): o post (o id, o tipo `foto` ou `carrossel`, o
+ * endereço e a data), a posição dela no carrossel e quantos itens ele tem. Nulo na foto enviada.
+ */
+export const BrandPhotoOrigin = z.strictObject({
+  /** De onde: `instagram` (a lista pode crescer, V23). */
+  source: Slug,
+  media_id: z.string().min(1).max(40),
+  kind: Slug,
+  permalink: z.string().nullable(),
+  published_at: z.iso.datetime(),
+  position: z.int().min(1).max(20),
+  items: z.int().min(1).max(20).nullable(),
+});
+export type BrandPhotoOrigin = z.infer<typeof BrandPhotoOrigin>;
 
 /**
  * Onde e quando a foto saiu (com a função `plano_conteudo` ligada), o mais novo primeiro (até 12), e quantas vezes ao
@@ -272,6 +295,11 @@ export const BrandPhoto = z.strictObject({
   quality: BrandPhotoQuality.nullable().optional(),
   /** Onde e quando a foto saiu, o resultado, "foi bem / foi mal" e o descanso da R4 (PC3, parte 1). Nulo como o de cima. */
   usage: BrandPhotoUsage.nullable().optional(),
+  /**
+   * A foto trazida do Instagram (PC3, parte 3; D-PC-38): o post de onde ela veio. Nulo na foto enviada. Opcional: a
+   * resposta de antes de 30/11/2026 não traz.
+   */
+  origin: BrandPhotoOrigin.nullable().optional(),
 });
 export type BrandPhoto = z.infer<typeof BrandPhoto>;
 
@@ -305,6 +333,56 @@ export const UpdateBrandPhotoRequest = z
   })
   .refine((b) => b.product !== undefined || b.description !== undefined, { error: 'Mande o produto, o que aparece na foto, ou os dois.' });
 export type UpdateBrandPhotoRequest = z.infer<typeof UpdateBrandPhotoRequest>;
+
+// Os trechos do vídeo (plano de conteúdo, PC3, parte 4; `docs/plano-conteudo.md` §6.1 e §12.7; protótipo P48, estado
+// `fotos-video`): cada vídeo de Fotos é lido uma vez pelo serviço de montagem do Liame (o ffmpeg, sem IA) e vira trechos
+// marcados pela troca de cena, com o som e o movimento de cada um. Listas que crescem vão como texto (V23).
+
+/**
+ * As regras dos trechos que a tela e o servidor dividem: até 100 trechos por vídeo, de 1 a 12 s (o longo se divide; o
+ * teto pode deixar um trecho maior), e "Mais movimento" com o movimento a partir de 70 (de 100).
+ */
+export const BRAND_VIDEO_SEGMENTS = { max: 100, minMs: 1_000, maxMs: 12_000, motionStrong: 70 } as const;
+
+/**
+ * Um trecho do vídeo: a posição (de 1 a 100), o começo e o fim em milissegundos, como ele começa (`inicio`, `cena`: uma
+ * troca de cena, ou `tamanho`: a divisão do trecho longo) e a nota da mudança ali (de 0 a 100; nula no primeiro), o som
+ * (`forte`, `medio`, `baixo` ou `sem_som`) com a força em dBFS (nula sem a faixa de som), o movimento (a parte da imagem
+ * que muda a cada 0,2 s, de 0 a 100) e a miniatura (um quadro do meio do trecho, assinado: vale até `urls_expire_at`;
+ * nula quando o quadro não saiu).
+ */
+export const BrandVideoSegment = z.strictObject({
+  position: z.int().min(1).max(BRAND_VIDEO_SEGMENTS.max),
+  start_ms: z.int().min(0),
+  end_ms: z.int().min(1),
+  starts_by: Slug,
+  cut_score: z.number().min(0).max(100).nullable(),
+  sound: Slug,
+  loudness_db: z.number().min(-120).max(0).nullable(),
+  motion: z.int().min(0).max(100),
+  thumbnail_url: z.string().min(1).nullable(),
+});
+export type BrandVideoSegment = z.infer<typeof BrandVideoSegment>;
+
+/**
+ * Os trechos de um vídeo. `status`: `desligada` (a função `plano_conteudo` desligada: o resto vem vazio), `lendo` (na fila
+ * do serviço, ou esperando a vez de abrir), `pronto` ou `falhou` (com o motivo em `reason`: `nao_abre`, `sem_arquivo`,
+ * `nao_leu`, `nao_deu`; a lista pode crescer, V23). `has_audio`: se o vídeo tem a faixa de som (nulo antes de ler).
+ * `scene_cuts`: quantas trocas de cena viraram começo de trecho (zero: o vídeo é uma cena só). `took_ms`: o tempo da
+ * leitura no serviço.
+ */
+export const BrandVideoSegmentsResponse = z.strictObject({
+  photo_id: z.uuid(),
+  status: Slug,
+  reason: Slug.nullable(),
+  has_audio: z.boolean().nullable(),
+  scene_cuts: z.int().min(0).nullable(),
+  analyzed_at: z.iso.datetime().nullable(),
+  took_ms: z.int().min(0).nullable(),
+  urls_expire_at: z.iso.datetime().nullable(),
+  items: z.array(BrandVideoSegment),
+});
+export type BrandVideoSegmentsResponse = z.infer<typeof BrandVideoSegmentsResponse>;
 
 // "A produzir" (plano de conteúdo, PC3, parte 2; D-PC-39; protótipo P48, estado 25): as fotos e os vídeos que o plano de
 // conteúdo precisa e a biblioteca não tem. Cada pedido é um item do calendário aprovado com a "Foto a produzir" (D-PC-24)
@@ -398,8 +476,43 @@ export const InstagramMedia = z.strictObject({
   metrics: InstagramMediaMetrics,
   /** Quando os números foram lidos; nulo antes da primeira leitura deles. */
   metrics_read_at: z.iso.datetime().nullable(),
+  /**
+   * Trazer este post para Fotos (PC3, parte 3; D-PC-38), com as funções `fotos`, `videos` e `plano_conteudo` ligadas;
+   * nulo com elas desligadas. Opcional: a resposta de antes de 30/11/2026 não traz.
+   */
+  bring: z
+    .strictObject({
+      /**
+       * `pode` (dá para trazer), `na_fila` (trazendo), `em_fotos` (trazido: ao menos um item está em Fotos), `ja_esta` (o
+       * mesmo arquivo já estava em Fotos, ou o post saiu pelo próprio Liame com uma foto de Fotos), `nao_da` (com o motivo)
+       * ou `nao_veio` (a vez falhou; dá para pedir de novo). A lista pode crescer (V23).
+       */
+      status: Slug,
+      /**
+       * O motivo, em código: no `nao_da`, `musica` (o Reels com música do Instagram: a Meta não entrega o arquivo),
+       * `video` (o vídeo ainda não vem nesta parte), `pequena`, `grande`, `nao_abre`, `formato`, `grande_demais`,
+       * `sem_arquivo` e outros; no `nao_veio`, `sem_permissao`, `sem_conta`, `nao_achou`, `nao_respondeu` e outros; no
+       * `ja_esta`, `publicado_pelo_liame`. Nulo nos outros. A lista pode crescer (V23).
+       */
+      reason: Slug.nullable(),
+      /** Quantos itens o post tem (o carrossel), depois de o Liame ler o post; nulo antes. */
+      items: z.int().min(1).max(20).nullable(),
+      /** Quantas fotos deste post estão em Fotos. */
+      in_photos: z.int().min(0).max(20),
+      /** No `ja_esta`, a foto de Fotos que já é este post (para a tela dizer qual); nulo nos outros. */
+      same_as: z.strictObject({ id: z.uuid(), product: z.string().nullable(), description: z.string() }).nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 export type InstagramMedia = z.infer<typeof InstagramMedia>;
+
+/** O id de um post do Instagram no caminho da rota: só algarismos, até 40. */
+export const InstagramMediaParam = z.string().regex(/^[0-9]{1,40}$/, 'o id do post no Instagram tem só algarismos');
+
+/** Trazer do Instagram para Fotos (um post ou todos os que dá): a marca. */
+export const BringInstagramMediaRequest = z.strictObject({ brand_id: z.uuid() });
+export type BringInstagramMediaRequest = z.infer<typeof BringInstagramMediaRequest>;
 
 export const InstagramMediaResponse = z.strictObject({
   brand_id: z.uuid(),
@@ -417,5 +530,21 @@ export const InstagramMediaResponse = z.strictObject({
   read_at: z.iso.datetime().nullable(),
   /** As publicações, a que mais rendeu primeiro (pelas visualizações; sem o número, as mais novas depois). */
   items: z.array(InstagramMedia),
+  /**
+   * Trazer para Fotos (PC3, parte 3; D-PC-38): ligado (as funções `fotos`, `videos` e `plano_conteudo`), quem pede pode
+   * trazer (`fotos.enviar`) e as contas da aba, pela mesma régua de cada post: quantos "Trazer todos os que dá" leva
+   * (`available`: os que dá e os que não vieram), quantos estão na fila, quantos já estão em Fotos (os trazidos e os
+   * mesmos) e quantos não dá. Opcional: a resposta de antes de 30/11/2026 não traz.
+   */
+  bring: z
+    .strictObject({
+      enabled: z.boolean(),
+      can_bring: z.boolean(),
+      available: z.int().min(0),
+      in_queue: z.int().min(0),
+      already: z.int().min(0),
+      not_possible: z.int().min(0),
+    })
+    .optional(),
 });
 export type InstagramMediaResponse = z.infer<typeof InstagramMediaResponse>;

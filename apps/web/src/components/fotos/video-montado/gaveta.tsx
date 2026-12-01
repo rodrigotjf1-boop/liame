@@ -55,6 +55,11 @@ type Props = {
   hoje: { used: number; limit: number };
   /** O pedido aberto pelo cartão da fila em Fotos: a gaveta mostra o andamento dele; nulo, a gaveta de um pedido novo. */
   pedido: VideoMontageResponse | null;
+  /**
+   * O pedido novo que já começa com um modelo e as mídias escolhidas: "Montar um vídeo com este", nos trechos do vídeo em
+   * Fotos (PC3, parte 4; P48), abre nos Melhores momentos com aquele vídeo. Nulo, o começo de sempre.
+   */
+  inicio?: { modelo: VideoTemplate; midias: string[] } | null;
   reserva: RefObject<HTMLElement | null>;
   aoPedir: (m: VideoMontageResponse) => void;
   aoVerVideo: (photoId: string) => void;
@@ -68,8 +73,8 @@ export function GavetaMontarVideo(p: Props) {
   const titulo = useRef<HTMLHeadingElement>(null);
   const statusT = useRef<HTMLHeadingElement>(null);
   const { ref, fechar, devolverFoco } = useDialogo({ focoInicial: titulo, reserva: p.reserva });
-  const [modelo, setModelo] = useState<VideoTemplate>('destaque');
-  const [midias, setMidias] = useState<string[]>([]);
+  const [modelo, setModelo] = useState<VideoTemplate>(p.inicio?.modelo ?? 'destaque');
+  const [midias, setMidias] = useState<string[]>(p.inicio?.midias ?? []);
   const [formato, setFormato] = useState<VideoFormat>('9x16');
   const [dur, setDur] = useState<number>(10);
   const [cortes, setCortes] = useState<CorteNaTela[]>([]);

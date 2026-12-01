@@ -57,6 +57,7 @@ import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
 import { ImagensDoRaioXService } from './imagens-do-raio-x.service.js';
 import { EstiloDasMiniaturasRotina } from './estilo-das-miniaturas.service.js';
 import { QualidadeDasFotosService } from './qualidade-das-fotos.service.js';
+import { TrazerDoInstagramRotina } from './trazer-do-instagram.service.js';
 import { SugestoesDeRespostaLoop } from './sugestoes-de-resposta-loop.js';
 import { PedidosDosComentariosLoop } from './pedidos-dos-comentarios-loop.js';
 import { TiposDosComentariosLoop } from './tipos-dos-comentarios-loop.js';
@@ -134,6 +135,7 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
     private readonly imagensDoRaioX: ImagensDoRaioXService,
     private readonly estiloDasMiniaturas: EstiloDasMiniaturasRotina,
     private readonly qualidadeDasFotos: QualidadeDasFotosService,
+    private readonly trazerDoInstagram: TrazerDoInstagramRotina,
     private readonly assinaturas: AssinaturasLoop,
     private readonly avisosDeAtraso: AvisosDeAtrasoService,
     private readonly avisosDoApagamento: AvisosDoApagamentoService,
@@ -323,6 +325,12 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
       // função `plano_conteudo`; sem IA; só o armazenamento do próprio Liame.
       this.loop('qualidade-das-fotos-abrir', 200, 600_000, (n) => this.qualidadeDasFotos.abrir(n)),
       this.loop('qualidade-das-fotos', 10, 15_000, async (n) => (await this.qualidadeDasFotos.executarLote(n)).length),
+      // Trazer do Instagram para Fotos (PC3, parte 3; D-PC-38; migration 0183): a fila dos posts pedidos ("Trazer para Fotos"
+      // na frente de "Trazer todos os que dá") é olhada de 10 em 10 segundos (a pessoa vê "Trazendo"), em lotes de 3, um
+      // post de cada vez (o lote cheio emenda o seguinte); de 10 em 10 minutos, a medida de novo do post de origem que
+      // ainda contava. Só com as funções `fotos`, `videos` e `plano_conteudo`; sem IA; a Meta e o armazenamento do Liame.
+      this.loop('trazer-do-instagram', 3, 10_000, async (n) => (await this.trazerDoInstagram.executarLote(n)).length),
+      this.loop('trazer-do-instagram-medir', 20, 600_000, (n) => this.trazerDoInstagram.medirLote(n)),
       // Plano e cobrança (A7, W1): cada assinatura passa uma vez por dia, no começo do dia da empresa; a fila é olhada
       // de 5 em 5 minutos. Com a função `cobranca` desligada, a assinatura espera parada.
       this.loop('assinaturas', 20, 300_000, async (n) => (await this.assinaturas.executarLote(n)).length),

@@ -114,6 +114,7 @@ import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
 import { ImagensDoRaioXService } from './imagens-do-raio-x.service.js';
 import { EstiloDasMiniaturasRotina } from './estilo-das-miniaturas.service.js';
 import { QualidadeDasFotosService } from './qualidade-das-fotos.service.js';
+import { TrazerDoInstagramRotina } from './trazer-do-instagram.service.js';
 import { VigiaService } from './vigia.service.js';
 import { CambioService } from './cambio.service.js';
 import { EscritaDoCrmService } from './escrita-do-crm.service.js';
@@ -333,6 +334,10 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
     // impressão digital, a luz e a nitidez), as quase iguais e o grupo delas, sem guardar a imagem. Só com a função
     // `plano_conteudo`; sem IA; só o armazenamento do próprio Liame.
     QualidadeDasFotosService,
+    // Trazer do Instagram para Fotos (PC3, parte 3; D-PC-38; migration 0183): a fila dos posts que a pessoa pediu, um de cada
+    // vez (o post pedido à Meta na hora, a foto baixada só do endereço da Meta e guardada como a enviada) e o resultado do
+    // post de origem, o primeiro uso da foto. Só com as funções `fotos`, `videos` e `plano_conteudo`; sem IA.
+    TrazerDoInstagramRotina,
     // Plano e cobrança (A7, W1): a vida de cada assinatura pelo relógio (a fatura do período seguinte, os dias de atraso,
     // o fim do período, o pedido sem o primeiro pagamento). Só com a função `cobranca` ligada; nada é cobrado daqui.
     AssinaturasLoop,

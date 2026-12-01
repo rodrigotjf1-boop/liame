@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Campanhas do plano P50</title>
 <!--
-@prototipo Liame · Conteúdo · P50 · As campanhas que nascem do plano (PC9 do plano de conteúdo, partes 2 e 3) · versão 1 de 30/11/2026, PARA APROVAÇÃO DO DONO, com as decisões propostas D-PC-52 a D-PC-65 (a recomendada primeiro em cada uma)
+@prototipo Liame · Conteúdo · P50 · As campanhas que nascem do plano (PC9 do plano de conteúdo, partes 2 e 3) · versão 1 de 30/11/2026, APROVADA PELO DONO em 30/11/2026 ("aprovado com recomendados protótipo p50"), com as decisões D-PC-52 a D-PC-65 na recomendada (a primeira de cada uma)
 pedido: o plano de conteúdo (docs/plano-conteudo.md), aprovado em 28/11/2026. A §8 inteira ("As campanhas que nascem do
       plano"), a linha da PC9 na §13 e os blocos D e H da §9.2 pedem telas que nenhum protótipo aprovado cobre: a sugestão
       "Impulsionar o que foi bem", a campanha de produto, oferta ou evento junto do plano, a sugestão pelo cardápio e o
@@ -2025,9 +2025,9 @@ window.P50_APROVADAS = [
   ['D-RG-52', 'Alcance e seguidores sem pedido atribuído.'],
 ];
 function decisoesHtml() {
-  const lista = window.P50_DECISOES.map((d) => `<li class="p47-dec"><p class="p47-dec-cab"><code>${esc(d.id)}</code><b>${esc(d.titulo)}</b><span class="st st--aguardando">Para aprovação</span></p><ol class="p50-alts">${d.alts.map((a, i) => `<li${i === 0 ? ' class="rec"' : ''}>${i === 0 ? '<b>Recomendada:</b> ' : ''}${esc(a)}</li>`).join('')}</ol><p>Por quê: ${esc(d.porque)}</p></li>`).join('');
+  const lista = window.P50_DECISOES.map((d) => `<li class="p47-dec"><p class="p47-dec-cab"><code>${esc(d.id)}</code><b>${esc(d.titulo)}</b><span class="st st--concluido">Aprovada: a recomendada</span></p><ol class="p50-alts">${d.alts.map((a, i) => `<li${i === 0 ? ' class="rec"' : ''}>${i === 0 ? '<b>Recomendada:</b> ' : ''}${esc(a)}</li>`).join('')}</ol><p>Por quê: ${esc(d.porque)}</p></li>`).join('');
   const aprovadas = window.P50_APROVADAS.map(([id, t]) => `<li><code>${id}</code><span>${esc(t)}</span></li>`).join('');
-  return `<section class="card p47-proto p47-decisoes" aria-labelledby="p50-dec-t"><h2 id="p50-dec-t">Decisões deste protótipo (D-PC-52 a D-PC-65), para aprovação</h2><p class="lite-frase">Propostas em 30/11/2026. Cada uma traz as alternativas, a recomendada primeiro. A D-PC-50 e a D-PC-51 já são decisões do código da PC4 (as datas pelo Pulso).</p><ul class="p47-dec-lista">${lista}</ul></section>
+  return `<section class="card p47-proto p47-decisoes" aria-labelledby="p50-dec-t"><h2 id="p50-dec-t">Decisões deste protótipo (D-PC-52 a D-PC-65)</h2><p class="lite-frase">Propostas e aprovadas pelo dono em 30/11/2026, todas na recomendada (a primeira de cada uma); as alternativas ficam para o registro. A D-PC-50 e a D-PC-51 já são decisões do código da PC4 (as datas pelo Pulso).</p><ul class="p47-dec-lista">${lista}</ul></section>
   <section class="card p47-proto p47-decisoes" aria-labelledby="p50-dec-ap-t"><h2 id="p50-dec-ap-t">Já aprovadas que valem para esta tela</h2><p class="lite-frase">Do plano de conteúdo (seção 10), do P42 e do plano da região.</p><ul class="p47-aprovadas">${aprovadas}</ul></section>`;
 }
 

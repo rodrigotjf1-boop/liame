@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { currentTx } from '../context/request-context.js';
-import { fotosDeLadoNaEscolha, grupoDaFoto, postDoGrupo } from '../fotos/biblioteca.js';
+import { fotosDeLadoNaEscolha, grupoDaFoto, ultimoUsoDaR4 } from '../fotos/biblioteca.js';
 import type { FotoAProduzir, FotoDoAjuste, ItemDoAjuste, MedidaDoAjuste, Mix } from './ajuste.js';
 import type { Selo } from './medida.js';
 import type { ContextoDasRegras } from './regras.js';
@@ -149,13 +149,11 @@ export async function lerItensDoAjuste(plano: PlanoParaOAjuste): Promise<LidoPar
        limit 200`)
   ).rows.map((a) => ({ day: a.day, time: a.time, format: a.format === 'story' ? ('story' as const) : ('feed' as const) }));
   // O último uso como a R4 do calendário conta (PC3, parte 1; D-PC-37): a foto do post ou um item do carrossel, dela ou de
-  // uma quase igual do grupo; e o grupo, para a R4 dentro do plano.
+  // uma quase igual do grupo, e o post do Instagram de onde ela foi trazida (o primeiro uso, PC3, parte 3; D-PC-38), pela
+  // mesma consulta do Estrategista (`ultimoUsoDaR4`); e o grupo, para a R4 dentro do plano.
   const fotos = (
     await tx.execute<{ id: string; kind: string; product: string | null; ultimo: string | null; grupo: string | null }>(sql`
-      select f.id, f.kind, f.product, ${grupoDaFoto(sql`f.id`)} as grupo,
-             (select to_char(max(p.publish_at at time zone ${fuso}), 'YYYY-MM-DD') from liame.social_post p
-               where ${postDoGrupo(sql`p`, sql`f.id`)}
-                 and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ('aguardando', 'publicando', 'publicado'))) as ultimo
+      select f.id, f.kind, f.product, ${grupoDaFoto(sql`f.id`)} as grupo, ${ultimoUsoDaR4(sql`f.id`, fuso)} as ultimo
         from liame.brand_photo f
        where f.brand_id = ${plano.brandId} and f.status = 'pronta' and f.removed_at is null
        order by ultimo nulls first, f.created_at desc, f.id

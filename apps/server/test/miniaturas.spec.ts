@@ -32,6 +32,22 @@ describe('a miniatura do anúncio: o download', () => {
     await expect(baixarMiniatura(url, responde(new Uint8Array([1]), 'text/html'))).rejects.toThrow('não é uma imagem');
     await expect(baixarMiniatura(url, responde(new Uint8Array([1]), 'image/jpeg', { 'content-length': String(LIMITE_DA_MINIATURA + 1) }))).rejects.toThrow('maior que o esperado');
     await expect(baixarMiniatura(new URL('https://exemplo.com/a.jpg'), responde(new Uint8Array([1]), 'image/jpeg'))).rejects.toThrow('fora da plataforma');
+    await expect(baixarMiniatura(url, responde(new Uint8Array(0), 'image/jpeg'))).rejects.toThrow('vazia');
+    // Sem o content-length (o corpo em partes): o teto vale enquanto o corpo chega, e o resto não é lido.
+    let partesLidas = 0;
+    const emPartes = (async () => {
+      const parte = new Uint8Array(64 * 1024);
+      const corpo = new ReadableStream<Uint8Array>({
+        pull(c) {
+          partesLidas += 1;
+          if (partesLidas > 1000) c.close();
+          else c.enqueue(parte);
+        },
+      });
+      return new Response(corpo, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    }) as typeof fetch;
+    await expect(baixarMiniatura(url, emPartes)).rejects.toThrow('maior que o esperado');
+    expect(partesLidas * 64 * 1024).toBeLessThan(LIMITE_DA_MINIATURA + 3 * 64 * 1024);
     // A imagem do Google não baixa como se fosse da Meta, e a da Meta não baixa como se fosse do Google.
     const doGoogle = new URL('https://tpc.googlesyndication.com/simgad/71000000002');
     await expect(baixarMiniatura(doGoogle, responde(new Uint8Array([1]), 'image/jpeg'))).rejects.toThrow('fora da plataforma');
