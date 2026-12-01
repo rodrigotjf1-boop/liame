@@ -126,12 +126,18 @@ peerDependencyRules:
 # desenvolvimento o usam: o @nestjs/cli 12 (fixa a 10.2.6; importa `{ minimatch }`, que a 11 mantém) e o
 # @redocly/openapi-core 1.34 do gerador do SDK (fixa a 5.1.9; chama o pacote como função só ao baixar um arquivo por
 # endereço com cabeçalhos, o que o SDK, gerado do `docs/openapi.json` local, não faz). Quando os dois pedirem uma versão
-# corrigida, a linha sai.
+# corrigida, a linha sai. Em 01/12/2026 a linha subiu da 11.0.3 para a 11.0.9 (a última da linha 11, de 16/11/2026, com as
+# mesmas duas dependências): os avisos GHSA-cf2h-pxjq-68xw (alta), GHSA-c859-jr93-m5j4 e GHSA-hqmv-qgp3-jx75 (médias)
+# valem até a 11.0.7 e foram corrigidos na 11.0.8.
 # O mesmo para o zod (12/11/2026): o Remotion 4.0.539 (`@remotion/studio-protocol`, `@remotion/sdk` e outros) fixa o zod
 # em 4.5.4, com o aviso GHSA-mrhx-c7xc-m3w5 (alta), corrigido na 4.6.6, a versão do catálogo que o resto do projeto já usa
 # (mesma linha 4; a montagem de verdade passou na fumaça com ela). Quando o Remotion pedir uma versão corrigida, a linha
 # sai.
+# O mesmo para o ws (01/12/2026): o @remotion/renderer fixa o ws em 8.21.0 (até a 4.0.548, a mais nova), com o aviso
+# GHSA-37g9-w4hg-h9qr (alta), corrigido na 8.23.0. A 8.23.1 (27/11/2026) é a última da mesma linha 8, MIT e sem
+# dependências; é o único ws da árvore. Quando o Remotion pedir uma versão corrigida, a linha sai.
 overrides:
   multer: 2.5.0
-  minimatch: 11.0.3
+  minimatch: 11.0.9
+  ws: 8.23.1
   zod: 4.6.6
