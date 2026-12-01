@@ -111,6 +111,7 @@ import { PecasDaSemanaLoop } from './pecas-da-semana-loop.js';
 import { PecasDaSemanaService } from './pecas-da-semana.service.js';
 import { MedidasDoPlanoService } from './medidas-do-plano.service.js';
 import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
+import { SugestoesDeCampanhaRotina } from './sugestoes-de-campanha.service.js';
 import { ImagensDoRaioXService } from './imagens-do-raio-x.service.js';
 import { EstiloDasMiniaturasRotina } from './estilo-das-miniaturas.service.js';
 import { QualidadeDasFotosService } from './qualidade-das-fotos.service.js';
@@ -322,6 +323,10 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
     // às 9h no fuso da loja, que espera a aprovação de uma pessoa. Só com a função `plano_conteudo`; sem IA, sem a Meta.
     MedidasDoPlanoService,
     AjusteDoPlanoRotina,
+    // As sugestões de campanha do plano de conteúdo (PC9, parte 2; P50, D-PC-52 a D-PC-58 e D-PC-62; migration 0186): a
+    // régua do post que foi bem e o ranking do cardápio, por código, a cada 3 horas por marca, com as vagas (2 abertas e 3
+    // novas por semana). Só com a função `plano_conteudo`; sem IA, sem a Meta e sem gasto: nada vira campanha daqui.
+    SugestoesDeCampanhaRotina,
     // O raio-x das imagens (PC2, parte 1; D-PC-7; migration 0178): a leitura da miniatura de cada publicação do Instagram
     // da marca, por código no worker (as cores, a impressão digital, o texto na arte e o preço escrito), sem guardar a
     // imagem. Só com a função `plano_conteudo`; sem IA.

@@ -1,14 +1,15 @@
-import type {
-  CreateNewCampaignRequest,
-  NewCampaignAudienceQuery,
-  NewCampaignAudienceResponse,
-  NewCampaignDistrictSearchQuery,
-  NewCampaignDistrictSearchResponse,
-  NewCampaignDistrictsQuery,
-  NewCampaignDistrictsResponse,
-  NewCampaignOptionsQuery,
-  NewCampaignOptionsResponse,
-  NewCampaignResponse,
+import {
+  CampaignSuggestionWhy,
+  type CreateNewCampaignRequest,
+  type NewCampaignAudienceQuery,
+  type NewCampaignAudienceResponse,
+  type NewCampaignDistrictSearchQuery,
+  type NewCampaignDistrictSearchResponse,
+  type NewCampaignDistrictsQuery,
+  type NewCampaignDistrictsResponse,
+  type NewCampaignOptionsQuery,
+  type NewCampaignOptionsResponse,
+  type NewCampaignResponse,
 } from '@liame/contracts';
 import { uuidv7 } from '@liame/database';
 import { Injectable, Logger } from '@nestjs/common';
@@ -19,6 +20,8 @@ import { contaConectada } from '../connections/conectada.js';
 import { ErroConector } from '../connectors/cliente-http.js';
 import { emMenorUnidade } from '../connectors/meta/verba.js';
 import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
+import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
+import { contaDoInstagram, encherVagas, fusoDaMarca, lerRegua, travarAVez } from '../conteudo/sugestoes-leitura.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
 import { PolicyService } from '../policy/policy.service.js';
@@ -41,6 +44,7 @@ import {
   levaAoCardapio,
   OBJETIVOS_DO_TOPO,
   type ObjetivoDaCampanhaNova,
+  OrigemDaCampanha,
   PALAVRAS_DO_POST,
   PARTE_DO_TOPO_NO_MES,
   PUBLICO_MINIMO_NO_RAIO,
@@ -164,6 +168,24 @@ function hojeNoFuso(agora: Date, fuso: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: fuso, year: 'numeric', month: '2-digit', day: '2-digit' }).format(agora);
 }
 
+/**
+ * O teto do mês da empresa e o que já está reservado por dia para alcance e seguidores (as campanhas pedidas, criando
+ * ou ativas, menos `excluir`), com os dias que faltam no mês. Nulo sem o teto do mês. Na transação de quem chama (o
+ * pedido da campanha nova e a proposta das sugestões do plano, PC9, parte 2, usam a mesma conta).
+ */
+export async function topoDoMesDaEmpresa(tenantId: string, fuso: string, agora: Date, excluir: string | null): Promise<{ tetoDoMes: number; reservadoPorDia: number; dias: number } | null> {
+  const tx = currentTx();
+  const teto = (await tx.execute<{ limit_micros: string }>(sql`select limit_micros::text from liame.budget_policy where tenant_id = ${tenantId} and brand_id is null`)).rows[0];
+  if (!teto) return null;
+  const reservado = (
+    await tx.execute<{ soma: string }>(sql`
+      select coalesce(sum(daily_budget_micros), 0)::text as soma from liame.ad_campaign_new
+       where tenant_id = ${tenantId} and objective in ('alcance', 'seguidores') and (status in ('pedida', 'criando') or (status = 'criada' and active))
+         ${excluir ? sql`and id <> ${excluir}` : sql``}`)
+  ).rows[0]!;
+  return { tetoDoMes: Number(teto.limit_micros), reservadoPorDia: Number(reservado.soma), dias: diasQueFaltamNoMes(hojeNoFuso(agora, fuso)) };
+}
+
 type LinhaDaCampanhaNova = {
   id: string;
   brand_id: string;
@@ -176,6 +198,14 @@ type LinhaDaCampanhaNova = {
   reels_permalink: string | null;
   reels_thumbnail_url: string | null;
   reels_published_at: Date | null;
+  /** Os números do post agora (a origem da sugestão compara com o número congelado, D-PC-65). */
+  reels_reach?: string | number | null;
+  reels_shares?: string | number | null;
+  reels_saved?: string | number | null;
+  reels_metrics_read_at?: Date | string | null;
+  /** A origem da sugestão do plano (PC9, parte 2) e o nome de quem usou. */
+  origin?: unknown;
+  origin_used_by_name?: string | null;
   unit_id: string;
   name: string;
   objective: ObjetivoDaCampanhaNova;
@@ -231,6 +261,32 @@ function resposta(l: LinhaDaCampanhaNova): NewCampaignResponse {
     pending_action_id: l.pending_action_id,
     meta: { account_id: l.meta_account_id, campaign_id: l.meta_campaign_id, adset_id: l.meta_adset_id, video_id: l.meta_video_id, creative_id: l.meta_creative_id, ad_id: l.meta_ad_id },
     created_at: new Date(l.created_at).toISOString(),
+    origin: origemDaResposta(l),
+  };
+}
+
+/**
+ * A origem da sugestão do plano na resposta (PC9, parte 2; D-PC-65): o porquê congelado no pedido e, ao lado, o número de
+ * agora (os envios e os salvos por mil alcançados do post, pela leitura de agora), quando o post ainda está na leitura.
+ */
+function origemDaResposta(l: LinhaDaCampanhaNova): NewCampaignResponse['origin'] {
+  if (!l.origin) return null;
+  const o = OrigemDaCampanha.safeParse(l.origin);
+  if (!o.success) return null;
+  const alcance = l.reels_reach === null || l.reels_reach === undefined ? null : Number(l.reels_reach);
+  const agora = l.reels_metrics_read_at && alcance !== null && alcance > 0 ? Math.round(((Number(l.reels_shares ?? 0) + Number(l.reels_saved ?? 0)) * 10_000) / alcance) / 10 : null;
+  return {
+    suggestion_id: o.data.suggestion_id,
+    suggestion_kind: o.data.suggestion_kind,
+    reason: o.data.reason,
+    why: o.data.why,
+    source: o.data.source,
+    value: o.data.value,
+    read_at: o.data.read_at,
+    used_by: l.origin_used_by_name ?? null,
+    used_at: o.data.used_at,
+    current_value: agora,
+    current_read_at: agora !== null && l.reels_metrics_read_at ? new Date(l.reels_metrics_read_at).toISOString() : null,
   };
 }
 
@@ -334,6 +390,9 @@ export class CampanhasNovasService {
         );
       }
     }
+    // A sugestão do plano de onde o pedido saiu ("Usar a sugestão", PC9, parte 2): a aberta, do mesmo post, conferida de
+    // novo agora (D-PC-57); a origem e o porquê vão congelados no pedido e na campanha (D-PC-65).
+    const origem = body.suggestion_id ? await this.sugestaoDoPedido(quem, body.brand_id, body.suggestion_id, post, agora) : null;
     if (emMenorUnidade(body.daily_budget_micros, contaDeAnuncios.currency) === null) {
       throw recusa('verba-invalida', 'Verba inválida', 'A verba diária não pode ter fração de centavo.', 'daily_budget_micros');
     }
@@ -428,14 +487,24 @@ export class CampanhasNovasService {
     const id = uuidv7();
     const nova = await tx.execute(sql`
       insert into liame.ad_campaign_new (id, tenant_id, brand_id, ad_account_id, page_account_id, piece_id, piece_version, media_id, instagram_media_id, instagram_media_kind, unit_id,
-                                         name, objective, radius_km, districts, daily_budget_micros, end_date, link, audience_lower, audience_upper, created_by)
+                                         name, objective, radius_km, districts, daily_budget_micros, end_date, link, audience_lower, audience_upper, created_by,
+                                         suggestion_id, origin)
       values (${id}, ${quem.tenantId}, ${body.brand_id}, ${contaDeAnuncios.id}, ${paginas[0]!.id}, ${body.piece_id ?? null}, ${versaoDaPeca}, ${body.media_id ?? null}, ${post}, ${tipoDoPost}, ${body.unit_id},
-              ${body.name}, ${body.objective}, ${body.radius_km ?? null}, ${bairros ? JSON.stringify(bairros) : null}::jsonb, ${body.daily_budget_micros}, ${body.end_date ?? null}, ${link}, ${publico?.de ?? null}, ${publico?.ate ?? null}, ${quem.userId})
+              ${body.name}, ${body.objective}, ${body.radius_km ?? null}, ${bairros ? JSON.stringify(bairros) : null}::jsonb, ${body.daily_budget_micros}, ${body.end_date ?? null}, ${link}, ${publico?.de ?? null}, ${publico?.ate ?? null}, ${quem.userId},
+              ${origem?.suggestion_id ?? null}, ${origem ? JSON.stringify(origem) : null}::jsonb)
       on conflict do nothing
       returning id`);
     if (!nova.rows[0]) {
       const com = tipoDoPost === null ? 'esta peça' : PALAVRAS_DO_POST[tipoDoPost].este;
       throw conflito('ja-pedida', `Já existe um pedido com ${com}`, `Já existe um pedido de campanha com ${com} esperando aprovação. Decida esse antes de pedir outro.`);
+    }
+    // A sugestão usada sai das abertas, e a vaga chama a próxima da fila (D-PC-53), na mesma transação do pedido.
+    if (origem) {
+      await tx.execute(sql`
+        update liame.content_campaign_suggestion
+           set status = 'usada', decided_by = ${quem.userId}, decided_at = ${agora.toISOString()}::timestamptz, updated_at = ${agora.toISOString()}::timestamptz
+         where id = ${origem.suggestion_id} and status = 'aberta'`);
+      await encherVagas(body.brand_id, await fusoDaMarca(body.brand_id), agora);
     }
     const pedido = await this.actions.pedirPelaRota(auth, {
       tool: 'campanha_criar',
@@ -464,6 +533,7 @@ export class CampanhasNovasService {
         end_date: body.end_date ?? null,
         audience: publico ? { lower: publico.de, upper: publico.ate } : null,
         action_id: pedido,
+        ...(origem ? { suggestion_id: origem.suggestion_id } : {}),
       },
     });
     return this.obter(auth, id);
@@ -877,17 +947,8 @@ export class CampanhasNovasService {
    * O teto do mês da empresa e o que já está reservado por dia para alcance e seguidores (as campanhas pedidas, criando
    * ou ativas, menos `excluir`), com os dias que faltam no mês. Nulo sem o teto do mês.
    */
-  private async topoDoMes(tenantId: string, fuso: string, agora: Date, excluir: string | null): Promise<{ tetoDoMes: number; reservadoPorDia: number; dias: number } | null> {
-    const tx = currentTx();
-    const teto = (await tx.execute<{ limit_micros: string }>(sql`select limit_micros::text from liame.budget_policy where tenant_id = ${tenantId} and brand_id is null`)).rows[0];
-    if (!teto) return null;
-    const reservado = (
-      await tx.execute<{ soma: string }>(sql`
-        select coalesce(sum(daily_budget_micros), 0)::text as soma from liame.ad_campaign_new
-         where tenant_id = ${tenantId} and objective in ('alcance', 'seguidores') and (status in ('pedida', 'criando') or (status = 'criada' and active))
-           ${excluir ? sql`and id <> ${excluir}` : sql``}`)
-    ).rows[0]!;
-    return { tetoDoMes: Number(teto.limit_micros), reservadoPorDia: Number(reservado.soma), dias: diasQueFaltamNoMes(hojeNoFuso(agora, fuso)) };
+  private topoDoMes(tenantId: string, fuso: string, agora: Date, excluir: string | null): Promise<{ tetoDoMes: number; reservadoPorDia: number; dias: number } | null> {
+    return topoDoMesDaEmpresa(tenantId, fuso, agora, excluir);
   }
 
   private textoDoTopo(c: { teto: number; usado: number; maximo: number }): string {
@@ -903,6 +964,8 @@ export class CampanhasNovasService {
     const r = await currentTx().execute<LinhaDaCampanhaNova>(sql`
       select c.id, c.brand_id, c.piece_id, c.piece_version, c.media_id, c.instagram_media_id, c.instagram_media_kind,
              im.caption as reels_caption, im.permalink as reels_permalink, im.thumbnail_url as reels_thumbnail_url, im.published_at as reels_published_at,
+             im.reach as reels_reach, im.shares as reels_shares, im.saved as reels_saved, im.metrics_read_at as reels_metrics_read_at,
+             c.origin, (select u.name from liame.app_user u where u.id = (c.origin->>'used_by')::uuid) as origin_used_by_name,
              c.unit_id, c.name, c.objective, c.radius_km::text, c.districts, c.daily_budget_micros::text,
              c.end_date::text as end_date, c.link, c.audience_lower::text, c.audience_upper::text,
              case when c.status in ('pedida', 'criando') and r.status in ${ENCERRADOS}
@@ -921,12 +984,67 @@ export class CampanhasNovasService {
         -- O post (o Reels, D-A4-46; a foto e o carrossel, PC9) como a leitura do Instagram da marca guardou; o mais novo,
         -- se a marca tiver lido por duas contas.
         left join lateral (
-          select x.caption, x.permalink, x.thumbnail_url, x.published_at from liame.instagram_media x
+          select x.caption, x.permalink, x.thumbnail_url, x.published_at, x.reach, x.shares, x.saved, x.metrics_read_at from liame.instagram_media x
            where c.instagram_media_id is not null and x.tenant_id = c.tenant_id and x.brand_id = c.brand_id and x.media_id = c.instagram_media_id
            order by x.read_at desc limit 1) im on true
        where c.id = ${id} and c.tenant_id = ${quem.tenantId}`);
     const l = r.rows[0];
     if (!l) throw new AppProblem(404, 'nao-encontrado', 'Não encontramos', 'Esta campanha nova não está aqui.');
     return resposta(l);
+  }
+
+  /**
+   * A sugestão do plano que vai virar o pedido (PC9, parte 2; D-PC-57 e D-PC-65), com a vez da marca travada (a rotina e
+   * as pessoas não mexem nas vagas ao mesmo tempo): a aberta, do mesmo post; o Liame confere de novo o post pela leitura de
+   * agora (a janela de 7 dias e a régua); a origem e o porquê saem como a pessoa viu na sugestão, para ficarem congelados
+   * no pedido e na campanha.
+   */
+  private async sugestaoDoPedido(quem: Quem, brandId: string, sugestao: string, post: string | null, agora: Date): Promise<OrigemDaCampanha> {
+    if (post === null) {
+      throw recusa('sugestao-de-outro-post', 'A sugestão é de um post', 'A sugestão do plano vira campanha a partir do post dela: mande o post do Instagram da sugestão.', 'suggestion_id');
+    }
+    // As sugestões são do plano de conteúdo: com a função dele desligada, a sugestão não vira pedido.
+    if (!(await this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId })))) {
+      throw conflito('funcao-desligada', 'Função desligada', 'As sugestões de campanha não estão ligadas para esta empresa.');
+    }
+    await travarAVez(quem.tenantId, brandId, agora);
+    const s = (
+      await currentTx().execute<{ status: string; kind: string; reason: string; instagram_media_id: string | null; expires_at: Date | string | null; why: unknown }>(sql`
+        select status, kind, reason, instagram_media_id, expires_at, why from liame.content_campaign_suggestion
+         where id = ${sugestao} and brand_id = ${brandId}
+           for update`)
+    ).rows[0];
+    if (!s) throw recusa('sugestao-nao-encontrada', 'Sugestão não encontrada', 'A sugestão não é desta marca.', 'suggestion_id');
+    if (s.kind !== 'post' || s.instagram_media_id !== post) {
+      throw recusa('sugestao-de-outro-post', 'A sugestão é de outro post', 'O post do pedido não é o post da sugestão: abra a campanha pela própria sugestão.', 'suggestion_id');
+    }
+    if (s.status !== 'aberta') {
+      throw conflito('sugestao-fechada', 'A sugestão já saiu', 'Esta sugestão não está mais aberta: ela foi usada, dispensada ou venceu. Veja as sugestões de agora no Calendário de conteúdo.');
+    }
+    if (s.expires_at !== null && new Date(s.expires_at).getTime() <= agora.getTime()) {
+      throw conflito('sugestao-vencida', 'A sugestão venceu', 'O post passou dos 7 dias depois de publicado: a sugestão dele venceu.');
+    }
+    // D-PC-57: antes de abrir a campanha nova, o Liame confere o post de novo, com a leitura de agora.
+    const conta = await contaDoInstagram(brandId);
+    const lido = conta ? await lerRegua(quem.tenantId, brandId, conta, agora) : null;
+    if (!lido?.regua.candidatos.some((c) => c.id === post)) {
+      throw conflito(
+        'sugestao-nao-passa',
+        'O post não passa mais na régua',
+        'O Liame conferiu o post de novo, com a leitura de agora: ele não está mais entre os 20% melhores dos últimos 50 posts lidos nem trouxe 3 pedidos, ou ganhou uma campanha. A sugestão sai na próxima conferência.',
+      );
+    }
+    const why = CampaignSuggestionWhy.safeParse(s.why);
+    return {
+      suggestion_id: sugestao,
+      suggestion_kind: s.kind,
+      reason: s.reason,
+      why: why.success ? why.data.text : '',
+      source: why.success ? why.data.source : '',
+      value: why.success ? why.data.value : null,
+      read_at: why.success ? why.data.read_at : null,
+      used_by: quem.userId,
+      used_at: agora.toISOString(),
+    };
   }
 }

@@ -233,6 +233,12 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   // O ajuste da semana do plano de conteúdo (PC8, parte 1; migration 0177; D-PC-28): as mudanças propostas pelo código
   // (com as frases e os números que ele escreve), os hashes e quem aprovou ou recusou, ligado ao ajuste.
   content_plan_adjustment: { class: 'PERSONAL', retention: 'com o plano (quem decidiu fica ligado ao ajuste)' },
+  // As sugestões de campanha do plano de conteúdo (PC9, parte 2; migration 0186; D-PC-52 a D-PC-58 e D-PC-62): o post do
+  // Instagram ou o produto do cardápio, o porquê com os números e a data da leitura (só números, datas e códigos), a
+  // situação e a semana em que abriu; quem dispensou ou usou fica ligado à sugestão. Nenhum texto de cliente.
+  content_campaign_suggestion: { class: 'PERSONAL', retention: 'com a marca (quem dispensou ou usou fica ligado à sugestão)' },
+  // A vez de cada marca na rotina das sugestões (migration 0186): a próxima volta, as falhas seguidas e a última conferência.
+  content_campaign_suggestion_turn: { class: 'INTERNAL', retention: 'com a marca' },
   // O pedido de mensagem (A5, Y5): o retrato do que o Liame montou no RegemCast antes de pedir a aprovação (o texto do
   // modelo, escrito pela loja; o nome e a regra do público; contagens; a janela; a regra do cupom) e quem propôs.
   // Nenhum telefone, nome de contato ou conteúdo de conversa: os contatos ficam no RegemCast.

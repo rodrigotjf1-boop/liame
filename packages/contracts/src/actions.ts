@@ -485,6 +485,11 @@ export const ActionResponse = z.strictObject({
   post: ActionPost.nullable().optional(),
   /** O comentário do pedido de responder, apagar a resposta, ocultar ou mostrar (A6, Z11); nulo nos outros pedidos. */
   comment: ActionComment.nullable().optional(),
+  /**
+   * A campanha nova deste pedido nasceu de uma sugestão do plano de conteúdo (PC9, parte 2; D-PC-65): a lista mostra
+   * "Sugerida pelo plano"; a origem e o porquê ficam em `GET /v1/new-campaigns/{id}`. Ausente nos outros pedidos.
+   */
+  from_plan_suggestion: z.boolean().optional(),
 });
 export type ActionResponse = z.infer<typeof ActionResponse>;
 

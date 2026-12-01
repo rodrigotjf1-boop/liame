@@ -88,8 +88,33 @@ export const EstadoDaCampanhaNova = z.object({
   situacao: SituacaoDaCampanhaNova,
   /** Ativada pelo Liame (A4, X5, parte 3): a campanha, o conjunto e o anúncio rodando na Meta. */
   ativa: z.boolean(),
+  /**
+   * A campanha nasceu de uma sugestão do plano de conteúdo (PC9, parte 2; D-PC-65): a sugestão, o tipo, o porquê em código e
+   * em palavras e a hora da leitura, como estavam no pedido. Ausente no pedido de sempre: a chave só entra com a origem, e o
+   * estado (e o hash) dos pedidos de antes não muda.
+   */
+  origem: z
+    .object({ sugestao: z.string().regex(UUID), tipo: z.string().min(1).max(60), motivo: z.string().min(1).max(60), porque: z.string().max(4000), lido_em: z.string().nullable() })
+    .optional(),
 });
 export type EstadoDaCampanhaNova = z.infer<typeof EstadoDaCampanhaNova>;
+
+/**
+ * A origem da campanha que nasceu de uma sugestão do plano (PC9, parte 2; D-PC-65), como a coluna `origin` guarda: a
+ * sugestão, o tipo e o porquê dela (a frase, a fonte, o número e a hora da leitura), quem usou e quando. Congelada no pedido.
+ */
+export const OrigemDaCampanha = z.object({
+  suggestion_id: z.string().regex(UUID),
+  suggestion_kind: z.string().min(1).max(60),
+  reason: z.string().min(1).max(60),
+  why: z.string().max(4000),
+  source: z.string().max(1000),
+  value: z.number().nullable(),
+  read_at: z.string().nullable(),
+  used_by: z.string().regex(UUID).nullable(),
+  used_at: z.string(),
+});
+export type OrigemDaCampanha = z.infer<typeof OrigemDaCampanha>;
 
 export type PlanoDaCampanhaNova = { ok: true; desejado: EstadoDaCampanhaNova } | { ok: false; motivo: string };
 

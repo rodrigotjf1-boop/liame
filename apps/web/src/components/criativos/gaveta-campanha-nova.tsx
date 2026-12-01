@@ -49,9 +49,27 @@ import {
 /** De onde a campanha sai: a peça com as fotos e os vídeos de Fotos (nulo quando Fotos não abriu), ou o post do Instagram. */
 export type OrigemDaCampanha = { tipo: 'peca'; peca: AdPieceResponse; midias: BrandPhoto[] | null } | { tipo: 'instagram'; post: InstagramMedia };
 
+/**
+ * A sugestão do plano de onde a campanha sai ("Usar a sugestão", PC9, parte 2; P50): os campos que a gaveta abre
+ * preenchidos (o objetivo, a loja, o raio, a verba e o fim da proposta) e a sugestão, que vai no pedido (`suggestion_id`)
+ * para a origem e o porquê ficarem congelados nele (D-PC-65). A pessoa muda o que quiser antes de pedir.
+ */
+export type SugestaoNaGaveta = {
+  id: string;
+  /** "Impulsionar o que foi bem". */
+  rotulo: string;
+  objetivo: NewCampaignObjective;
+  lojaId: string | null;
+  raio: number;
+  verbaMicros: number;
+  fim: string;
+};
+
 interface Props {
   brandId: string;
   origem: OrigemDaCampanha;
+  /** A sugestão do plano, quando a gaveta abre por "Usar a sugestão". */
+  sugestao?: SugestaoNaGaveta | null;
   opcoes: NewCampaignOptionsResponse;
   /** Hoje no fuso da empresa (`AAAA-MM-DD`): o fim precisa ser depois. */
   hoje: string;
@@ -61,7 +79,7 @@ interface Props {
   aoCriado: (c: NewCampaignResponse) => void;
 }
 
-export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoFechar, aoCriado }: Props) {
+export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, hoje, reserva, aoFechar, aoCriado }: Props) {
   const ids = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
   const aviso = useRef<HTMLDivElement>(null);
@@ -74,19 +92,21 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
   // O vídeo sem capa aparece, marcado: escolhido, a conferência diz por que não serve.
   const prontas = midias ?? [];
   const lojas = opcoes.units;
-  const lojaInicial = lojas.find((u) => u.has_address && u.menu_available) ?? lojas.find((u) => u.has_address) ?? lojas[0] ?? null;
+  const lojaDaSugestao = sugestao?.lojaId ? (lojas.find((u) => u.id === sugestao.lojaId) ?? null) : null;
+  const lojaInicial = lojaDaSugestao ?? lojas.find((u) => u.has_address && u.menu_available) ?? lojas.find((u) => u.has_address) ?? lojas[0] ?? null;
   const [campos, setCampos] = useState<CamposDaCampanha>({
     midia: null,
     loja: lojaInicial?.id ?? null,
     nome: post
       ? nomeDaCampanhaDoPost(post.kind, post.published_at, hoje)
       : `${peca!.current.title} · ${new Intl.DateTimeFormat('pt-BR', { month: 'long' }).format(new Date(`${hoje}T12:00:00`))}`.slice(0, 80),
-    objetivo: lojaInicial && !lojaInicial.menu_available ? 'whatsapp' : 'cardapio',
-    raio: 5,
+    // A sugestão do plano abre com a proposta dela (D-PC-55 e D-PC-56); sem ela, os padrões da gaveta.
+    objetivo: sugestao ? sugestao.objetivo : lojaInicial && !lojaInicial.menu_available ? 'whatsapp' : 'cardapio',
+    raio: sugestao ? sugestao.raio : 5,
     quem: 'raio',
     bairros: [],
-    verba: '30,00',
-    fim: '',
+    verba: sugestao ? (sugestao.verbaMicros / 1_000_000).toFixed(2).replace('.', ',') : '30,00',
+    fim: sugestao ? sugestao.fim : '',
   });
   const [tipo, setTipo] = useState<'foto' | 'video'>('foto');
   const [aba, setAba] = useState<'instagram' | 'facebook'>('instagram');
@@ -185,6 +205,7 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
           ...(campos.quem === 'bairros' ? { districts: campos.bairros } : { radius_km: campos.raio }),
           daily_budget_micros: Number(microsDeReais(campos.verba)),
           ...(campos.fim ? { end_date: campos.fim } : {}),
+          ...(sugestao ? { suggestion_id: sugestao.id } : {}),
         },
       }),
     );
@@ -297,7 +318,15 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
                 <span>{erroGeral}</span>
               </p>
             )}
-            {post && doPost && (
+            {post && doPost && sugestao && (
+              <p className="cn-origem" data-cn-sugestao>
+                <Icone nome="calendar" pequeno />
+                <span>
+                  <b>Sugerida pelo plano · {sugestao.rotulo}.</b> Aberta em Agenda › Calendário de conteúdo, pela sugestão. A origem e o porquê vão junto no pedido de Aprovações; você muda o que quiser antes de pedir.
+                </span>
+              </p>
+            )}
+            {post && doPost && !sugestao && (
               <p className="cn-origem">
                 <Icone nome="camera" pequeno />
                 <span>

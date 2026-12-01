@@ -629,6 +629,23 @@ export class BudgetService {
   }
 
   /**
+   * O que sobra do mês da empresa, como a tela Verba do mês mostra (o teto, menos a previsão no ritmo, menos o que pesa
+   * hoje), e os dias que faltam: para a proposta das sugestões de campanha (PC9, parte 2; D-PC-55). Sem teto, nulos. Na
+   * transação de quem chama; só leitura.
+   */
+  async sobraDoMes(tx: Tx, tenantId: string, agora: Date): Promise<{ teto: number | null; sobra: number | null; diasQueFaltam: number; periodo: string }> {
+    const fuso = await fusoDaEmpresa(tx, tenantId);
+    const env = (await tx.execute<{ limit_micros: string }>(sql`select limit_micros::text as limit_micros from liame.budget_policy where tenant_id = ${tenantId} and brand_id is null`)).rows[0];
+    const conta = await this.contaDoMes(tx, { tenantId, brandId: null, fuso, agora, teto: env ? BigInt(env.limit_micros) : null, exceto: null });
+    return {
+      teto: conta.teto === null ? null : Number(conta.teto),
+      sobra: conta.sobra === null ? null : Number(conta.sobra),
+      diasQueFaltam: conta.mes.diasQueFaltam,
+      periodo: conta.mes.periodo,
+    };
+  }
+
+  /**
    * A conta do mês no escopo de um envelope: a empresa inteira (`brandId` nulo) ou uma marca. Lê as contas de anúncio
    * conectadas, o gasto de cada dia e os aumentos e retomadas que ainda pesam (`exceto`: o próprio pedido, que entra
    * à parte na conferência). `provider`: só as contas e os pedidos de uma plataforma (a conta da parte dela, D-A4-37).

@@ -12,6 +12,7 @@ import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import { quandoComHora } from '@/lib/formato';
 import { DialogoPlanejar } from './dialogo-planejar';
+import { CartaoSugestoes } from './sugestoes-de-campanha';
 import { type EstadoDoCartao, estadoDoCartao, fraseDoProposto, linhaDoUltimo, nomeDoObjetivo, periodoEmPalavras } from './textos';
 
 // O cartão do plano de conteúdo na Agenda (P47, estados 4, 10, 11, 12 e 17; D-PC-1, D-PC-19 e D-PC-20): sem plano, o
@@ -69,6 +70,23 @@ export function CartaoDoPlano({ brandId, hoje, podeOperar, podeAprovar, podeVerM
   const dados = carga.tipo === 'ok' && carga.marca === brandId ? carga.r : null;
   const estado = dados ? estadoDoCartao(dados) : null;
   const montando = estado?.tipo === 'montando';
+
+  // As sugestões de campanha (PC9, parte 2; D-PC-52): com o plano aprovado, a linha "Sugestões de campanha · N" no
+  // cartão leva ao cartão delas no calendário; sem a leitura (ou sem nenhuma aberta), a linha não aparece.
+  const [sugestoes, setSugestoes] = useState<{ marca: string; n: number } | null>(null);
+  const aprovado = estado?.tipo === 'aprovado';
+  useEffect(() => {
+    if (!aprovado) return;
+    let vale = true;
+    disparar(
+      chamar(() => api.GET('/v1/content/campaign-suggestions', { params: { query: { brand_id: brandId } } })).then((r) => {
+        if (vale && r.ok) setSugestoes({ marca: brandId, n: r.data.availability.status === 'disponivel' ? r.data.items.length : 0 });
+      }),
+    );
+    return () => {
+      vale = false;
+    };
+  }, [aprovado, brandId]);
 
   useEffect(() => {
     if (dados) aoSaberDaFuncao?.(brandId, dados.availability.status === 'disponivel');
@@ -149,7 +167,10 @@ export function CartaoDoPlano({ brandId, hoje, podeOperar, podeAprovar, podeVerM
           focarCancelar.current = true;
           setCancelando(null);
         }}
+        sugestoes={sugestoes && sugestoes.marca === brandId ? sugestoes.n : 0}
       />
+      {/* Sem plano em andamento, as sugestões de campanha ficam na própria Agenda (D-PC-52). */}
+      {estado.tipo !== 'aprovado' && <CartaoSugestoes key={`sugestoes-${brandId}`} brandId={brandId} hoje={hoje} reserva={reserva} />}
       {pedido && (
         <DialogoPlanejar
           key={`planejar-${pedido.base?.id ?? 'novo'}`}
@@ -178,10 +199,12 @@ type PropsDaVista = {
   aoPlanejar?: (base: ContentPlan | null) => void;
   aoCancelar?: (plano: ContentPlan) => void;
   aoDesistir?: () => void;
+  /** As sugestões de campanha abertas (PC9, parte 2): com alguma, a linha no cartão do plano aprovado. */
+  sugestoes?: number;
 };
 
 /** O cartão já com o estado (também para os testes). */
-export function CartaoDoPlanoVista({ estado, podeOperar, podeAprovar, agora, titulo, pedindo = false, cancelando = null, aoPlanejar, aoCancelar, aoDesistir }: PropsDaVista) {
+export function CartaoDoPlanoVista({ estado, podeOperar, podeAprovar, agora, titulo, pedindo = false, cancelando = null, aoPlanejar, aoCancelar, aoDesistir, sugestoes = 0 }: PropsDaVista) {
   const botaoPlanejar = (rotulo: string, primario: boolean, base: ContentPlan | null = null) =>
     podeOperar ? (
       <button className={`btn btn--sm${primario ? ' btn--primary' : ''}`} type="button" aria-haspopup="dialog" aria-expanded={pedindo} onClick={() => aoPlanejar?.(base)}>
@@ -321,6 +344,12 @@ export function CartaoDoPlanoVista({ estado, podeOperar, podeAprovar, agora, tit
       acoes = (
         <>
           {verCalendario(p, false)}
+          {sugestoes > 0 && (
+            <Link className="btn btn--sm" href={`/agenda/plano?plano=${p.id}#sugestoes`} data-p50-ir-sug>
+              <Icone nome="megaphone" pequeno />
+              Sugestões de campanha · {sugestoes}
+            </Link>
+          )}
           {botaoPlanejar('Planejar o próximo', false)}
         </>
       );

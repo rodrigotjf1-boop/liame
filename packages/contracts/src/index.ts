@@ -812,10 +812,22 @@ export {
   NewCampaignObjective,
   NewCampaignOptionsQuery,
   NewCampaignOptionsResponse,
+  NewCampaignOrigin,
   NewCampaignResponse,
   NewCampaignStatus,
   NewCampaignUnitOption,
 } from './campanhas-novas.js';
+export {
+  CAMPAIGN_SUGGESTION_RULES,
+  CampaignSuggestion,
+  CampaignSuggestionFormat,
+  CampaignSuggestionProduct,
+  CampaignSuggestionProposal,
+  CampaignSuggestionsQuery,
+  CampaignSuggestionsResponse,
+  CampaignSuggestionTopPost,
+  CampaignSuggestionWhy,
+} from './sugestoes-de-campanha.js';
 export {
   CREATIVE_TEST_COUPON_STATUSES,
   CREATIVE_TEST_DAYS,
