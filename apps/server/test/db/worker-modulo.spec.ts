@@ -15,6 +15,7 @@ import { RelatorioMensalService } from '../../src/worker/relatorio-mensal.servic
 import { RevisaoSemanalLoop } from '../../src/worker/revisao-semanal-loop.js';
 import { RevisaoSemanalService } from '../../src/worker/revisao-semanal.service.js';
 import { SombraLoop } from '../../src/worker/sombra-loop.js';
+import { SugestoesDeCampanhaRotina } from '../../src/worker/sugestoes-de-campanha.service.js';
 import { WorkerModule } from '../../src/worker/worker.module.js';
 import { hasDb } from './env.js';
 
@@ -44,6 +45,8 @@ describe.skipIf(!hasDb)('módulo do worker: todas as dependências se resolvem',
       expect(modulo.get(ImagensDoRaioXService)).toBeInstanceOf(ImagensDoRaioXService);
       // O estilo das miniaturas com IA (PC2, parte 4): a rotina e o que ela usa (a função, o banco e o gateway).
       expect(modulo.get(EstiloDasMiniaturasRotina)).toBeInstanceOf(EstiloDasMiniaturasRotina);
+      // As sugestões de campanha do plano (PC9, parte 2): a rotina e o que ela usa (a função, o banco e o ranking do cardápio).
+      expect(modulo.get(SugestoesDeCampanhaRotina)).toBeInstanceOf(SugestoesDeCampanhaRotina);
     } finally {
       await modulo.close();
     }

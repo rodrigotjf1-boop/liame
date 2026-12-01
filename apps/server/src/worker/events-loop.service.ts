@@ -54,6 +54,7 @@ import { PostsSugeridosLoop } from './posts-sugeridos-loop.js';
 import { PecasDaSemanaLoop } from './pecas-da-semana-loop.js';
 import { MedidasDoPlanoService } from './medidas-do-plano.service.js';
 import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
+import { SugestoesDeCampanhaRotina } from './sugestoes-de-campanha.service.js';
 import { ImagensDoRaioXService } from './imagens-do-raio-x.service.js';
 import { EstiloDasMiniaturasRotina } from './estilo-das-miniaturas.service.js';
 import { QualidadeDasFotosService } from './qualidade-das-fotos.service.js';
@@ -132,6 +133,7 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
     private readonly pecasDaSemana: PecasDaSemanaLoop,
     private readonly medidasDoPlano: MedidasDoPlanoService,
     private readonly ajusteDoPlano: AjusteDoPlanoRotina,
+    private readonly sugestoesDeCampanha: SugestoesDeCampanhaRotina,
     private readonly imagensDoRaioX: ImagensDoRaioXService,
     private readonly estiloDasMiniaturas: EstiloDasMiniaturasRotina,
     private readonly qualidadeDasFotos: QualidadeDasFotosService,
@@ -310,6 +312,11 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
       this.loop('medidas-do-plano-abrir', 200, 600_000, (n) => this.medidasDoPlano.abrir(n)),
       this.loop('medidas-do-plano', 10, 60_000, async (n) => (await this.medidasDoPlano.executarLote(n)).length),
       this.loop('ajuste-do-plano', 200, 600_000, (n) => this.ajusteDoPlano.executar(n)),
+      // As sugestões de campanha do plano (PC9, parte 2; D-PC-52 a D-PC-58 e D-PC-62): de 10 em 10 minutos, a marca com a
+      // conta do Instagram conectada ganha a vez; a fila é olhada a cada minuto, em lotes de 5, e cada marca volta em 3
+      // horas (sem a função, sem o Instagram ou sem a conta de anúncios, em 6). Sem IA, sem a Meta: nada vira campanha daqui.
+      this.loop('sugestoes-de-campanha-abrir', 500, 600_000, (n) => this.sugestoesDeCampanha.abrir(n)),
+      this.loop('sugestoes-de-campanha', 5, 60_000, async (n) => (await this.sugestoesDeCampanha.executarLote(n)).length),
       // O raio-x das imagens (PC2, parte 1; D-PC-7): de 10 em 10 minutos, as publicações que a leitura do Instagram guarda
       // ganham a vez da leitura da imagem (a mídia que mudou volta para a fila); a fila é olhada a cada minuto, em lotes de
       // 5 (o lote cheio emenda o seguinte). Só com a função `plano_conteudo`; sem IA; só o arquivo da miniatura da Meta.

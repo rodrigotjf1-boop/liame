@@ -89,6 +89,8 @@ type Props = {
   /** A gaveta "Planejar conteúdo" está aberta pela faixa do fim do plano. */
   planejando?: boolean;
   aoPlanejarProximo?: () => void;
+  /** O cartão "Sugestões de campanha" (PC9, parte 2; P50, D-PC-52), logo depois do resumo do plano aprovado. */
+  sugestoes?: ReactNode;
 };
 
 export function CalendarioConteudo(props: Props) {
@@ -259,7 +261,8 @@ export function CalendarioConteudo(props: Props) {
           </p>
         )}
         <ResumoDoPlano d={d} valem={valem.length} contagem={contagemDosFormatos(valem)} produzir={produzir.length} custo={custo} />
-        {pecas && <LotesDoPlano plano={p} carga={pecas} podeAprovar={podeAprovar} agora={agora} aoTentar={props.aoTentarPecas ?? (() => {})} />}
+        {props.sugestoes}
+        {pecas &&<LotesDoPlano plano={p} carga={pecas} podeAprovar={podeAprovar} agora={agora} aoTentar={props.aoTentarPecas ?? (() => {})} />}
         {d.items.length > 0 && <RegrasConferidas d={d} />}
         {d.items.length > 0 && (
           <section className="card p47-card" aria-labelledby="p47-cal-t">

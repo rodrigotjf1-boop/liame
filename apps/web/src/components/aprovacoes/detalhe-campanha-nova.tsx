@@ -25,7 +25,9 @@ import {
 import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
 import type { Prova } from '@/lib/chave-de-acesso';
 import { disparar } from '@/lib/disparar';
-import { reaisDeMicros } from '@/lib/formato';
+import { quandoComHora, reaisDeMicros } from '@/lib/formato';
+import { useDetalhes } from '@/lib/modo';
+import { porMil } from '@/components/plano-conteudo/sugestoes-textos';
 import { BarraDaDecisao, type Decisao } from './barra-da-decisao';
 import { cabecalhoDe, type Grupo, MOTIVOS_DA_RECUSA, politicaDe, prazoDe, resultadoDe, riscoDe, ROTULO_RISCO } from './textos';
 
@@ -205,6 +207,7 @@ export function DetalheCampanhaNova({ acao, grupo, agora, podeDecidir, podeOpera
         {pendente && <span className={`risco risco--${risco}`}>{ROTULO_RISCO[risco]}</span>}
       </div>
 
+      {c.origin && <DeOndeVeio o={c.origin} agora={agora} />}
       {criar && pendente && (
         <div className="secao">
           <p className="lite-frase lite-frase--grande">
@@ -434,5 +437,44 @@ export function DetalheCampanhaNova({ acao, grupo, agora, podeDecidir, podeOpera
           </p>
         ))}
     </>
+  );
+}
+
+/**
+ * "De onde veio" (PC9, parte 2; P50, estado "Em Aprovações"; D-PC-65): a campanha nova que nasceu de uma sugestão do
+ * plano de conteúdo mostra a origem e o porquê, como estavam no pedido; no Pro, o número de agora ao lado.
+ */
+export function DeOndeVeio({ o, agora }: { o: NonNullable<NewCampaignResponse['origin']>; agora: Date }) {
+  const { pro } = useDetalhes();
+  const tipo = o.suggestion_kind === 'cardapio' ? 'Do cardápio' : 'Impulsionar o que foi bem';
+  const fonte = o.source.endsWith('.') ? o.source.slice(0, -1) : o.source;
+  const deAgora =
+    pro && o.current_value !== null
+      ? ` Agora: ${porMil(o.current_value)} por mil${o.value !== null && o.current_value === o.value ? ', sem mudança desde a sugestão' : o.value !== null ? `, contra ${porMil(o.value)} na sugestão` : ''}.`
+      : '';
+  return (
+    <section className="p50-origem secao" aria-labelledby="ap-origem-t">
+      <h3 id="ap-origem-t">
+        <Icone nome="calendar" />
+        De onde veio <span className="p50-novo">Novo</span>
+      </h3>
+      <p>
+        <b>Sugerida pelo plano de conteúdo · {tipo}.</b> {o.used_by ?? 'Alguém da equipe'} usou a sugestão no Calendário de conteúdo e pediu a criação pela campanha nova, {quandoComHora(o.used_at, agora)}.
+      </p>
+      <p className="p47-porque">
+        <Icone nome="chart" pequeno />
+        <span>
+          <b>Por quê:</b> {o.why}
+        </span>
+      </p>
+      <p className="eixo-nota">
+        O porquê é o da hora da sugestão{fonte ? ` (${fonte.charAt(0).toLocaleLowerCase('pt-BR')}${fonte.slice(1)})` : ''} e fica guardado com o pedido e com a campanha.{deAgora}
+      </p>
+      <div className="p50-acoes">
+        <Link className="btn btn--sm" href="/agenda">
+          Ver na Agenda
+        </Link>
+      </div>
+    </section>
   );
 }

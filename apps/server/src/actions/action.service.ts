@@ -44,6 +44,7 @@ import { advance, workflowOf } from '../workflow/workflow.js';
 import { SOCIAL } from '../ai/social/prompt.js';
 import { abrirSegundaRodada, maisSugestoes, oQueDesligaAsSugestoes, paramsDaResposta, type SituacaoDaSugestao } from '../avaliacoes/sugestoes.js';
 import { FERRAMENTA_DA_SITUACAO_DO_RITMO, FERRAMENTA_DA_VERBA_DO_DIA, FERRAMENTA_DO_RITMO, type PassoDoRitmo } from '../campanhas/ritmo-plano.js';
+import { campanhaNovaDoRecurso, recursoDaCampanhaNova } from '../campanhas/campanha-nova-plano.js';
 import { oQueSeguraOPassoDoRitmo } from '../campanhas/ritmo-portao.js';
 import { oQueSeguraOCupomDoTeste } from '../campanhas/teste-portao.js';
 import { oQueSeguraOAutomatico } from '../comentarios/automatico.js';
@@ -139,6 +140,8 @@ type Apresentacao = {
   postsDosComentarios: Map<string, NonNullable<ActionComment['post']>>;
   /** A rodada 2 do Social media no comentário (o "Pedir outra", A6, Z11, parte 3c), pela chave `conta:comentário`. */
   segundasDosComentarios: Map<string, { status: SituacaoDaSugestao; reason: string | null; pedidaEm: string }>;
+  /** Os pedidos da campanha nova que nasceu de uma sugestão do plano de conteúdo (PC9, parte 2), pelo recurso do pedido. */
+  sugeridasPeloPlano: Set<string>;
 };
 
 /** O comentário como o Liame o guarda agora (`social_comment`), com o que decide se ele mudou desde o pedido. */
@@ -1826,9 +1829,18 @@ export class ActionService {
       comentarios: new Map(),
       postsDosComentarios: new Map(),
       segundasDosComentarios: new Map(),
+      sugeridasPeloPlano: new Set(),
     };
     if (!rows.length) return ap;
     await this.comentariosDosPedidos(tx, rows, ap);
+    // A campanha nova que nasceu de uma sugestão do plano de conteúdo (PC9, parte 2; D-PC-65): a linha da lista diz
+    // "Sugerida pelo plano". Uma consulta para todos os pedidos da campanha nova.
+    const daCampanhaNova = [...new Set(rows.flatMap((r) => (r.provider === 'meta_ads' ? (campanhaNovaDoRecurso(r.resource_id) ?? []) : [])))];
+    if (daCampanhaNova.length) {
+      const sugeridas = await tx.execute<{ id: string }>(sql`
+        select id from liame.ad_campaign_new where tenant_id = ${rows[0]!.tenant_id} and id in ${daCampanhaNova} and origin is not null`);
+      for (const s of sugeridas.rows) ap.sugeridasPeloPlano.add(recursoDaCampanhaNova(s.id));
+    }
     // O post do pedido de publicar (A6, Z5c, parte 4): como a Agenda o lê, com o fuso da empresa (a hora se mostra nele).
     const dePost = [...new Set(rows.flatMap((r) => postDoPedido(r) ?? []))];
     if (dePost.length) {
@@ -2232,6 +2244,8 @@ function toResponse(row: ActionRow, approvals: ApprovalRow[], workflow: ActionRe
     review: avaliacaoDaResposta(row, ap),
     post: postDaResposta(row, ap),
     comment: comentarioDaResposta(row, ap),
+    // Só no pedido da campanha nova que nasceu de uma sugestão do plano (PC9, parte 2): os outros ficam como estavam.
+    ...(ap.sugeridasPeloPlano.has(row.resource_id) ? { from_plan_suggestion: true } : {}),
   };
 }
 

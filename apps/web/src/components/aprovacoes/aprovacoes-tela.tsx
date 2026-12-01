@@ -808,6 +808,8 @@ export function AprovacoesTela() {
           <span>
             <span className="ap-titulo">{p.titulo}</span>
             <span className="ap-meta">
+              {/* A campanha nova que nasceu de uma sugestão do plano de conteúdo (PC9, parte 2; P50, D-PC-65). */}
+              {a.from_plan_suggestion && <span className="p50-novo">Sugerida pelo plano</span>}
               {i.grupo === 'pendente' ? (
                 <>
                   {p.impacto && <span className="dinheiro">{p.impacto}</span>}

@@ -6,6 +6,7 @@ import {
   comMaiuscula,
   EstadoDaCampanhaNova,
   type MidiaNaMeta,
+  OrigemDaCampanha,
   PALAVRAS_DO_POST,
   parametrosDaCampanha,
   parametrosDoAnuncio,
@@ -141,6 +142,7 @@ export async function lerCampanhaNova(tx: Tx, ref: ResourceRef, travar = false):
       districts: unknown;
       currency: string | null;
       timezone: string | null;
+      origin: unknown;
     }
   >(sql`
     select c.id, c.status, c.active, c.version, c.error, c.meta_campaign_id, c.meta_adset_id, c.meta_video_id, c.meta_creative_id, c.meta_ad_id,
@@ -155,7 +157,7 @@ export async function lerCampanhaNova(tx: Tx, ref: ResourceRef, travar = false):
                 else coalesce(m.status = 'pronta' and m.removed_at is null, false) end as midia_viva,
            p.external_id as pagina_externa, p.name as pagina_nome, ig.external_id as instagram_externo, ig.name as instagram_nome,
            u.id as unit_id, u.name as unit_nome, u.latitude::text, u.longitude::text, c.audience_lower::text, c.audience_upper::text, c.districts,
-           a.external_id as conta_externa, a.credential_secret_id, a.currency, o.timezone
+           a.external_id as conta_externa, a.credential_secret_id, a.currency, o.timezone, c.origin
       from liame.ad_campaign_new c
       left join liame.ad_piece_version v on v.piece_id = c.piece_id and v.version = c.piece_version and v.tenant_id = c.tenant_id
       left join liame.brand_photo m on m.id = c.media_id and m.tenant_id = c.tenant_id
@@ -179,6 +181,9 @@ export async function lerCampanhaNova(tx: Tx, ref: ResourceRef, travar = false):
   if (doPost && !tipoDoPost) return null;
   if (!doPost && (l.title === null || l.media_kind === null)) return null;
   const legenda = l.reels_legenda ?? '';
+  // A origem da sugestão do plano (PC9, parte 2; D-PC-65), congelada no pedido: só entra no estado quando existe (o estado
+  // e o hash dos pedidos de antes não mudam).
+  const origem = l.origin ? OrigemDaCampanha.safeParse(l.origin) : null;
   const estado = EstadoDaCampanhaNova.parse({
     campanha: l.id,
     marca: l.brand_id,
@@ -203,6 +208,9 @@ export async function lerCampanhaNova(tx: Tx, ref: ResourceRef, travar = false):
     publico: l.audience_lower !== null && l.audience_upper !== null ? { de: Number(l.audience_lower), ate: Number(l.audience_upper) } : null,
     situacao: l.status,
     ativa: l.active,
+    ...(origem?.success
+      ? { origem: { sugestao: origem.data.suggestion_id, tipo: origem.data.suggestion_kind, motivo: origem.data.reason, porque: origem.data.why, lido_em: origem.data.read_at } }
+      : {}),
   });
   return { linha: { ...l, version: Number(l.version), video_esperando_ms: l.video_esperando_ms === null ? null : Number(l.video_esperando_ms) }, estado };
 }
@@ -260,7 +268,8 @@ export class CampanhaNovaNaMetaConnector implements Connector {
       // O post do Instagram (o Reels, D-A4-46; a foto e o carrossel, PC9, parte 1): antes de criar qualquer coisa, a
       // pergunta à Meta se o post pode virar anúncio (o campo `boost_eligibility_info` do post; a música protegida e os
       // elementos interativos, como os filtros, não podem, em qualquer tipo de post). Recusado, nada é criado.
-      if (post && !linha.meta_campaign_id && (await this.postPodeVirarAnuncio(g, estado.midia.id)) === false) return this.naoCriou(tx, linha, postNaoPode(post));
+      // A recusa fica marcada na campanha (`boost_refused_at`, PC9, parte 2): a sugestão do plano não volta a oferecer o post.
+      if (post && !linha.meta_campaign_id && (await this.postPodeVirarAnuncio(g, estado.midia.id)) === false) return this.naoCriou(tx, linha, postNaoPode(post), true);
       const campanha = linha.meta_campaign_id ?? (await criarNaMeta(g, 'campaigns', parametrosDaCampanha(estado), chave('campanha')));
       if (!linha.meta_campaign_id) await guardar('meta_campaign_id', campanha);
       const conjunto = linha.meta_adset_id ?? (await criarNaMeta(g, 'adsets', parametrosDoConjunto(estado, campanha), chave('conjunto')));
@@ -306,8 +315,12 @@ export class CampanhaNovaNaMetaConnector implements Connector {
   }
 
   /** A criação que não vai adiante: a campanha nova fica "não criada", com o motivo; o que existe na Meta fica pausado. */
-  private async naoCriou(tx: Tx, linha: Linha, motivo: string): Promise<ApplyResult> {
-    await tx.execute(sql`update liame.ad_campaign_new set status = 'nao_criada', error = ${motivo.slice(0, 2000)}, updated_at = now() where id = ${linha.id}`);
+  private async naoCriou(tx: Tx, linha: Linha, motivo: string, metaRecusouOPost = false): Promise<ApplyResult> {
+    await tx.execute(sql`
+      update liame.ad_campaign_new
+         set status = 'nao_criada', error = ${motivo.slice(0, 2000)}, updated_at = now(),
+             boost_refused_at = case when ${metaRecusouOPost}::boolean then now() else boost_refused_at end
+       where id = ${linha.id}`);
     this.logger.warn(`campanha nova ${linha.id}: não criada (${motivo.slice(0, 200)})`);
     return recusado(motivo);
   }

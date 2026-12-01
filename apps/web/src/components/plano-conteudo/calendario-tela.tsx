@@ -21,6 +21,7 @@ import { GavetaTrocar } from './gaveta-trocar';
 import type { CargaDasPecas } from './lotes-do-plano';
 import { juntarSemanas } from './pecas-textos';
 import { resultadosPorItem } from './resultado-textos';
+import { CartaoSugestoes } from './sugestoes-de-campanha';
 import { erroDaAcao, semanaInicial, TROCAS_POR_PLANO } from './textos';
 
 // Agenda › Calendário de conteúdo (mockups/prototipo-plano-conteudo.html, P47 aprovado em 28/11/2026; PC5, parte 4): o
@@ -456,6 +457,7 @@ export function CalendarioTela() {
         }
         planejando={planejando}
         aoPlanejarProximo={podeOperar ? () => setPlanejando(true) : undefined}
+        sugestoes={d.plan.status === 'aprovado' ? <CartaoSugestoes key={`sugestoes-${d.plan.brand_id}`} brandId={d.plan.brand_id} hoje={hoje} reserva={titulo} /> : null}
       />
     );
   }

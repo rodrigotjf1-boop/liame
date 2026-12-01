@@ -94,6 +94,12 @@ export const CreateNewCampaignRequest = z
     daily_budget_micros: z.int().min(10_000).max(100_000_000_000),
     /** O último dia, no fuso da empresa; ausente, a campanha não tem data de fim. */
     end_date: z.iso.date().optional(),
+    /**
+     * A sugestão do plano de conteúdo de onde o pedido saiu ("Usar a sugestão", PC9, parte 2; D-PC-65): a aberta, do mesmo
+     * post (`instagram_media_id`). O Liame confere de novo o post antes (a janela de 7 dias e a régua, D-PC-57) e guarda a
+     * origem e o porquê, como estavam, no pedido e na campanha. Opcional: sem ela, o pedido de sempre.
+     */
+    suggestion_id: z.uuid().optional(),
   })
   .refine(
     (b) =>
@@ -102,6 +108,32 @@ export const CreateNewCampaignRequest = z
   )
   .refine((b) => (b.radius_km === undefined) !== (b.districts === undefined), { error: 'Mande o raio em volta da loja ou os bairros: um dos dois.' });
 export type CreateNewCampaignRequest = z.infer<typeof CreateNewCampaignRequest>;
+
+/**
+ * De onde a campanha nova veio, quando ela nasceu de uma sugestão do plano de conteúdo (PC9, parte 2; D-PC-65): o tipo da
+ * sugestão (`post`, "Impulsionar o que foi bem"; a lista pode crescer, V23) e o porquê dela, com o número e a data da
+ * leitura, congelados na hora do pedido. `current_value` é o número de agora (os envios e os salvos por mil alcançados do
+ * post, pela leitura de agora), para o Pro comparar; nulo quando o post saiu da leitura ou não tem os números.
+ */
+export const NewCampaignOrigin = z.strictObject({
+  /** A sugestão (nula se ela saiu); o tipo e o porquê em código (`pedidos` ou `engajamento`). */
+  suggestion_id: z.uuid().nullable(),
+  suggestion_kind: Slug,
+  reason: Slug,
+  /** O porquê em palavras, com os números, como estava no pedido. */
+  why: z.string(),
+  /** De onde vieram os números (a leitura do Instagram e o caixa do Regem), em palavras. */
+  source: z.string(),
+  /** O número que decidiu (os envios e os salvos por mil alcançados) e a hora da leitura dele. */
+  value: z.number().nullable(),
+  read_at: z.iso.datetime({ offset: true }).nullable(),
+  /** Quem pediu a partir da sugestão, e quando. */
+  used_by: z.string().nullable(),
+  used_at: z.iso.datetime({ offset: true }),
+  current_value: z.number().nullable(),
+  current_read_at: z.iso.datetime({ offset: true }).nullable(),
+});
+export type NewCampaignOrigin = z.infer<typeof NewCampaignOrigin>;
 
 export const NewCampaignResponse = z.strictObject({
   id: z.uuid(),
@@ -162,6 +194,11 @@ export const NewCampaignResponse = z.strictObject({
     ad_id: z.string().nullable(),
   }),
   created_at: z.iso.datetime({ offset: true }),
+  /**
+   * A origem e o porquê, quando a campanha nasceu de uma sugestão do plano de conteúdo (PC9, parte 2; D-PC-65); nula no
+   * pedido de sempre. Opcional: a resposta de antes de 01/12/2026 não traz.
+   */
+  origin: NewCampaignOrigin.nullable().optional(),
 });
 export type NewCampaignResponse = z.infer<typeof NewCampaignResponse>;
 

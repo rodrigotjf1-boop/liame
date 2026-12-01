@@ -308,3 +308,68 @@
 
 @media (max-width: 480px) { .p47-item { padding: var(--sp-2); } }
 @media (prefers-reduced-motion: reduce) { .p47-opcao { transition: none; } }
+
+/* ===================== As sugestões de campanha (PC9, parte 2; P50 aprovado em 30/11/2026) ===================== */
+/* Os mesmos tokens do P47; nenhuma cor nova. O tipo e a situação são ditos pela palavra e pelo ícone, nunca só pela cor.
+   Nada rola para o lado: o arranjo muda pela largura da própria peça (consulta de contêiner). */
+.p50-novo { display: inline-flex; align-items: center; min-height: 20px; padding: 0 7px; border: 1px dashed var(--fio); border-radius: var(--radius-full); color: var(--link); font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+.p50-sugs { container: p50sugs / inline-size; display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.p50-sug { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--sp-3) var(--sp-4); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); min-width: 0; }
+.p50-sug > * { min-width: 0; }
+.p50-sug-midia { display: grid; gap: 4px; align-content: start; }
+.p50-sug-midia small { font-size: 11px; color: var(--text-muted); overflow-wrap: anywhere; }
+.p50-mini-img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--radius-sm); background: var(--bg-subtle); }
+.p50-mini-img--grande { width: 140px; max-width: 100%; }
+.p50-sug-corpo { display: grid; gap: var(--sp-2); align-content: start; }
+.p50-sug-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); }
+.p50-tipo { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-xs); font-weight: 600; color: var(--link); }
+.p50-tipo .ic { width: 14px; height: 14px; }
+.p50-sug h3 { margin: 0; font-size: var(--text-md); overflow-wrap: anywhere; }
+.p50-quando { margin: 0; font-size: var(--text-xs); color: var(--text-muted); overflow-wrap: anywhere; }
+.p50-prop { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: var(--sp-2); margin: 0; }
+.p50-prop > div { display: grid; align-content: start; gap: 2px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); min-width: 0; }
+.p50-prop dt { font-size: var(--text-xs); color: var(--text-muted); }
+.p50-prop dd { margin: 0; font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
+.p50-prop dd small { display: block; font-size: var(--text-xs); font-weight: 400; color: var(--text-muted); }
+.p50-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.p50-acoes .btn { white-space: normal; text-align: center; max-width: 100%; }
+.p50-dispensada { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-2); font-size: var(--text-sm); }
+.p50-dispensada > span { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.p50-dispensada .ic { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
+.p50-dispensada .btn { flex: none; white-space: normal; max-width: 100%; }
+.p50-rodape { display: flex; flex-wrap: wrap; gap: 4px var(--sp-3); margin: 0; font-size: var(--text-xs); color: var(--text-muted); }
+.p50-rodape > span { min-width: 0; overflow-wrap: anywhere; }
+.p50-det { display: grid; gap: var(--sp-3); }
+.p50-det h4 { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+@container p50sugs (max-width: 520px) {
+  .p50-sug { grid-template-columns: minmax(0, 1fr); padding: var(--sp-3); }
+  .p50-sug-midia { grid-template-columns: 88px minmax(0, 1fr); align-items: center; }
+}
+/* as listas de números (os melhores posts, o ranking): linhas em grade que viram pilha no estreito */
+.p50-linhas { container: p50linhas / inline-size; display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+.p50-linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--sp-3); align-items: baseline; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.p50-linha > span { min-width: 0; overflow-wrap: anywhere; }
+.p50-linha small { display: block; font-size: var(--text-xs); color: var(--text-muted); }
+.p50-linha b.num { font-size: var(--text-sm); }
+.p50-linha b.num small { display: inline; }
+.p50-linha--foco { border-color: color-mix(in srgb, var(--fio) 55%, var(--border)); background: var(--primary-soft); }
+@container p50linhas (max-width: 380px) { .p50-linha { grid-template-columns: minmax(0, 1fr); } }
+/* o aviso do item (a verba no fim, a Meta que não deixa) e os passos do cardápio (os do P47) */
+.p47-item-aviso { display: flex; gap: var(--sp-2); margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--warning-soft); font-size: var(--text-sm); }
+.p47-item-aviso .ic { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--warning); }
+.p47-item-aviso span { min-width: 0; overflow-wrap: anywhere; }
+.p47-passos { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.p47-passos li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-3); align-items: center; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); }
+.p47-passos li > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+.p47-passos li > .ic { width: 18px; height: 18px; }
+@container p47card (max-width: 460px) { .p47-passos li { grid-template-columns: 22px minmax(0, 1fr); } .p47-passos li > .st { grid-column: 2; justify-self: start; } }
+.p47-gaveta .p47-passos li { grid-template-columns: 22px minmax(0, 1fr); }
+.p47-gaveta .p47-passos li > .st { grid-column: 2; justify-self: start; }
+/* em Aprovações: a origem e o porquê (o que o P50 acrescenta ao detalhe de hoje) */
+.p50-origem { display: grid; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid color-mix(in srgb, var(--fio) 45%, var(--border)); border-radius: var(--radius-lg); background: var(--primary-soft); }
+.p50-origem h3 { margin: 0; font-size: var(--text-md); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.p50-origem h3 .ic { width: 18px; height: 18px; }
+.p50-origem p { margin: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.p50-origem .p47-porque { background: var(--surface); }
+/* a nota no fundo ciano-claro: a tinta do texto secundário (o --text-subtle media 4,59:1 no escuro, P50) */
+.p50-origem .eixo-nota { color: var(--text-muted); }
