@@ -7,6 +7,7 @@ import {
   BrandPhotosQuery,
   BrandPhotosResponse,
   BrandPhotoUploadQuery,
+  BrandVideoSegmentsResponse,
   BrandVideoUploadResponse,
   CreateBrandVideoRequest,
   InstagramMediaParam,
@@ -337,6 +338,24 @@ export class FotosController {
   @ApiServiceUnavailableResponse({ standardSchema: ProblemDetails })
   estaBoa(@Auth() auth: AuthContext, @Param('id', { schema: ResourceId }) id: string): Promise<BrandPhoto> {
     return this.fotos.estaBoa(auth, id);
+  }
+
+  // ------------------------------------------------------------------ os trechos do vídeo (PC3, parte 4; P48, estado `fotos-video`)
+
+  @Get(':id/segments')
+  @Permissao('fotos.ver')
+  @ApiOperation({
+    summary: 'Os trechos de um vídeo de Fotos, pela troca de cena e pelo som',
+    description:
+      'Cada vídeo de Fotos é lido uma vez em segundo plano pelo serviço de montagem do Liame (o ffmpeg, sem IA): os trechos marcados pela troca de cena (de 1 a 12 s; o longo se divide; até 100), o som de cada um (`forte`, `medio`, `baixo` ou `sem_som`, pela força em dBFS) e o movimento (a parte da imagem que muda a cada 0,2 s, de 0 a 100; "Mais movimento" a partir de 70), com a miniatura de um quadro do meio de cada trecho (assinada: vale até `urls_expire_at`, 5 minutos). `status`: `desligada` (as funções `fotos` ou `plano_conteudo` desligadas para a empresa: o resto vem vazio), `lendo` (na fila; a tela lê de novo), `pronto` ou `falhou` (com o motivo em `reason`). Só o vídeo que está em Fotos (a foto, e o que não existe, 404 `foto-nao-encontrada`). Sem o armazenamento configurado, 503 `fotos-indisponiveis`.',
+  })
+  @ApiOkResponse({ standardSchema: BrandVideoSegmentsResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiServiceUnavailableResponse({ standardSchema: ProblemDetails })
+  trechos(@Auth() auth: AuthContext, @Param('id', { schema: ResourceId }) id: string): Promise<BrandVideoSegmentsResponse> {
+    return this.fotos.trechos(auth, id);
   }
 
   @Delete(':id')

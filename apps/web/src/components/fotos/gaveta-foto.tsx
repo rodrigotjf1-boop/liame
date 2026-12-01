@@ -9,6 +9,7 @@ import { disparar } from '@/lib/disparar';
 import { BibliotecaDaFoto } from './biblioteca-da-foto';
 import { resumoDaEdicao } from './edicao';
 import { TelaDoVideo } from './tela-do-video';
+import { TrechosDoVideo } from './trechos-do-video';
 import { type CorteDoDetalhe, tempoTxt } from './video-montado/momentos';
 import {
   canaisDoVideo,
@@ -63,6 +64,11 @@ type Props = {
     aoVerOutra: (id: string) => void;
     aoCorrigido: (foto: BrandPhoto, aviso: string, outrasMudaram: boolean) => void;
   } | null;
+  /**
+   * "Montar um vídeo com este" nos trechos do vídeo (PC3, parte 4; P48, estado `fotos-video`): abre "Montar um vídeo" no
+   * modelo Os melhores momentos, com este vídeo. Nulo quando não dá (quem só vê, a função desligada, o vídeo que não serve).
+   */
+  aoMontarComEste?: (() => void) | null;
 };
 
 export function GavetaFoto({
@@ -81,6 +87,7 @@ export function GavetaFoto({
   momentos = null,
   aoEditar = null,
   biblioteca = null,
+  aoMontarComEste = null,
 }: Props) {
   const ids = useId();
   const campo = useRef<HTMLSelectElement>(null);
@@ -197,6 +204,10 @@ export function GavetaFoto({
               aoMudarLa={aoMudarLa}
             />
           )}
+          {/* Os trechos do vídeo (PC3, parte 4; P48, estado `fotos-video`), com a biblioteca por código ligada. A chave pelo
+              vídeo: a gaveta que passa para outro vídeo ("ver a outra") começa a parte do zero, sem os trechos nem o prazo
+              do anterior. */}
+          {video && biblioteca && <TrechosDoVideo key={`trechos-${foto.id}`} foto={foto} aoMontar={aoMontarComEste} aoMudarLa={aoMudarLa} />}
           {foto.edited && (
             <p className="ft-nota">
               <Icone nome="info" pequeno />

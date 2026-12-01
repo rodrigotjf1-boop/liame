@@ -5,6 +5,8 @@ import {
   type BrandPhotoQuality,
   type BrandPhotosResponse,
   type BrandPhotoUsage,
+  type BrandVideoSegment,
+  type BrandVideoSegmentsResponse,
   type BrandVideoUploadResponse,
   type CreateBrandVideoRequest,
   DOSSIER_CONTENT_VERSION,
@@ -21,7 +23,7 @@ import { actorLabel, actorTypeOf } from '../context/unit-of-work.interceptor.js'
 import { DATABASE } from '../database/database.module.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
-import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens, ArmazemIndisponivel } from '../imagens/armazem.js';
+import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens, ArmazemIndisponivel, chaveDaMiniaturaDoTrecho } from '../imagens/armazem.js';
 import { bibliotecaDasFotos, porNaFilaDaAnalise, recalcularGrupos, VEZ_DO_ENVIO } from './biblioteca.js';
 import { lerCabecalhoDoVideo, VideoIlegivel } from './cabecalho-do-video.js';
 import {
@@ -742,5 +744,57 @@ export class FotosService {
     }
     auditDetail({ resourceId: id, after: { brand_id: l.brand_id, ja_marcada: Boolean(a?.marked_ok_at) } });
     return this.comBiblioteca(l, agora);
+  }
+
+  /**
+   * Os trechos de um vídeo de Fotos (PC3, parte 4; P48, estado `fotos-video`), como o serviço de montagem os leu: a
+   * situação (`desligada` com as funções `fotos` ou `plano_conteudo` desligadas; `lendo` na fila, ou sem a vez aberta
+   * ainda; `pronto`; `falhou` com o motivo) e cada trecho com a miniatura assinada. Só leitura, na transação da rota.
+   */
+  async trechos(auth: AuthContext, id: string, agora: Date = new Date()): Promise<BrandVideoSegmentsResponse> {
+    const quem = quemPede(auth);
+    const tx = currentTx();
+    const l = (
+      await tx.execute<{ brand_id: string; kind: string; object_key: string }>(sql`
+        select brand_id, kind, object_key from liame.brand_photo where id = ${id} and status = 'pronta' and removed_at is null`)
+    ).rows[0];
+    // A foto (que não é vídeo) também não tem trechos: o mesmo 404 da que não existe.
+    if (!l || l.kind !== 'video') throw naoEncontrada();
+    const vazio: BrandVideoSegmentsResponse = { photo_id: id, status: 'desligada', reason: null, has_audio: null, scene_cuts: null, analyzed_at: null, took_ms: null, urls_expire_at: null, items: [] };
+    if (!(await this.ligada(quem, l.brand_id)) || !(await this.bibliotecaLigada(quem, l.brand_id))) return vazio;
+    if (!this.armazem.disponivel) throw indisponivel();
+    const a = (
+      await tx.execute<{ segments_status: string | null; segments_reason: string | null; segments_audio: boolean | null; segments_at: Date | string | null; segments_took_ms: number | null }>(sql`
+        select segments_status, segments_reason, segments_audio, segments_at, segments_took_ms from liame.brand_photo_analysis where photo_id = ${id}`)
+    ).rows[0];
+    if (a?.segments_status === 'falhou') return { ...vazio, status: 'falhou', reason: a.segments_reason ?? 'nao_leu' };
+    if (a?.segments_status !== 'lidos' || !a.segments_at) return { ...vazio, status: 'lendo' };
+    const r = await tx.execute<{ position: number; start_ms: number; end_ms: number; starts_by: string; cut_score: string | null; sound: string; loudness_db: string | null; motion: number; has_thumbnail: boolean }>(sql`
+      select position, start_ms, end_ms, starts_by, cut_score, sound, loudness_db, motion, has_thumbnail
+        from liame.brand_photo_segment where photo_id = ${id} order by position`);
+    const items: BrandVideoSegment[] = await Promise.all(
+      r.rows.map(async (s) => ({
+        position: Number(s.position),
+        start_ms: Number(s.start_ms),
+        end_ms: Number(s.end_ms),
+        starts_by: s.starts_by,
+        cut_score: s.cut_score === null ? null : Number(s.cut_score),
+        sound: s.sound,
+        loudness_db: s.loudness_db === null ? null : Number(s.loudness_db),
+        motion: Number(s.motion),
+        thumbnail_url: s.has_thumbnail ? await this.armazem.enderecoDeLeitura(chaveDaMiniaturaDoTrecho(l.object_key, Number(s.position)), VALIDADE_DO_ENDERECO_S) : null,
+      })),
+    );
+    return {
+      photo_id: id,
+      status: 'pronto',
+      reason: null,
+      has_audio: a.segments_audio,
+      scene_cuts: items.filter((s) => s.starts_by === 'cena').length,
+      analyzed_at: iso(a.segments_at),
+      took_ms: a.segments_took_ms === null ? null : Number(a.segments_took_ms),
+      urls_expire_at: new Date(agora.getTime() + VALIDADE_DO_ENDERECO_S * 1000).toISOString(),
+      items,
+    };
   }
 }

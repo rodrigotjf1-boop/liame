@@ -334,6 +334,56 @@ export const UpdateBrandPhotoRequest = z
   .refine((b) => b.product !== undefined || b.description !== undefined, { error: 'Mande o produto, o que aparece na foto, ou os dois.' });
 export type UpdateBrandPhotoRequest = z.infer<typeof UpdateBrandPhotoRequest>;
 
+// Os trechos do vídeo (plano de conteúdo, PC3, parte 4; `docs/plano-conteudo.md` §6.1 e §12.7; protótipo P48, estado
+// `fotos-video`): cada vídeo de Fotos é lido uma vez pelo serviço de montagem do Liame (o ffmpeg, sem IA) e vira trechos
+// marcados pela troca de cena, com o som e o movimento de cada um. Listas que crescem vão como texto (V23).
+
+/**
+ * As regras dos trechos que a tela e o servidor dividem: até 100 trechos por vídeo, de 1 a 12 s (o longo se divide; o
+ * teto pode deixar um trecho maior), e "Mais movimento" com o movimento a partir de 70 (de 100).
+ */
+export const BRAND_VIDEO_SEGMENTS = { max: 100, minMs: 1_000, maxMs: 12_000, motionStrong: 70 } as const;
+
+/**
+ * Um trecho do vídeo: a posição (de 1 a 100), o começo e o fim em milissegundos, como ele começa (`inicio`, `cena`: uma
+ * troca de cena, ou `tamanho`: a divisão do trecho longo) e a nota da mudança ali (de 0 a 100; nula no primeiro), o som
+ * (`forte`, `medio`, `baixo` ou `sem_som`) com a força em dBFS (nula sem a faixa de som), o movimento (a parte da imagem
+ * que muda a cada 0,2 s, de 0 a 100) e a miniatura (um quadro do meio do trecho, assinado: vale até `urls_expire_at`;
+ * nula quando o quadro não saiu).
+ */
+export const BrandVideoSegment = z.strictObject({
+  position: z.int().min(1).max(BRAND_VIDEO_SEGMENTS.max),
+  start_ms: z.int().min(0),
+  end_ms: z.int().min(1),
+  starts_by: Slug,
+  cut_score: z.number().min(0).max(100).nullable(),
+  sound: Slug,
+  loudness_db: z.number().min(-120).max(0).nullable(),
+  motion: z.int().min(0).max(100),
+  thumbnail_url: z.string().min(1).nullable(),
+});
+export type BrandVideoSegment = z.infer<typeof BrandVideoSegment>;
+
+/**
+ * Os trechos de um vídeo. `status`: `desligada` (a função `plano_conteudo` desligada: o resto vem vazio), `lendo` (na fila
+ * do serviço, ou esperando a vez de abrir), `pronto` ou `falhou` (com o motivo em `reason`: `nao_abre`, `sem_arquivo`,
+ * `nao_leu`, `nao_deu`; a lista pode crescer, V23). `has_audio`: se o vídeo tem a faixa de som (nulo antes de ler).
+ * `scene_cuts`: quantas trocas de cena viraram começo de trecho (zero: o vídeo é uma cena só). `took_ms`: o tempo da
+ * leitura no serviço.
+ */
+export const BrandVideoSegmentsResponse = z.strictObject({
+  photo_id: z.uuid(),
+  status: Slug,
+  reason: Slug.nullable(),
+  has_audio: z.boolean().nullable(),
+  scene_cuts: z.int().min(0).nullable(),
+  analyzed_at: z.iso.datetime().nullable(),
+  took_ms: z.int().min(0).nullable(),
+  urls_expire_at: z.iso.datetime().nullable(),
+  items: z.array(BrandVideoSegment),
+});
+export type BrandVideoSegmentsResponse = z.infer<typeof BrandVideoSegmentsResponse>;
+
 // "A produzir" (plano de conteúdo, PC3, parte 2; D-PC-39; protótipo P48, estado 25): as fotos e os vídeos que o plano de
 // conteúdo precisa e a biblioteca não tem. Cada pedido é um item do calendário aprovado com a "Foto a produzir" (D-PC-24)
 // que ainda espera a mídia: o id do pedido é o do item do plano. Sai da lista quando a foto é ligada, quando o item sai do

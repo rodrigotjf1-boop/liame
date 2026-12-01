@@ -303,16 +303,22 @@ export function aindaConferindo(
  * Põe a mídia na fila da análise (na transação de quem chama): a nova entra; a que já tinha a análise volta para a fila
  * sem o resultado de antes (a capa nova do vídeo), com a correção da pessoa guardada ("a foto está boa" e os "não é
  * igual" ficam). O envio e a capa usam a vez da frente.
+ * O vídeo ganha também a vez dos trechos (PC3, parte 4), com a mesma vez da análise; a capa nova não refaz os trechos (o
+ * vídeo é o mesmo): só abre a vez de quem ainda não tinha.
  */
 export async function porNaFilaDaAnalise(tx: Tx, foto: { id: string; tenantId: string; brandId: string }, vez: number, agora: Date): Promise<void> {
   const ref = sql`${agora.toISOString()}::timestamptz`;
   await tx.execute(sql`
-    insert into liame.brand_photo_analysis (photo_id, tenant_id, brand_id, status, priority, next_at, created_at, updated_at)
-    values (${foto.id}, ${foto.tenantId}, ${foto.brandId}, 'na_fila', ${vez}, ${ref}, ${ref}, ${ref})
+    insert into liame.brand_photo_analysis (photo_id, tenant_id, brand_id, status, priority, next_at, segments_status, segments_next_at, created_at, updated_at)
+    select ${foto.id}, ${foto.tenantId}, ${foto.brandId}, 'na_fila', ${vez}, ${ref},
+           case when f.kind = 'video' then 'na_fila' end, case when f.kind = 'video' then ${ref} end, ${ref}, ${ref}
+      from liame.brand_photo f where f.id = ${foto.id}
     on conflict (photo_id) do update set
       status = 'na_fila', priority = excluded.priority, next_at = excluded.next_at, reason = null, attempts = 0,
       phash = null, phash_blocks = null, layout = null, light_mean = null, light_high = null, sharpness = null, took_ms = null,
-      analyzed_at = null, similar_group = null, updated_at = excluded.updated_at`);
+      analyzed_at = null, similar_group = null, updated_at = excluded.updated_at,
+      segments_status = coalesce(brand_photo_analysis.segments_status, excluded.segments_status),
+      segments_next_at = case when brand_photo_analysis.segments_status is null then excluded.segments_next_at else brand_photo_analysis.segments_next_at end`);
 }
 
 /** O fuso da marca: o da primeira loja dela (como o plano de conteúdo); sem loja, o de São Paulo. */
