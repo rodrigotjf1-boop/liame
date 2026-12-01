@@ -113,11 +113,61 @@ export const CampaignSuggestionProposal = z.strictObject({
 });
 export type CampaignSuggestionProposal = z.infer<typeof CampaignSuggestionProposal>;
 
+/**
+ * O desconto de um cupom, como a lista do Liame guarda e o contrato de cupons cria (§3.3): o tipo (`percentual`, `valor` ou
+ * `frete_gratis`; V23), o percentual com duas casas ou o valor, o teto do desconto, o pedido mínimo e o limite por cliente.
+ */
+export const CampaignCouponDiscount = z.strictObject({
+  kind: Slug,
+  percent: z.string().nullable(),
+  value_micros: z.int().min(0).nullable(),
+  max_discount_micros: z.int().min(0).nullable(),
+  min_order_micros: z.int().min(0).nullable(),
+  max_per_customer: z.int().min(1).nullable(),
+});
+export type CampaignCouponDiscount = z.infer<typeof CampaignCouponDiscount>;
+
+/**
+ * O cupom exclusivo da campanha do destaque (PC9, parte 3; D-PC-61), como sairia agora: `status` `exclusivo` (um cupom só
+ * da campanha, criado no Regem no mesmo pedido de Aprovações, quando ele for aprovado, com o mesmo desconto do cupom da
+ * oferta: `code` e `discount`) ou por que não sai, e a campanha vai com o link rastreado: `sem_oferta` (o destaque não é
+ * uma oferta), `sem_regem` (a loja não está ligada ao Regem), `sem_cupom_da_oferta` (a oferta não cita, pelo código, um
+ * cupom do Regem da loja que vale hoje), `cupom_da_oferta_nao_copia` (o cupom da oferta tem uma regra que a criação não
+ * carrega), `sem_cupons_criar` (a ligação com o Regem não cria cupom) ou `escrita_desligada` (a criação de cupom no Regem
+ * não está ligada para a empresa). A lista pode crescer (V23). `source_code`: o cupom da oferta, de onde vem o desconto.
+ */
+export const CampaignHighlightCoupon = z.strictObject({
+  status: Slug,
+  code: z.string().regex(/^[A-Z0-9]{4,20}$/).nullable(),
+  source_code: z.string().nullable(),
+  discount: CampaignCouponDiscount.nullable(),
+});
+export type CampaignHighlightCoupon = z.infer<typeof CampaignHighlightCoupon>;
+
+/**
+ * A campanha do destaque (PC9, parte 3; D-PC-59 e D-PC-60): o plano, o destaque (`kind`: `produto`, `oferta`, `evento` ou
+ * `objetivo`, "Divulgar um produto" sem destaque; V23) e o nome dele, a semana dos posts que a escolha conferiu e quando ela
+ * saiu (a segunda às 9h, com o ajuste da semana), e o cupom exclusivo (D-PC-61).
+ */
+export const CampaignSuggestionHighlight = z.strictObject({
+  plan_id: z.uuid(),
+  kind: Slug,
+  label: z.string().nullable(),
+  posts_from: Dia,
+  posts_to: Dia,
+  chosen_at: z.iso.datetime({ offset: true }),
+  coupon: CampaignHighlightCoupon,
+});
+export type CampaignSuggestionHighlight = z.infer<typeof CampaignSuggestionHighlight>;
+
 export const CampaignSuggestion = z.strictObject({
   id: z.uuid(),
-  /** `post` ("Impulsionar o que foi bem") ou `cardapio` (a sugestão pelo cardápio). A lista pode crescer (V23). */
+  /**
+   * `post` ("Impulsionar o que foi bem"), `cardapio` (a sugestão pelo cardápio) ou `destaque` (a campanha do destaque do
+   * plano, PC9 parte 3: entra sempre e não conta na semana, D-PC-53). A lista pode crescer (V23).
+   */
   kind: Slug,
-  /** No post, `pedidos` ou `engajamento`; no cardápio, o destaque do ranking. */
+  /** No post, `pedidos` ou `engajamento`; no cardápio, o destaque do ranking; no destaque, o tipo dele. */
   reason: Slug,
   opened_at: z.iso.datetime({ offset: true }),
   /** Até quando a sugestão vale (o post: 7 dias depois de publicado); nulo no cardápio. */
@@ -131,8 +181,25 @@ export const CampaignSuggestion = z.strictObject({
   why: CampaignSuggestionWhy,
   /** A proposta da campanha; nula no cardápio, que pede o post antes (D-PC-62). */
   proposal: CampaignSuggestionProposal.nullable(),
+  /** A campanha do destaque (só no `destaque`; PC9, parte 3). Opcional: a resposta de antes de 01/12/2026 não traz. */
+  highlight: CampaignSuggestionHighlight.nullable().optional(),
 });
 export type CampaignSuggestion = z.infer<typeof CampaignSuggestion>;
+
+/**
+ * A campanha do destaque que não saiu na escolha desta semana (PC9, parte 3; D-PC-59): nenhum post do destaque da semana
+ * anterior ficou acima da conta. O plano, o destaque, a segunda da escolha, a semana dos posts e a próxima escolha (nula
+ * quando o plano termina sem a campanha).
+ */
+export const CampaignHighlightWaiting = z.strictObject({
+  plan_id: z.uuid(),
+  kind: Slug,
+  label: z.string().nullable(),
+  week_start: Dia,
+  posts_from: Dia,
+  next_choice: Dia.nullable(),
+});
+export type CampaignHighlightWaiting = z.infer<typeof CampaignHighlightWaiting>;
 
 /**
  * As sugestões da marca para o cartão "Sugestões de campanha" (D-PC-52): a disponibilidade (`desligado_pela_liame` com a
@@ -169,5 +236,10 @@ export const CampaignSuggestionsResponse = z.strictObject({
     waiting: z.strictObject({ kind: Slug, label: z.string() }).nullable(),
   }),
   checked_at: z.iso.datetime({ offset: true }).nullable(),
+  /**
+   * A campanha do destaque que não saiu na escolha desta semana (PC9, parte 3), para a faixa do cartão. Opcional: a resposta
+   * de antes de 01/12/2026 não traz.
+   */
+  highlight_waiting: CampaignHighlightWaiting.nullable().optional(),
 });
 export type CampaignSuggestionsResponse = z.infer<typeof CampaignSuggestionsResponse>;

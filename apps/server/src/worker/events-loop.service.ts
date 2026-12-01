@@ -54,6 +54,7 @@ import { PostsSugeridosLoop } from './posts-sugeridos-loop.js';
 import { PecasDaSemanaLoop } from './pecas-da-semana-loop.js';
 import { MedidasDoPlanoService } from './medidas-do-plano.service.js';
 import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
+import { CampanhaDoDestaqueRotina } from './campanha-do-destaque.service.js';
 import { SugestoesDeCampanhaRotina } from './sugestoes-de-campanha.service.js';
 import { ImagensDoRaioXService } from './imagens-do-raio-x.service.js';
 import { EstiloDasMiniaturasRotina } from './estilo-das-miniaturas.service.js';
@@ -133,6 +134,7 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
     private readonly pecasDaSemana: PecasDaSemanaLoop,
     private readonly medidasDoPlano: MedidasDoPlanoService,
     private readonly ajusteDoPlano: AjusteDoPlanoRotina,
+    private readonly campanhaDoDestaque: CampanhaDoDestaqueRotina,
     private readonly sugestoesDeCampanha: SugestoesDeCampanhaRotina,
     private readonly imagensDoRaioX: ImagensDoRaioXService,
     private readonly estiloDasMiniaturas: EstiloDasMiniaturasRotina,
@@ -311,7 +313,8 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
       // Story é lido antes de 24 horas). De 10 em 10 minutos, o ajuste vencido expira e o da segunda às 9h nasce.
       this.loop('medidas-do-plano-abrir', 200, 600_000, (n) => this.medidasDoPlano.abrir(n)),
       this.loop('medidas-do-plano', 10, 60_000, async (n) => (await this.medidasDoPlano.executarLote(n)).length),
-      this.loop('ajuste-do-plano', 200, 600_000, (n) => this.ajusteDoPlano.executar(n)),
+      // A campanha do destaque (PC9, parte 3; D-PC-59): a escolha da segunda às 9h sai na mesma volta do ajuste da semana.
+      this.loop('ajuste-do-plano', 200, 600_000, async (n) => (await this.ajusteDoPlano.executar(n)) + (await this.campanhaDoDestaque.executar(n))),
       // As sugestões de campanha do plano (PC9, parte 2; D-PC-52 a D-PC-58 e D-PC-62): de 10 em 10 minutos, a marca com a
       // conta do Instagram conectada ganha a vez; a fila é olhada a cada minuto, em lotes de 5, e cada marca volta em 3
       // horas (sem a função, sem o Instagram ou sem a conta de anúncios, em 6). Sem IA, sem a Meta: nada vira campanha daqui.

@@ -478,10 +478,11 @@ export const TOOLS: Record<string, ToolDefinition> = {
   // Página, a loja e o teto por campanha, e só com a função `campanha_nova`, além da escrita na Meta.
   campanha_criar: {
     name: 'campanha_criar',
-    version: 1,
+    // 2 (PC9, parte 3): a descrição diz o post do Instagram e o cupom exclusivo da campanha do destaque.
+    version: 2,
     owner: 'midia',
     description:
-      'Cria na Meta uma campanha nova com a peça aprovada em Criativos e a foto ou o vídeo da loja: a campanha, o conjunto (o raio em volta da loja e a verba diária) e o anúncio nascem pausados e não gastam. Ativar é outro pedido, com outra aprovação.',
+      'Cria na Meta uma campanha nova com a peça aprovada em Criativos e a foto ou o vídeo da loja, ou com um post já publicado no Instagram ligado à Página (o Reels, a foto ou o carrossel, como está): a campanha, o conjunto (o raio em volta da loja ou os bairros, e a verba diária) e o anúncio nascem pausados e não gastam. Na campanha do destaque de uma oferta, cria antes o cupom só da campanha na loja do Regem, com o mesmo desconto do cupom da oferta, e o desativa se a campanha não nascer. Ativar é outro pedido, com outra aprovação.',
     risk: 'R1',
     providers: ['meta_ads'],
     compensation: 'fica_pausada_na_meta',

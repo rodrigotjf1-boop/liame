@@ -4,6 +4,8 @@ import { sql } from 'drizzle-orm';
 import {
   campanhaNovaDoRecurso,
   comMaiuscula,
+  CupomDaCampanhaNova,
+  type CupomDoEstado,
   EstadoDaCampanhaNova,
   type MidiaNaMeta,
   OrigemDaCampanha,
@@ -51,8 +53,28 @@ import type { ResourceState } from './tools.js';
 
 const PROVIDER = 'meta_ads';
 
-/** O que o conector precisa do resto do app; ligado na subida (API e worker). São as dependências dos passos comuns. */
-export type DependenciasDaCampanhaNova = DependenciasDaCriacaoNaMeta;
+/**
+ * O cupom exclusivo da campanha do destaque (PC9, parte 3; D-PC-61), pelo caminho dos cupons de campanha do Regem
+ * (`actions/regem-cupom.ts`): `conferir` não cria nada (a loja ainda conectada, a ligação que cria cupom e a escrita no
+ * Regem ligada para a empresa) e devolve o motivo, ou nulo; `criar` é idempotente (a mesma loja e a mesma regra devolvem o
+ * mesmo cupom, pela chave de idempotência do Regem); `desativar` tira do ar o cupom da campanha que não nasceu. O que é
+ * passageiro sobe (o executor adia e repete).
+ */
+export type CupomDaCampanha = {
+  conferir(tx: Tx, alvo: { tenantId: string; lojaId: string }): Promise<string | null>;
+  criar(tx: Tx, alvo: { tenantId: string; lojaId: string; regra: CupomDoEstado['regra'] }): Promise<{ ok: true; cupomId: string | null } | { ok: false; mensagem: string }>;
+  desativar(tx: Tx, alvo: { tenantId: string; cupomId: string }): Promise<{ ok: true } | { ok: false; mensagem: string }>;
+};
+
+/** O que o conector precisa do resto do app; ligado na subida (API e worker): as dependências dos passos comuns e o cupom. */
+export type DependenciasDaCampanhaNova = DependenciasDaCriacaoNaMeta & { cupom?: CupomDaCampanha };
+
+/** O erro do cupom que sobe como veio (o passageiro do Regem, para o executor adiar), sem virar recusa da Meta. */
+class ErroDoCupom extends Error {
+  constructor(readonly causa: unknown) {
+    super('o cupom do Regem falhou fora do previsto');
+  }
+}
 
 /** Os passos da criação que levam chave de idempotência (o vídeo não leva: o id dele fica guardado na linha). */
 export type PassoDaCampanhaNova = 'campanha' | 'conjunto' | 'criativo' | 'anuncio';
@@ -66,7 +88,13 @@ export const chaveDoPassoDaCampanhaNova = (campanhaNova: string, passo: PassoDaC
 
 type Linha = {
   id: string;
+  tenant_id: string;
   status: string;
+  /** O cupom exclusivo (PC9, parte 3; 0187): a regra pedida, o cupom criado e quando foi criado e desativado. */
+  coupon: unknown;
+  coupon_id: string | null;
+  coupon_created_at: Date | string | null;
+  coupon_deactivated_at: Date | string | null;
   active: boolean;
   version: number;
   error: string | null;
@@ -145,7 +173,8 @@ export async function lerCampanhaNova(tx: Tx, ref: ResourceRef, travar = false):
       origin: unknown;
     }
   >(sql`
-    select c.id, c.status, c.active, c.version, c.error, c.meta_campaign_id, c.meta_adset_id, c.meta_video_id, c.meta_creative_id, c.meta_ad_id,
+    select c.id, c.tenant_id, c.status, c.active, c.version, c.error, c.meta_campaign_id, c.meta_adset_id, c.meta_video_id, c.meta_creative_id, c.meta_ad_id,
+           c.coupon, c.coupon_id, c.coupon_created_at, c.coupon_deactivated_at,
            (extract(epoch from now() - c.video_waiting_since) * 1000)::bigint as video_esperando_ms,
            c.brand_id, c.name, c.objective, c.radius_km::text, c.daily_budget_micros::text, c.end_date::text as end_date, c.link,
            c.piece_id, c.piece_version, v.title, v.body, v.button,
@@ -184,6 +213,8 @@ export async function lerCampanhaNova(tx: Tx, ref: ResourceRef, travar = false):
   // A origem da sugestão do plano (PC9, parte 2; D-PC-65), congelada no pedido: só entra no estado quando existe (o estado
   // e o hash dos pedidos de antes não mudam).
   const origem = l.origin ? OrigemDaCampanha.safeParse(l.origin) : null;
+  // O cupom exclusivo (PC9, parte 3; D-PC-61), congelado no pedido: também só entra no estado quando existe.
+  const cupom = l.coupon ? CupomDaCampanhaNova.safeParse(l.coupon) : null;
   const estado = EstadoDaCampanhaNova.parse({
     campanha: l.id,
     marca: l.brand_id,
@@ -211,6 +242,7 @@ export async function lerCampanhaNova(tx: Tx, ref: ResourceRef, travar = false):
     ...(origem?.success
       ? { origem: { sugestao: origem.data.suggestion_id, tipo: origem.data.suggestion_kind, motivo: origem.data.reason, porque: origem.data.why, lido_em: origem.data.read_at } }
       : {}),
+    ...(cupom?.success ? { cupom: { codigo: cupom.data.code, regra: cupom.data.rule, loja: cupom.data.account_id, origem: cupom.data.source.code } } : {}),
   });
   return { linha: { ...l, version: Number(l.version), video_esperando_ms: l.video_esperando_ms === null ? null : Number(l.video_esperando_ms) }, estado };
 }
@@ -270,6 +302,18 @@ export class CampanhaNovaNaMetaConnector implements Connector {
       // elementos interativos, como os filtros, não podem, em qualquer tipo de post). Recusado, nada é criado.
       // A recusa fica marcada na campanha (`boost_refused_at`, PC9, parte 2): a sugestão do plano não volta a oferecer o post.
       if (post && !linha.meta_campaign_id && (await this.postPodeVirarAnuncio(g, estado.midia.id)) === false) return this.naoCriou(tx, linha, postNaoPode(post), true);
+      // O cupom exclusivo (PC9, parte 3; D-PC-61), aprovado no mesmo pedido: criado no Regem ANTES de a campanha nascer na
+      // Meta. Sem ele, nada é criado na Meta (o link do anúncio já leva o cupom); com ele criado e a Meta recusando depois,
+      // o cupom é desativado (`naoCriou`). Criado uma vez: a próxima tentativa (a Meta mandou esperar) segue com ele.
+      if (estado.cupom && !linha.coupon_created_at) {
+        let semCupom: string | null;
+        try {
+          semCupom = await this.criarOCupom(tx, linha, estado.cupom, deps);
+        } catch (err) {
+          throw new ErroDoCupom(err);
+        }
+        if (semCupom) return this.naoCriou(tx, linha, semCupom);
+      }
       const campanha = linha.meta_campaign_id ?? (await criarNaMeta(g, 'campaigns', parametrosDaCampanha(estado), chave('campanha')));
       if (!linha.meta_campaign_id) await guardar('meta_campaign_id', campanha);
       const conjunto = linha.meta_adset_id ?? (await criarNaMeta(g, 'adsets', parametrosDoConjunto(estado, campanha), chave('conjunto')));
@@ -284,12 +328,49 @@ export class CampanhaNovaNaMetaConnector implements Connector {
       await tx.execute(sql`update liame.ad_campaign_new set status = 'criada', error = null, video_waiting_since = null, updated_at = now() where id = ${linha.id}`);
       return { ok: true, state: { ...estado, situacao: 'criada', meta: { campanha, conjunto, criativo, anuncio } } as unknown as ResourceState, version: linha.version };
     } catch (err) {
+      // O erro do Regem na criação do cupom sobe como veio (o passageiro: o executor adia e repete com a mesma chave).
+      if (err instanceof ErroDoCupom) throw err.causa;
       const motivo = err instanceof CriacaoRecusada ? err.message : err instanceof ErroConector && err.tipo === 'autenticacao' ? SEM_ACESSO : recusaDaMeta(err);
       // O que é passageiro (o limite da conta, a Meta fora do ar, o vídeo em preparo) sobe: o executor adia, e a
       // transação guarda o que já foi criado, para a próxima tentativa continuar dali.
       if (!motivo) throw err;
       return this.naoCriou(tx, linha, `${motivo} ${FICOU_PAUSADO}`);
     }
+  }
+
+  /**
+   * O cupom exclusivo da campanha (PC9, parte 3; D-PC-61), pelo caminho dos cupons de campanha do Regem: conferido (a loja
+   * conectada, a ligação que cria cupom, a escrita no Regem ligada) e criado com a regra aprovada. Devolve o motivo de não
+   * ter criado (a campanha não nasce), ou nulo. Criado, a campanha nova guarda o cupom e a hora: a nova tentativa não
+   * chama o Regem de novo (e, se chamar, a chave de idempotência dele devolve o mesmo cupom).
+   */
+  private async criarOCupom(tx: Tx, linha: Linha, cupom: CupomDoEstado, deps: DependenciasDaCampanhaNova): Promise<string | null> {
+    const nada = ' Nada foi criado na Meta.';
+    if (!deps.cupom) return `A criação de cupom no Regem não está disponível neste ambiente: o cupom ${cupom.codigo} não foi criado.${nada}`;
+    const motivo = await deps.cupom.conferir(tx, { tenantId: linha.tenant_id, lojaId: cupom.loja });
+    if (motivo) return `O cupom ${cupom.codigo} desta campanha não pode ser criado no Regem. ${motivo}${nada} Peça a campanha de novo (sem o cupom, ela vai com o link rastreado).`;
+    const feito = await deps.cupom.criar(tx, { tenantId: linha.tenant_id, lojaId: cupom.loja, regra: cupom.regra });
+    if (!feito.ok) return `O cupom ${cupom.codigo} desta campanha não foi criado no Regem. ${feito.mensagem}${nada}`;
+    await tx.execute(sql`update liame.ad_campaign_new set coupon_id = ${feito.cupomId}, coupon_created_at = now(), updated_at = now() where id = ${linha.id}`);
+    linha.coupon_id = feito.cupomId;
+    linha.coupon_created_at = new Date();
+    return null;
+  }
+
+  /**
+   * O cupom criado de uma campanha que não nasceu: desativado no Regem (o cupom não fica no ar sem a campanha). Devolve a
+   * frase do que aconteceu com ele, para o motivo da campanha. O passageiro sobe (a próxima tentativa repete).
+   */
+  private async desfazerOCupom(tx: Tx, linha: Linha): Promise<string> {
+    const cupom = CupomDaCampanhaNova.safeParse(linha.coupon);
+    if (!linha.coupon_created_at || linha.coupon_deactivated_at || !cupom.success) return '';
+    const codigo = cupom.data.code;
+    const deixado = ` O cupom ${codigo}, criado no Regem para esta campanha, ficou ativo: desative-o no Regem.`;
+    if (!linha.coupon_id || !this.deps?.cupom) return deixado;
+    const feito = await this.deps.cupom.desativar(tx, { tenantId: linha.tenant_id, cupomId: linha.coupon_id });
+    if (!feito.ok) return `${deixado} (${feito.mensagem})`;
+    await tx.execute(sql`update liame.ad_campaign_new set coupon_deactivated_at = now(), updated_at = now() where id = ${linha.id}`);
+    return ` O cupom ${codigo}, que tinha sido criado no Regem, foi desativado.`;
   }
 
   /**
@@ -315,7 +396,9 @@ export class CampanhaNovaNaMetaConnector implements Connector {
   }
 
   /** A criação que não vai adiante: a campanha nova fica "não criada", com o motivo; o que existe na Meta fica pausado. */
-  private async naoCriou(tx: Tx, linha: Linha, motivo: string, metaRecusouOPost = false): Promise<ApplyResult> {
+  private async naoCriou(tx: Tx, linha: Linha, motivoDaMeta: string, metaRecusouOPost = false): Promise<ApplyResult> {
+    // O cupom exclusivo já criado no Regem (PC9, parte 3) não fica no ar sem a campanha: desativado, e o motivo diz.
+    const motivo = `${motivoDaMeta}${await this.desfazerOCupom(tx, linha)}`;
     await tx.execute(sql`
       update liame.ad_campaign_new
          set status = 'nao_criada', error = ${motivo.slice(0, 2000)}, updated_at = now(),

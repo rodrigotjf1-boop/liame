@@ -1,7 +1,16 @@
-import { CAMPAIGN_SUGGESTION_RULES as R, type CampaignSuggestion, type CampaignSuggestionsResponse, CampaignSuggestionWhy, type InstagramMedia } from '@liame/contracts';
+import {
+  CAMPAIGN_SUGGESTION_RULES as R,
+  type CampaignHighlightWaiting,
+  type CampaignSuggestion,
+  type CampaignSuggestionHighlight,
+  type CampaignSuggestionsResponse,
+  CampaignSuggestionWhy,
+  type InstagramMedia,
+} from '@liame/contracts';
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { BudgetService } from '../actions/budget.service.js';
+import { regemCupomConnector } from '../actions/regem-cupom.js';
 import { bloqueioDasContas, contasDaMarca, motivoSemCardapio, topoDoMesDaEmpresa } from '../campanhas/campanhas-novas.service.js';
 import { PARTE_DO_TOPO_NO_MES } from '../campanhas/campanha-nova-plano.js';
 import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
@@ -10,10 +19,15 @@ import { FlagService } from '../flags/flag.service.js';
 import { PolicyService } from '../policy/policy.service.js';
 import { tetoDaVerba } from '../policy/teto-da-verba.js';
 import { destinoDoPost } from '../posts/link-do-post.js';
+import { destaqueDoPlano, segundasDaEscolha } from './campanha-do-destaque.js';
+import { cupomDaCampanhaDoDestaque, cupomNoContrato, lerPlanoDoDestaque } from './campanha-do-destaque-leitura.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from './conteudo.service.js';
-import { diaNoFuso, somarDias } from './pecas.js';
+import { diaNoFuso, segundaDaSemana, somarDias } from './pecas.js';
 import { aindaContando, nomeCurto, type Proposta, propostaDaSugestao } from './sugestoes-de-campanha.js';
-import { contaDoInstagram, DIAS_DA_VOLTA_DO_PRODUTO, encherVagas, fusoDaMarca, segundaDeAgora, travarAVez } from './sugestoes-leitura.js';
+import { CONTAS_DAS_VAGAS, contaDoInstagram, DIAS_DA_VOLTA_DO_PRODUTO, encherVagas, fusoDaMarca, segundaDeAgora, travarAVez } from './sugestoes-leitura.js';
+
+/** A escrita no Regem (a flag do conector do cupom): o cupom exclusivo só sai com ela ligada (D-PC-61). */
+const FLAG_DA_ESCRITA_NO_REGEM = regemCupomConnector.writeFlag;
 
 // As sugestões de campanha na tela (PC9, parte 2; P50, D-PC-52 a D-PC-58, D-PC-62 e D-PC-63; migration 0186): o cartão
 // "Sugestões de campanha" lê as abertas, com o post (como a leitura de "Do seu Instagram" guarda) ou o produto, o porquê
@@ -26,6 +40,7 @@ type Aberta = {
   id: string;
   kind: string;
   reason: string;
+  plan_id: string | null;
   instagram_media_id: string | null;
   instagram_kind: string | null;
   published_at: Date | string | null;
@@ -116,7 +131,7 @@ export class SugestoesDeCampanhaService {
     const conta = await contaDoInstagram(brandId);
     const abertas = (
       await tx.execute<Aberta>(sql`
-        select s.id, s.kind, s.reason, s.instagram_media_id, s.instagram_kind, s.published_at, s.product_code, s.product_name, s.why, s.opened_at, s.expires_at,
+        select s.id, s.kind, s.reason, s.plan_id, s.instagram_media_id, s.instagram_kind, s.published_at, s.product_code, s.product_name, s.why, s.opened_at, s.expires_at,
                im.kind as im_kind, im.caption, im.permalink, im.thumbnail_url, im.has_file, im.published_at as im_published_at,
                im.views, im.reach, im.likes, im.comments, im.saved, im.shares, im.metrics_read_at
           from liame.content_campaign_suggestion s
@@ -125,25 +140,33 @@ export class SugestoesDeCampanhaService {
          order by s.opened_at, s.priority, s.score desc, s.id`)
     ).rows;
     // O post que saiu da leitura não aparece (a rotina o vence na volta seguinte); o que passou da janela também não.
-    const validas = abertas.filter((l) => (l.kind !== 'post' || postDaLinha(l) !== null) && (l.expires_at === null || new Date(l.expires_at).getTime() > agora.getTime()));
-    const proposta = validas.some((l) => l.kind === 'post') ? await this.contextoDaProposta(quem.tenantId, brandId, fuso, agora) : null;
+    const doPost = (l: Aberta): boolean => l.kind === 'post' || l.kind === 'destaque';
+    const validas = abertas.filter((l) => (!doPost(l) || postDaLinha(l) !== null) && (l.expires_at === null || new Date(l.expires_at).getTime() > agora.getTime()));
+    const proposta = validas.some(doPost) ? await this.contextoDaProposta(quem.tenantId, brandId, fuso, agora) : null;
+    // A campanha do destaque (PC9, parte 3): o plano, o destaque, a semana da escolha e o cupom exclusivo como sairia agora.
+    const destaques = new Map<string, CampaignSuggestionHighlight>();
+    for (const l of validas.filter((x) => x.kind === 'destaque' && x.plan_id)) {
+      const h = await this.destaqueDaSugestao(quem.tenantId, l, fuso, agora, proposta ? proposta('destaque', l.reason).unit_id : null);
+      if (h) destaques.set(l.id, h);
+    }
     const items: CampaignSuggestion[] = validas.map((l) => ({
       id: l.id,
       kind: l.kind,
       reason: l.reason,
       opened_at: iso(l.opened_at),
       expires_at: l.expires_at ? iso(l.expires_at) : null,
-      counting: l.kind === 'post' && l.published_at !== null && aindaContando(iso(l.published_at), agora),
-      post: l.kind === 'post' ? postDaLinha(l) : null,
+      counting: doPost(l) && l.published_at !== null && aindaContando(iso(l.published_at), agora),
+      post: doPost(l) ? postDaLinha(l) : null,
       product: l.kind === 'cardapio' && l.product_code ? { code: l.product_code, name: l.product_name ?? l.product_code } : null,
       why: porqueLido(l.why),
-      proposal: l.kind === 'post' && proposta ? proposta(l.reason === 'pedidos' ? 'pedidos' : 'engajamento') : null,
+      proposal: doPost(l) && proposta ? proposta(l.kind === 'destaque' ? 'destaque' : l.reason === 'pedidos' ? 'pedidos' : 'engajamento', l.reason) : null,
+      ...(l.kind === 'destaque' ? { highlight: destaques.get(l.id) ?? null } : {}),
     }));
 
     // A do post que a Meta não deixa impulsionar (a campanha pedida pela sugestão não foi criada: a Meta disse "não").
     const recusada = (
       await tx.execute<Aberta & { refused_at: Date | string }>(sql`
-        select s.id, s.kind, s.reason, s.instagram_media_id, s.instagram_kind, s.published_at, s.product_code, s.product_name, s.why, s.opened_at, s.expires_at,
+        select s.id, s.kind, s.reason, s.plan_id, s.instagram_media_id, s.instagram_kind, s.published_at, s.product_code, s.product_name, s.why, s.opened_at, s.expires_at,
                im.kind as im_kind, im.caption, im.permalink, im.thumbnail_url, im.has_file, im.published_at as im_published_at,
                im.views, im.reach, im.likes, im.comments, im.saved, im.shares, im.metrics_read_at, c.boost_refused_at as refused_at
           from liame.content_campaign_suggestion s
@@ -154,11 +177,8 @@ export class SugestoesDeCampanhaService {
          limit 1`)
     ).rows[0];
 
-    const contas = (
-      await tx.execute<{ abertas: number; da_semana: number }>(sql`
-        select count(*) filter (where status = 'aberta')::int as abertas, count(*) filter (where week_start = ${semana}::date)::int as da_semana
-          from liame.content_campaign_suggestion where brand_id = ${brandId}`)
-    ).rows[0] ?? { abertas: 0, da_semana: 0 };
+    const contas = (await tx.execute<{ abertas: number; da_semana: number }>(sql`select ${CONTAS_DAS_VAGAS(semana)} from liame.content_campaign_suggestion where brand_id = ${brandId}`))
+      .rows[0] ?? { abertas: 0, da_semana: 0 };
     const naFila = (
       await tx.execute<{ kind: string; instagram_kind: string | null; published_at: Date | string | null; product_name: string | null }>(sql`
         select kind, instagram_kind, published_at, product_name from liame.content_campaign_suggestion
@@ -183,7 +203,57 @@ export class SugestoesDeCampanhaService {
           : null,
       },
       checked_at: vez?.checked_at ? iso(vez.checked_at) : null,
+      highlight_waiting: await this.destaqueQueEspera(brandId, semana),
     };
+  }
+
+  /** A campanha do destaque de uma sugestão `destaque`: o plano, o destaque, a semana dos posts e o cupom como sairia agora. */
+  private async destaqueDaSugestao(tenantId: string, l: Aberta, fuso: string, agora: Date, unitId: string | null): Promise<CampaignSuggestionHighlight | null> {
+    const plano = await lerPlanoDoDestaque(l.plan_id!);
+    const destaque = plano ? destaqueDoPlano(plano) : null;
+    if (!plano || !destaque) return null;
+    const escolha = (
+      await currentTx().execute<{ posts_from: string; decided_at: Date | string | null }>(sql`
+        select to_char(posts_from, 'YYYY-MM-DD') as posts_from, decided_at from liame.content_plan_highlight_choice where plan_id = ${plano.id} and suggestion_id = ${l.id}`)
+    ).rows[0];
+    const postsDe = escolha?.posts_from ?? segundaDaSemana(diaNoFuso(new Date(l.published_at ?? l.opened_at), fuso));
+    const cupom = await cupomDaCampanhaDoDestaque({
+      destaque,
+      planoId: plano.id,
+      unitId,
+      escritaLigada: await this.flags.isEnabled(FLAG_DA_ESCRITA_NO_REGEM, this.flags.context({ tenantId, brandId: plano.brandId })),
+      hoje: diaNoFuso(agora, fuso),
+    });
+    return {
+      plan_id: plano.id,
+      kind: destaque.kind,
+      label: destaque.label,
+      posts_from: postsDe,
+      posts_to: somarDias(postsDe, 6),
+      chosen_at: iso(escolha?.decided_at ?? l.opened_at),
+      coupon: cupomNoContrato(cupom),
+    };
+  }
+
+  /**
+   * A campanha do destaque que não saiu na escolha desta semana (PC9, parte 3): a escolha `sem_acima` desta segunda de um
+   * plano aprovado da marca, com a próxima segunda da escolha (nula: o plano termina sem a campanha).
+   */
+  private async destaqueQueEspera(brandId: string, semana: string): Promise<CampaignHighlightWaiting | null> {
+    const c = (
+      await currentTx().execute<{ plan_id: string; posts_from: string }>(sql`
+        select c.plan_id, to_char(c.posts_from, 'YYYY-MM-DD') as posts_from from liame.content_plan_highlight_choice c
+          join liame.content_plan p on p.id = c.plan_id and p.status = 'aprovado'
+         where c.brand_id = ${brandId} and c.week_start = ${semana}::date and c.status = 'sem_acima'
+           and not exists (select 1 from liame.content_plan_highlight_choice x where x.plan_id = c.plan_id and x.status = 'escolhido')
+         order by c.created_at desc limit 1`)
+    ).rows[0];
+    if (!c) return null;
+    const plano = await lerPlanoDoDestaque(c.plan_id);
+    const destaque = plano ? destaqueDoPlano(plano) : null;
+    if (!plano || !destaque) return null;
+    const proxima = segundasDaEscolha(plano).find((s) => s > semana) ?? null;
+    return { plan_id: plano.id, kind: destaque.kind, label: destaque.label, week_start: semana, posts_from: c.posts_from, next_choice: proxima };
   }
 
   /**
@@ -191,7 +261,12 @@ export class SugestoesDeCampanhaService {
    * mês e o teto por campanha, o teto de alcance e seguidores e a loja da gaveta (a primeira com o ponto no endereço e o
    * cardápio, como a gaveta abre).
    */
-  private async contextoDaProposta(tenantId: string, brandId: string, fuso: string, agora: Date): Promise<(reason: 'pedidos' | 'engajamento') => Proposta> {
+  async contextoDaProposta(
+    tenantId: string,
+    brandId: string,
+    fuso: string,
+    agora: Date,
+  ): Promise<(reason: 'pedidos' | 'engajamento' | 'destaque', destaque?: string) => Proposta> {
     const tx = currentTx();
     const hoje = diaNoFuso(agora, fuso);
     const plano = (
@@ -209,9 +284,10 @@ export class SugestoesDeCampanhaService {
         select id, location_precision as precision, delivery_radius_km::text as radius from liame.unit where tenant_id = ${tenantId} and brand_id = ${brandId} order by name, id`)
     ).rows.map((u) => ({ id: u.id, comEndereco: u.precision === 'endereco', cardapio: motivoSemCardapio(destino, u.id) === null, raio: u.radius === null ? null : Number(u.radius) }));
     const loja = lojas.find((u) => u.comEndereco && u.cardapio) ?? lojas.find((u) => u.comEndereco) ?? lojas[0] ?? null;
-    return (reason) =>
+    return (reason, destaque) =>
       propostaDaSugestao({
         reason,
+        destaque: destaque === 'produto' || destaque === 'oferta' || destaque === 'evento' || destaque === 'objetivo' ? destaque : null,
         planObjective: plano?.objective ?? null,
         planMetric: plano?.metric ?? null,
         hoje,
@@ -295,7 +371,7 @@ export class SugestoesDeCampanhaService {
         update liame.content_campaign_suggestion s
            set status = 'na_fila', week_start = null, opened_at = null, updated_at = ${quando}::timestamptz
          where s.id in (select x.id from liame.content_campaign_suggestion x
-                         where x.brand_id = ${s.brand_id} and x.status = 'aberta' and x.id <> ${id}
+                         where x.brand_id = ${s.brand_id} and x.status = 'aberta' and x.id <> ${id} and x.kind <> 'destaque'
                            and (select count(*) from liame.content_campaign_suggestion y where y.brand_id = ${s.brand_id} and y.status = 'aberta') > ${R.openMax}
                          order by x.opened_at desc, x.id desc
                          limit 1)

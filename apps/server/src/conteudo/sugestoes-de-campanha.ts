@@ -110,6 +110,8 @@ export function reguaDoPost(e: {
   pedidos: ReadonlyMap<string, number>;
   comCampanha: ReadonlySet<string>;
   recusados: ReadonlySet<string>;
+  /** Os posts do destaque que esperam a escolha de segunda (PC9, parte 3; D-PC-59): não viram "Impulsionar o que foi bem". */
+  esperandoODestaque?: ReadonlySet<string>;
   agora: Date;
 }): ReguaDoPost {
   // Os últimos 50 lidos: com os números (a leitura deles e o alcance), do mais novo para o mais velho.
@@ -138,7 +140,7 @@ export function reguaDoPost(e: {
   const candidatos: CandidatoDoPost[] = [];
   for (const p of e.posts) {
     const kind = instagramKindForCampaign(p.kind);
-    if (!kind || !naJanela(p.published_at, e.agora) || e.comCampanha.has(p.id) || e.recusados.has(p.id)) continue;
+    if (!kind || !naJanela(p.published_at, e.agora) || e.comCampanha.has(p.id) || e.recusados.has(p.id) || e.esperandoODestaque?.has(p.id)) continue;
     const rank = posicao.get(p.id) ?? null;
     const noTopo = lineRank !== null && rank !== null && rank <= lineRank;
     const pedidos = e.pedidos.get(p.id) ?? 0;
@@ -204,7 +206,12 @@ export function quantasAbrem(abertas: number, daSemana: number): number {
 // ------------------------------------------------------------ a proposta (D-PC-55 e D-PC-56)
 
 export type EntradaDaProposta = {
-  reason: PorqueDoPost;
+  /**
+   * O porquê da sugestão: o post que trouxe pedidos ou foi bem, ou a campanha do destaque (PC9, parte 3) com o tipo dele (o
+   * destaque de oferta e de produto, e "Divulgar um produto", vão como pedidos; o de evento, pelo objetivo do plano).
+   */
+  reason: PorqueDoPost | 'destaque';
+  destaque?: 'produto' | 'oferta' | 'evento' | 'objetivo' | null;
   /** O objetivo do plano de conteúdo em andamento e a métrica da meta dele; nulos sem plano. */
   planObjective: string | null;
   planMetric: string | null;
@@ -276,6 +283,10 @@ export function propostaDaSugestao(e: EntradaDaProposta): Proposta {
   if (e.reason === 'pedidos') {
     objetivo = 'cardapio';
     porque = 'trouxe_pedidos';
+  } else if (e.reason === 'destaque' && e.destaque !== 'evento') {
+    // D-PC-56: o destaque de oferta ou de produto (e "Divulgar um produto") vai como pedidos.
+    objetivo = 'cardapio';
+    porque = e.destaque === 'oferta' ? 'destaque_oferta' : 'destaque_produto';
   } else {
     const doPlano = objetivoDoPlano(e.planObjective, e.planMetric);
     objetivo = doPlano ?? 'alcance';

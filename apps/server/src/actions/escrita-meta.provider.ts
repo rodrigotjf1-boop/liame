@@ -5,14 +5,33 @@ import { ClienteConector } from '../connectors/cliente-http.js';
 import { enderecosDasPlataformas } from '../connectors/enderecos.js';
 import { versaoRegistrada } from '../connectors/tipos.js';
 import { DATABASE } from '../database/database.module.js';
+import { FlagService } from '../flags/flag.service.js';
 import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens } from '../imagens/armazem.js';
 import { VaultService } from '../vault/vault.service.js';
 import { conjuntosNaMeta } from '../campanhas/conjuntos-na-meta.js';
 import { publicoNoRaio } from '../campanhas/publico-no-raio.js';
 import { centrosDosBairros } from '../worker/centros-dos-bairros.js';
-import { campanhaNovaNaMetaConnector } from './campanha-nova-na-meta.js';
+import { type CupomDaCampanha, campanhaNovaNaMetaConnector } from './campanha-nova-na-meta.js';
+import { regemCupomConnector } from './regem-cupom.js';
 import { testeDeCriativoNaMetaConnector } from './teste-de-criativo-na-meta.js';
 import { metaAnunciosConnector } from './meta-anuncios.js';
+
+/**
+ * O cupom exclusivo da campanha do destaque pelo conector de cupom do Regem (PC9, parte 3; D-PC-61): a escrita no Regem
+ * ligada para a empresa (`regem_write`), a loja conectada e a ligação que cria cupom; criar e desativar como o cupom que
+ * nasce sem a campanha do Liame ligada (o da mensagem). Os testes ligam o conector por aqui também.
+ */
+export function cupomDaCampanhaPeloRegem(flags: FlagService): CupomDaCampanha {
+  return {
+    conferir: async (tx, alvo) => {
+      const ligada = await flags.isEnabled(regemCupomConnector.writeFlag, flags.context({ tenantId: alvo.tenantId, accountId: alvo.lojaId }));
+      if (!ligada) return 'A criação de cupom no Regem não está ligada para esta empresa.';
+      return regemCupomConnector.conferirCupomDaMensagem(tx, alvo);
+    },
+    criar: (tx, alvo) => regemCupomConnector.criarCupomDaMensagem(tx, alvo),
+    desativar: (tx, alvo) => regemCupomConnector.desativarCupomDaMensagem(tx, alvo),
+  };
+}
 
 /**
  * Liga o connector de escrita da Meta (A4, X1) ao cofre, ao cliente HTTP, ao endereço da Graph API e ao registro de
@@ -27,6 +46,7 @@ export class EscritaMeta implements OnModuleInit {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly vault: VaultService,
     @Inject(ARMAZEM_DE_IMAGENS) private readonly armazem: ArmazemDeImagens,
+    private readonly flags: FlagService,
   ) {}
 
   onModuleInit(): void {
@@ -47,6 +67,10 @@ export class EscritaMeta implements OnModuleInit {
       appSecret: this.config.plataformas.metaAppSecret,
       versao: (capacidade) => versaoRegistrada(database.db, 'meta_ads', capacidade),
       armazem: this.armazem,
+      // O cupom exclusivo da campanha do destaque (PC9, parte 3; D-PC-61) nasce pelo conector de cupom do Regem, com as
+      // mesmas conferências e a mesma criação do cupom que nasce sem a campanha do Liame ligada (o da mensagem e o do teste
+      // de criativo), e só com a escrita no Regem ligada para a empresa (`regem_write`).
+      cupom: cupomDaCampanhaPeloRegem(this.flags),
     });
     // O teste de criativo (plano da região, R8): os mesmos passos de criação da campanha nova, com as mesmas dependências.
     testeDeCriativoNaMetaConnector.ligar({

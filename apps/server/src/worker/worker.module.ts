@@ -111,6 +111,7 @@ import { PecasDaSemanaLoop } from './pecas-da-semana-loop.js';
 import { PecasDaSemanaService } from './pecas-da-semana.service.js';
 import { MedidasDoPlanoService } from './medidas-do-plano.service.js';
 import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
+import { CampanhaDoDestaqueRotina } from './campanha-do-destaque.service.js';
 import { SugestoesDeCampanhaRotina } from './sugestoes-de-campanha.service.js';
 import { ImagensDoRaioXService } from './imagens-do-raio-x.service.js';
 import { EstiloDasMiniaturasRotina } from './estilo-das-miniaturas.service.js';
@@ -323,6 +324,9 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
     // às 9h no fuso da loja, que espera a aprovação de uma pessoa. Só com a função `plano_conteudo`; sem IA, sem a Meta.
     MedidasDoPlanoService,
     AjusteDoPlanoRotina,
+    // A campanha do destaque (PC9, parte 3; P50, D-PC-59 e D-PC-60; migration 0187): na segunda às 9h, com o ajuste da
+    // semana, a escolha do melhor post do destaque da semana anterior pela medida de 48 horas, que vira sugestão. Sem IA.
+    CampanhaDoDestaqueRotina,
     // As sugestões de campanha do plano de conteúdo (PC9, parte 2; P50, D-PC-52 a D-PC-58 e D-PC-62; migration 0186): a
     // régua do post que foi bem e o ranking do cardápio, por código, a cada 3 horas por marca, com as vagas (2 abertas e 3
     // novas por semana). Só com a função `plano_conteudo`; sem IA, sem a Meta e sem gasto: nada vira campanha daqui.

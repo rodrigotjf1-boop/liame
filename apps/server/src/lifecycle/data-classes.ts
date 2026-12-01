@@ -239,6 +239,10 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   content_campaign_suggestion: { class: 'PERSONAL', retention: 'com a marca (quem dispensou ou usou fica ligado à sugestão)' },
   // A vez de cada marca na rotina das sugestões (migration 0186): a próxima volta, as falhas seguidas e a última conferência.
   content_campaign_suggestion_turn: { class: 'INTERNAL', retention: 'com a marca' },
+  // A escolha da campanha do destaque de cada segunda (PC9, parte 3; migration 0187; D-PC-59 e D-PC-60): o que a régua
+  // conferiu em cada post do destaque (o formato, a medida de 48 horas, os pedidos e o veredito, só números, datas e
+  // códigos), a situação e o post escolhido. Nenhum texto de cliente nem pessoa.
+  content_plan_highlight_choice: { class: 'INTERNAL', retention: 'com o plano' },
   // O pedido de mensagem (A5, Y5): o retrato do que o Liame montou no RegemCast antes de pedir a aprovação (o texto do
   // modelo, escrito pela loja; o nome e a regra do público; contagens; a janela; a regra do cupom) e quem propôs.
   // Nenhum telefone, nome de contato ou conteúdo de conversa: os contatos ficam no RegemCast.

@@ -812,6 +812,7 @@ export {
   NewCampaignObjective,
   NewCampaignOptionsQuery,
   NewCampaignOptionsResponse,
+  NewCampaignCoupon,
   NewCampaignOrigin,
   NewCampaignResponse,
   NewCampaignStatus,
@@ -819,8 +820,12 @@ export {
 } from './campanhas-novas.js';
 export {
   CAMPAIGN_SUGGESTION_RULES,
+  CampaignCouponDiscount,
+  CampaignHighlightCoupon,
+  CampaignHighlightWaiting,
   CampaignSuggestion,
   CampaignSuggestionFormat,
+  CampaignSuggestionHighlight,
   CampaignSuggestionProduct,
   CampaignSuggestionProposal,
   CampaignSuggestionsQuery,
@@ -828,6 +833,14 @@ export {
   CampaignSuggestionTopPost,
   CampaignSuggestionWhy,
 } from './sugestoes-de-campanha.js';
+export {
+  ContentPlanCampaign,
+  ContentPlanCampaignsResponse,
+  ContentPlanCampaignsSummary,
+  ContentPlanHighlightCampaign,
+  HighlightCandidate,
+  HighlightChoice,
+} from './campanhas-do-plano.js';
 export {
   CREATIVE_TEST_COUPON_STATUSES,
   CREATIVE_TEST_DAYS,

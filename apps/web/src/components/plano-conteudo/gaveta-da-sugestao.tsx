@@ -6,6 +6,7 @@ import { nomeDaCampanhaDoPost } from '@/components/criativos/campanha-nova-texto
 import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
 import { useDetalhes } from '@/lib/modo';
+import { conferidasDoDestaque, cupomNaCampanhaNova } from './campanhas-do-plano-textos';
 import { conferidasDoPost, diaEHora, formatoDoPost, nomeDoDestaque, PASSOS_DO_CARDAPIO, porMil, quandoDaSugestao, tipoDaSugestao, tituloDaSugestao, vaiNaCampanha } from './sugestoes-textos';
 
 // O porquê de uma sugestão de campanha na gaveta (PC9, parte 2; P50, estados "O porquê da sugestão" e "O produto sem
@@ -24,15 +25,19 @@ type Props = {
   aoFechar: () => void;
   aoUsar: () => void;
   aoDispensar: () => void;
+  /** A campanha do destaque (PC9, parte 3): abre "Como o melhor post foi escolhido" (só no Calendário de conteúdo). */
+  aoComo?: () => void;
 };
 
-export function GavetaDaSugestao({ s, fuso, agora, hoje, podeUsar, ocupado, reserva, aoFechar, aoUsar, aoDispensar }: Props) {
+export function GavetaDaSugestao({ s, fuso, agora, hoje, podeUsar, ocupado, reserva, aoFechar, aoUsar, aoDispensar, aoComo }: Props) {
   const ids = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
   const { ref, fechar, devolverFoco } = useDialogo({ focoInicial: titulo, reserva });
   const { pro } = useDetalhes();
+  const destaque = s.kind === 'destaque' ? (s.highlight ?? null) : null;
   const tipo = tipoDaSugestao(s);
-  const doPost = s.kind === 'post' && s.post ? s.post : null;
+  const doPost = (s.kind === 'post' || s.kind === 'destaque') && s.post ? s.post : null;
+  const conferidas = destaque ? conferidasDoDestaque(s, agora) : conferidasDoPost(s, agora);
   const vale = s.expires_at ? ` · vale até ${diaEHora(s.expires_at, fuso)}` : '';
 
   return (
@@ -86,7 +91,7 @@ export function GavetaDaSugestao({ s, fuso, agora, hoje, podeUsar, ocupado, rese
               <div className="p47-g-bloco">
                 <h3>O que o sistema conferiu</h3>
                 <ul className="p47-regras">
-                  {conferidasDoPost(s, agora).map((c) => (
+                  {conferidas.map((c) => (
                     <li key={c.titulo} className={`p47-regra${c.tom === 'ajuste' ? ' p47-regra--ajuste' : ''}`}>
                       <Icone nome={c.tom === 'ajuste' ? 'alert' : c.tom === 'depois' ? 'clock' : 'check-circle'} />
                       <span>
@@ -103,7 +108,10 @@ export function GavetaDaSugestao({ s, fuso, agora, hoje, podeUsar, ocupado, rese
               <div className="p47-g-bloco">
                 <h3>O que vai na campanha nova</h3>
                 <dl className="p47-item-linhas">
-                  {vaiNaCampanha(s, nomeDaCampanhaDoPost(doPost.kind, doPost.published_at, hoje), fuso).map(([k, v]) => (
+                  {[
+                    ...vaiNaCampanha(s, nomeDaCampanhaDoPost(doPost.kind, doPost.published_at, hoje), fuso),
+                    ...(destaque?.kind === 'oferta' ? [['Cupom', cupomNaCampanhaNova(destaque.coupon)] as [string, string]] : []),
+                  ].map(([k, v]) => (
                     <div key={k}>
                       <dt>{k}</dt>
                       <dd>{v}</dd>
@@ -113,7 +121,17 @@ export function GavetaDaSugestao({ s, fuso, agora, hoje, podeUsar, ocupado, rese
                 <p className="campo-dica">Você muda tudo na gaveta da campanha nova antes de pedir.</p>
               </div>
               <div className="p47-g-bloco p50-det">
-                {pro ? <NumerosDoPost s={s} fuso={fuso} /> : <p className="campo-dica">No Pro, os números da conta por trás: os 5 melhores e a média de cada formato.</p>}
+                {destaque ? (
+                  aoComo ? (
+                    <button className="btn btn--sm" type="button" data-p50-dest-como aria-haspopup="dialog" onClick={aoComo}>
+                      Como o melhor post foi escolhido
+                    </button>
+                  ) : null
+                ) : pro ? (
+                  <NumerosDoPost s={s} fuso={fuso} />
+                ) : (
+                  <p className="campo-dica">No Pro, os números da conta por trás: os 5 melhores e a média de cada formato.</p>
+                )}
               </div>
               <p className="p47-nota">
                 <Icone nome="shield" pequeno />
@@ -165,10 +183,12 @@ export function GavetaDaSugestao({ s, fuso, agora, hoje, podeUsar, ocupado, rese
 
 /** A miniatura: a do post (o endereço da Meta, que vence em dias) ou o lugar do produto que ainda pede o post. */
 export function MiniaturaDaSugestao({ s, grande = false }: { s: CampaignSuggestion; grande?: boolean }) {
-  if (s.kind === 'post' && s.post?.thumbnail_url) {
+  // A campanha do destaque (PC9, parte 3) é de um post, como "Impulsionar o que foi bem".
+  const doPost = s.kind === 'post' || s.kind === 'destaque';
+  if (doPost && s.post?.thumbnail_url) {
     return <img className={`p50-mini-img${grande ? ' p50-mini-img--grande' : ''}`} src={s.post.thumbnail_url} alt="" referrerPolicy="no-referrer" />;
   }
-  const f = s.kind === 'post' && s.post ? formatoDoPost(s.post.kind) : null;
+  const f = doPost && s.post ? formatoDoPost(s.post.kind) : null;
   return (
     <span className={`p47-mini${s.kind === 'cardapio' ? ' p47-mini--produzir' : ''}${grande ? ' p47-mini--grande' : ''}`} aria-hidden="true">
       <Icone nome={f ? f.icone : 'camera'} />

@@ -63,6 +63,11 @@ export type SugestaoNaGaveta = {
   raio: number;
   verbaMicros: number;
   fim: string;
+  /**
+   * O cupom exclusivo da campanha do destaque de oferta (PC9, parte 3; D-PC-61), em palavras: o código e o desconto, ou por
+   * que a campanha vai com o link rastreado. O servidor decide no pedido (ele vai no link de pedidos pelo cardápio).
+   */
+  cupom?: string;
 };
 
 interface Props {
@@ -323,6 +328,12 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
                 <Icone nome="calendar" pequeno />
                 <span>
                   <b>Sugerida pelo plano · {sugestao.rotulo}.</b> Aberta em Agenda › Calendário de conteúdo, pela sugestão. A origem e o porquê vão junto no pedido de Aprovações; você muda o que quiser antes de pedir.
+                  {sugestao.cupom ? (
+                    <>
+                      {' '}
+                      <b>Cupom:</b> {sugestao.cupom}. Ele vai no link do anúncio com o objetivo de pedidos pelo cardápio e com a data de fim; sem os dois, a campanha vai com o link rastreado.
+                    </>
+                  ) : null}
                 </span>
               </p>
             )}
