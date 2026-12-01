@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import { chaveDaMiniatura } from '../fotos/conferencia.js';
 import { chaveDaVersaoDoInstagram } from '../fotos/versao-do-instagram.js';
-import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens } from '../imagens/armazem.js';
+import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens, chavesDasMiniaturasDosTrechos } from '../imagens/armazem.js';
 import { type JobScope, tenantFilter } from './outbox-publisher.js';
 
 /** O envio que não terminou em 15 minutos é limpo: a linha `enviando` que ficou para trás (a rota caiu no meio). */
@@ -54,9 +54,10 @@ export class FotosLoop {
     const saiu: string[] = [];
     for (const f of devidas.rows) {
       try {
-        // O vídeo leva junto a cópia para o Instagram (A6, Z10, parte 3b), se ela existir.
+        // O vídeo leva junto a cópia para o Instagram (A6, Z10, parte 3b) e a miniatura de cada trecho (PC3, parte 4): todas
+        // as chaves possíveis (a que não existe não é erro), também a que uma leitura interrompida deixou.
         const chaves = [f.object_key, chaveDaMiniatura(f.object_key)];
-        if (f.kind === 'video') chaves.push(chaveDaVersaoDoInstagram(f.object_key));
+        if (f.kind === 'video') chaves.push(chaveDaVersaoDoInstagram(f.object_key), ...chavesDasMiniaturasDosTrechos(f.object_key));
         await this.armazem.apagar(chaves);
       } catch (err) {
         this.logger.warn(`foto ${f.id}: o armazenamento não apagou o arquivo; fica para a volta seguinte (${mensagem(err)})`);

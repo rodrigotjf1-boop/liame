@@ -8,15 +8,19 @@ import { TelemetryLifecycle } from '../telemetry.lifecycle.js';
 import { configDoMontador, MONTADOR, MontadorRemotion } from '../video/montador.js';
 import { quadrosDoVideo } from '../video/quadros.js';
 import { REDUTOR, RedutorFfmpeg } from '../video/redutor.js';
+import { lerTrechosDoVideo } from '../video/trechos.js';
 import { MontagemDoVideo } from '../worker/montagem-do-video.js';
 import { QuadrosDosCortes, TIRAR_QUADROS } from '../worker/quadros-dos-cortes.js';
 import { ReducaoDoVideo } from '../worker/reducao-do-video.js';
+import { LER_TRECHOS, TrechosDoVideo } from '../worker/trechos-do-video.js';
 
 // O serviço de montagem do vídeo (`liame-render`, A6 · Z15 parte 2b; D-A6-139): a fila do vídeo montado; desde a Z10
-// parte 3b (D-A6-149), a da cópia do vídeo para o Instagram; e, desde a Z16 (D-A6-151), a dos quadros do pedido dos
-// cortes; num processo à parte da API e do worker, com 2 núcleos e 3 GB no EasyPanel. Um por vez: o montado primeiro (a
-// pessoa espera na gaveta), depois os quadros dos cortes (a pessoa também espera, mas é mais rápido) e por fim a cópia
-// para o Instagram; com as filas vazias, olha de novo em 5 segundos (as consultas usam os índices parciais das filas).
+// parte 3b (D-A6-149), a da cópia do vídeo para o Instagram; desde a Z16 (D-A6-151), a dos quadros do pedido dos cortes;
+// e, desde a PC3 parte 4, a dos trechos de cada vídeo de Fotos; num processo à parte da API e do worker, com 2 núcleos e
+// 3 GB no EasyPanel. Um por vez: o montado primeiro (a pessoa espera na gaveta), depois os quadros dos cortes (a pessoa
+// também espera, mas é mais rápido), a cópia para o Instagram e por fim os trechos (ninguém espera por eles na hora, e a
+// cópia pronta antes deixa a leitura mais leve); com as filas vazias, olha de novo em 5 segundos (as consultas usam os
+// índices parciais das filas).
 
 /** Com a fila vazia, a próxima olhada. */
 const ESPERA_DA_FILA_MS = 5_000;
@@ -34,6 +38,7 @@ export class LacoDaMontagem implements OnApplicationBootstrap, BeforeApplication
     private readonly montagem: MontagemDoVideo,
     private readonly reducao: ReducaoDoVideo,
     private readonly quadros: QuadrosDosCortes,
+    private readonly trechos: TrechosDoVideo,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -79,6 +84,11 @@ export class LacoDaMontagem implements OnApplicationBootstrap, BeforeApplication
           this.logger.log(`vídeo ${copia.id}: cópia para o Instagram ${copia.situacao}`);
           continue;
         }
+        const trechos = await this.trechos.vez();
+        if (trechos) {
+          this.logger.log(`vídeo ${trechos.foto}: trechos ${trechos.situacao}${trechos.motivo ? ` (${trechos.motivo})` : ''}`);
+          continue;
+        }
       } catch (err) {
         // A fila não para por uma falha de banco ou de armazenamento: tenta de novo na próxima olhada.
         this.logger.error(`a volta da fila falhou (${err instanceof Error ? err.message : String(err)})`);
@@ -94,6 +104,7 @@ export class LacoDaMontagem implements OnApplicationBootstrap, BeforeApplication
     await this.montagem.devolverAtual().catch((err: unknown) => this.logger.error(`não deu para devolver o pedido à fila (${err instanceof Error ? err.message : String(err)})`));
     await this.quadros.devolverAtual().catch((err: unknown) => this.logger.error(`não deu para devolver o pedido dos cortes à fila (${err instanceof Error ? err.message : String(err)})`));
     await this.reducao.devolverAtual().catch((err: unknown) => this.logger.error(`não deu para devolver a cópia à fila (${err instanceof Error ? err.message : String(err)})`));
+    await this.trechos.devolverAtual().catch((err: unknown) => this.logger.error(`não deu para devolver os trechos à fila (${err instanceof Error ? err.message : String(err)})`));
   }
 
   /** Para os testes: espera o laço terminar. */
@@ -113,9 +124,11 @@ export class LacoDaMontagem implements OnApplicationBootstrap, BeforeApplication
     { provide: MONTADOR, useFactory: () => new MontadorRemotion(configDoMontador()) },
     { provide: REDUTOR, useFactory: () => new RedutorFfmpeg() },
     { provide: TIRAR_QUADROS, useValue: (arquivo: string, opcoes: { quantos: number; duracaoMs: number }) => quadrosDoVideo(arquivo, opcoes) },
+    { provide: LER_TRECHOS, useValue: (arquivo: string) => lerTrechosDoVideo(arquivo) },
     MontagemDoVideo,
     QuadrosDosCortes,
     ReducaoDoVideo,
+    TrechosDoVideo,
     LacoDaMontagem,
   ],
 })

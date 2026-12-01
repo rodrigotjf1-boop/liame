@@ -215,6 +215,23 @@
 /* A escolha do plano (PC3, parte 2; D-PC-37): a frase do P48 na faixa dos avisos, com o ícone de informação. */
 .ft-bib-faixa > p.ft-bib-plano .ic { color: var(--link); }
 
+/* ===== PC3, parte 4 · Os trechos do vídeo (P48, estado `fotos-video`): a linha do tempo, a lista e os selos ===== */
+.ft-trechos { container: fttrechos / inline-size; display: grid; gap: var(--sp-3); min-width: 0; }
+.ft-trechos h3 { margin: 0; }
+/* Cada trecho com a largura da duração; a cor diz o movimento (decorativa: a lista diz o mesmo em texto). */
+.ft-linha-tempo { display: grid; gap: 2px; height: 26px; min-width: 0; }
+.ft-linha-tempo i { min-width: 0; border-radius: 4px; background: color-mix(in srgb, var(--chart-foco) var(--m, 30%), var(--chart-grade)); }
+.ft-trechos-lista { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.ft-trecho { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-3); align-items: center; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); min-width: 0; }
+.ft-trecho > img, .ft-trecho-sem { display: block; width: 56px; height: 56px; border-radius: 6px; object-fit: cover; background: var(--bg-subtle); }
+.ft-trecho-txt { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.ft-trecho-txt b { font-weight: 600; }
+.ft-trecho-txt small { color: var(--text-muted); font-size: var(--text-xs); }
+@container fttrechos (max-width: 380px) {
+  .ft-trecho { grid-template-columns: 56px minmax(0, 1fr); }
+  .ft-trecho > .st { grid-column: 2; justify-self: start; }
+}
+
 /* ===== PC3, parte 2 · "A produzir" (P48, estado 25; D-PC-39): os pedidos do plano de conteúdo em Fotos ===== */
 .ft-produzir-card { container: ftprod / inline-size; }
 .ft-produzir-cab { display: grid; gap: 2px; min-width: 0; }

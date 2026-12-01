@@ -102,8 +102,9 @@ export const MAIOR_LEITURA_BYTES = 20 * 1024 * 1024;
 // do Instagram (`t/{empresa}/b/{marca}/post/{post}-instagram.jpg`, A6 · Z5b) e o de cada foto do carrossel
 // (`{post}-instagram-{n}.jpg`, `n` de 1 a 10, PC7); o logo da agência (`t/{agência}/agencia/logo/{id}.jpg`, A7 · W7, parte 3);
 // os quadros do pedido dos cortes (`t/{empresa}/b/{marca}/cortes/{pedido}-{n}.jpg`, de 0 a 15, A6 · Z16, parte 3), que
-// ficam só até o Social media ler. Conferidas parte por parte antes de qualquer gravação, leitura ou apagamento: nada fora
-// do desenho chega ao disco ou ao bucket.
+// ficam só até o Social media ler; a miniatura de cada trecho do vídeo (`{id}-trecho-{n}.jpg`, `n` de 1 a 100, ao lado do
+// vídeo; PC3, parte 4), que sai com ele. Conferidas parte por parte antes de qualquer gravação, leitura ou apagamento: nada
+// fora do desenho chega ao disco ou ao bucket.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function ehUuid(s: string): boolean {
@@ -123,6 +124,20 @@ export const QUADROS_DOS_CORTES_MAXIMOS = 16;
 function pedidoDoQuadro(arquivo: string): string {
   const m = /^(.+)-(0|[1-9]\d?)\.jpg$/.exec(arquivo);
   return m && Number(m[2]) < QUADROS_DOS_CORTES_MAXIMOS ? (m[1] ?? '') : '';
+}
+
+/** Quantos trechos um vídeo tem no máximo (o mesmo teto do contrato, `BRAND_VIDEO_SEGMENTS.max`; o teste confere os dois). */
+export const TRECHOS_DO_VIDEO_MAXIMOS = 100;
+
+/**
+ * O vídeo (`{id}.mp4`), a capa (`{id}-mini.jpg`), a cópia do Instagram (`{id}-instagram.mp4`) ou a miniatura de um trecho
+ * (`{id}-trecho-{n}.jpg`, `n` de 1 a 100, sem zero à esquerda; PC3, parte 4): o id do vídeo; vazio fora do desenho.
+ */
+function idDoVideo(arquivo: string): string {
+  const doArquivo = semFinal(arquivo, ['-mini.jpg', '-instagram.mp4', '.mp4', '.mov']);
+  if (doArquivo) return doArquivo;
+  const m = /^(.+)-trecho-([1-9]\d?|100)\.jpg$/.exec(arquivo);
+  return m && Number(m[2]) <= TRECHOS_DO_VIDEO_MAXIMOS ? (m[1] ?? '') : '';
 }
 
 /**
@@ -147,6 +162,25 @@ export function chaveDoQuadroDosCortes(tenantId: string, brandId: string, pedido
   return chave;
 }
 
+/**
+ * A chave da miniatura do trecho `n` (de 1 a 100) do vídeo de Fotos (PC3, parte 4): `{id}-trecho-{n}.jpg`, ao lado do
+ * vídeo. O serviço de montagem grava; a rotina `fotos` apaga todas as possíveis junto com o vídeo.
+ */
+export function chaveDaMiniaturaDoTrecho(chaveDoVideo: string, n: number): string {
+  if (!Number.isInteger(n) || n < 1 || n > TRECHOS_DO_VIDEO_MAXIMOS) throw new Error('armazenamento de imagens: trecho fora do desenho');
+  const base = chaveDoVideo.endsWith('.mp4') || chaveDoVideo.endsWith('.mov') ? chaveDoVideo.slice(0, -4) : chaveDoVideo;
+  const chave = `${base}-trecho-${n}.jpg`;
+  exigirChave(chave);
+  return chave;
+}
+
+/** As chaves de todas as miniaturas de trecho que um vídeo pode ter (para apagar junto com ele, e o que uma vez deixou). */
+export function chavesDasMiniaturasDosTrechos(chaveDoVideo: string, desde = 1): string[] {
+  const chaves: string[] = [];
+  for (let n = Math.max(1, desde); n <= TRECHOS_DO_VIDEO_MAXIMOS; n++) chaves.push(chaveDaMiniaturaDoTrecho(chaveDoVideo, n));
+  return chaves;
+}
+
 function chaveValida(chave: string): boolean {
   const p = chave.split('/');
   if (chave.length > 300 || p[0] !== 't') return false;
@@ -157,7 +191,7 @@ function chaveValida(chave: string): boolean {
     p[4] === 'foto_produto'
       ? semFinal(arquivo, ['-mini.jpg', '.jpg'])
       : p[4] === 'video'
-        ? semFinal(arquivo, ['-mini.jpg', '-instagram.mp4', '.mp4', '.mov'])
+        ? idDoVideo(arquivo)
         : p[4] === 'post'
           ? postDoRecorte(arquivo)
           : // A logo do restaurante em Minha marca (A6 · Z15, parte 1) e a cópia da miniatura do anúncio (A3 · I14).

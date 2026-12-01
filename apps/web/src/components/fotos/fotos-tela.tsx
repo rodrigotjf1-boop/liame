@@ -48,7 +48,7 @@ import { GavetaEscolherParaOPedido } from './gaveta-escolher-para-o-pedido';
 import { GavetaFoto } from './gaveta-foto';
 import { CartaoDaMontagem } from './video-montado/cartao';
 import { GavetaMontarVideo } from './video-montado/gaveta';
-import { momentosDoVideo } from './video-montado/momentos';
+import { curtoDemais, momentosDoVideo, videosAceitos } from './video-montado/momentos';
 import {
   aceita,
   conferirArquivo,
@@ -148,7 +148,8 @@ export function FotosTela() {
   // O vídeo montado pelo Liame (A6 · Z15, parte 4): os pedidos da marca, a gaveta aberta (nova, ou a de um pedido) e o
   // "não deu" que a pessoa já viu.
   const [montagens, setMontagens] = useState<VideoMontageListResponse | null>(null);
-  const [montar, setMontar] = useState<{ pedido: VideoMontageResponse | null } | null>(null);
+  // `video`: "Montar um vídeo com este" nos trechos do vídeo (PC3, parte 4): a gaveta abre nos Melhores momentos com ele.
+  const [montar, setMontar] = useState<{ pedido: VideoMontageResponse | null; video?: string } | null>(null);
   const [falhaVista, setFalhaVista] = useState<string | null>(null);
   // A campanha nova a partir de um Reels (A4, X5, parte 6; P42): as opções da gaveta (lidas ao abrir a aba do Instagram)
   // e o Reels da gaveta aberta por cima da gaveta do Instagram.
@@ -1134,6 +1135,17 @@ export function FotosTela() {
                 }
               : null
           }
+          aoMontarComEste={
+            // Os trechos do vídeo (PC3, parte 4; P48): a gaveta "Montar um vídeo" nos Melhores momentos, com este vídeo, para
+            // quem monta, com a função ligada e o vídeo que o modelo aceita (o da loja, com 3 s ou mais).
+            podeMontar && montagens?.moments_enabled && videosAceitos([fotoAberta]).length > 0 && !curtoDemais(fotoAberta)
+              ? () => {
+                  setAberta(null);
+                  setMontar({ pedido: null, video: fotoAberta.id });
+                  disparar(lerMontagens());
+                }
+              : null
+          }
         />
       )}
       {dados && fotoEditando && (
@@ -1152,7 +1164,7 @@ export function FotosTela() {
       )}
       {montar && marca && montagens && (
         <GavetaMontarVideo
-          key={`vm-${montar.pedido?.id ?? 'novo'}`}
+          key={`vm-${montar.pedido?.id ?? (montar.video ? `com-${montar.video}` : 'novo')}`}
           brandId={marca}
           iniciais={iniciais}
           fotos={fotos}
@@ -1161,6 +1173,7 @@ export function FotosTela() {
           cores={montagens.colors}
           hoje={montagens.today}
           pedido={montar.pedido}
+          inicio={montar.video && montagens.moments_enabled ? { modelo: 'momentos', midias: [montar.video] } : null}
           reserva={titulo}
           aoPedir={(m) => {
             // O pedido novo entra na lista na hora (a fila começa a ser acompanhada); o que andou, atualiza.
