@@ -94,7 +94,7 @@ jobs:
 
       - name: Lint do contrato (Spectral 6.16.3)
         run: |
-          curl -fsSL -o spectral https://github.com/stoplightio/spectral/releases/download/v6.16.3/spectral-linux-x64
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o spectral https://github.com/stoplightio/spectral/releases/download/v6.16.3/spectral-linux-x64
           echo "b90ac8da7b804d04052b9db8d4ea5028d29fba9bc69b02dc85d46e5fcc476452  spectral" | sha256sum -c -
           chmod +x spectral
           ./spectral lint docs/openapi.json --ruleset .spectral.yaml --fail-severity=warn
@@ -108,7 +108,7 @@ jobs:
             echo "A base ainda não tem contrato: nada a comparar."; exit 0
           fi
           git show "$BASE_SHA:docs/openapi.json" > "$RUNNER_TEMP/openapi-base.json"
-          curl -fsSL -o "$RUNNER_TEMP/oasdiff.tgz" https://github.com/oasdiff/oasdiff/releases/download/v1.32.1/oasdiff_1.32.1_linux_amd64.tar.gz
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/oasdiff.tgz" https://github.com/oasdiff/oasdiff/releases/download/v1.32.1/oasdiff_1.32.1_linux_amd64.tar.gz
           echo "7c8939fc49b75ee11fec66a5b83b37a2fca6aee109fed85013b1ba2ac2a1ee7f  $RUNNER_TEMP/oasdiff.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/oasdiff.tgz" -C "$RUNNER_TEMP" oasdiff
           "$RUNNER_TEMP/oasdiff" breaking "$RUNNER_TEMP/openapi-base.json" docs/openapi.json --fail-on ERR
@@ -160,7 +160,7 @@ jobs:
 
       - name: Segredos no histórico (gitleaks 8.30.1)
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/gitleaks.tgz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/gitleaks.tgz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
           "$RUNNER_TEMP/gitleaks" git --redact --no-banner --exit-code 1 .
@@ -171,7 +171,7 @@ jobs:
           # GPL, AGPL e SSPL ficam fora (security-model.md §9).
           LICENCAS: MIT,Apache-2.0,MPL-2.0,ISC,BSD-3-Clause,BSD-2-Clause,0BSD,AFL-2.1,BlueOak-1.0.0,CC-BY-4.0,CC0-1.0,Python-2.0,LGPL-3.0-or-later
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/osv-scanner" https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_linux_amd64
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/osv-scanner" https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_linux_amd64
           echo "ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/osv-scanner"
           "$RUNNER_TEMP/osv-scanner" scan source -r . --config osv-scanner.toml --licenses="$LICENCAS"
@@ -238,7 +238,7 @@ jobs:
 
       - name: SBOM das imagens (Syft 1.52.0, CycloneDX)
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/syft.tgz" https://github.com/anchore/syft/releases/download/v1.52.0/syft_1.52.0_linux_amd64.tar.gz
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/syft.tgz" https://github.com/anchore/syft/releases/download/v1.52.0/syft_1.52.0_linux_amd64.tar.gz
           echo "caeedb81fb0491615f1ebd1761e4145d41ee86dd2cc7bf80669f9f5ad9d6133d  $RUNNER_TEMP/syft.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/syft.tgz" -C "$RUNNER_TEMP" syft
           mkdir -p sbom
@@ -254,7 +254,7 @@ jobs:
 
       - name: Vulnerabilidades das imagens (Grype 0.119.0; falha em crítico com correção)
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/grype.tgz" https://github.com/anchore/grype/releases/download/v0.119.0/grype_0.119.0_linux_amd64.tar.gz
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/grype.tgz" https://github.com/anchore/grype/releases/download/v0.119.0/grype_0.119.0_linux_amd64.tar.gz
           echo "3fa2dc4b924621ab65404cf08d0b8438d896d80ab949c9d5a4ca283c36004c9b  $RUNNER_TEMP/grype.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/grype.tgz" -C "$RUNNER_TEMP" grype
           "$RUNNER_TEMP/grype" sbom:sbom/imagem-servidor.cdx.json --only-fixed --fail-on critical
