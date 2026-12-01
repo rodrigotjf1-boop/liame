@@ -3,13 +3,18 @@ import { Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import {
   campanhaNovaDoRecurso,
+  comMaiuscula,
   EstadoDaCampanhaNova,
   type MidiaNaMeta,
+  PALAVRAS_DO_POST,
   parametrosDaCampanha,
   parametrosDoAnuncio,
   parametrosDoConjunto,
   parametrosDoCriativo,
   type ObjetivoDaCampanhaNova,
+  type TipoDoPost,
+  tipoDoPostNoEstado,
+  tipoQueViraAnuncio,
 } from '../campanhas/campanha-nova-plano.js';
 import { contaConectada } from '../connections/conectada.js';
 import { ErroConector } from '../connectors/cliente-http.js';
@@ -83,9 +88,17 @@ const SUMIU = 'Esta campanha nova não está mais aqui (a peça, a mídia ou a c
 const VIDEO_SEM_PREPARO = 'A Meta não terminou de preparar o vídeo em 15 minutos: a campanha não foi criada. Peça de novo; se repetir, use outro vídeo.';
 const VIDEO_RECUSADO = 'A Meta não aceitou o vídeo: a campanha não foi criada. Use outro vídeo de Fotos.';
 const FICOU_PAUSADO = 'O que já foi criado na Meta ficou pausado: nada aparece para ninguém nem gasta.';
-const REELS_SAIU = 'O Reels desta campanha saiu do Instagram da marca (ou da leitura do Liame): a campanha não foi criada.';
-const REELS_NAO_PODE =
-  'A Meta não deixa este Reels virar anúncio (por exemplo, com música do Instagram ou um filtro interativo): a campanha não foi criada, e nada foi criado na Meta. Use um vídeo de Fotos.';
+
+/** O post desta campanha saiu do Instagram (ou da leitura): o Reels, a foto ou o carrossel, com o gênero de cada um. */
+export const postSaiu = (tipo: TipoDoPost): string =>
+  `${comMaiuscula(PALAVRAS_DO_POST[tipo].o)} desta campanha saiu do Instagram da marca (ou da leitura do Liame): a campanha não foi criada.`;
+
+/**
+ * A Meta diz que o post não pode virar anúncio (`boost_eligibility_info`). O guia "Use Posts as Instagram Ads" (lido em
+ * 30/11/2026) dá os motivos para qualquer post: a música protegida e os elementos interativos, como os filtros.
+ */
+export const postNaoPode = (tipo: TipoDoPost): string =>
+  `A Meta não deixa ${PALAVRAS_DO_POST[tipo].este} virar anúncio (por exemplo, com música do Instagram ou um filtro interativo): a campanha não foi criada, e nada foi criado na Meta. ${PALAVRAS_DO_POST[tipo].outro}`;
 
 /**
  * A campanha nova do pedido (sob a RLS da empresa) e o estado dela, como o pedido guarda: a peça na versão pedida, a
@@ -113,6 +126,7 @@ export async function lerCampanhaNova(tx: Tx, ref: ResourceRef, travar = false):
       media_kind: string | null;
       media_file: string | null;
       instagram_media_id: string | null;
+      instagram_media_kind: string | null;
       reels_legenda: string | null;
       pagina_externa: string;
       pagina_nome: string;
@@ -134,8 +148,9 @@ export async function lerCampanhaNova(tx: Tx, ref: ResourceRef, travar = false):
            c.brand_id, c.name, c.objective, c.radius_km::text, c.daily_budget_micros::text, c.end_date::text as end_date, c.link,
            c.piece_id, c.piece_version, v.title, v.body, v.button,
            c.media_id, m.kind as media_kind, coalesce(m.sha256, m.object_key) as media_file, m.object_key as midia_chave,
-           c.instagram_media_id, im.caption as reels_legenda,
-           -- A mídia viva: a foto ou o vídeo pronto em Fotos; o Reels, ainda na leitura do Instagram da marca.
+           c.instagram_media_id, c.instagram_media_kind, im.caption as reels_legenda,
+           -- A mídia viva: a foto ou o vídeo pronto em Fotos; o post (o Reels, a foto ou o carrossel), ainda na leitura do
+           -- Instagram da marca.
            case when c.instagram_media_id is not null then im.media_id is not null
                 else coalesce(m.status = 'pronta' and m.removed_at is null, false) end as midia_viva,
            p.external_id as pagina_externa, p.name as pagina_nome, ig.external_id as instagram_externo, ig.name as instagram_nome,
@@ -147,8 +162,9 @@ export async function lerCampanhaNova(tx: Tx, ref: ResourceRef, travar = false):
       join liame.connected_account p on p.id = c.page_account_id and p.tenant_id = c.tenant_id
       left join liame.connected_account ig on ig.tenant_id = c.tenant_id and ig.brand_id = c.brand_id and ig.provider = 'instagram'
                 and ig.external_id = p.provider_attributes->>'instagram_id' and ${contaConectada('ig')}
-      -- O Reels do perfil que assina o anúncio (o Instagram da Página): de outro perfil, a Meta não aceita.
-      left join liame.instagram_media im on im.connected_account_id = ig.id and im.media_id = c.instagram_media_id and im.kind = 'reels'
+      -- O post do perfil que assina o anúncio (o Instagram da Página), do tipo que foi pedido: de outro perfil, a Meta não
+      -- aceita.
+      left join liame.instagram_media im on im.connected_account_id = ig.id and im.media_id = c.instagram_media_id and im.kind = c.instagram_media_kind
       join liame.unit u on u.id = c.unit_id and u.tenant_id = c.tenant_id
       join liame.connected_account a on a.id = c.ad_account_id and a.tenant_id = c.tenant_id and a.provider = ${PROVIDER}
       join liame.organization o on o.id = c.tenant_id
@@ -156,17 +172,23 @@ export async function lerCampanhaNova(tx: Tx, ref: ResourceRef, travar = false):
      ${travar ? sql`for update of c` : sql``}`);
   const l = r.rows[0];
   if (!l || l.latitude === null || l.longitude === null) return null;
-  // A peça e a foto de Fotos (as linhas delas) ou o Reels (A4, X5, parte 6): sem a peça ou a foto, a campanha sumiu.
-  const doReels = l.instagram_media_id !== null;
-  if (!doReels && (l.title === null || l.media_kind === null)) return null;
+  // A peça e a foto de Fotos (as linhas delas) ou o post do Instagram (o Reels, A4, X5, parte 6; a foto e o carrossel,
+  // PC9, parte 1): sem a peça ou a foto, a campanha sumiu. O tipo do post é o que a campanha guardou ao ser pedida.
+  const doPost = l.instagram_media_id !== null;
+  const tipoDoPost = doPost ? tipoQueViraAnuncio(l.instagram_media_kind ?? '') : null;
+  if (doPost && !tipoDoPost) return null;
+  if (!doPost && (l.title === null || l.media_kind === null)) return null;
+  const legenda = l.reels_legenda ?? '';
   const estado = EstadoDaCampanhaNova.parse({
     campanha: l.id,
     marca: l.brand_id,
     nome: l.name,
     objetivo: l.objective,
-    peca: doReels ? null : { id: l.piece_id, versao: l.piece_version, titulo: l.title, texto: l.body, botao: l.button },
-    midia: doReels
-      ? { id: l.instagram_media_id, tipo: 'reels', legenda: l.reels_legenda ?? '' }
+    peca: doPost ? null : { id: l.piece_id, versao: l.piece_version, titulo: l.title, texto: l.body, botao: l.button },
+    midia: tipoDoPost
+      ? tipoDoPost === 'reels'
+        ? { id: l.instagram_media_id, tipo: 'reels', legenda }
+        : { id: l.instagram_media_id, tipo: 'post', formato: tipoDoPost, legenda }
       : { id: l.media_id, tipo: l.media_kind === 'video' ? 'video' : 'foto', arquivo: l.media_file },
     pagina: { id: l.pagina_externa, nome: l.pagina_nome },
     instagram: l.instagram_externo ? { id: l.instagram_externo, nome: l.instagram_nome ?? '' } : null,
@@ -226,8 +248,8 @@ export class CampanhaNovaNaMetaConnector implements Connector {
     if (options.validateOnly) return { ok: true, state: desired, version: linha.version };
     const deps = this.deps;
     if (!deps) return recusado(FORA_DO_AMBIENTE);
-    const doReels = estado.midia.tipo === 'reels';
-    if (!linha.midia_viva) return this.naoCriou(tx, linha, doReels ? REELS_SAIU : MIDIA_SAIU);
+    const post = tipoDoPostNoEstado(estado.midia);
+    if (!linha.midia_viva) return this.naoCriou(tx, linha, post ? postSaiu(post) : MIDIA_SAIU);
 
     await tx.execute(sql`update liame.ad_campaign_new set status = 'criando', updated_at = now() where id = ${linha.id}`);
     const g = { deps, conta: linha.conta_externa, token: await tokenDaConta(tx, linha.credential_secret_id, deps), versao: await deps.versao('anuncio_criar') };
@@ -235,9 +257,10 @@ export class CampanhaNovaNaMetaConnector implements Connector {
     const guardar = (coluna: 'meta_campaign_id' | 'meta_adset_id' | 'meta_video_id' | 'meta_creative_id' | 'meta_ad_id', valor: string) =>
       tx.execute(sql`update liame.ad_campaign_new set ${sql.raw(coluna)} = ${valor}, updated_at = now() where id = ${linha.id}`);
     try {
-      // O Reels (D-A4-46): antes de criar qualquer coisa, a pergunta à Meta se o post pode virar anúncio (o campo
-      // `boost_eligibility_info` do post; a música do Instagram e os filtros interativos não podem). Recusado, nada é criado.
-      if (doReels && !linha.meta_campaign_id && (await this.reelsPodeVirarAnuncio(g, estado.midia.id)) === false) return this.naoCriou(tx, linha, REELS_NAO_PODE);
+      // O post do Instagram (o Reels, D-A4-46; a foto e o carrossel, PC9, parte 1): antes de criar qualquer coisa, a
+      // pergunta à Meta se o post pode virar anúncio (o campo `boost_eligibility_info` do post; a música protegida e os
+      // elementos interativos, como os filtros, não podem, em qualquer tipo de post). Recusado, nada é criado.
+      if (post && !linha.meta_campaign_id && (await this.postPodeVirarAnuncio(g, estado.midia.id)) === false) return this.naoCriou(tx, linha, postNaoPode(post));
       const campanha = linha.meta_campaign_id ?? (await criarNaMeta(g, 'campaigns', parametrosDaCampanha(estado), chave('campanha')));
       if (!linha.meta_campaign_id) await guardar('meta_campaign_id', campanha);
       const conjunto = linha.meta_adset_id ?? (await criarNaMeta(g, 'adsets', parametrosDoConjunto(estado, campanha), chave('conjunto')));
@@ -290,8 +313,9 @@ export class CampanhaNovaNaMetaConnector implements Connector {
   }
 
   /**
-   * A mídia do criativo: o Reels é o próprio post (D-A4-46); a foto e o vídeo de Fotos vão pelos passos comuns da
-   * criação na Meta (`midiaNaMeta`). O que é desta tabela fica aqui: o id do vídeo enviado e desde quando a Meta o prepara.
+   * A mídia do criativo: o post do Instagram é o próprio post (o Reels, D-A4-46; a foto e o carrossel, PC9); a foto e o
+   * vídeo de Fotos vão pelos passos comuns da criação na Meta (`midiaNaMeta`). O que é desta tabela fica aqui: o id do
+   * vídeo enviado e desde quando a Meta o prepara.
    */
   private async midia(
     tx: Tx,
@@ -300,8 +324,8 @@ export class CampanhaNovaNaMetaConnector implements Connector {
     estado: EstadoDaCampanhaNova,
     guardar: (coluna: 'meta_video_id', valor: string) => Promise<unknown>,
   ): Promise<MidiaNaMeta | 'recusado' | 'sem_preparo'> {
-    // O Reels é o próprio post: nada a enviar (D-A4-46).
-    if (estado.midia.tipo === 'reels') return { tipo: 'reels', id: estado.midia.id };
+    // O post do Instagram vai como está: nada a enviar (D-A4-46; PC9, parte 1).
+    if (estado.midia.tipo === 'reels' || estado.midia.tipo === 'post') return { tipo: 'post_do_instagram', id: estado.midia.id };
     return midiaNaMeta(g, { tipo: estado.midia.tipo, chave: linha.midia_chave, nome: estado.nome, video: linha.meta_video_id, esperandoMs: linha.video_esperando_ms }, async (video) => {
       await guardar('meta_video_id', video);
       await tx.execute(sql`update liame.ad_campaign_new set video_waiting_since = coalesce(video_waiting_since, now()) where id = ${linha.id}`);
@@ -309,12 +333,14 @@ export class CampanhaNovaNaMetaConnector implements Connector {
   }
 
   /**
-   * O Reels pode virar anúncio? `GET /{ig-media-id}?fields=boost_eligibility_info` (o guia "Use Posts as Instagram Ads"
-   * da Meta; o subcampo `eligible_to_boost`, booleano). `false` só quando a Meta responde que não. Sem a resposta (a
-   * permissão que falta no post, o campo que não veio), segue: a recusa do criativo, se vier, diz o porquê. O que é
-   * passageiro e o acesso revogado sobem, como nos outros passos.
+   * O post (o Reels, a foto ou o carrossel) pode virar anúncio? `GET /{ig-media-id}?fields=boost_eligibility_info` (o
+   * guia "Use Posts as Instagram Ads" da Meta; o subcampo `eligible_to_boost`, booleano). A referência do objeto de mídia
+   * (lida em 30/11/2026, v27.0) descreve o campo para qualquer mídia, sem limitar o tipo, e não lista os subcampos:
+   * `false` só quando a Meta responde que não. Sem a resposta (a permissão que falta no post, o campo que não veio, um
+   * formato que não é o esperado), segue: a recusa do criativo, se vier, diz o porquê. O que é passageiro e o acesso
+   * revogado sobem, como nos outros passos.
    */
-  private async reelsPodeVirarAnuncio(g: GrafoDaMeta, midia: string): Promise<boolean | null> {
+  private async postPodeVirarAnuncio(g: GrafoDaMeta, midia: string): Promise<boolean | null> {
     const versao = await g.deps.versao('entity_state');
     try {
       const r = await g.deps.cliente().requisitar<{ boost_eligibility_info?: { eligible_to_boost?: unknown } } | null>({
@@ -329,7 +355,7 @@ export class CampanhaNovaNaMetaConnector implements Connector {
       return typeof elegivel === 'boolean' ? elegivel : null;
     } catch (err) {
       if (!(err instanceof ErroConector) || (err.tipo !== 'permissao' && err.tipo !== 'definitivo')) throw err;
-      this.logger.warn(`Reels ${midia}: a Meta não disse se ele pode virar anúncio (${err.message.slice(0, 200)}); segue para o criativo`);
+      this.logger.warn(`post ${midia}: a Meta não disse se ele pode virar anúncio (${err.message.slice(0, 200)}); segue para o criativo`);
       return null;
     }
   }

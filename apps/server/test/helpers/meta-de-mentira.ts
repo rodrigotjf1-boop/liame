@@ -53,8 +53,11 @@ export class MetaDeMentira {
   /** O próximo vídeo enviado dá erro no preparo. */
   videoComErro = false;
   /**
-   * Os Reels do Instagram da Página (A4, X5, parte 6): o id do post e o que a Meta responde em
-   * `boost_eligibility_info.eligible_to_boost` (nulo: o campo não vem). O post fora daqui não existe.
+   * Os posts do Instagram da Página: o Reels (A4, X5, parte 6) e, desde a PC9, parte 1, a foto e o carrossel. O id do
+   * post e o que a Meta responde em `boost_eligibility_info.eligible_to_boost` (nulo: o campo não vem). A referência do
+   * objeto de mídia (lida em 30/11/2026) descreve o campo para qualquer mídia, sem diferença por tipo, e o guia "Use Posts
+   * as Instagram Ads" dá os mesmos motivos de recusa para todos: aqui o tipo não muda a resposta. O nome ficou do Reels.
+   * O post fora daqui não existe.
    */
   readonly reels = new Map<string, boolean | null>();
   base = '';

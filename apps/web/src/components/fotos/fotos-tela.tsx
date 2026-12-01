@@ -151,10 +151,10 @@ export function FotosTela() {
   // `video`: "Montar um vídeo com este" nos trechos do vídeo (PC3, parte 4): a gaveta abre nos Melhores momentos com ele.
   const [montar, setMontar] = useState<{ pedido: VideoMontageResponse | null; video?: string } | null>(null);
   const [falhaVista, setFalhaVista] = useState<string | null>(null);
-  // A campanha nova a partir de um Reels (A4, X5, parte 6; P42): as opções da gaveta (lidas ao abrir a aba do Instagram)
-  // e o Reels da gaveta aberta por cima da gaveta do Instagram.
+  // A campanha nova a partir de um post do Instagram (o Reels, A4, X5, parte 6; a foto e o carrossel, PC9, parte 1; P42):
+  // as opções da gaveta (lidas ao abrir a aba do Instagram) e o post da gaveta aberta por cima da gaveta do Instagram.
   const [opcoesDaCampanha, setOpcoesDaCampanha] = useState<{ marca: string; dados: NewCampaignOptionsResponse } | null>(null);
-  const [campanhaDoReels, setCampanhaDoReels] = useState<InstagramMedia | null>(null);
+  const [campanhaDoPost, setCampanhaDoPost] = useState<InstagramMedia | null>(null);
   const agora = useAgora(60_000, carga);
   const secao = useRef<HTMLElement>(null);
   const seq = useRef(0);
@@ -654,7 +654,7 @@ export function FotosTela() {
   const comArquivos = (e: DragEvent) => [...e.dataTransfer.types].includes('Files');
 
   // As opções da campanha nova (X5, parte 6): na aba do Instagram, uma vez por marca, e de novo depois de um pedido.
-  // Sem elas (a função desligada, ou sem a permissão de ver campanhas), a gaveta do Reels só não mostra o bloco.
+  // Sem elas (a função desligada, ou sem a permissão de ver campanhas), a gaveta do post só não mostra o bloco.
   const lerOpcoesDaCampanha = useCallback(async (m: string) => {
     const r = await chamar(() => api.GET('/v1/new-campaigns/options', { params: { query: { brand_id: m } } }));
     if (montada.current && r.ok) setOpcoesDaCampanha({ marca: m, dados: r.data });
@@ -664,7 +664,7 @@ export function FotosTela() {
     if (precisaDasOpcoes && marca) disparar(lerOpcoesDaCampanha(marca));
   }, [precisaDasOpcoes, marca, lerOpcoesDaCampanha]);
   useEffect(() => {
-    setCampanhaDoReels(null);
+    setCampanhaDoPost(null);
   }, [marca]);
   const opcoesDaMarca = opcoesDaCampanha && opcoesDaCampanha.marca === marca ? opcoesDaCampanha.dados : null;
 
@@ -1198,7 +1198,7 @@ export function FotosTela() {
               ? {
                   atual: opcoesDaMarca.by_reels.find((x) => x.instagram_media_id === publicacao.id) ?? null,
                   podePedir: pode('campanhas.operar'),
-                  aoUsar: () => setCampanhaDoReels(publicacao),
+                  aoUsar: () => setCampanhaDoPost(publicacao),
                 }
               : null
           }
@@ -1206,15 +1206,15 @@ export function FotosTela() {
         />
       )}
       {/* Por cima da gaveta do Instagram: fechar volta para ela. */}
-      {naAbaDoInstagram && campanhaDoReels && marca && opcoesDaMarca && (
+      {naAbaDoInstagram && campanhaDoPost && marca && opcoesDaMarca && (
         <GavetaCampanhaNova
-          key={`cn-${campanhaDoReels.id}`}
+          key={`cn-${campanhaDoPost.id}`}
           brandId={marca}
-          origem={{ tipo: 'reels', reels: campanhaDoReels }}
+          origem={{ tipo: 'instagram', post: campanhaDoPost }}
           opcoes={opcoesDaMarca}
           hoje={new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(agora)}
           reserva={titulo}
-          aoFechar={() => setCampanhaDoReels(null)}
+          aoFechar={() => setCampanhaDoPost(null)}
           aoCriado={() => disparar(lerOpcoesDaCampanha(marca))}
         />
       )}

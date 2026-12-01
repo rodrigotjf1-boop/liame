@@ -33,10 +33,27 @@ export const NEW_CAMPAIGN_DISTRICTS_MAX = 20;
 /** O id de uma publicação no Instagram (só algarismos). */
 const InstagramMediaId = z.string().regex(/^[0-9]{1,40}$/, 'o id da publicação no Instagram tem só algarismos');
 
+/** Um código curto em minúsculas (a lista de valores pode crescer, V23). */
+const Slug = z.string().regex(/^[a-z0-9_]+$/).max(60);
+
+/**
+ * Os tipos de post do Instagram que viram campanha nova, como "Do seu Instagram" os grava: o Reels (A4, X5, parte 6;
+ * D-A4-46) e, desde a PC9, parte 1, a foto e o carrossel. O guia "Use Posts as Instagram Ads" da Meta (lido em
+ * 30/11/2026, v27.0) aceita o post do feed com uma foto, um vídeo, um carrossel ou um Reels e o Story ativo; o vídeo do
+ * feed fica de fora (o mesmo guia recusa o post do Instagram TV, que a leitura não separa dele), e o Story não está na
+ * leitura de "Do seu Instagram".
+ */
+export const NEW_CAMPAIGN_INSTAGRAM_KINDS = ['reels', 'foto', 'carrossel'] as const;
+export type NewCampaignInstagramKind = (typeof NEW_CAMPAIGN_INSTAGRAM_KINDS)[number];
+/** O tipo do post vira campanha nova: o Reels, a foto ou o carrossel. Uma regra só, para o servidor e a tela. */
+export const instagramKindForCampaign = (kind: string): NewCampaignInstagramKind | null =>
+  (NEW_CAMPAIGN_INSTAGRAM_KINDS as readonly string[]).includes(kind) ? (kind as NewCampaignInstagramKind) : null;
+
 /**
  * A campanha nova sai de uma de duas origens, nunca das duas: a peça aprovada em Criativos com uma foto ou um vídeo de
- * Fotos (`piece_id` e `media_id`), ou um Reels já publicado no Instagram da Página (`instagram_media_id`; A4, X5, parte
- * 6; D-A4-46), que vai como está no post: o vídeo e a legenda; o Liame põe o botão e o rastreio.
+ * Fotos (`piece_id` e `media_id`), ou um post já publicado no Instagram da Página (`instagram_media_id`): o Reels (A4,
+ * X5, parte 6; D-A4-46) e, desde a PC9, parte 1, a foto e o carrossel. O post vai como está: a mídia e a legenda; o
+ * Liame põe o botão e o rastreio.
  */
 export const CreateNewCampaignRequest = z
   .strictObject({
@@ -45,7 +62,10 @@ export const CreateNewCampaignRequest = z
     piece_id: z.uuid().optional(),
     /** Uma foto ou um vídeo pronto de Fotos, da marca. Junto com `piece_id`. */
     media_id: z.uuid().optional(),
-    /** Um Reels de Fotos › Do seu Instagram, do Instagram ligado à Página da marca. Sem `piece_id` e `media_id`. */
+    /**
+     * Um post de Fotos › Do seu Instagram (o Reels, a foto ou o carrossel), do Instagram ligado à Página da marca. Sem
+     * `piece_id` e `media_id`.
+     */
     instagram_media_id: InstagramMediaId.optional(),
     /** A loja do raio: o ponto dela precisa estar no endereço (D-A4-41; D-RG-14). */
     unit_id: z.uuid(),
@@ -78,7 +98,7 @@ export const CreateNewCampaignRequest = z
   .refine(
     (b) =>
       b.instagram_media_id === undefined ? b.piece_id !== undefined && b.media_id !== undefined : b.piece_id === undefined && b.media_id === undefined,
-    { error: 'Mande a peça com a foto ou o vídeo de Fotos, ou o Reels do Instagram: um dos dois.' },
+    { error: 'Mande a peça com a foto ou o vídeo de Fotos, ou o post do Instagram: um dos dois.' },
   )
   .refine((b) => (b.radius_km === undefined) !== (b.districts === undefined), { error: 'Mande o raio em volta da loja ou os bairros: um dos dois.' });
 export type CreateNewCampaignRequest = z.infer<typeof CreateNewCampaignRequest>;
@@ -86,16 +106,22 @@ export type CreateNewCampaignRequest = z.infer<typeof CreateNewCampaignRequest>;
 export const NewCampaignResponse = z.strictObject({
   id: z.uuid(),
   brand_id: z.uuid(),
-  /** A peça e a versão dela; nulas na campanha a partir de um Reels. */
+  /** A peça e a versão dela; nulas na campanha a partir de um post do Instagram. */
   piece_id: z.uuid().nullable(),
   piece_version: z.int().min(1).nullable(),
-  /** A foto ou o vídeo de Fotos; nulo na campanha a partir de um Reels. */
+  /** A foto ou o vídeo de Fotos; nulo na campanha a partir de um post do Instagram. */
   media_id: z.uuid().nullable(),
-  /** O Reels de onde a campanha saiu (D-A4-46); nulo na campanha com a peça. */
+  /** O post do Instagram de onde a campanha saiu (o Reels, D-A4-46; a foto e o carrossel, PC9); nulo na campanha com a peça. */
   instagram_media_id: z.string().nullable(),
   /**
-   * O Reels como o Liame leu do Instagram (a legenda, o link, a miniatura e o dia); nulo na campanha com a peça, ou
-   * quando o post saiu da leitura do Instagram da marca.
+   * O tipo desse post (PC9, parte 1), guardado na campanha quando ela foi pedida: `reels`, `foto` ou `carrossel`. Nulo na
+   * campanha com a peça. Texto: a lista pode crescer (V23).
+   */
+  instagram_kind: Slug.nullable(),
+  /**
+   * O post como o Liame leu do Instagram (a legenda, o link, a miniatura e o dia): o nome ficou do Reels, e desde a PC9
+   * vale também para a foto e o carrossel. Nulo na campanha com a peça, ou quando o post saiu da leitura do Instagram da
+   * marca.
    */
   reels: z
     .strictObject({ caption: z.string(), permalink: z.string().nullable(), thumbnail_url: z.string().nullable(), published_at: z.iso.datetime() })
@@ -185,7 +211,10 @@ export const NewCampaignOptionsResponse = z.strictObject({
   by_piece: z.array(
     z.strictObject({ piece_id: z.uuid(), campaign_id: z.uuid(), status: NewCampaignStatus, active: z.boolean(), action_id: z.uuid().nullable() }),
   ),
-  /** O mesmo para cada Reels da marca que virou campanha nova (A4, X5, parte 6). */
+  /**
+   * O mesmo para cada post do Instagram da marca que virou campanha nova: o Reels (A4, X5, parte 6) e, desde a PC9,
+   * parte 1, a foto e o carrossel. O nome ficou do Reels.
+   */
   by_reels: z.array(
     z.strictObject({ instagram_media_id: z.string(), campaign_id: z.uuid(), status: NewCampaignStatus, active: z.boolean(), action_id: z.uuid().nullable() }),
   ),

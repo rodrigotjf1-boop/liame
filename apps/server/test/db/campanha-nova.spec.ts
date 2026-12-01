@@ -718,9 +718,10 @@ describe.skipIf(!hasDb)('a campanha nova na Meta (A4 · X5, parte 1)', () => {
     // Uma origem ou a outra: a peça com o Reels não passa do contrato.
     expect((await pedirReels(e, reels, { piece_id: e.peca })).status).toBe(400);
     expect((await pedirReels(e, 'nao-e-numero')).status).toBe(400);
-    // O post que não está na leitura, o post que é foto e o Reels de outro perfil da marca.
+    // O post que não está na leitura (o Story também: a leitura não o guarda), o vídeo do feed (desde a PC9, parte 1, a
+    // foto e o carrossel viram campanha; o vídeo do feed não) e o Reels de outro perfil da marca.
     expect(await codigo(await pedirReels(e, '17900000000000001'))).toEqual([422, 'reels-nao-encontrado']);
-    expect(await codigo(await pedirReels(e, await postNoInstagram(e, { kind: 'foto' })))).toEqual([422, 'nao-e-reels']);
+    expect(await codigo(await pedirReels(e, await postNoInstagram(e, { kind: 'video' })))).toEqual([422, 'tipo-de-post-nao-aceito']);
     const outroPerfil = `1784${randomBytes(6).readUIntBE(0, 6)}`;
     await ownerQuery(`insert into liame.connected_account (id, tenant_id, brand_id, provider, external_id, name, provider_attributes) values ($1, $2, $3, 'instagram', $4, '@outra', '{}'::jsonb)`, [
       randomUUID(),
@@ -805,7 +806,81 @@ describe.skipIf(!hasDb)('a campanha nova na Meta (A4 · X5, parte 1)', () => {
     expect(await linhaDe(q.body.id as string)).toMatchObject({ status: 'nao_criada', meta_campaign_id: null });
     expect((await linhaDe(q.body.id as string)).error).toMatch(/^O Reels desta campanha saiu do Instagram da marca/);
     const lida = await api.call('GET', `/v1/new-campaigns/${q.body.id}`, { cookie: e.cookie });
-    expect(lida.body).toMatchObject({ instagram_media_id: saiu, reels: null, status: 'nao_criada' });
+    expect(lida.body).toMatchObject({ instagram_media_id: saiu, instagram_kind: 'reels', reels: null, status: 'nao_criada' });
+  }, 180_000);
+
+  it('a foto e o carrossel publicados (PC9, parte 1): o mesmo caminho do Reels, o tipo guardado, a Meta pergunta antes e a frase de cada tipo', async () => {
+    const e = await cenario('Brasa Campanha Foto');
+    const foto = await postNoInstagram(e, { kind: 'foto', caption: 'O smash da casa.' });
+    const carrossel = await postNoInstagram(e, { kind: 'carrossel', caption: 'Os três da sexta.' });
+
+    // A foto: o pedido com o tipo guardado na campanha e no estado que a pessoa aprova; um pedido em aberto por post.
+    const f = await pedirReels(e, foto, { name: 'Foto de 18/09 · novembro' });
+    expect(f.status, JSON.stringify(f.body)).toBe(201);
+    expect(f.body).toMatchObject({ status: 'pedida', piece_id: null, media_id: null, instagram_media_id: foto, instagram_kind: 'foto', reels: { caption: 'O smash da casa.' } });
+    expect((await pedidoDe(f.body.action_id as string)).before_state).toMatchObject({ peca: null, midia: { id: foto, tipo: 'post', formato: 'foto', legenda: 'O smash da casa.' } });
+    const deNovo = await pedirReels(e, foto);
+    expect([deNovo.status, deNovo.body.code, deNovo.body.title]).toEqual([409, 'ja-pedida', 'Já existe um pedido com esta foto']);
+    // O carrossel: o mesmo caminho, com as palavras dele.
+    const c = await pedirReels(e, carrossel, { name: 'Carrossel de 18/09 · novembro' });
+    expect(c.status, JSON.stringify(c.body)).toBe(201);
+    expect(c.body.instagram_kind).toBe('carrossel');
+    expect((await pedidoDe(c.body.action_id as string)).before_state).toMatchObject({ midia: { id: carrossel, tipo: 'post', formato: 'carrossel' } });
+    expect((await pedirReels(e, carrossel)).body.title).toBe('Já existe um pedido com este carrossel');
+    // As opções: os dois na lista dos posts do Instagram (o nome ficou do Reels), nunca na das peças.
+    const opcoes = (await api.call('GET', `/v1/new-campaigns/options?brand_id=${e.brandId}`, { cookie: e.cookie })).body;
+    expect((opcoes.by_reels as Array<{ instagram_media_id: string }>).map((x) => x.instagram_media_id).sort()).toEqual([foto, carrossel].sort());
+    expect(opcoes.by_piece).toEqual([]);
+
+    // Criar a foto: a pergunta da elegibilidade antes de tudo, e o criativo aponta para o post, como no Reels.
+    meta.reels.set(foto, true);
+    await aprovar(e, f.body.action_id as string);
+    await executar(e);
+    const idDaFoto = f.body.id as string;
+    expect(await linhaDe(idDaFoto)).toMatchObject({ status: 'criada', error: null, meta_video_id: null });
+    const [criativo] = daCampanha(idDaFoto, 'adcreatives');
+    expect(criativo!.params).toMatchObject({ object_id: e.pagina, instagram_user_id: e.instagram, source_instagram_media_id: foto });
+    expect(criativo!.params.object_story_spec).toBeUndefined();
+    const pergunta = meta.chamadas.findIndex((x) => x.id === foto && x.metodo === 'GET');
+    const campanha = meta.chamadas.findIndex((x) => x.id === `act_${meta.conta}/campaigns` && x.params.name === 'Foto de 18/09 · novembro');
+    expect(pergunta).toBeGreaterThanOrEqual(0);
+    expect(meta.chamadas[pergunta]!.params.fields).toBe('boost_eligibility_info');
+    expect(pergunta).toBeLessThan(campanha);
+    expect(daCampanha(idDaFoto, 'advideos')).toEqual([]);
+
+    // O carrossel que a Meta diz que não pode: não criado, com a frase do carrossel, e nada criado na Meta.
+    meta.reels.set(carrossel, false);
+    await aprovar(e, c.body.action_id as string);
+    await executar(e);
+    const recusado = await linhaDe(c.body.id as string);
+    expect(recusado.status).toBe('nao_criada');
+    expect(recusado.error).toBe(
+      'A Meta não deixa este carrossel virar anúncio (por exemplo, com música do Instagram ou um filtro interativo): a campanha não foi criada, e nada foi criado na Meta. Use uma foto de Fotos, numa peça de Criativos.',
+    );
+    expect(['campaigns', 'adsets', 'adcreatives', 'ads'].map((a) => daCampanha(c.body.id as string, a).length)).toEqual([0, 0, 0, 0]);
+
+    // A foto que saiu da leitura depois do pedido: a frase da foto, sem ir à Meta; o tipo continua na resposta.
+    const saiu = await postNoInstagram(e, { kind: 'foto', caption: 'Vai sair' });
+    const q = await pedirReels(e, saiu, { name: 'Foto que saiu' });
+    await aprovar(e, q.body.action_id as string);
+    await ownerQuery(`delete from liame.instagram_media where media_id = $1`, [saiu]);
+    await executar(e);
+    expect(await linhaDe(q.body.id as string)).toMatchObject({ status: 'nao_criada', meta_campaign_id: null });
+    expect((await linhaDe(q.body.id as string)).error).toBe('A foto desta campanha saiu do Instagram da marca (ou da leitura do Liame): a campanha não foi criada.');
+    expect((await api.call('GET', `/v1/new-campaigns/${q.body.id}`, { cookie: e.cookie })).body).toMatchObject({ instagram_media_id: saiu, instagram_kind: 'foto', reels: null, status: 'nao_criada' });
+    expect(meta.chamadas.some((x) => x.id === saiu)).toBe(false);
+
+    // A regra do banco (0185): o post com um dos três tipos, a peça sem tipo; o nulo no lugar do tipo não passa (V119).
+    const regra = { code: '23514', constraint: 'ad_campaign_new_instagram_media_kind_check' };
+    await expect(ownerQuery(`update liame.ad_campaign_new set instagram_media_kind = null where id = $1`, [idDaFoto])).rejects.toMatchObject(regra);
+    await expect(ownerQuery(`update liame.ad_campaign_new set instagram_media_kind = 'video' where id = $1`, [idDaFoto])).rejects.toMatchObject(regra);
+    await ownerQuery(`update liame.ad_campaign_new set instagram_media_kind = 'carrossel' where id = $1`, [idDaFoto]);
+    await ownerQuery(`update liame.ad_campaign_new set instagram_media_kind = 'foto' where id = $1`, [idDaFoto]);
+    const comPeca = await pedir(e, { media_id: (await fotoGuardada(e, armazem, { largura: 1080, altura: 1350 })).id });
+    expect(comPeca.status, JSON.stringify(comPeca.body)).toBe(201);
+    expect(comPeca.body.instagram_kind).toBeNull();
+    await expect(ownerQuery(`update liame.ad_campaign_new set instagram_media_kind = 'foto' where id = $1`, [comPeca.body.id])).rejects.toMatchObject(regra);
+    expect(meta.defeitos).toEqual([]);
   }, 180_000);
 
   it('a recusa da Meta encerra com o motivo; o que já foi criado fica pausado', async () => {

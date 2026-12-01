@@ -1,7 +1,8 @@
-import type { BrandPhoto, NewCampaignOptionsResponse, NewCampaignResponse } from '@liame/contracts';
+import type { BrandPhoto, InstagramMedia, NewCampaignOptionsResponse, NewCampaignResponse } from '@liame/contracts';
 import { createElement, createRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { BlocoDoPost, PreviaDoPost } from '../src/components/criativos/campanha-do-reels';
 import {
   bairroEscolhivel,
   bairrosEmAprovacoes,
@@ -18,15 +19,21 @@ import {
   linhaDaEstimativa,
   linhaDoTopo,
   linkDoGerenciador,
-  nomeDaCampanhaDoReels,
+  nomeDaCampanhaDoPost,
+  notaDaElegibilidade,
   notaDoLinkDaBio,
+  palavrasDoPost,
   passosDaCriacao,
   pessoasEscritas,
+  postViraCampanha,
   raiosDaLoja,
+  SEM_INSTAGRAM_NA_PAGINA,
   situacaoDaCampanha,
 } from '../src/components/criativos/campanha-nova-textos';
 import { EstimativaDoRaio } from '../src/components/criativos/estimativa-do-raio';
+import { GavetaCampanhaNova } from '../src/components/criativos/gaveta-campanha-nova';
 import { PreviaDosBairros } from '../src/components/criativos/previa-dos-bairros';
+import { GavetaDoInstagram } from '../src/components/fotos/gaveta-do-instagram';
 
 // A campanha nova (A4, X5, parte 5; P42): a tela confere o mesmo que o servidor antes de mandar, a recusa do servidor vai
 // para o campo certo, e Aprovações mostra a criação passo a passo.
@@ -98,7 +105,7 @@ describe('campanha nova: a conferência da gaveta', () => {
   it('o Reels: o nome sugerido, o dia no fuso da loja e a nota do link da bio', () => {
     // 01:30 em UTC do dia 19 ainda é o dia 18 em São Paulo.
     expect(diaDoReels('2026-09-19T01:30:00Z')).toBe('18/09');
-    expect(nomeDaCampanhaDoReels('2026-09-19T01:30:00Z', '2026-11-11')).toBe('Reels de 18/09 · novembro');
+    expect(nomeDaCampanhaDoPost('reels', '2026-09-19T01:30:00Z', '2026-11-11')).toBe('Reels de 18/09 · novembro');
     expect(falaDoLinkDaBio('Smash duplo saindo da chapa 🔥 Peça pelo link da bio.')).toBe(true);
     expect(falaDoLinkDaBio('Link na bio!')).toBe(true);
     expect(falaDoLinkDaBio('Peça pelo cardápio')).toBe(false);
@@ -279,3 +286,119 @@ describe('campanha nova: quem vê por bairros (R6, parte 3; D-RG-53 a D-RG-56)',
     expect(renderToStaticMarkup(createElement(PreviaDosBairros, { bairros: [bairro({ x_km: null, y_km: null, radius_km: null })], loja: 'Loja Centro', id: 'pv' }))).toBe('');
   });
 });
+
+describe('campanha nova: a foto e o carrossel publicados (PC9, parte 1; a X5, parte 6, estendida; P42 sem tela nova)', () => {
+  const semMarcas = (html: string) => html.replace(/<[^>]+>/g, '');
+  const post = (o: Partial<InstagramMedia> = {}): InstagramMedia => ({
+    id: '17900000000000077',
+    kind: 'foto',
+    caption: 'O smash da casa.',
+    permalink: 'https://www.instagram.com/p/abc123/',
+    thumbnail_url: 'https://scontent.cdninstagram.com/v/foto.jpg?oe=1',
+    has_file: true,
+    // 21:00 em UTC do dia 18 é 18/09 em São Paulo.
+    published_at: '2026-09-18T21:00:00.000Z',
+    metrics: { views: null, reach: 900, likes: 80, comments: 4, saved: 12, shares: 3 },
+    metrics_read_at: '2026-09-20T09:00:00.000Z',
+    ...o,
+  });
+
+  it('quais posts viram campanha: o Reels, a foto e o carrossel; o vídeo do feed e o Story não (a regra do servidor)', () => {
+    expect(['reels', 'foto', 'carrossel', 'video', 'story'].map((kind) => postViraCampanha({ kind }))).toEqual([true, true, true, false, false]);
+  });
+
+  it('as palavras de cada tipo, com o gênero: o Reels como no P42; a foto e o carrossel dizem o que são', () => {
+    expect(nomeDaCampanhaDoPost('foto', '2026-09-18T21:00:00Z', '2026-11-30')).toBe('Foto de 18/09 · novembro');
+    expect(nomeDaCampanhaDoPost('carrossel', '2026-09-18T21:00:00Z', '2026-11-30')).toBe('Carrossel de 18/09 · novembro');
+    // O Reels, palavra por palavra como antes (a nota da X5, parte 6).
+    expect(notaDaElegibilidade('reels')).toBe('Antes, o Liame pergunta à Meta se este Reels pode virar anúncio: o Reels com música do Instagram ou com filtro interativo não pode.');
+    expect(notaDaElegibilidade('foto')).toBe('Antes, o Liame pergunta à Meta se esta foto pode virar anúncio: a foto com música do Instagram ou com filtro interativo não pode.');
+    expect(notaDaElegibilidade('carrossel')).toBe('Antes, o Liame pergunta à Meta se este carrossel pode virar anúncio: o carrossel com música do Instagram ou com filtro interativo não pode.');
+    expect([palavrasDoPost('reels').postado, palavrasDoPost('foto').postado, palavrasDoPost('carrossel').postado]).toEqual([
+      'onde o Reels foi postado',
+      'onde a foto foi postada',
+      'onde o carrossel foi postado',
+    ]);
+    expect([palavrasDoPost('reels').pelo, palavrasDoPost('foto').pelo, palavrasDoPost('carrossel').pelo]).toEqual(['pelo Reels', 'pela foto', 'pelo carrossel']);
+    // Sem o tipo (ou com um que não vira campanha), as palavras de "post", nunca as do Reels.
+    expect(palavrasDoPost(null).o).toBe('o post');
+    expect(palavrasDoPost('video').o).toBe('o post');
+    // A recusa da Página sem o Instagram: a mesma frase do servidor, para todo post.
+    expect(SEM_INSTAGRAM_NA_PAGINA).toMatch(/^O anúncio de um post do Instagram sai em nome do Instagram ligado à Página da marca\./);
+  });
+
+  it('a gaveta do Instagram: o bloco da campanha na foto e no carrossel, com as palavras de cada um; o vídeo do feed sem o bloco', () => {
+    const campanha = { atual: null, podePedir: true, aoUsar: () => undefined };
+    const gaveta = (p: InstagramMedia, c: Parameters<typeof GavetaDoInstagram>[0]['campanha'] = campanha) =>
+      renderToStaticMarkup(createElement(GavetaDoInstagram, { publicacao: p, agora: new Date(2026, 10, 30, 12), reserva: { current: null }, campanha: c, aoFechar: () => undefined }));
+    const foto = gaveta(post());
+    expect(foto).toContain('data-ig-campanha=""');
+    expect(semMarcas(foto)).toContain('Usar como base de um anúncio');
+    expect(semMarcas(foto)).toContain('A foto vira uma campanha na Meta como está no post, criada pausada');
+    expect(semMarcas(foto)).toContain('se ela pode virar anúncio');
+    const carrossel = semMarcas(gaveta(post({ kind: 'carrossel' })));
+    expect(carrossel).toContain('O carrossel vira uma campanha na Meta como está no post');
+    // O Reels, como antes.
+    expect(semMarcas(gaveta(post({ kind: 'reels' })))).toContain('O Reels vira uma campanha na Meta como está no post, criada pausada: não aparece para ninguém e não gasta até você ativar. Antes, o Liame pergunta à Meta se ele pode virar anúncio');
+    // A situação de um pedido em aberto e a do não criado, com o gênero do post.
+    const andando = { campaign_id: '0190a000-0000-7000-8000-0000000000aa', instagram_media_id: '17900000000000077', status: 'pedida' as const, active: false, action_id: '0190a000-0000-7000-8000-0000000000bb' };
+    const emAberto = gaveta(post(), { ...campanha, atual: andando });
+    expect(semMarcas(emAberto)).toContain('Esta foto já tem um pedido de campanha: decida em Aprovações antes de pedir outro.');
+    expect(emAberto).not.toContain('data-ig-campanha=""');
+    expect(semMarcas(gaveta(post({ kind: 'carrossel' }), { ...campanha, atual: { ...andando, status: 'nao_criada' } }))).toContain('A última campanha com este carrossel não foi criada');
+    // O vídeo do feed não vira campanha por aqui: sem o bloco nem o botão.
+    const video = gaveta(post({ kind: 'video' }));
+    expect(video).not.toContain('data-ig-campanha');
+    expect(semMarcas(video)).not.toContain('Campanha nova na Meta');
+  });
+
+  it('o bloco e a prévia: a foto e o carrossel na forma da imagem, sem o "play"; o Reels com o "play"', () => {
+    const bloco = semMarcas(renderToStaticMarkup(createElement(BlocoDoPost, { post: post() })));
+    for (const t of ['A foto', 'Foto de 18/09', 'O smash da casa.', 'A foto e a legenda', 'ficam como estão no post', OUTRO_DA_FOTO]) expect(bloco, t).toContain(t);
+    expect(bloco).not.toContain('Reels');
+    expect(semMarcas(renderToStaticMarkup(createElement(BlocoDoPost, { post: post({ kind: 'carrossel' }) })))).toContain('Os itens do carrossel e a legenda');
+    const previa = (kind: string, p: Pick<InstagramMedia, 'thumbnail_url' | 'caption'> | null = post({ kind })) =>
+      renderToStaticMarkup(createElement(PreviaDoPost, { post: p, tipo: kind, objetivo: 'cardapio', nome: '@misterburgers' }));
+    const foto = previa('foto');
+    expect(foto).toContain('alt="Foto: O smash da casa."');
+    expect(foto).not.toContain('cn-play');
+    expect(foto).toContain('cn-midia--quadrada');
+    expect(previa('carrossel')).toContain('alt="Capa do carrossel: O smash da casa."');
+    const reels = previa('reels');
+    expect(reels).toContain('cn-play');
+    expect(reels).toContain('cn-midia--alta');
+    expect(reels).toContain('alt="Capa do Reels: O smash da casa."');
+    // O post que saiu da leitura (Aprovações): a frase com o tipo que a campanha guardou.
+    expect(semMarcas(previa('foto', null))).toContain('A foto saiu da leitura do Instagram da marca.');
+    expect(semMarcas(previa('reels', null))).toContain('O Reels saiu da leitura do Instagram da marca.');
+  });
+
+  it('a gaveta da campanha: o título, de onde abriu, quem assina e a nota da Meta dizem o tipo do post', () => {
+    const gaveta = (p: InstagramMedia) =>
+      semMarcas(
+        renderToStaticMarkup(
+          createElement(GavetaCampanhaNova, { brandId: 'b', origem: { tipo: 'instagram', post: p }, opcoes: opcoes(), hoje: '2026-11-30', aoFechar: () => undefined, aoCriado: () => undefined }),
+        ),
+      );
+    const foto = gaveta(post());
+    for (const t of [
+      'Campanha a partir de uma foto',
+      'no post de 18/09, pelo botão “Usar como base de um anúncio”',
+      'a conta ligada à Página, onde a foto foi postada',
+      'o anúncio vai como a foto está',
+      'Antes, o Liame pergunta à Meta se esta foto pode virar anúncio',
+    ])
+      expect(foto, t).toContain(t);
+    expect(foto).not.toContain('Reels');
+    // Sem a foto ou o vídeo de Fotos a escolher: a mídia é o próprio post.
+    expect(foto).not.toContain('A foto ou o vídeo');
+    const carrossel = gaveta(post({ kind: 'carrossel' }));
+    expect(carrossel).toContain('Campanha a partir de um carrossel');
+    expect(carrossel).toContain('onde o carrossel foi postado');
+    // O Reels, como no P42.
+    const reels = gaveta(post({ kind: 'reels' }));
+    for (const t of ['Campanha a partir de um Reels', 'no Reels de 18/09', 'onde o Reels foi postado', 'o anúncio vai como o Reels está']) expect(reels, t).toContain(t);
+  });
+});
+
+const OUTRO_DA_FOTO = 'Para outro texto, o caminho é uma peça aprovada em Criativos, com uma foto de Fotos.';

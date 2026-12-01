@@ -10,7 +10,7 @@ import { microsDeReais } from '@/components/links/cupons-textos';
 import { api, chamar } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import { reaisDeMicros } from '@/lib/formato';
-import { BlocoDoReels, PreviaDoReels } from './campanha-do-reels';
+import { BlocoDoPost, PreviaDoPost } from './campanha-do-reels';
 import { BairrosDaCampanha } from './bairros-da-campanha';
 import { EstimativaDoRaio, type EstimativaNaGaveta } from './estimativa-do-raio';
 import {
@@ -30,21 +30,24 @@ import {
   erroDoPedido,
   type ErrosDaCampanha,
   falaDoLinkDaBio,
-  NOTA_DA_ELEGIBILIDADE,
-  nomeDaCampanhaDoReels,
+  nomeDaCampanhaDoPost,
+  notaDaElegibilidade,
   notaDoLinkDaBio,
   OBJETIVOS,
+  palavrasDoPost,
   raiosDaLoja,
+  SEM_INSTAGRAM_NA_PAGINA,
   temCapa,
 } from './campanha-nova-textos';
 
 // A gaveta "Campanha nova, pausada" (A4, X5, partes 5 e 6; protótipo P42 aprovado em 11/11/2026, D-A4-42 a D-A4-46): a
-// peça de texto aprovada com a foto ou o vídeo de Fotos (aberta em Criativos), ou um Reels já publicado, como está no
-// post (aberta em Fotos › Do seu Instagram); o objetivo, o raio em volta da loja, a verba e o fim, quem assina e para
-// onde leva, e a prévia ao lado. "Pedir a criação" grava o pedido, que espera o código do app em Aprovações.
+// peça de texto aprovada com a foto ou o vídeo de Fotos (aberta em Criativos), ou um post já publicado no Instagram, como
+// está (aberta em Fotos › Do seu Instagram): o Reels e, desde a PC9, parte 1, a foto e o carrossel, com as palavras de
+// cada um, sem tela nova; o objetivo, o raio em volta da loja, a verba e o fim, quem assina e para onde leva, e a prévia
+// ao lado. "Pedir a criação" grava o pedido, que espera o código do app em Aprovações.
 
-/** De onde a campanha sai: a peça com as fotos e os vídeos de Fotos (nulo quando Fotos não abriu), ou o Reels. */
-export type OrigemDaCampanha = { tipo: 'peca'; peca: AdPieceResponse; midias: BrandPhoto[] | null } | { tipo: 'reels'; reels: InstagramMedia };
+/** De onde a campanha sai: a peça com as fotos e os vídeos de Fotos (nulo quando Fotos não abriu), ou o post do Instagram. */
+export type OrigemDaCampanha = { tipo: 'peca'; peca: AdPieceResponse; midias: BrandPhoto[] | null } | { tipo: 'instagram'; post: InstagramMedia };
 
 interface Props {
   brandId: string;
@@ -64,7 +67,9 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
   const aviso = useRef<HTMLDivElement>(null);
   const { ref, fechar, devolverFoco } = useDialogo({ focoInicial: titulo, reserva });
   const peca = origem.tipo === 'peca' ? origem.peca : null;
-  const reels = origem.tipo === 'reels' ? origem.reels : null;
+  const post = origem.tipo === 'instagram' ? origem.post : null;
+  // As palavras do post (o Reels, a foto ou o carrossel), com o gênero de cada um (V121).
+  const doPost = post ? palavrasDoPost(post.kind) : null;
   const midias = origem.tipo === 'peca' ? origem.midias : null;
   // O vídeo sem capa aparece, marcado: escolhido, a conferência diz por que não serve.
   const prontas = midias ?? [];
@@ -73,8 +78,8 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
   const [campos, setCampos] = useState<CamposDaCampanha>({
     midia: null,
     loja: lojaInicial?.id ?? null,
-    nome: reels
-      ? nomeDaCampanhaDoReels(reels.published_at, hoje)
+    nome: post
+      ? nomeDaCampanhaDoPost(post.kind, post.published_at, hoje)
       : `${peca!.current.title} · ${new Intl.DateTimeFormat('pt-BR', { month: 'long' }).format(new Date(`${hoje}T12:00:00`))}`.slice(0, 80),
     objetivo: lojaInicial && !lojaInicial.menu_available ? 'whatsapp' : 'cardapio',
     raio: 5,
@@ -108,15 +113,8 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
   const midia = prontas.find((m) => m.id === campos.midia) ?? null;
   const lista = prontas.filter((m) => (tipo === 'video') === ehVideo(m));
   const pagina = opcoes.page?.name ?? null;
-  // O Reels sai em nome do Instagram ligado à Página: sem ele, a Meta não aceita (a mesma recusa do servidor).
-  const semInstagram =
-    reels && opcoes.page && !opcoes.instagram
-      ? {
-          code: 'sem-instagram-na-pagina',
-          title: 'A Página não tem o Instagram ligado',
-          detail: 'O anúncio de um Reels sai em nome do Instagram ligado à Página da marca. Ligue o Instagram à Página na Meta e conecte de novo em Contas conectadas.',
-        }
-      : null;
+  // O post sai em nome do Instagram ligado à Página: sem ele, a Meta não aceita (a mesma recusa do servidor).
+  const semInstagram = post && opcoes.page && !opcoes.instagram ? { code: 'sem-instagram-na-pagina', title: 'A Página não tem o Instagram ligado', detail: SEM_INSTAGRAM_NA_PAGINA } : null;
   const bloqueio = opcoes.blocks[0] ?? semInstagram;
   const semEndereco = loja !== null && !loja.has_address;
   const destino = destinoDoObjetivo(campos.objetivo, loja, pagina);
@@ -172,7 +170,7 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
     if (enviando) return;
     // O que impede pedir (a conta, a Página, a loja sem o endereço, o público pequeno no raio): o aviso recebe o foco.
     if (bloqueio || semEndereco || publicoPequeno) return aviso.current?.focus();
-    const e = conferirCampanha(campos, opcoes, prontas, hoje, reels !== null);
+    const e = conferirCampanha(campos, opcoes, prontas, hoje, post !== null);
     setErros(e);
     if (Object.values(e).some(Boolean)) return focar(e);
     setEnviando(true);
@@ -180,7 +178,7 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
       api.POST('/v1/new-campaigns', {
         body: {
           brand_id: brandId,
-          ...(reels ? { instagram_media_id: reels.id } : { piece_id: peca!.id, media_id: campos.midia! }),
+          ...(post ? { instagram_media_id: post.id } : { piece_id: peca!.id, media_id: campos.midia! }),
           unit_id: campos.loja!,
           name: campos.nome.trim(),
           objective: campos.objetivo,
@@ -215,7 +213,7 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
       <div className="dlg-titulo">
         <p className="rotulo-marca">Campanha nova, pausada</p>
         <h2 id={`${ids}-t`} ref={titulo} tabIndex={-1}>
-          {criado ? 'Pedido criado' : reels ? 'Campanha a partir de um Reels' : peca!.current.title}
+          {criado ? 'Pedido criado' : doPost ? `Campanha a partir de ${doPost.um}` : peca!.current.title}
         </h2>
       </div>
       <button className="btn btn--icon btn--ghost" type="button" onClick={fechar} aria-label="Fechar" disabled={enviando}>
@@ -299,18 +297,18 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
                 <span>{erroGeral}</span>
               </p>
             )}
-            {reels && (
+            {post && doPost && (
               <p className="cn-origem">
                 <Icone nome="camera" pequeno />
                 <span>
-                  Aberta em <b>Fotos › Do seu Instagram</b>, no Reels de {diaDoReels(reels.published_at)}, pelo botão “Usar como base de um anúncio”.
+                  Aberta em <b>Fotos › Do seu Instagram</b>, {`no ${doPost.cartao} de ${diaDoReels(post.published_at)}`}, pelo botão “Usar como base de um anúncio”.
                 </span>
               </p>
             )}
             <div className="cn-grade">
               <div className="cn-f1">
-                {reels ? (
-                  <BlocoDoReels reels={reels} />
+                {post ? (
+                  <BlocoDoPost post={post} />
                 ) : (
                   <div className="pd-bloco">
                     <p className="rotulo-marca">A peça (o texto)</p>
@@ -321,7 +319,7 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
                     </div>
                   </div>
                 )}
-                {!reels && (
+                {!post && (
                 <div className="campo" role="group" aria-labelledby={`${ids}-midia-t`} aria-describedby={descrito('midia', `${ids}-midia-d`)}>
                   <span className="rotulo" id={`${ids}-midia-t`}>
                     A foto ou o vídeo
@@ -391,9 +389,9 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
                 <h3 className="rotulo-marca" id={`${ids}-previa-t`}>
                   Como o anúncio aparece
                 </h3>
-                {reels ? (
-                  // O Reels é do Instagram: sem as abas.
-                  <PreviaDoReels reels={reels} objetivo={campos.objetivo} nome={opcoes.instagram?.name ?? pagina ?? ''} />
+                {post ? (
+                  // O post é do Instagram: sem as abas.
+                  <PreviaDoPost post={post} tipo={post.kind} objetivo={campos.objetivo} nome={opcoes.instagram?.name ?? pagina ?? ''} />
                 ) : (
                   <>
                     <div className="seg" role="group" aria-label="Ver como sai em">
@@ -410,7 +408,7 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
                   <Icone nome="info" pequeno />
                   <span>É um desenho do Feed. Na Meta, cada posição mostra de um jeito: com a campanha criada, pausada, dá para ver o anúncio de verdade no Gerenciador de Anúncios antes de ativar.</span>
                 </p>
-                {reels && falaDoLinkDaBio(reels.caption) && (
+                {post && falaDoLinkDaBio(post.caption) && (
                   <p className="pd-nota">
                     <Icone nome="camera" pequeno />
                     <span>{notaDoLinkDaBio(campos.objetivo)}</span>
@@ -619,7 +617,7 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
                     <dt>No Instagram</dt>
                     <dd>
                       {opcoes.instagram?.name ?? 'Sem o Instagram ligado à Página'}
-                      <small>{opcoes.instagram ? (reels ? 'a conta ligada à Página, onde o Reels foi postado' : 'a conta ligada à Página') : 'o anúncio sai no Instagram em nome da Página'}</small>
+                      <small>{opcoes.instagram ? (doPost ? `a conta ligada à Página, ${doPost.postado}` : 'a conta ligada à Página') : 'o anúncio sai no Instagram em nome da Página'}</small>
                     </dd>
                   </dl>
                 </div>
@@ -653,7 +651,7 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
                     <dt>Melhorias automáticas da Meta</dt>
                     <dd>
                       Desligadas
-                      <small>{reels ? 'o anúncio vai como o Reels está' : 'o anúncio vai como a peça e a mídia que você escolheu'}</small>
+                      <small>{doPost ? `o anúncio vai como ${doPost.o} está` : 'o anúncio vai como a peça e a mídia que você escolheu'}</small>
                     </dd>
                   </dl>
                 </div>
@@ -686,7 +684,7 @@ export function GavetaCampanhaNova({ brandId, origem, opcoes, hoje, reserva, aoF
                     O pedido vai para Aprovações, com a prévia do anúncio. Depois da aprovação com o código do app, o Liame confere com a Meta e cria{' '}
                     {midia && ehVideo(midia) ? 'a campanha, o conjunto, o vídeo, o criativo e o anúncio' : 'a campanha, o conjunto, o criativo e o anúncio'}, tudo pausado.
                     {midia && ehVideo(midia) ? ' A Meta prepara o vídeo antes (até 15 minutos).' : ''}
-                    {reels ? ` ${NOTA_DA_ELEGIBILIDADE}` : ''}
+                    {post ? ` ${notaDaElegibilidade(post.kind)}` : ''}
                   </span>
                 </p>
               </div>

@@ -4,9 +4,10 @@ import type { ActionResponse, AdPieceResponse, BrandPhoto, NewCampaignOptionsRes
 import Link from 'next/link';
 import { type RefObject, useCallback, useEffect, useId, useState } from 'react';
 import { Icone } from '@/components/ui/icone';
-import { PreviaDoReels } from '@/components/criativos/campanha-do-reels';
+import { PreviaDoPost } from '@/components/criativos/campanha-do-reels';
 import { PreviaDoAnuncio } from '@/components/criativos/gaveta-campanha-nova';
 import {
+  comMaiuscula,
   diaDoReels,
   ehVideo,
   FREQUENCIA_DO_ALCANCE,
@@ -17,6 +18,7 @@ import {
   pessoasEscritas,
   linkDoGerenciador,
   OBJETIVOS,
+  palavrasDoPost,
   passosDaCriacao,
   situacaoDaCampanha,
 } from '@/components/criativos/campanha-nova-textos';
@@ -76,7 +78,7 @@ export function DetalheCampanhaNova({ acao, grupo, agora, podeDecidir, podeOpera
     if (!id) return;
     const r = await chamar(() => api.GET('/v1/new-campaigns/{id}', { params: { path: { id } } }));
     if (!r.ok) return setLida({ estado: 'erro', problema: r.problema });
-    // A peça (o texto da prévia; o Reels não tem) e quem assina (a Página e o Instagram): sem eles, a prévia só fica
+    // A peça (o texto da prévia; o post do Instagram não tem) e quem assina (a Página e o Instagram): sem eles, a prévia só fica
     // mais pobre.
     const pecaId = r.data.piece_id;
     const [p, o] = await Promise.all([
@@ -171,8 +173,10 @@ export function DetalheCampanhaNova({ acao, grupo, agora, podeDecidir, podeOpera
   }
 
   const c = lida.c;
-  // A campanha a partir de um Reels (D-A4-46): o post como está, sem a peça e sem a mídia de Fotos.
+  // A campanha a partir de um post do Instagram (o Reels, D-A4-46; a foto e o carrossel, PC9, parte 1): o post como
+  // está, sem a peça e sem a mídia de Fotos, com as palavras do tipo que a campanha guardou (`instagram_kind`).
   const doReels = c.instagram_media_id !== null;
+  const doPost = doReels ? palavrasDoPost(c.instagram_kind) : null;
   const midia = c.media_id ? (fotos.get(c.media_id) ?? null) : null;
   const video = doReels ? false : midia ? ehVideo(midia) : Boolean(c.meta.video_id);
   const situacao = situacaoDaCampanha(c);
@@ -240,7 +244,7 @@ export function DetalheCampanhaNova({ acao, grupo, agora, podeDecidir, podeOpera
               {c.error && <span>{c.error}</span>}
               <span>
                 O que já foi criado na Meta ficou pausado: nada aparece para ninguém nem gasta.{' '}
-                {doReels ? 'Para tentar de novo, peça de novo pelo Reels, em Fotos › Do seu Instagram.' : 'Para tentar de novo, peça de novo pela peça, em Criativos.'}
+                {doPost ? `Para tentar de novo, peça de novo ${doPost.pelo}, em Fotos › Do seu Instagram.` : 'Para tentar de novo, peça de novo pela peça, em Criativos.'}
               </span>
               <span className="cn-acoes">
                 {doReels ? (
@@ -328,12 +332,14 @@ export function DetalheCampanhaNova({ acao, grupo, agora, podeDecidir, podeOpera
       <div className="secao">
         <p className="rotulo-marca">O que foi pedido</p>
         <dl className="pd-agora cn-destino">
-          {doReels && (
+          {doPost && (
             <>
               <dt>O anúncio</dt>
               <dd>
-                {c.reels ? `O Reels de ${diaDoReels(c.reels.published_at)}, como está no post` : 'Um Reels do Instagram da marca, como está no post'}
-                <small>o vídeo e a legenda ficam como estão; o Liame põe o botão e o rastreio, e pergunta antes à Meta se o Reels pode virar anúncio</small>
+                {c.reels ? `${comMaiuscula(doPost.o)} de ${diaDoReels(c.reels.published_at)}, como está no post` : `${comMaiuscula(doPost.um)} do Instagram da marca, como está no post`}
+                <small>
+                  {`${doPost.fica.toLocaleLowerCase('pt-BR')} ficam como estão; o Liame põe o botão e o rastreio, e pergunta antes à Meta se ${doPost.o} pode virar anúncio`}
+                </small>
               </dd>
             </>
           )}
@@ -380,11 +386,11 @@ export function DetalheCampanhaNova({ acao, grupo, agora, podeDecidir, podeOpera
 
       <div className="secao cn-ap-previa">
         <p className="rotulo-marca">Como o anúncio aparece</p>
-        {doReels && <PreviaDoReels reels={c.reels} objetivo={c.objective} nome={lida.quem?.instagram?.name ?? lida.quem?.page?.name ?? ''} />}
-        {doReels && c.reels?.permalink && (
+        {doReels && <PreviaDoPost post={c.reels} tipo={c.instagram_kind} objetivo={c.objective} nome={lida.quem?.instagram?.name ?? lida.quem?.page?.name ?? ''} />}
+        {doPost && c.reels?.permalink && (
           <a className="btn btn--sm" href={c.reels.permalink} target="_blank" rel="noopener noreferrer">
             <Icone nome="external" pequeno />
-            Ver o Reels no Instagram
+            {`Ver ${doPost.o} no Instagram`}
             <span className="sr-only"> (abre em outra aba)</span>
           </a>
         )}

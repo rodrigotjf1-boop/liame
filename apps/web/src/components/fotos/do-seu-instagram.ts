@@ -4,8 +4,10 @@ import { dia, diaHora, inteiro, quandoComHora } from '@/lib/formato';
 // "Do seu Instagram" (A6 · Z10, parte 5b; mockups/prototipo-video-fotos.html, P37 parte A, aprovado em 04/11/2026;
 // D-A6-71 e D-A6-83): as regras e os textos da aba, em funções puras. O que a loja já publicou no Instagram, lido pelo
 // Liame uma vez por dia, a que mais rendeu primeiro (a ordem vem do servidor). Nada aqui foi enviado para o Liame: a
-// miniatura é a do próprio Instagram, no endereço da Meta. A gaveta só mostra: as ações que o protótipo desenhou além da
-// leitura ("Usar num post de novo", "Pôr um texto no vídeo", "Usar como base de um anúncio") ficam para depois.
+// miniatura é a do próprio Instagram, no endereço da Meta. Das ações que o protótipo desenhou além da leitura, "Usar como
+// base de um anúncio" já existe (o Reels, A4, X5, parte 6; a foto e o carrossel, PC9, parte 1: `postViraCampanha`, em
+// `criativos/campanha-nova-textos.ts`, a regra do servidor) e "Trazer para Fotos" também (PC3, parte 3); "Usar num post
+// de novo" e "Pôr um texto no vídeo" ficam para depois.
 
 /** As abas de Fotos: "Enviados por vocês", "Do seu Instagram" e "A produzir" (PC3, parte 2; o rótulo dela leva a contagem). */
 export type AbaDasFotos = 'enviados' | 'instagram' | 'produzir';
