@@ -4,6 +4,7 @@ import { ErroConector } from '../cliente-http.js';
 import { CABECALHO_LIGACAO } from '../dms/integracao-dms.js';
 import type { AcessoAoRegem } from './acesso-da-loja.js';
 import { AvisoRegem, BairrosRegem, CanaisRegem, CupomRegem, LigacaoRegem, LigacoesDoClique, LojaRegem, PedidoDeAutorizacaoRegem, pagina, TokensRegem } from './contrato-regem.js';
+import { ResumoGuardadoRegem, type ResumoMarketingRegem } from './resumo-marketing.js';
 
 // Chamadas ao Regem pelo contrato v1 (docs/integracoes/regem.md; ADR-019). A credencial vai só no cabeçalho e nunca em
 // log; o endereço é o da distribuição, liberado no cliente HTTP (V33). Cota e disjuntor por loja, como nas plataformas
@@ -262,6 +263,26 @@ export async function desativarCupomNoRegem(ctx: Contexto, a: AcessoAoRegem, p: 
     apiVersion: VERSAO_CONTRATO_REGEM,
   });
   return r.corpo;
+}
+
+/**
+ * Grava o resumo do marketing da loja no Regem, para o Mister (plano de conteúdo, PC10; a rota da PC11a do Regem,
+ * permissão `marketing.resumo.enviar`, só pela ligação). O Regem é idempotente pela loja, o tipo e a referência: o mesmo
+ * corpo de novo devolve a mesma resposta; o mais velho que o guardado volta `ignorado`. A resposta é conferida pelo
+ * contrato: fora dele, erro definitivo (nunca "enviado" sem o 200 conferido). Uma tentativa: a repetição é da fila.
+ */
+export async function enviarResumoAoRegem(ctx: Contexto, a: AcessoAoRegem, corpo: ResumoMarketingRegem): Promise<ResumoGuardadoRegem> {
+  const r = await ctx.cliente.requisitar({
+    provider: 'regem',
+    conta: `${a.lojaChave}:resumo`,
+    url: `${ctx.apiUrl}/marketing/resumo`,
+    metodo: 'POST',
+    corpo,
+    cabecalhos: cabecalhosDoAcesso(a),
+    endpoint: 'marketing/resumo',
+    apiVersion: VERSAO_CONTRATO_REGEM,
+  });
+  return conferir(ResumoGuardadoRegem, r.corpo, 'marketing/resumo');
 }
 
 /** A resposta da criação conferida pelo contrato do cupom, ou nula se veio fora dele. */
