@@ -39,6 +39,43 @@ export const PUBLICO_MINIMO_NO_RAIO = 1000;
 export const SituacaoDaCampanhaNova = z.enum(['pedida', 'criando', 'criada', 'nao_criada', 'cancelada']);
 export type SituacaoDaCampanhaNova = z.infer<typeof SituacaoDaCampanhaNova>;
 
+const Dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/**
+ * A regra do cupom exclusivo como o contrato de cupons cria (§3.3; `RegraDoCupom` em `actions/regem-cupom.ts`), e o que
+ * mais o pedido guarda: a loja do Regem (a conta conectada) e o cupom da oferta de onde veio o desconto (D-PC-61).
+ */
+export const RegraDoCupomExclusivo = z.object({
+  codigo: z.string().regex(/^[A-Z0-9]{4,20}$/),
+  nome: z.string().min(1).max(80),
+  tipo: z.enum(['percentual', 'valor', 'frete_gratis']),
+  percentual: z.string().regex(/^\d{1,3}\.\d{2}$/).optional(),
+  valor_centavos: z.number().int().positive().optional(),
+  teto_desconto_centavos: z.number().int().positive().optional(),
+  pedido_minimo_centavos: z.number().int().positive().optional(),
+  valido_de: Dia,
+  valido_ate: Dia,
+  condicoes: z.object({ max_por_cliente: z.number().int().positive() }).optional(),
+});
+export const CupomDoEstado = z.object({
+  codigo: z.string().regex(/^[A-Z0-9]{4,20}$/),
+  regra: RegraDoCupomExclusivo,
+  loja: z.string().regex(UUID),
+  origem: z.string().min(1).max(60),
+});
+export type CupomDoEstado = z.infer<typeof CupomDoEstado>;
+
+/**
+ * O cupom como a coluna `coupon` guarda (0187): o código, a regra, a conta do Regem da loja e o cupom da oferta. A leitura
+ * da campanha nova o põe no estado (`cupom`) e na resposta.
+ */
+export const CupomDaCampanhaNova = z.object({
+  code: z.string().regex(/^[A-Z0-9]{4,20}$/),
+  rule: RegraDoCupomExclusivo,
+  account_id: z.string().regex(UUID),
+  source: z.object({ code: z.string().min(1).max(60), coupon_id: z.string().regex(UUID) }),
+});
+export type CupomDaCampanhaNova = z.infer<typeof CupomDaCampanhaNova>;
+
 /**
  * O estado do pedido: o que a pessoa vê e aprova (a peça, a mídia, quem assina, a loja e o raio, a verba e o fim). O
  * plano e o hash dele saem daqui; o que o Liame já criou na Meta fica na linha da campanha nova, fora do estado.
@@ -96,6 +133,13 @@ export const EstadoDaCampanhaNova = z.object({
   origem: z
     .object({ sugestao: z.string().regex(UUID), tipo: z.string().min(1).max(60), motivo: z.string().min(1).max(60), porque: z.string().max(4000), lido_em: z.string().nullable() })
     .optional(),
+  /**
+   * O cupom exclusivo da campanha do destaque (PC9, parte 3; D-PC-61): o código, a regra como o contrato de cupons cria (o
+   * mesmo desconto do cupom da oferta, `origem`, de hoje até o fim da campanha) e a loja do Regem. A pessoa aprova o cupom
+   * junto com a campanha; ele só é criado depois da aprovação, antes de a campanha nascer na Meta, e vai no link do anúncio.
+   * Ausente sem o cupom: a chave só entra com ele, e o estado (e o hash) dos pedidos de antes não muda.
+   */
+  cupom: CupomDoEstado.optional(),
 });
 export type EstadoDaCampanhaNova = z.infer<typeof EstadoDaCampanhaNova>;
 
@@ -169,6 +213,10 @@ export function planoDaCampanhaNova(before: unknown): PlanoDaCampanhaNova {
   const post = tipoDoPostNoEstado(e.midia);
   if ((post !== null) !== (e.peca === null)) return { ok: false, motivo: 'A campanha nova tem a peça com a mídia de Fotos, ou só o post do Instagram.' };
   if (post && !e.instagram) return { ok: false, motivo: `${comMaiuscula(PALAVRAS_DO_POST[post].o)} é da conta do Instagram ligada à Página: conecte o Instagram da marca antes.` };
+  // O cupom exclusivo (PC9, parte 3; D-PC-61) vai no link do anúncio, para o cliente que clica já chegar com ele no carrinho.
+  if (e.cupom && (!e.link || !levaAoCardapio(e.objetivo) || new URL(e.link).searchParams.get('cupom') !== e.cupom.codigo)) {
+    return { ok: false, motivo: 'O cupom exclusivo da campanha vai no link do cardápio do anúncio, e o link do pedido não o leva.' };
+  }
   return { ok: true, desejado: { ...e, situacao: 'criada' } };
 }
 

@@ -59,7 +59,7 @@ export type LidoDaRegua = { regua: ReguaDoPost; posts: Map<string, PostDaRegua> 
  * Instagram que saiu pelo Liame (o post da Agenda ligado ao id do Instagram), os posts com uma campanha pedida, criando ou
  * criada (a pedida cujo pedido se encerrou em Aprovações não conta) e os que a Meta recusou.
  */
-export async function lerRegua(tenantId: string, brandId: string, conta: string, agora: Date): Promise<LidoDaRegua> {
+export async function lerRegua(tenantId: string, brandId: string, conta: string, agora: Date, esperandoODestaque?: ReadonlySet<string>): Promise<LidoDaRegua> {
   const tx = currentTx();
   const linhas = (
     await tx.execute<{
@@ -115,7 +115,7 @@ export async function lerRegua(tenantId: string, brandId: string, conta: string,
   ).rows;
   const comCampanha = new Set(campanhas.filter((c) => !c.recusado).map((c) => c.instagram_media_id));
   const recusados = new Set(campanhas.filter((c) => c.recusado).map((c) => c.instagram_media_id));
-  return { regua: reguaDoPost({ posts, pedidos, comCampanha, recusados, agora }), posts: new Map(posts.map((p) => [p.id, p])) };
+  return { regua: reguaDoPost({ posts, pedidos, comCampanha, recusados, agora, ...(esperandoODestaque ? { esperandoODestaque } : {}) }), posts: new Map(posts.map((p) => [p.id, p])) };
 }
 
 /** O porquê guardado do post (o formato do contrato), com os números e a data da leitura. */
@@ -199,7 +199,9 @@ export async function gravarCandidatos(
        set status = 'vencida', updated_at = ${quando}
      where brand_id = ${e.brandId} and status in ('na_fila', 'aberta')
        and ((kind = 'post' and (expires_at <= ${quando} ${idsDosPosts.length ? sql`or instagram_media_id not in ${idsDosPosts}` : sql`or true`}))
-         or (kind = 'cardapio' ${codigos.length ? sql`and product_code not in ${codigos}` : sql``}))`);
+         or (kind = 'cardapio' ${codigos.length ? sql`and product_code not in ${codigos}` : sql``})
+         -- A campanha do destaque (PC9, parte 3) não depende da régua: vence só com a janela do post.
+         or (kind = 'destaque' and expires_at <= ${quando}))`);
 
   let entraram = 0;
   for (const c of postsQuePassam) {
@@ -248,6 +250,13 @@ export async function gravarCandidatos(
 export const segundaDeAgora = (agora: Date, fuso: string): string => segundaDaSemana(diaNoFuso(agora, fuso));
 
 /**
+ * As contas das vagas (D-PC-53): as abertas (a do destaque conta, como no P50) e as novas desta semana (a do destaque não
+ * conta na semana: entra sempre, veio com o calendário aprovado). Uma regra só, para a rotina, as ações e o cartão.
+ */
+export const CONTAS_DAS_VAGAS = (semana: string) =>
+  sql`count(*) filter (where status = 'aberta')::int as abertas, count(*) filter (where week_start = ${semana}::date and kind <> 'destaque')::int as da_semana`;
+
+/**
  * Enche as vagas (D-PC-53): com menos de 2 abertas e menos de 3 abertas nesta semana (de segunda a domingo, no fuso da
  * loja), as primeiras da fila abrem, na ordem: o post que trouxe pedidos, o melhor por envios e salvos, o cardápio. O post
  * que passou da janela não abre. Quem chama segura a vez da marca (`travarAVez`): duas pessoas não abrem a mesma vaga.
@@ -257,11 +266,10 @@ export async function encherVagas(brandId: string, fuso: string, agora: Date): P
   const tx = currentTx();
   const quando = sql`${agora.toISOString()}::timestamptz`;
   const semana = segundaDeAgora(agora, fuso);
-  const c = (
-    await tx.execute<{ abertas: number; da_semana: number }>(sql`
-      select count(*) filter (where status = 'aberta')::int as abertas, count(*) filter (where week_start = ${semana}::date)::int as da_semana
-        from liame.content_campaign_suggestion where brand_id = ${brandId}`)
-  ).rows[0] ?? { abertas: 0, da_semana: 0 };
+  const c = (await tx.execute<{ abertas: number; da_semana: number }>(sql`select ${CONTAS_DAS_VAGAS(semana)} from liame.content_campaign_suggestion where brand_id = ${brandId}`)).rows[0] ?? {
+    abertas: 0,
+    da_semana: 0,
+  };
   const n = quantasAbrem(c.abertas, c.da_semana);
   if (n <= 0) return [];
   const r = await tx.execute<{ id: string }>(sql`

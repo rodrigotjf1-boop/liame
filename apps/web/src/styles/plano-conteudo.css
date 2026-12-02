@@ -373,3 +373,32 @@
 .p50-origem .p47-porque { background: var(--surface); }
 /* a nota no fundo ciano-claro: a tinta do texto secundário (o --text-subtle media 4,59:1 no escuro, P50) */
 .p50-origem .eixo-nota { color: var(--text-muted); }
+
+/* PC9, parte 3 (P50): a campanha do destaque no calendário, a escolha do melhor post e as campanhas do plano (bloco D) */
+.p50-sug--destaque { border-color: color-mix(in srgb, var(--fio) 45%, var(--border)); }
+.p47-item--campanha { border-style: dashed; border-color: color-mix(in srgb, var(--fio) 55%, var(--border-strong)); }
+.p50-cands { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+.p50-cands li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); min-width: 0; }
+.p50-cands li > span { min-width: 0; overflow-wrap: anywhere; }
+.p50-depois { display: grid; gap: var(--sp-2); min-width: 0; padding-top: var(--sp-3); border-top: 1px dashed var(--border-strong); }
+/* a escolha do melhor post: a tabela que vira cartões, como o resultado do P47 */
+.p50-tab { container: p50tab / inline-size; }
+.p50-tab .tabela td, .p50-tab .tabela tbody th, .p50-tab .tabela .sub { white-space: normal; }
+.p50-tab .tabela .sub { display: block; font-size: var(--text-xs); color: var(--text-muted); font-weight: 400; }
+@container p50tab (max-width: 600px) {
+  .p50-tab .table-wrap { border: 0; overflow: visible; }
+  .p50-tab .tabela, .p50-tab .tabela tbody, .p50-tab .tabela tr, .p50-tab .tabela th, .p50-tab .tabela td { display: block; width: 100%; }
+  .p50-tab .tabela thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .p50-tab .tabela tr { margin-bottom: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  .p50-tab .tabela tbody th { padding: 2px 0 6px; border: 0; }
+  .p50-tab .tabela td { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); padding: 3px 0; border: 0; text-align: right; }
+  .p50-tab .tabela td::before { content: attr(data-rot); text-align: left; color: var(--text-muted); font-size: var(--text-xs); }
+}
+.p50-alts { display: grid; gap: 4px; margin: 0; padding: 0 0 0 1.25rem; list-style: decimal; font-size: var(--text-sm); color: var(--text); }
+.p50-alts li { overflow-wrap: anywhere; }
+/* as campanhas que nasceram do plano (bloco D) */
+.p50-camps { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.p50-camp { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); min-width: 0; }
+.p50-camp-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); }
+.p50-camp-cab h3 { margin: 0; font-size: var(--text-base); font-weight: 600; overflow-wrap: anywhere; }
+.p50-camp .p50-quando { font-size: var(--text-sm); }

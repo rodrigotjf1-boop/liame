@@ -1,6 +1,6 @@
 'use client';
 
-import type { ContentPlanAdjustment, ContentPlanDetailResponse, ContentPlanReportEntry } from '@liame/contracts';
+import type { ContentPlanAdjustment, ContentPlanCampaignsResponse, ContentPlanCampaignsSummary, ContentPlanDetailResponse, ContentPlanReportEntry, HighlightChoice } from '@liame/contracts';
 import Link from 'next/link';
 import type { ReactNode, RefObject } from 'react';
 import { ddmm } from '@/components/agenda/textos';
@@ -10,6 +10,9 @@ import { Icone } from '@/components/ui/icone';
 import { quandoComHora } from '@/lib/formato';
 import { useDetalhes } from '@/lib/modo';
 import { enderecoDoAjuste, linhaDoAnterior, mudancas, prazoDoAjuste, semanasEmPalavras } from './ajuste-textos';
+import { BlocoDaCampanhaDoDestaque } from './campanha-do-destaque';
+import { CartaoCampanhasDoPlano } from './campanhas-do-plano';
+import { linhaDoPlano } from './campanhas-do-plano-textos';
 import { ItemDoCalendario } from './item-do-calendario';
 import { type CargaDasPecas, LotesDoPlano } from './lotes-do-plano';
 import { type FotoDoItem, fotoDoItem, pecasPorItem } from './pecas-textos';
@@ -91,6 +94,14 @@ type Props = {
   aoPlanejarProximo?: () => void;
   /** O cartão "Sugestões de campanha" (PC9, parte 2; P50, D-PC-52), logo depois do resumo do plano aprovado. */
   sugestoes?: ReactNode;
+  /**
+   * A campanha do destaque e as campanhas do plano (PC9, parte 3; P50): a linha "Campanhas do plano" no resumo, o cartão
+   * "As campanhas do plano" e o item da campanha no calendário. Nulo sem a leitura (o resto segue).
+   */
+  campanhas?: ContentPlanCampaignsResponse | null;
+  /** Abre a gaveta "Como o melhor post foi escolhido" de uma escolha; e se ela está aberta. */
+  aoComoFoiEscolhido?: (e: HighlightChoice) => void;
+  comoAberto?: boolean;
 };
 
 export function CalendarioConteudo(props: Props) {
@@ -109,6 +120,15 @@ export function CalendarioConteudo(props: Props) {
   const podeCancelar = podeOperar && (p.status === 'montando' || proposto);
   const pecas = props.pecas ?? null;
   const pecaDoItem = pecas?.tipo === 'ok' ? pecasPorItem(pecas.r.weeks) : null;
+  // A campanha do destaque (PC9, parte 3): os itens do destaque levam a etiqueta, e a semana que começa na segunda de uma
+  // escolha (a feita ou a próxima) mostra o item da campanha antes dos dias.
+  const campanhas = props.campanhas ?? null;
+  const destaque = campanhas?.highlight ?? null;
+  const itensDoDestaque = new Set(destaque?.item_ids ?? []);
+  // A semana do plano de um dia, como a tela divide (de 7 em 7 dias desde o primeiro); antes do plano, a 1ª.
+  const semanaDe = (dia: string): number => semanas.find((s) => s.de <= dia && dia <= s.ate)?.n ?? (dia < p.from ? 1 : semanas.length);
+  const segundasDoDestaque = destaque ? [...destaque.choices.map((c) => c.week_start), ...(destaque.next_choice ? [destaque.next_choice] : [])] : [];
+  const segundaDoBloco = segundasDoDestaque.find((s) => semanaDe(s) === semana && s <= p.to) ?? null;
   // A foto que chegou só se marca no calendário aprovado (o servidor recusa fora dele, `plano-nao-aprovado`).
   const podeMarcarFoto = podeOperar && p.status === 'aprovado' && !!props.aoMarcarFoto;
 
@@ -260,7 +280,8 @@ export function CalendarioConteudo(props: Props) {
             </span>
           </p>
         )}
-        <ResumoDoPlano d={d} valem={valem.length} contagem={contagemDosFormatos(valem)} produzir={produzir.length} custo={custo} />
+        <ResumoDoPlano d={d} valem={valem.length} contagem={contagemDosFormatos(valem)} produzir={produzir.length} custo={custo} campanhas={campanhas?.campaigns ?? null} />
+        {campanhas && (campanhas.campaigns.count > 0 || hoje >= p.from) && <CartaoCampanhasDoPlano s={campanhas.campaigns} fuso={campanhas.timezone} de={p.from} />}
         {props.sugestoes}
         {pecas &&<LotesDoPlano plano={p} carga={pecas} podeAprovar={podeAprovar} agora={agora} aoTentar={props.aoTentarPecas ?? (() => {})} />}
         {d.items.length > 0 && <RegrasConferidas d={d} />}
@@ -285,6 +306,19 @@ export function CalendarioConteudo(props: Props) {
                     </button>
                   ))}
                 </div>
+              </div>
+            )}
+            {destaque && segundaDoBloco && campanhas && (
+              <div className="p47-dias">
+                <BlocoDaCampanhaDoDestaque
+                  h={destaque}
+                  segunda={segundaDoBloco}
+                  semanaDe={semanaDe}
+                  fuso={campanhas.timezone}
+                  aoVerSugestao={() => document.getElementById('p50-sug-t')?.scrollIntoView({ block: 'start' })}
+                  aoComo={(e) => props.aoComoFoiEscolhido?.(e)}
+                  comoAberto={!!props.comoAberto}
+                />
               </div>
             )}
             {dias.length ? (
@@ -313,6 +347,7 @@ export function CalendarioConteudo(props: Props) {
                             aoTirar={props.aoTirar}
                             aoVoltar={props.aoVoltar}
                             resultado={props.resultados?.get(i.id) ?? null}
+                            destaque={itensDoDestaque.has(i.id)}
                           />
                         ))}
                     </ul>
@@ -473,9 +508,25 @@ export function CalendarioConteudo(props: Props) {
 }
 
 /** O resumo do plano: os números, o que o Estrategista propõe e, em "Ver detalhes" no Lite, o pedido inteiro. */
-function ResumoDoPlano({ d, valem, contagem, produzir, custo }: { d: ContentPlanDetailResponse; valem: number; contagem: string; produzir: number; custo: string | null }) {
+function ResumoDoPlano({
+  d,
+  valem,
+  contagem,
+  produzir,
+  custo,
+  campanhas,
+}: {
+  d: ContentPlanDetailResponse;
+  valem: number;
+  contagem: string;
+  produzir: number;
+  custo: string | null;
+  /** As campanhas do plano (PC9, parte 3; D-PC-64): a linha "Campanhas do plano"; nulas sem a leitura. */
+  campanhas: ContentPlanCampaignsSummary | null;
+}) {
   const { pro, aberto, mostraPro, alternar } = useDetalhes();
   const p = d.plan;
+  const linhaDasCampanhas = campanhas ? linhaDoPlano(campanhas) : null;
   const destaque = destaqueEmPalavras(p.highlight);
   const pedido: Array<[string, string]> = [
     ['Período', periodoEmPalavras(p)],
@@ -522,6 +573,15 @@ function ResumoDoPlano({ d, valem, contagem, produzir, custo }: { d: ContentPlan
             <span className="p47-num-v">{custo ?? '—'}</span>
             <span className="p47-num-o">{custo ? 'o calendário e as trocas' : 'o Estrategista ainda não foi chamado'}</span>
           </li>
+          {linhaDasCampanhas && (
+            <li className="p47-num">
+              <span className="p47-num-o">
+                Campanhas do plano <span className="p50-novo">Novo</span>
+              </span>
+              <span className="p47-num-v">{linhaDasCampanhas.valor}</span>
+              <span className="p47-num-o">{linhaDasCampanhas.texto}</span>
+            </li>
+          )}
         </ul>
       )}
       {p.summary && (

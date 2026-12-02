@@ -4,6 +4,7 @@ import {
   ContentPlan,
   ContentPlanAdjustment,
   ContentPlanAdjustmentsResponse,
+  ContentPlanCampaignsResponse,
   ContentPlanDetailResponse,
   ContentPlanReportQuery,
   ContentPlanReportResponse,
@@ -33,6 +34,7 @@ import { Auditar } from '../audit/auditar.js';
 import { Auth, Permissao } from '../auth/access.js';
 import type { AuthContext } from '../context/request-context.js';
 import { AjusteDoPlanoService } from './ajuste-do-plano.service.js';
+import { CampanhasDoPlanoService } from './campanhas-do-plano.service.js';
 import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
 
 // O plano de conteúdo (PC5, partes 1 e 3; P47): pedir, ver, cancelar, aprovar e recusar o calendário, e tirar e voltar item.
@@ -40,7 +42,8 @@ import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
 // calendário vem do Estrategista (parte 2); trocar um item pede 3 alternativas a ele (parte 3b, D-PC-23). As peças da
 // semana (PC6, parte 1): ver o lote de cada semana e marcar a foto que chegou para a "Foto a produzir"; o lote se aprova
 // pelo `approve-batch` de Aprovações, e tirar uma peça é recusar o pedido dela. Medir e ajustar (PC8, parte 1): o
-// relatório da semana, os ajustes da segunda-feira e a decisão sobre o ajuste com um clique (aprovar ou recusar).
+// relatório da semana, os ajustes da segunda-feira e a decisão sobre o ajuste com um clique (aprovar ou recusar). As
+// campanhas do plano (PC9, parte 3): a campanha do destaque no calendário e as campanhas que nasceram das sugestões.
 
 @ApiTags('conteudo')
 @ApiCookieAuth('liame_sessao')
@@ -49,7 +52,22 @@ export class PlanoDeConteudoController {
   constructor(
     private readonly planos: PlanoDeConteudoService,
     private readonly ajustes: AjusteDoPlanoService,
+    private readonly campanhas: CampanhasDoPlanoService,
   ) {}
+
+  @Get('content/plans/:id/campaigns')
+  @Permissao('campanhas.ver')
+  @ApiOperation({
+    summary: 'As campanhas do plano de conteúdo',
+    description:
+      'A campanha do destaque e as campanhas que nasceram das sugestões do plano (PC9, parte 3; D-PC-59, D-PC-60, D-PC-61, D-PC-63 e D-PC-64), só código, sem IA e sem chamar a Meta. `highlight` (nulo sem destaque e sem o objetivo "Divulgar um produto", no plano que não foi aprovado ou com a função `plano_conteudo` desligada): o item "Campanha · escolhe o melhor post da semana" do calendário — a situação (`a_escolher`, `escolhido`, `sem_acima`: nenhum post do destaque ficou acima da conta e a escolha passa para a semana seguinte, ou `sem_campanha`: o plano termina sem a campanha), a próxima escolha (a segunda às 9h, no fuso da loja, com o ajuste da semana) e a semana dos posts que ela confere, os itens do destaque, os posts que concorrem (`upcoming`), as escolhas feitas com a régua (`choices`: entre os posts do destaque que a Meta deixa impulsionar, o Story fora, os "Acima da conta" na medida de 48 horas; empate, mais pedidos confirmados; depois, a maior diferença), a sugestão que a escolhida abriu, a proposta da campanha e o cupom exclusivo como sairia agora (`coupon.status` `exclusivo`, com o código e o mesmo desconto do cupom da oferta, ou por que não sai). `campaigns`: quantas campanhas nasceram das sugestões do plano e foram ativadas e, para quem vê as campanhas, os números (a verba gasta e a planejada, os pedidos e a receita das campanhas de pedidos, o custo por pedido e o retorno no caixa; alcance e seguidores sem pedido atribuído, D-RG-52), cada campanha e o ritmo da semana. A conta do resumo, sem `campanhas.ver`, devolve só quantas (D-PC-63: `totals`, `items` e `rhythm` nulos); esta rota, como as outras do plano, é de quem vê as campanhas.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanCampaignsResponse })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  campanhasDoPlano(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string): Promise<ContentPlanCampaignsResponse> {
+    return this.campanhas.ler(auth, id);
+  }
 
   @Post('content/plans')
   @HttpCode(201)

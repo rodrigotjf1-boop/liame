@@ -20,6 +20,9 @@ import { contaConectada } from '../connections/conectada.js';
 import { ErroConector } from '../connectors/cliente-http.js';
 import { emMenorUnidade } from '../connectors/meta/verba.js';
 import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
+import { regemCupomConnector } from '../actions/regem-cupom.js';
+import { destaqueDoPlano, linkComOCupom, regraDoCupomExclusivo } from '../conteudo/campanha-do-destaque.js';
+import { cupomDaCampanhaDoDestaque, lerPlanoDoDestaque, postsQueEsperamODestaque } from '../conteudo/campanha-do-destaque-leitura.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
 import { contaDoInstagram, encherVagas, fusoDaMarca, lerRegua, travarAVez } from '../conteudo/sugestoes-leitura.js';
 import { AppProblem } from '../errors/problems.js';
@@ -41,6 +44,7 @@ import {
   VALIDADE_DA_BUSCA_DA_META_MS,
 } from './bairros-da-campanha.js';
 import {
+  CupomDaCampanhaNova,
   levaAoCardapio,
   OBJETIVOS_DO_TOPO,
   type ObjetivoDaCampanhaNova,
@@ -206,6 +210,10 @@ type LinhaDaCampanhaNova = {
   /** A origem da sugestão do plano (PC9, parte 2) e o nome de quem usou. */
   origin?: unknown;
   origin_used_by_name?: string | null;
+  /** O cupom exclusivo da campanha do destaque (PC9, parte 3): a regra pedida e quando foi criado e desativado. */
+  coupon?: unknown;
+  coupon_created_at?: Date | string | null;
+  coupon_deactivated_at?: Date | string | null;
   unit_id: string;
   name: string;
   objective: ObjetivoDaCampanhaNova;
@@ -262,6 +270,33 @@ function resposta(l: LinhaDaCampanhaNova): NewCampaignResponse {
     meta: { account_id: l.meta_account_id, campaign_id: l.meta_campaign_id, adset_id: l.meta_adset_id, video_id: l.meta_video_id, creative_id: l.meta_creative_id, ad_id: l.meta_ad_id },
     created_at: new Date(l.created_at).toISOString(),
     origin: origemDaResposta(l),
+    coupon: cupomDaResposta(l),
+  };
+}
+
+/**
+ * O cupom exclusivo na resposta (PC9, parte 3; D-PC-61): a regra como foi pedida e a situação — criado no Regem, desativado
+ * (a campanha não nasceu depois de o cupom nascer), não criado (a campanha não nasceu antes) ou a criar (espera a aprovação).
+ */
+export function cupomDaResposta(l: Pick<LinhaDaCampanhaNova, 'coupon' | 'coupon_created_at' | 'coupon_deactivated_at' | 'status'>): NewCampaignResponse['coupon'] {
+  if (!l.coupon) return null;
+  const c = CupomDaCampanhaNova.safeParse(l.coupon);
+  if (!c.success) return null;
+  const r = c.data.rule;
+  const micros = (centavos: number | undefined): number | null => (centavos === undefined ? null : centavos * 10_000);
+  const status = l.coupon_deactivated_at ? 'desativado' : l.coupon_created_at ? 'criado' : l.status === 'nao_criada' || l.status === 'cancelada' ? 'nao_criado' : 'a_criar';
+  return {
+    code: c.data.code,
+    kind: r.tipo,
+    percent: r.percentual ?? null,
+    value_micros: micros(r.valor_centavos),
+    max_discount_micros: micros(r.teto_desconto_centavos),
+    min_order_micros: micros(r.pedido_minimo_centavos),
+    max_per_customer: r.condicoes?.max_por_cliente ?? null,
+    valid_from: r.valido_de,
+    valid_until: r.valido_ate,
+    source_code: c.data.source.code,
+    status,
   };
 }
 
@@ -392,7 +427,8 @@ export class CampanhasNovasService {
     }
     // A sugestão do plano de onde o pedido saiu ("Usar a sugestão", PC9, parte 2): a aberta, do mesmo post, conferida de
     // novo agora (D-PC-57); a origem e o porquê vão congelados no pedido e na campanha (D-PC-65).
-    const origem = body.suggestion_id ? await this.sugestaoDoPedido(quem, body.brand_id, body.suggestion_id, post, agora) : null;
+    const daSugestao = body.suggestion_id ? await this.sugestaoDoPedido(quem, body.brand_id, body.suggestion_id, post, agora) : null;
+    const origem = daSugestao?.origem ?? null;
     if (emMenorUnidade(body.daily_budget_micros, contaDeAnuncios.currency) === null) {
       throw recusa('verba-invalida', 'Verba inválida', 'A verba diária não pode ter fração de centavo.', 'daily_budget_micros');
     }
@@ -446,6 +482,35 @@ export class CampanhasNovasService {
 
     if (body.end_date && body.end_date <= hojeNoFuso(agora, timezone)) throw recusa('fim-no-passado', 'Data de fim', 'A data de fim precisa ser depois de hoje.', 'end_date');
 
+    // O cupom exclusivo da campanha do destaque (PC9, parte 3; D-PC-61): só da campanha de oferta, com o mesmo desconto do
+    // cupom do Regem que a oferta cita, só com a ligação que cria cupom e a escrita no Regem ligada, e só quando o anúncio
+    // leva ao cardápio (o cupom vai no link: o cardápio do Regem já o põe no carrinho). Ele não é criado agora: vai no
+    // pedido de Aprovações, junto com a campanha, e nasce no Regem quando a pessoa aprova. Sem ele, o link rastreado.
+    let cupom: CupomDaCampanhaNova | null = null;
+    if (daSugestao?.planoId && link && body.end_date) {
+      const plano = await lerPlanoDoDestaque(daSugestao.planoId);
+      const destaque = plano ? destaqueDoPlano(plano) : null;
+      if (destaque) {
+        const hoje = hojeNoFuso(agora, timezone);
+        const c = await cupomDaCampanhaDoDestaque({
+          destaque,
+          planoId: daSugestao.planoId,
+          unitId: body.unit_id,
+          escritaLigada: await this.flags.isEnabled(regemCupomConnector.writeFlag, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId: body.brand_id })),
+          hoje,
+        });
+        if (c.status === 'exclusivo' && c.code && c.discount && c.source && c.accountId) {
+          cupom = {
+            code: c.code,
+            rule: regraDoCupomExclusivo({ code: c.code, discount: c.discount, sourceCode: c.source.code, sourceValidUntil: c.sourceValidUntil }, hoje, body.end_date),
+            account_id: c.accountId,
+            source: c.source,
+          };
+          link = linkComOCupom(link, c.code);
+        }
+      }
+    }
+
     // Alcance e seguidores: até 25% do teto do mês, somadas as campanhas assim pedidas ou ativas (R6, D-RG-49).
     if (OBJETIVOS_DO_TOPO.includes(body.objective)) {
       const topo = await this.topoDoMes(quem.tenantId, timezone, agora, null);
@@ -488,10 +553,10 @@ export class CampanhasNovasService {
     const nova = await tx.execute(sql`
       insert into liame.ad_campaign_new (id, tenant_id, brand_id, ad_account_id, page_account_id, piece_id, piece_version, media_id, instagram_media_id, instagram_media_kind, unit_id,
                                          name, objective, radius_km, districts, daily_budget_micros, end_date, link, audience_lower, audience_upper, created_by,
-                                         suggestion_id, origin)
+                                         suggestion_id, origin, coupon)
       values (${id}, ${quem.tenantId}, ${body.brand_id}, ${contaDeAnuncios.id}, ${paginas[0]!.id}, ${body.piece_id ?? null}, ${versaoDaPeca}, ${body.media_id ?? null}, ${post}, ${tipoDoPost}, ${body.unit_id},
               ${body.name}, ${body.objective}, ${body.radius_km ?? null}, ${bairros ? JSON.stringify(bairros) : null}::jsonb, ${body.daily_budget_micros}, ${body.end_date ?? null}, ${link}, ${publico?.de ?? null}, ${publico?.ate ?? null}, ${quem.userId},
-              ${origem?.suggestion_id ?? null}, ${origem ? JSON.stringify(origem) : null}::jsonb)
+              ${origem?.suggestion_id ?? null}, ${origem ? JSON.stringify(origem) : null}::jsonb, ${cupom ? JSON.stringify(cupom) : null}::jsonb)
       on conflict do nothing
       returning id`);
     if (!nova.rows[0]) {
@@ -534,6 +599,7 @@ export class CampanhasNovasService {
         audience: publico ? { lower: publico.de, upper: publico.ate } : null,
         action_id: pedido,
         ...(origem ? { suggestion_id: origem.suggestion_id } : {}),
+        ...(cupom ? { coupon: { code: cupom.code, source: cupom.source.code } } : {}),
       },
     });
     return this.obter(auth, id);
@@ -966,6 +1032,7 @@ export class CampanhasNovasService {
              im.caption as reels_caption, im.permalink as reels_permalink, im.thumbnail_url as reels_thumbnail_url, im.published_at as reels_published_at,
              im.reach as reels_reach, im.shares as reels_shares, im.saved as reels_saved, im.metrics_read_at as reels_metrics_read_at,
              c.origin, (select u.name from liame.app_user u where u.id = (c.origin->>'used_by')::uuid) as origin_used_by_name,
+             c.coupon, c.coupon_created_at, c.coupon_deactivated_at,
              c.unit_id, c.name, c.objective, c.radius_km::text, c.districts, c.daily_budget_micros::text,
              c.end_date::text as end_date, c.link, c.audience_lower::text, c.audience_upper::text,
              case when c.status in ('pedida', 'criando') and r.status in ${ENCERRADOS}
@@ -999,7 +1066,7 @@ export class CampanhasNovasService {
    * agora (a janela de 7 dias e a régua); a origem e o porquê saem como a pessoa viu na sugestão, para ficarem congelados
    * no pedido e na campanha.
    */
-  private async sugestaoDoPedido(quem: Quem, brandId: string, sugestao: string, post: string | null, agora: Date): Promise<OrigemDaCampanha> {
+  private async sugestaoDoPedido(quem: Quem, brandId: string, sugestao: string, post: string | null, agora: Date): Promise<{ origem: OrigemDaCampanha; planoId: string | null }> {
     if (post === null) {
       throw recusa('sugestao-de-outro-post', 'A sugestão é de um post', 'A sugestão do plano vira campanha a partir do post dela: mande o post do Instagram da sugestão.', 'suggestion_id');
     }
@@ -1009,13 +1076,13 @@ export class CampanhasNovasService {
     }
     await travarAVez(quem.tenantId, brandId, agora);
     const s = (
-      await currentTx().execute<{ status: string; kind: string; reason: string; instagram_media_id: string | null; expires_at: Date | string | null; why: unknown }>(sql`
-        select status, kind, reason, instagram_media_id, expires_at, why from liame.content_campaign_suggestion
+      await currentTx().execute<{ status: string; kind: string; reason: string; plan_id: string | null; instagram_media_id: string | null; expires_at: Date | string | null; why: unknown }>(sql`
+        select status, kind, reason, plan_id, instagram_media_id, expires_at, why from liame.content_campaign_suggestion
          where id = ${sugestao} and brand_id = ${brandId}
            for update`)
     ).rows[0];
     if (!s) throw recusa('sugestao-nao-encontrada', 'Sugestão não encontrada', 'A sugestão não é desta marca.', 'suggestion_id');
-    if (s.kind !== 'post' || s.instagram_media_id !== post) {
+    if ((s.kind !== 'post' && s.kind !== 'destaque') || s.instagram_media_id !== post) {
       throw recusa('sugestao-de-outro-post', 'A sugestão é de outro post', 'O post do pedido não é o post da sugestão: abra a campanha pela própria sugestão.', 'suggestion_id');
     }
     if (s.status !== 'aberta') {
@@ -1024,9 +1091,13 @@ export class CampanhasNovasService {
     if (s.expires_at !== null && new Date(s.expires_at).getTime() <= agora.getTime()) {
       throw conflito('sugestao-vencida', 'A sugestão venceu', 'O post passou dos 7 dias depois de publicado: a sugestão dele venceu.');
     }
-    // D-PC-57: antes de abrir a campanha nova, o Liame confere o post de novo, com a leitura de agora.
+    // D-PC-57: antes de abrir a campanha nova, o Liame confere o post de novo, com a leitura de agora. A campanha do destaque
+    // (PC9, parte 3) não passa pela régua dos 20%: a escolha de segunda já conferiu a medida de 48 horas, e o post fica
+    // conferido pela leitura (acima), pela janela (a sugestão vence com ela) e pela campanha que ainda não existe (o índice
+    // de um pedido em aberto por post).
+    if (s.kind === 'destaque') return { origem: this.origemDaSugestao(quem, sugestao, s, agora), planoId: s.plan_id };
     const conta = await contaDoInstagram(brandId);
-    const lido = conta ? await lerRegua(quem.tenantId, brandId, conta, agora) : null;
+    const lido = conta ? await lerRegua(quem.tenantId, brandId, conta, agora, await postsQueEsperamODestaque(brandId, null)) : null;
     if (!lido?.regua.candidatos.some((c) => c.id === post)) {
       throw conflito(
         'sugestao-nao-passa',
@@ -1034,6 +1105,11 @@ export class CampanhasNovasService {
         'O Liame conferiu o post de novo, com a leitura de agora: ele não está mais entre os 20% melhores dos últimos 50 posts lidos nem trouxe 3 pedidos, ou ganhou uma campanha. A sugestão sai na próxima conferência.',
       );
     }
+    return { origem: this.origemDaSugestao(quem, sugestao, s, agora), planoId: null };
+  }
+
+  /** A origem e o porquê como a pessoa viu na sugestão, para ficarem congelados no pedido e na campanha (D-PC-65). */
+  private origemDaSugestao(quem: Quem, sugestao: string, s: { kind: string; reason: string; why: unknown }, agora: Date): OrigemDaCampanha {
     const why = CampaignSuggestionWhy.safeParse(s.why);
     return {
       suggestion_id: sugestao,

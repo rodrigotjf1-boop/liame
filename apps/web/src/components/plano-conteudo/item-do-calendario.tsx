@@ -31,9 +31,26 @@ type Props = {
   aoVoltar: (id: string) => void;
   /** O resultado do item que já saiu (o relatório da semana); nulo antes de sair ou sem o relatório. */
   resultado?: ContentPlanReportEntry | null;
+  /** O item é um post do destaque do plano (PC9, parte 3; P50): a etiqueta "Destaque". */
+  destaque?: boolean;
 };
 
-export function ItemDoCalendario({ item, plano, hoje, nomesDosProdutos, podeMexer, ocupado, aberto, trocando, aoAbrir, aoTrocar, aoTirar, aoVoltar, resultado = null }: Props) {
+export function ItemDoCalendario({
+  item,
+  plano,
+  hoje,
+  nomesDosProdutos,
+  podeMexer,
+  ocupado,
+  aberto,
+  trocando,
+  aoAbrir,
+  aoTrocar,
+  aoTirar,
+  aoVoltar,
+  resultado = null,
+  destaque = false,
+}: Props) {
   const { pro, aberto: detalhesAbertos, mostraPro, alternar } = useDetalhes();
   const f = formatoDoItem(item);
   const selo = resultado ? seloDoResultado(resultado) : null;
@@ -71,6 +88,7 @@ export function ItemDoCalendario({ item, plano, hoje, nomesDosProdutos, podeMexe
             {f.nome}
           </span>
           <span className="lite-chip">{nomeDoPilar(item.pillar)}</span>
+          {destaque && <span className="lite-chip">Destaque</span>}
           {item.status === 'trocado' && <span className="st st--info">Trocado</span>}
           {tirado && <span className="st st--espera">Tirado do plano</span>}
           {selo && <SeloDoResultadoNaTela selo={selo} />}

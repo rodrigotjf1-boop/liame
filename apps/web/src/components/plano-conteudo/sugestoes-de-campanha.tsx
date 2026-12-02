@@ -12,9 +12,11 @@ import { useAgora } from '@/lib/agora';
 import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import { useDetalhes } from '@/lib/modo';
+import { avisoSemCupom, cupomNaCampanhaNova, doDestaque, linhaDoCupom } from './campanhas-do-plano-textos';
 import { GavetaDaSugestao, MiniaturaDaSugestao, NumerosDoCardapio, NumerosDoPost } from './gaveta-da-sugestao';
 import {
   avisoDaVerba,
+  diaCurto,
   formatoDoPost,
   linhasDaProposta,
   midiaDaSugestao,
@@ -49,9 +51,11 @@ type Props = {
   reserva: RefObject<HTMLElement | null>;
   /** O número de sugestões abertas, para a linha do cartão do plano na Agenda. */
   aoContar?: (abertas: number) => void;
+  /** No Calendário de conteúdo: abre a gaveta "Como o melhor post do destaque foi escolhido" (PC9, parte 3). */
+  aoComoFoiEscolhido?: () => void;
 };
 
-export function CartaoSugestoes({ brandId, hoje, reserva, aoContar }: Props) {
+export function CartaoSugestoes({ brandId, hoje, reserva, aoContar, aoComoFoiEscolhido }: Props) {
   const avisar = useAvisar();
   const [carga, setCarga] = useState<Carga>({ tipo: 'carregando' });
   const [tentativa, setTentativa] = useState(0);
@@ -192,6 +196,7 @@ export function CartaoSugestoes({ brandId, hoje, reserva, aoContar }: Props) {
         aoUsar={(s) => disparar(usar(s))}
         aoDispensar={(s) => disparar(dispensar(s))}
         aoDesfazer={(s) => disparar(desfazer(s))}
+        {...(aoComoFoiEscolhido ? { aoComo: aoComoFoiEscolhido } : {})}
       />
       {aberta && r && (
         <GavetaDaSugestao
@@ -206,6 +211,14 @@ export function CartaoSugestoes({ brandId, hoje, reserva, aoContar }: Props) {
           aoFechar={() => setGaveta(null)}
           aoUsar={() => disparar(usar(aberta))}
           aoDispensar={() => disparar(dispensar(aberta))}
+          {...(aoComoFoiEscolhido
+            ? {
+                aoComo: () => {
+                  setGaveta(null);
+                  aoComoFoiEscolhido();
+                },
+              }
+            : {})}
         />
       )}
       {usando && usando.s.post && usando.s.proposal && (
@@ -221,6 +234,7 @@ export function CartaoSugestoes({ brandId, hoje, reserva, aoContar }: Props) {
             raio: usando.s.proposal.radius_km ?? 5,
             verbaMicros: usando.s.proposal.daily_budget_micros,
             fim: usando.s.proposal.end_date,
+            ...(usando.s.kind === 'destaque' && usando.s.highlight?.kind === 'oferta' ? { cupom: cupomNaCampanhaNova(usando.s.highlight.coupon) } : {}),
           }}
           opcoes={usando.opcoes}
           hoje={hoje}
@@ -249,10 +263,12 @@ type PropsDaVista = {
   aoUsar: (s: CampaignSuggestion) => void;
   aoDispensar: (s: CampaignSuggestion) => void;
   aoDesfazer: (s: CampaignSuggestion) => void;
+  /** A gaveta "Como o melhor post do destaque foi escolhido" (só no Calendário de conteúdo). */
+  aoComo?: () => void;
 };
 
 /** O cartão já com o que foi lido (também para os testes): os estados do P50 (desligada, sem a conta, carregando, erro, vazio, a lista). */
-export function CartaoSugestoesVista({ carga, feitas, ordem, ocupado, agora, titulo, aoTentar, aoVer, aoUsar, aoDispensar, aoDesfazer }: PropsDaVista) {
+export function CartaoSugestoesVista({ carga, feitas, ordem, ocupado, agora, titulo, aoTentar, aoVer, aoUsar, aoDispensar, aoDesfazer, aoComo }: PropsDaVista) {
   const cab = (
     <div className="p47-card-cab">
       <div>
@@ -352,7 +368,21 @@ export function CartaoSugestoesVista({ carga, feitas, ordem, ocupado, agora, tit
   const abertas = new Map(r.items.map((i) => [i.id, i]));
   const linhas = ordem.flatMap((id) => {
     const aberta = abertas.get(id);
-    if (aberta) return [<ItemDaSugestao key={`sug-${id}`} s={aberta} fuso={fuso} agora={agora} podeUsar={r.can_use} ocupado={ocupado} aoVer={() => aoVer(aberta)} aoUsar={() => aoUsar(aberta)} aoDispensar={() => aoDispensar(aberta)} />];
+    if (aberta)
+      return [
+        <ItemDaSugestao
+          key={`sug-${id}`}
+          s={aberta}
+          fuso={fuso}
+          agora={agora}
+          podeUsar={r.can_use}
+          ocupado={ocupado}
+          aoVer={() => aoVer(aberta)}
+          aoUsar={() => aoUsar(aberta)}
+          aoDispensar={() => aoDispensar(aberta)}
+          {...(aoComo ? { aoComo } : {})}
+        />,
+      ];
     const f = feitas.get(id);
     if (!f) return [];
     return [<LinhaFeita key={`feita-${id}`} f={f} fuso={fuso} podeUsar={r.can_use} ocupado={ocupado} aoDesfazer={() => aoDesfazer(f.s)} />];
@@ -372,7 +402,10 @@ export function CartaoSugestoesVista({ carga, feitas, ordem, ocupado, agora, tit
           {recusado}
         </ul>
         <p className="p50-rodape" id="p50-rodape">
-          {rodapeDasVagas(r.slots).map((t) => (
+          {rodapeDasVagas(
+            r.slots,
+            r.items.some((i) => i.kind === 'destaque'),
+          ).map((t) => (
             <span key={t}>{t}</span>
           ))}
         </p>
@@ -391,6 +424,21 @@ export function CartaoSugestoesVista({ carga, feitas, ordem, ocupado, agora, tit
           texto="Usar e dispensar é de quem opera campanhas (campanhas.operar). Você vê o porquê e os números."
         />
       )}
+      {r.highlight_waiting && (
+        <Faixa
+          tipo="acao"
+          icone={<Icone nome="ticket" />}
+          titulo={`A campanha ${r.highlight_waiting.label ? `de “${r.highlight_waiting.label}”` : 'do destaque'} não foi proposta nesta semana`}
+          texto={`Nenhum post do destaque da semana de ${diaCurto(r.highlight_waiting.posts_from)} ficou acima da conta na medida de 48 horas. ${
+            r.highlight_waiting.next_choice ? `A escolha passa para ${diaCurto(r.highlight_waiting.next_choice)}, com os posts da semana seguinte.` : 'Era a última escolha: o plano termina sem a campanha do destaque.'
+          }`}
+          acao={
+            <button className="btn btn--sm" type="button" data-p50-ir-cal onClick={() => document.getElementById('p47-cal-t')?.scrollIntoView({ block: 'start' })}>
+              Ver no calendário
+            </button>
+          }
+        />
+      )}
       {corpo}
     </section>
   );
@@ -406,6 +454,7 @@ function ItemDaSugestao({
   aoVer,
   aoUsar,
   aoDispensar,
+  aoComo,
 }: {
   s: CampaignSuggestion;
   fuso: string;
@@ -415,14 +464,18 @@ function ItemDaSugestao({
   aoVer: () => void;
   aoUsar: () => void;
   aoDispensar: () => void;
+  aoComo?: () => void;
 }) {
   const { pro, aberto, mostraPro, alternar } = useDetalhes();
   const tipo = tipoDaSugestao(s);
   const det = `p50-det-${s.id}`;
   const aviso = avisoDaVerba(s.proposal);
-  const doPost = s.kind === 'post' && s.post;
+  // A campanha do destaque (PC9, parte 3) é de um post, como "Impulsionar o que foi bem".
+  const destaque = s.kind === 'destaque' ? (s.highlight ?? null) : null;
+  const doPost = (s.kind === 'post' || s.kind === 'destaque') && s.post;
+  const semCupom = destaque && destaque.kind === 'oferta' ? avisoSemCupom(destaque.coupon) : null;
   return (
-    <li className="p50-sug" id={`p50-s-${s.id}`}>
+    <li className={`p50-sug${destaque ? ' p50-sug--destaque' : ''}`} id={`p50-s-${s.id}`}>
       <div className="p50-sug-midia">
         <MiniaturaDaSugestao s={s} />
         <small>{midiaDaSugestao(s, fuso)}</small>
@@ -462,8 +515,21 @@ function ItemDaSugestao({
             </span>
           </p>
         )}
+        {semCupom && (
+          <p className="p47-item-aviso">
+            <Icone nome="ticket" pequeno />
+            <span>
+              <b>Sem o cupom exclusivo:</b> {semCupom.frase}
+            </span>{' '}
+            {semCupom.ligacao && (
+              <Link className="btn btn--sm" href="/contas">
+                Ver a ligação
+              </Link>
+            )}
+          </p>
+        )}
         <dl className="p50-prop">
-          {linhasDaProposta(s, fuso).map(([k, v, sub]) => (
+          {linhasDaProposta(s, fuso, destaque?.kind === 'oferta' ? linhaDoCupom(destaque.coupon) : null).map(([k, v, sub]) => (
             <div key={k}>
               <dt>{k}</dt>
               <dd>
@@ -480,7 +546,28 @@ function ItemDaSugestao({
           </p>
         )}
         <div id={det} hidden={!mostraPro}>
-          <div className="p50-det">{s.kind === 'cardapio' ? <NumerosDoCardapio s={s} /> : <NumerosDoPost s={s} fuso={fuso} />}</div>
+          <div className="p50-det">
+            {s.kind === 'cardapio' ? (
+              <NumerosDoCardapio s={s} />
+            ) : destaque ? (
+              <>
+                <p className="p47-nota">
+                  <Icone nome="shield" pequeno />
+                  <span>
+                    A escolha seguiu a régua do plano: só os posts {doDestaque(destaque)} da semana de {diaCurto(destaque.posts_from)} que a Meta deixa impulsionar, os "Acima da conta" em 48
+                    horas, e o desempate por pedidos.
+                  </span>
+                </p>
+                {aoComo && (
+                  <button className="btn btn--sm" type="button" data-p50-dest-como aria-haspopup="dialog" onClick={aoComo}>
+                    Como foi escolhido
+                  </button>
+                )}
+              </>
+            ) : (
+              <NumerosDoPost s={s} fuso={fuso} />
+            )}
+          </div>
         </div>
         <div className="p50-acoes">
           {podeUsar && doPost && (

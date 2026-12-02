@@ -111,7 +111,8 @@ export type CreateNewCampaignRequest = z.infer<typeof CreateNewCampaignRequest>;
 
 /**
  * De onde a campanha nova veio, quando ela nasceu de uma sugestão do plano de conteúdo (PC9, parte 2; D-PC-65): o tipo da
- * sugestão (`post`, "Impulsionar o que foi bem"; a lista pode crescer, V23) e o porquê dela, com o número e a data da
+ * sugestão (`post`, "Impulsionar o que foi bem"; `destaque`, a campanha do destaque do plano, PC9 parte 3; a lista pode
+ * crescer, V23) e o porquê dela, com o número e a data da
  * leitura, congelados na hora do pedido. `current_value` é o número de agora (os envios e os salvos por mil alcançados do
  * post, pela leitura de agora), para o Pro comparar; nulo quando o post saiu da leitura ou não tem os números.
  */
@@ -134,6 +135,29 @@ export const NewCampaignOrigin = z.strictObject({
   current_read_at: z.iso.datetime({ offset: true }).nullable(),
 });
 export type NewCampaignOrigin = z.infer<typeof NewCampaignOrigin>;
+
+/**
+ * O cupom exclusivo da campanha do destaque (PC9, parte 3; D-PC-61), como foi pedido: o código, o desconto (o mesmo do
+ * cupom da oferta, `source_code`: o tipo, `percentual`, `valor` ou `frete_gratis`, o percentual com duas casas ou o valor,
+ * o teto, o pedido mínimo e o limite por cliente) e a validade. Ele é criado no Regem só quando o pedido da campanha é
+ * aprovado, junto com ela, e vai no link do anúncio (`?cupom=`). `status`: `a_criar` (espera a aprovação e a criação),
+ * `criado` (existe no Regem), `desativado` (a campanha não nasceu, e o cupom criado foi desativado) ou `nao_criado` (a
+ * campanha não nasceu antes de o cupom ser criado). A lista pode crescer (V23).
+ */
+export const NewCampaignCoupon = z.strictObject({
+  code: z.string(),
+  kind: Slug,
+  percent: z.string().nullable(),
+  value_micros: z.int().min(0).nullable(),
+  max_discount_micros: z.int().min(0).nullable(),
+  min_order_micros: z.int().min(0).nullable(),
+  max_per_customer: z.int().min(1).nullable(),
+  valid_from: z.iso.date(),
+  valid_until: z.iso.date(),
+  source_code: z.string().nullable(),
+  status: Slug,
+});
+export type NewCampaignCoupon = z.infer<typeof NewCampaignCoupon>;
 
 export const NewCampaignResponse = z.strictObject({
   id: z.uuid(),
@@ -199,6 +223,8 @@ export const NewCampaignResponse = z.strictObject({
    * pedido de sempre. Opcional: a resposta de antes de 01/12/2026 não traz.
    */
   origin: NewCampaignOrigin.nullable().optional(),
+  /** O cupom exclusivo da campanha do destaque (PC9, parte 3; D-PC-61); nulo sem cupom. Opcional: a resposta de antes não traz. */
+  coupon: NewCampaignCoupon.nullable().optional(),
 });
 export type NewCampaignResponse = z.infer<typeof NewCampaignResponse>;
 

@@ -5,6 +5,7 @@ import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
 import { bloqueioDasContas, contasDaMarca } from '../campanhas/campanhas-novas.service.js';
 import { contaConectada } from '../connections/conectada.js';
 import { PROVEDOR_INSTAGRAM } from '../connectors/meta/publicacao.js';
+import { postsQueEsperamODestaque } from '../conteudo/campanha-do-destaque-leitura.js';
 import { ConteudoService, FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
 import { contaDoInstagram, encherVagas, fusoDaMarca, gravarCandidatos, lerRegua, travarAVez } from '../conteudo/sugestoes-leitura.js';
 import { currentTx } from '../context/request-context.js';
@@ -144,9 +145,10 @@ export class SugestoesDeCampanhaRotina {
     if (bloqueioDasContas(anuncios, paginas)) return esperar(HORAS_DE_ESPERA_SEM_FUNCAO, 'sem_conta_de_anuncios');
 
     const fuso = await fusoDaMarca(brandId);
-    const lido = await lerRegua(tenantId, brandId, conta, agora);
     // O ranking do cardápio (PC4), lido como o plano lê: os números somados da loja, com o Regem conectado.
     const produtos = await this.conteudo.produtos({ tenantId, userId: null, permissions: new Set(['vendas.ver']) }, brandId, undefined, agora);
+    // Os posts do destaque que esperam a escolha de segunda não viram "Impulsionar o que foi bem" (PC9, parte 3; D-PC-59).
+    const lido = await lerRegua(tenantId, brandId, conta, agora, await postsQueEsperamODestaque(brandId, produtos.ranking));
     const entraram = await gravarCandidatos({ tenantId, brandId, agora, fuso }, lido, produtos.ranking);
     const abriram = await encherVagas(brandId, fuso, agora);
     await tx.execute(sql`

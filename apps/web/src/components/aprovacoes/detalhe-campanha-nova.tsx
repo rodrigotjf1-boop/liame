@@ -65,6 +65,31 @@ const MOTIVOS = MOTIVOS_DA_RECUSA.map((m) => ({ valor: m, rotulo: m }));
 const ESPERA_MS = 10_000;
 const dataEscrita = (d: string) => d.split('-').reverse().join('/');
 
+/**
+ * O cupom exclusivo da campanha do destaque no pedido (PC9, parte 3; D-PC-61): o desconto (o mesmo do cupom da oferta), a
+ * validade e o que acontece com ele: criado no Regem quando o pedido for aprovado, antes da campanha na Meta; desativado se
+ * a campanha não nascer.
+ */
+function cupomDoPedido(c: NonNullable<NewCampaignResponse['coupon']>): string {
+  const desconto =
+    c.kind === 'percentual' && c.percent
+      ? `${Number(c.percent).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}% de desconto`
+      : c.kind === 'valor' && c.value_micros !== null
+        ? `${reaisDeMicros(String(c.value_micros))} de desconto`
+        : 'frete grátis';
+  const regra = `${desconto}${c.source_code ? `, como o ${c.source_code}` : ''}, de ${dataEscrita(c.valid_from)} a ${dataEscrita(c.valid_until)}`;
+  switch (c.status) {
+    case 'criado':
+      return `${regra}; criado no Regem, vai no link do anúncio`;
+    case 'desativado':
+      return `${regra}; a campanha não nasceu, e o cupom foi desativado no Regem`;
+    case 'nao_criado':
+      return `${regra}; não foi criado`;
+    default:
+      return `${regra}; criado no Regem quando você aprovar, antes da campanha na Meta, e vai no link do anúncio`;
+  }
+}
+
 export function DetalheCampanhaNova({ acao, grupo, agora, podeDecidir, podeOperar, temApp, temChave = false, fotos, titulo, campoCodigo, aoVoltar, aoAprovar, aoRecusar, aoPedirAtivar }: Props) {
   const ids = useId();
   const id = idDaCampanhaNova(acao.resource_id);
@@ -384,6 +409,15 @@ export function DetalheCampanhaNova({ acao, grupo, agora, podeDecidir, podeOpera
             {lida.quem?.page ? `Página ${lida.quem.page.name}` : 'a Página da marca'}
             <small>{lida.quem?.instagram ? `no Instagram, ${lida.quem.instagram.name}` : 'no Instagram, em nome da Página'}</small>
           </dd>
+          {c.coupon && (
+            <>
+              <dt>Cupom exclusivo</dt>
+              <dd>
+                {c.coupon.code}
+                <small>{cupomDoPedido(c.coupon)}</small>
+              </dd>
+            </>
+          )}
         </dl>
       </div>
 
@@ -446,12 +480,20 @@ export function DetalheCampanhaNova({ acao, grupo, agora, podeDecidir, podeOpera
  */
 export function DeOndeVeio({ o, agora }: { o: NonNullable<NewCampaignResponse['origin']>; agora: Date }) {
   const { pro } = useDetalhes();
-  const tipo = o.suggestion_kind === 'cardapio' ? 'Do cardápio' : 'Impulsionar o que foi bem';
+  // A campanha do destaque (PC9, parte 3) guarda no `value` a diferença da medida de 48 horas contra a conta (em %), que não
+  // se compara com os envios e os salvos por mil de agora: no Pro, só a medida da escolha, que não muda depois.
+  const destaque = o.suggestion_kind === 'destaque';
+  const tipo = o.suggestion_kind === 'cardapio' ? 'Do cardápio' : destaque ? 'Campanha do destaque' : 'Impulsionar o que foi bem';
   const fonte = o.source.endsWith('.') ? o.source.slice(0, -1) : o.source;
-  const deAgora =
-    pro && o.current_value !== null
-      ? ` Agora: ${porMil(o.current_value)} por mil${o.value !== null && o.current_value === o.value ? ', sem mudança desde a sugestão' : o.value !== null ? `, contra ${porMil(o.value)} na sugestão` : ''}.`
-      : '';
+  const deAgora = !pro
+    ? ''
+    : destaque
+      ? o.value !== null
+        ? ` Na escolha: ${o.value.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% acima da conta na medida de 48 horas, que não muda depois.`
+        : ''
+      : o.current_value !== null
+        ? ` Agora: ${porMil(o.current_value)} por mil${o.value !== null && o.current_value === o.value ? ', sem mudança desde a sugestão' : o.value !== null ? `, contra ${porMil(o.value)} na sugestão` : ''}.`
+        : '';
   return (
     <section className="p50-origem secao" aria-labelledby="ap-origem-t">
       <h3 id="ap-origem-t">

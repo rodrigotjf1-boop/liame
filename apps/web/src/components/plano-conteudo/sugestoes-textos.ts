@@ -44,8 +44,9 @@ export function haQuanto(iso: string, agora: Date): string {
   return resto ? `há ${d(dias)} e ${h(resto)}` : `há ${d(dias)}`;
 }
 
-/** O tipo da sugestão: o rótulo e o ícone (D-PC-52). */
-export function tipoDaSugestao(s: Pick<Sugestao, 'kind'>): { rotulo: string; icone: NomeIcone } {
+/** O tipo da sugestão: o rótulo e o ícone (D-PC-52); a campanha do destaque (PC9, parte 3) com o nome dele. */
+export function tipoDaSugestao(s: Pick<Sugestao, 'kind'> & { highlight?: Sugestao['highlight'] }): { rotulo: string; icone: NomeIcone } {
+  if (s.kind === 'destaque') return { rotulo: s.highlight?.label ? `Campanha do destaque · ${s.highlight.label}` : 'Campanha do destaque', icone: 'ticket' };
   return s.kind === 'cardapio' ? { rotulo: 'Do cardápio', icone: 'utensils' } : { rotulo: 'Impulsionar o que foi bem', icone: 'trend-up' };
 }
 
@@ -98,6 +99,10 @@ function porqueDoObjetivo(p: CampaignSuggestionProposal): string {
       return 'alcance e seguidores já usam os 25% do teto do mês';
     case 'sem_cardapio':
       return 'a loja não tem o cardápio online';
+    case 'destaque_oferta':
+      return 'o destaque é uma oferta';
+    case 'destaque_produto':
+      return 'o destaque é um produto';
     default:
       return 'sem plano em andamento: pelo sinal do post';
   }
@@ -106,8 +111,11 @@ function porqueDoObjetivo(p: CampaignSuggestionProposal): string {
 /** A verba por dia, em reais inteiros ("R$ 6 por dia"). */
 export const verbaPorDia = (micros: number): string => `${reaisDeMicros(String(micros), 0)} por dia`;
 
-/** As linhas da proposta no cartão (D-PC-55 e D-PC-56): o objetivo, a verba, o raio e até quando vale. */
-export function linhasDaProposta(s: Sugestao, fuso: string): Array<[string, string, string]> {
+/**
+ * As linhas da proposta no cartão (D-PC-55 e D-PC-56): o objetivo, a verba, o raio e até quando vale; `cupom`, a linha do
+ * cupom exclusivo da campanha do destaque de oferta (PC9, parte 3; D-PC-61), antes da validade.
+ */
+export function linhasDaProposta(s: Sugestao, fuso: string, cupom: [string, string, string] | null = null): Array<[string, string, string]> {
   const p = s.proposal;
   if (!p) {
     // O cardápio pede o post antes (D-PC-62): o que acontece, em três passos.
@@ -131,6 +139,7 @@ export function linhasDaProposta(s: Sugestao, fuso: string): Array<[string, stri
       ? ['Raio', `O de entrega (${kmEscrito(p.radius_km)})`, 'só quem pode pedir']
       : ['Raio', `${kmEscrito(p.radius_km ?? R.radiusKm)} da loja`, 'o padrão da campanha nova'],
   ];
+  if (cupom) linhas.push(cupom);
   if (s.expires_at) linhas.push(['A sugestão vale até', diaEHora(s.expires_at, fuso), `${R.windowDays} dias depois do post`]);
   return linhas;
 }
@@ -168,14 +177,18 @@ export function voltaDaDispensada(s: Pick<Sugestao, 'kind'>): string {
     : `Este post não volta: a janela dele acaba em ${R.windowDays} dias.`;
 }
 
-/** O rodapé das vagas (D-PC-53): as abertas, as da semana e a primeira da fila. */
-export function rodapeDasVagas(slots: CampaignSuggestionsResponse['slots']): string[] {
+/**
+ * O rodapé das vagas (D-PC-53): as abertas, as da semana e a primeira da fila; com a campanha do destaque aberta (PC9,
+ * parte 3), a linha que diz que ela não conta na semana.
+ */
+export function rodapeDasVagas(slots: CampaignSuggestionsResponse['slots'], comDestaque = false): string[] {
   const partes = [
     `${slots.open} ${slots.open === 1 ? 'aberta' : 'abertas'} de ${slots.open_max}`,
     `${slots.week} de ${slots.week_max} nesta semana (${diaCurto(slots.week_from)} a ${diaCurto(slots.week_to)})`,
   ];
   if (slots.waiting && slots.week >= slots.week_max) partes.push(`a próxima entra ${diaCurto(slots.next_week_from)}: ${slots.waiting.label}`);
   else if (slots.waiting && slots.open >= slots.open_max) partes.push(`esperando a vez: ${slots.waiting.label}`);
+  if (comDestaque) partes.push('a do destaque não conta na semana: veio com o calendário aprovado');
   return partes;
 }
 

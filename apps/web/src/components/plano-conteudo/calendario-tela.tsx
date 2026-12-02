@@ -1,6 +1,14 @@
 'use client';
 
-import type { ContentPlan, ContentPlanAdjustmentsResponse, ContentPlanDetailResponse, ContentPlanPiecesResponse, ContentPlanReportResponse } from '@liame/contracts';
+import type {
+  ContentPlan,
+  ContentPlanAdjustmentsResponse,
+  ContentPlanCampaignsResponse,
+  ContentPlanDetailResponse,
+  ContentPlanPiecesResponse,
+  ContentPlanReportResponse,
+  HighlightChoice,
+} from '@liame/contracts';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -21,8 +29,9 @@ import { GavetaTrocar } from './gaveta-trocar';
 import type { CargaDasPecas } from './lotes-do-plano';
 import { juntarSemanas } from './pecas-textos';
 import { resultadosPorItem } from './resultado-textos';
+import { GavetaDaEscolha } from './campanha-do-destaque';
 import { CartaoSugestoes } from './sugestoes-de-campanha';
-import { erroDaAcao, semanaInicial, TROCAS_POR_PLANO } from './textos';
+import { erroDaAcao, semanaInicial, semanasDoPlano, TROCAS_POR_PLANO } from './textos';
 
 // Agenda › Calendário de conteúdo (mockups/prototipo-plano-conteudo.html, P47 aprovado em 28/11/2026; PC5, parte 4): o
 // plano pelo endereço (`?plano=`, lido dentro de um Suspense, V47), com `GET /v1/content/plans/:id`. Quem vê a Agenda vê o
@@ -75,6 +84,10 @@ export function CalendarioTela() {
   const [tentativaPecas, setTentativaPecas] = useState(0);
   /** O relatório e os ajustes do plano aprovado (PC8, parte 2): sem eles, o calendário segue, sem o selo e sem a faixa. */
   const [medidas, setMedidas] = useState<{ id: string; relatorio: ContentPlanReportResponse | null; ajustes: ContentPlanAdjustmentsResponse | null } | null>(null);
+  /** A campanha do destaque e as campanhas do plano (PC9, parte 3): sem a leitura, o calendário segue sem elas. */
+  const [campanhas, setCampanhas] = useState<{ id: string; r: ContentPlanCampaignsResponse | null } | null>(null);
+  /** A escolha aberta na gaveta "Como o melhor post foi escolhido". */
+  const [escolhaAberta, setEscolhaAberta] = useState<HighlightChoice | null>(null);
   const [planejando, setPlanejando] = useState(false);
   const seq = useRef(0);
   const seqPecas = useRef(0);
@@ -98,6 +111,8 @@ export function CalendarioTela() {
     setConfirmando(null);
     setPecas(null);
     setMedidas(null);
+    setCampanhas(null);
+    setEscolhaAberta(null);
     setPlanejando(false);
   }
 
@@ -159,6 +174,21 @@ export function CalendarioTela() {
   useEffect(() => {
     if (comPecas && planoId) disparar(lerMedidas(planoId));
   }, [comPecas, planoId, lerMedidas]);
+
+  // As campanhas do plano (PC9, parte 3): a campanha do destaque no calendário e o bloco D do resumo. A leitura que falha
+  // deixa só esta parte de fora (V42).
+  const seqCampanhas = useRef(0);
+  useEffect(() => {
+    if (!comPecas || !planoId) return;
+    const vez = ++seqCampanhas.current;
+    disparar(
+      chamar(() => api.GET('/v1/content/plans/{id}/campaigns', { params: { path: { id: planoId } } })).then((r) => {
+        if (vez === seqCampanhas.current) setCampanhas({ id: planoId, r: r.ok ? r.data : null });
+      }),
+    );
+  }, [comPecas, planoId]);
+  const campanhasDoPlano = campanhas && d && campanhas.id === d.plan.id ? campanhas.r : null;
+  const escolhida = campanhasDoPlano?.highlight?.choices.find((c) => c.status === 'escolhido') ?? null;
 
   // A foto marcada: a semana do item, como o servidor devolveu, entra no lugar dela, e o foco vai ao "Chegou" do item.
   const marcouFoto = useCallback(
@@ -457,7 +487,20 @@ export function CalendarioTela() {
         }
         planejando={planejando}
         aoPlanejarProximo={podeOperar ? () => setPlanejando(true) : undefined}
-        sugestoes={d.plan.status === 'aprovado' ? <CartaoSugestoes key={`sugestoes-${d.plan.brand_id}`} brandId={d.plan.brand_id} hoje={hoje} reserva={titulo} /> : null}
+        sugestoes={
+          d.plan.status === 'aprovado' ? (
+            <CartaoSugestoes
+              key={`sugestoes-${d.plan.brand_id}`}
+              brandId={d.plan.brand_id}
+              hoje={hoje}
+              reserva={titulo}
+              {...(escolhida ? { aoComoFoiEscolhido: () => setEscolhaAberta(escolhida) } : {})}
+            />
+          ) : null
+        }
+        campanhas={campanhasDoPlano}
+        aoComoFoiEscolhido={setEscolhaAberta}
+        comoAberto={escolhaAberta !== null}
       />
     );
   }
@@ -527,6 +570,17 @@ export function CalendarioTela() {
           }}
           aoPedir={() => pedirAlternativas(itemTrocando.id)}
           aoTrocar={(alt) => trocar(itemTrocando.id, alt)}
+        />
+      )}
+      {d && escolhaAberta && campanhasDoPlano?.highlight && (
+        <GavetaDaEscolha
+          key={`escolha-${escolhaAberta.week_start}`}
+          h={campanhasDoPlano.highlight}
+          escolha={escolhaAberta}
+          semanaDe={(dia) => semanasDoPlano(d.plan).find((s) => s.de <= dia && dia <= s.ate)?.n ?? 1}
+          fuso={campanhasDoPlano.timezone}
+          reserva={titulo}
+          aoFechar={() => setEscolhaAberta(null)}
         />
       )}
       {d && itemDaFoto && (
