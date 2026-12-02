@@ -2235,3 +2235,167 @@ Lido na ajuda do Google Ads e na documentação da API em 27/11/2026: são os do
 - nenhum ampliador por IA (inventa detalhe);
 - antes de pôr um modelo no worker, medir na VPS o tempo por imagem e a memória, e o tamanho que ele soma à imagem do contêiner;
 - os vetores vão para o `pgvector` só quando a busca livre provar valor; antes disso, etiquetas em texto.
+
+### 20.6 A IA na criação: a regra da Meta, a lei no Brasil e as bibliotecas para criar (pesquisa de 02/12/2026)
+
+Esta é a base da revisão "A IA cria com você" (`plano-conteudo.md` §18; D-PC-66 a D-PC-80). Cada fato traz o link e a data da página. O que não foi achado em fonte oficial está marcado [confirmar].
+
+**Conferido de novo na página oficial em 02/12/2026:**
+- **O parâmetro `is_ai_generated` existe no `POST /{ig-user-id}/media`** (referência v27.0). É "a self-disclosure of AI usage in the post", ou seja, a autodeclaração do uso de IA no post. Ele não vale para os itens de dentro de um carrossel.
+- **A atualização de 02/12/2026 (8:00 PT) existe** na página "Meta's approach to labeling AI-generated content". O conteúdo de IA que pede rótulo e sai sem ele fica "ineligible to appear in recommendations on Instagram and Facebook", e o autor recebe um aviso de que o alcance foi limitado. Em alguns casos, o perfil também.
+
+**A lei brasileira é só de fontes do Brasil**, pela regra do dono.
+#### A) Meta / Instagram
+
+1. **Rótulo "AI info"**
+   - Desde 2024 a Meta exige que o autor declare **vídeo fotorrealista ou áudio realista** criado ou alterado digitalmente em post orgânico, e pode penalizar quem não declara: https://about.fb.com/news/2024/02/labeling-ai-generated-images-on-facebook-instagram-and-threads/ (06/02/2024).
+   - "Made with AI" virou "AI info" em 01/07/2024. Desde 12/09/2024, conteúdo **só editado** por IA leva o rótulo no **menu** do post, e não em cima dele: https://about.fb.com/news/2024/04/metas-approach-to-labeling-ai-generated-content-and-manipulated-media/
+   - **Novidade de hoje (02/12/2026, na mesma página):** conteúdo de IA realista **sem rótulo** ("photorealistic images and videos, as well as realistic-sounding audio") sai das **recomendações** do Instagram e do Facebook. Em alguns casos o perfil que publicou também sai. A pessoa recebe um aviso e volta às recomendações declarando o uso de IA ou pedindo revisão.
+   - Foto com ajuste de luz ou fundo: nenhuma página oficial trata desse caso. Se a regra de 02/12 alcança foto só editada: [confirmar].
+   - Rótulo de **perfil** gerado por IA (pessoa sintética): quem usa IA "como parte do processo criativo" não precisa dele. Perfil com pessoa gerada por IA e sem o rótulo pode ter o alcance limitado: https://creators.instagram.com/blog/ai-generated-profile-label (31/08/2026).
+
+2. **Campo na API para marcar IA**
+   - Existe: `is_ai_generated=true` em `POST /{ig-user-id}/media` aplica o "AI info". No carrossel vai só no contêiner. Dá para ler de volta no IG Media. Vale no Facebook Login e no Instagram Login. Changelog de 22/06/2026: https://developers.facebook.com/documentation/instagram-platform/changelog ; referência v27.0: https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media
+   - **Anúncio comum:** a própria Meta põe o "AI info" (em "Sobre este anúncio") no que foi criado ou muito editado com as ferramentas de IA dela. Desde 01/06/2026 faz o mesmo com o que detecta de ferramentas de terceiros. Edição leve não leva rótulo. A página não fala em obrigação de o anunciante declarar: https://about.fb.com/news/2025/02/gen-ai-transparency-metas-ads-products/ (03/02/2025, atualizada em 01/06/2026).
+   - **Anúncio de tema social, eleição ou política:** declarar é obrigatório, e o anúncio sem declaração é rejeitado: https://transparency.meta.com/en-us/policies/ad-standards/SIEP-advertising/SIEP (revisão de 01/07/2026).
+   - Campo da Marketing API para declarar IA: [confirmar].
+
+3. **Business Discovery**
+   - Lê "basic metadata and metrics" de **outras contas profissionais** pelo `username`.
+   - Funciona só no Facebook Login ou no Unified Login, não no Instagram Login.
+   - Permissões: `instagram_basic`, `instagram_manage_insights` e `pages_read_engagement`. Somam-se `ads_management`/`ads_read` quando o papel na Página vem do Business Manager.
+   - Conta com restrição de idade não volta. Não dá para fazer `GET` direto na mídia devolvida.
+   - Fontes: https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/business-discovery e https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/business_discovery (v27.0, sem data).
+   - Campos marcados "Public" nas referências IG User/IG Media (v27.0):
+     - da conta: `biography, followers_count, media_count, username, website, id`;
+     - das mídias: `caption, comments_count, media_type, media_product_type, media_url, permalink, timestamp, thumbnail_url, children, view_count, media_audio_type`.
+   - `like_count`: aparece nos exemplos, mas some quando o dono esconde as curtidas, e a referência diz que é omitido em expansão de campo. [confirmar] em teste.
+   - `media_url` some em vídeo com áudio protegido e em Reels cujo dono desligou o download (changelog de 30/07/2026).
+   - Limite: segue o Platform Rate Limit (200 chamadas por hora × usuários, por app): https://developers.facebook.com/docs/graph-api/overview/rate-limiting/ (sem data).
+   - **Serve para a análise do nicho?** Sim, para as contas **profissionais** que a pessoa indicar pelo @. Conta pessoal fica de fora.
+
+4. **Mídia da própria conta**
+   - O `media_url` de vídeo/Reels vem, **exceto** quando o áudio é protegido ou licenciado (inclusive o da biblioteca do Instagram) ou o vídeo foi marcado por direitos autorais. A exceção vale até para a própria conta.
+   - Quando o `media_url` faltar, usar `permalink` ou `thumbnail_url`.
+   - Carrossel: os filhos vêm pela aresta `children`. Filho de vídeo pode perder o `media_url`; imagem não perde.
+   - Fontes: changelog de 30/07/2026; referência do IG Media v27.0: https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media
+
+5. **Música no Reels**
+   - Existe a **Instagram Audio API** (changelog de 01/06/2026): `GET /ig_audio?audio_type=music|original_sound`.
+   - O áudio entra no Reel na criação, por `audio_configuration{audio_id, audio_volume, video_volume}`.
+   - Funciona só no Facebook Login ou no Unified Login, com `instagram_basic` + `instagram_content_publish`.
+   - A música é "authorized for third party use", e a seleção pode diferir da do app.
+   - Fonte: https://developers.facebook.com/docs/instagram-platform/content-publishing/audio-api (exemplos em v22.0, sem data).
+   - `audio_name` só dá nome ao áudio do Reel, e só se renomeia uma vez.
+
+#### B) Brasil: jurídico
+
+1. **CDC, art. 37.** Caput: "É proibida toda publicidade enganosa ou abusiva".
+   - §1º: é enganosa a informação "inteira ou parcialmente falsa, ou ... mesmo por omissão, capaz de induzir em erro o consumidor a respeito da natureza, características, qualidade, quantidade...".
+   - §3º: há enganosa por omissão quando falta "dado essencial".
+   - Fonte: https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm (Lei de 11/09/1990, texto compilado).
+2. **CONAR**
+   - O Código (CBAP) **não tem anexo de IA** (os anexos vão de A a X): https://www.conar.org.br/codigos
+   - Dispositivos que se aplicam:
+     - art. 27: apresentação verdadeira, sem apresentação visual que engane;
+     - art. 34: imagem de pessoa viva só com autorização "prévia e expressa";
+     - Anexo H, item 1.8: apresentar corretamente "sabor, tamanho, conteúdo/peso".
+   - **Guia de Influenciadores 2026, item 1.3.1 "Inteligência Artificial":** o CBAP vale para conteúdo "gerado, editado ou segmentado" com IA. Todos continuam responsáveis e devem evitar "apresentação visual ou sonora, simulações ... que possam induzir o consumidor a erro quanto aos atributos".
+   - A nota 6 do guia diz que ele **não cria dever de aviso (disclosure)** de IA.
+   - Aprovado em 11/05/2026, publicado em 12/05/2026, com efeitos desde 01/06/2026: https://conar.wpenginepowered.com/wp-content/uploads/2026/05/260525_GUIA_INFLUENCIADORES_CONAR_v6.pdf (o link está em https://www.conar.org.br/diretrizes).
+   - Decisão: Representação 134/23 (Volkswagen/AlmapBBDO, Elis Regina recriada por IA), arquivada em 2023: http://www.conar.org.br/processos/detcaso.php?id=6354. A página me devolveu erro 403, então a data e os fundamentos ficam [confirmar].
+3. **PL 2338/2023: não é lei.**
+   - O Senado aprovou em 10/12/2024 e mandou à Câmara em 17/03/2025: https://www25.senado.leg.br/web/atividade/materias/-/materia/157233
+   - Na Câmara, a situação é "Aguardando Parecer do(a) Relator(a) na Comissão Especial" (relator Aguinaldo Ribeiro desde 20/05/2025). A última ação foi uma apensação em 13/11/2026, e não há parecer votado: https://www.camara.leg.br/proposicoesWeb/fichadetramitacao?idProposicao=2487262
+   - Portanto, nenhuma regra de rótulo para conteúdo sintético vale por esse projeto. O que o texto do Senado prevê sobre isso: [confirmar].
+4. **LGPD e transferência internacional**
+   - LGPD, art. 33: a transferência internacional só é permitida nos casos listados, entre eles "cláusulas-padrão contratuais" (inciso II, alínea b): https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm
+   - Resolução CD/ANPD nº 19, de 23/08/2024: regulamenta a transferência internacional e traz as cláusulas-padrão (Anexo II), que se adotam **sem modificação**, num prazo de 12 meses da publicação: https://www.gov.br/anpd/pt-br/assuntos/assuntos-internacionais/transferencia-internacional-de-dados (página sem data).
+5. **Direito de imagem**
+   - CC, art. 20: a pessoa pode proibir o uso da própria imagem, com direito a indenização, quando ele atingir a honra ou "se destinar a fins comerciais", salvo se ela autorizou: https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm
+   - CF, art. 5º, X: "são invioláveis a intimidade, a vida privada, a honra e a imagem das pessoas", com direito a indenização: https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm
+
+#### C) Bibliotecas abertas (licença e data)
+
+1. **Recorte de fundo**
+
+   | Item | Licença | Fonte e data |
+   |---|---|---|
+   | BiRefNet (código) | MIT | https://github.com/ZhengPeng7/BiRefNet (push 30/11/2026) |
+   | BiRefNet (pesos) | MIT | https://huggingface.co/ZhengPeng7/BiRefNet (04/02/2026) |
+   | BiRefNet_lite (pesos) | MIT | https://huggingface.co/ZhengPeng7/BiRefNet_lite (29/08/2026) |
+   | BiRefNet_lite em ONNX | MIT | https://huggingface.co/onnx-community/BiRefNet_lite-ONNX (26/10/2025) |
+   | rembg | MIT | https://github.com/danielgatis/rembg (v2.0.88, 24/11/2026) |
+   | Pesos u2net, u2netp e silueta | Apache-2.0 | https://github.com/xuebinqin/U-2-Net |
+   | Pesos isnet-general-use | Apache-2.0 | https://github.com/xuebinqin/DIS |
+   | Pesos birefnet-* do rembg | MIT | os mesmos do BiRefNet |
+   | `bria-rmbg` (RMBG-2.0) | CC BY-NC 4.0, **não comercial** | https://huggingface.co/briaai/RMBG-2.0 |
+
+2. **Voz em pt-BR rodando em CPU**
+   - **Kokoro-82M**
+     - Pesos e código sob Apache-2.0: https://huggingface.co/hexgrad/Kokoro-82M (10/04/2025).
+     - Tem pt-BR, com as vozes `pf_dora`, `pm_alex` e `pm_santa`, e os fonemas saem do espeak-ng `pt-br`.
+     - O próprio arquivo de vozes avisa que o suporte a idiomas além do inglês pode ser "absent or thin": https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md
+     - O espeak-ng é GPL-3.0 (https://github.com/espeak-ng/espeak-ng). O efeito disso no uso comercial fica [confirmar com advogado].
+   - **Piper**
+     - O `rhasspy/piper` (MIT) está arquivado. O desenvolvimento passou para https://github.com/OHF-Voice/piper1-gpl, sob GPL-3.0-or-later (v1.8.0, 04/09/2026), que embute o espeak-ng.
+     - O projeto **não dá licença sobre as vozes**: o direito vem dos dados de toda a cadeia de treino (`docs/LICENSING.md` e `docs/COMMERCIAL_USE.md`, atualizado em 01/12/2026).
+     - Na lista comercial:
+       - `pt_BR-cadu-medium` e `pt_BR-jeff-medium`: CC0, com base rdh também CC0;
+       - `pt_BR-faber-medium`: CC0, com base hifi_tts_92 em CC BY 4.0, o que obriga a dar crédito.
+     - Fora da lista: `pt_BR-edresson-low` (CC BY 4.0, com base "ryan").
+     - Cuidado: as vozes foram retreinadas no fim de 2026, e cópia baixada antes não vale. Conferir o `MODEL_CARD` de cada voz: https://huggingface.co/rhasspy/piper-voices (01/12/2026).
+   - **XTTS-v2**
+     - Licença CPML: "allows only non-commercial use of a machine learning model and its outputs". Fica fora para SaaS: https://huggingface.co/coqui/XTTS-v2 (11/12/2023).
+
+3. **Arte e carrossel por código**
+   - **Satori:** MPL-2.0 (npm 0.64.3, 01/12/2026): https://github.com/vercel/satori
+   - **resvg:** Apache-2.0 **ou** MIT (v0.50.0, 11/11/2026): https://github.com/linebender/resvg
+   - **resvg-js:** MPL-2.0. A versão estável no npm é a 2.6.2, de 26/03/2024; a `next` é a 2.7.0-alpha.2: https://github.com/thx/resvg-js
+
+4. **Vídeo por código**
+   - **MoviePy:** MIT (v2.2.1, 21/05/2025): https://github.com/Zulko/moviepy
+   - **FFmpeg**
+     - É LGPL v2.1+ por padrão. As partes GPL só entram com `--enable-gpl`, e aí o programa inteiro passa a ser GPL v2+.
+     - Os filtros `vf_zoompan.c` (para o Ken Burns) e `vf_xfade.c` (para transições) são LGPL.
+     - A libx264 está na lista das bibliotecas GPL.
+     - Fonte: https://github.com/FFmpeg/FFmpeg/blob/master/LICENSE.md (versão n9.1, 19/11/2026).
+   - **auto-editor:** Unlicense, ou seja, domínio público (31.11.0, 28/11/2026): https://github.com/WyattBlue/auto-editor
+
+5. **Geração de imagem com pesos abertos**
+   - **FLUX.1-schnell**
+     - Apache-2.0: pode ser usado para "personal, scientific, and commercial purposes".
+     - 12B parâmetros, gera em 1 a 4 passos, e o download pede um formulário de acesso.
+     - Fonte: https://huggingface.co/black-forest-labs/FLUX.1-schnell (19/11/2026).
+   - **SD 3.5**
+     - Stability AI Community License: uso grátis abaixo de US$ 1.000.000 de receita anual.
+     - Acima disso a licença termina e é preciso pedir outra à Stability.
+     - As imagens geradas são de quem gerou.
+     - Fonte: https://stability.ai/community-license-agreement (Last Updated 05/07/2024).
+   - **SDXL:** CreativeML Open RAIL++-M: https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0 (30/10/2023). Termos de uso: [confirmar].
+   - **Em CPU** (medidas do FastSD CPU, MIT, num Core i7-12700, no README de https://github.com/rupeshs/fastsdcpu, atualizado em 21/11/2026):
+     - FLUX.1-schnell em int4, 512×512, 3 passos: cerca de **4 min 30 s** e ~30 GB de RAM;
+     - FLUX.3 Image Klein em int4, 512×512, 4 passos: cerca de 36 s e 8 a 9 GB de RAM;
+     - SDXS-512 com 1 passo: 0,82 s.
+   - O README diz que os modelos SD/SDXL Turbo são "research purpose only". Licença do Klein e do SDXS: [confirmar].
+
+6. **Ampliar foto**
+   - **Real-ESRGAN:** BSD-3-Clause; o último release é o v0.3.0, de 20/09/2022: https://github.com/xinntao/Real-ESRGAN
+   - **Versão em ONNX:** o `qualcomm/Real-ESRGAN-x4plus` (BSD-3-Clause, 02/12/2026) publica um ONNX float (v0.68.0): https://huggingface.co/qualcomm/Real-ESRGAN-x4plus
+   - **No Node:** `onnxruntime-node`, MIT, versão 1.31.1 (26/10/2026, npm).
+
+7. **Legenda pela fala**
+   - **whisper.cpp:** MIT confirmado (v1.9.6, 23/11/2026): https://github.com/ggml-org/whisper.cpp
+   - **Pesos do Whisper:** MIT, no repositório `openai/whisper`.
+
+#### Não achei / [confirmar]
+
+- A página de ajuda da Meta que dizia "imagem não precisa de rótulo" não abriu. Falta saber se a regra de 02/12/2026 exige rótulo em foto realista ou em foto só ajustada (luz, fundo), e o que é a "penalidade" além de sair das recomendações.
+- Campo da Marketing API para declarar IA em anúncio comum.
+- Se o `like_count` vem pelo `business_discovery` (o exemplo da documentação mostra o campo; a referência diz que é omitido).
+- Uso comercial das músicas da Audio API e as regiões onde ela funciona.
+- Data e fundamentos da Representação CONAR 134/23 (a página devolveu erro 403).
+- O que o texto do PL 2338 aprovado no Senado diz sobre conteúdo sintético.
+- Termos de uso do SDXL (OpenRAIL++); licenças do FLUX.3 Klein e do SDXS.
+- Qualidade do Kokoro em pt-BR; efeito da GPL do espeak-ng; se o `kokoro-js` fala pt-BR.
+- Licença dos pesos do Real-ESRGAN publicados como release (presumo a mesma BSD-3 do repositório).
