@@ -45,6 +45,14 @@ export interface AiErrorDetail {
   teto?: 'dia' | 'mes';
   /** No `limite-usuario`: quando a chamada mais antiga da janela de uma hora sai dela. */
   voltaEm?: Date;
+  /**
+   * No `indisponivel` sem resposta: o modelo parou no limite de saída da rota (`resposta_cortada` em `ai_usage`). O mesmo
+   * pedido cortaria de novo; quem pode pedir menos (o calendário por partes) divide o pedido em vez de repetir. Para quem
+   * não olha este campo, continua um `indisponivel` como os outros.
+   */
+  cortada?: boolean;
+  /** No `indisponivel` sem resposta: o que as tentativas deste pedido custaram (já registrado em `ai_usage`), em microdólares. */
+  custoUsdMicros?: number;
 }
 
 /** Toda falha da IA é esta. Quem chama cai no caminho sem IA: tela, aviso e relatório seguem (A3-6). */
@@ -427,7 +435,13 @@ export class AiGateway {
     }
     if (!resposta) {
       this.logger.warn(`ia: ${req.task} sem resposta (${tentativas.map((t) => `${chave(t.candidato.provider, t.candidato.model)}: ${t.errorCode}`).join('; ')})`);
-      throw new AiError('indisponivel', 'ia: nenhum modelo da rota respondeu');
+      // A resposta cortada pelo limite de saída (o motivo de parada do fornecedor, não o formato) vai marcada: quem pode
+      // pedir menos não repete o mesmo pedido. O custo do que foi gerado vai junto, para quem soma o custo do pedido.
+      const cortada = tentativas.some((t) => t.errorCode === RESPOSTA_CORTADA);
+      throw new AiError('indisponivel', cortada ? 'ia: a resposta passou do limite de saída da rota' : 'ia: nenhum modelo da rota respondeu', {
+        ...(cortada ? { cortada: true } : {}),
+        custoUsdMicros: Number(total),
+      });
     }
     if (total > BigInt(rota.max_cost_usd_micros)) {
       this.logger.warn(`ia: ${req.task} v${rota.version} custou ${total} micros, acima do teto da rota (${rota.max_cost_usd_micros})`);
@@ -685,9 +699,11 @@ export class AiGateway {
           try {
             object = r.output;
           } catch {
-            // Terminou sem texto nenhum (o limite de saída, por exemplo): não há objeto, mas o uso foi cobrado.
-            span.setStatus({ code: SpanStatusCode.ERROR, message: 'resposta_invalida' });
-            return { tentativa: tentativa('erro', r.totalUsage, 'resposta_invalida'), resposta: null };
+            // Terminou sem objeto: o uso foi cobrado. Parou no limite de saída (`length`) é a resposta cortada, não a fora
+            // do formato.
+            const codigo = r.finishReason === 'length' ? RESPOSTA_CORTADA : 'resposta_invalida';
+            span.setStatus({ code: SpanStatusCode.ERROR, message: codigo });
+            return { tentativa: tentativa('erro', r.totalUsage, codigo), resposta: null };
           }
         }
         return { tentativa: tentativa('ok', r.totalUsage, null), resposta: { text: schema ? '' : r.text, object, finishReason: r.finishReason, mensagens: r.responseMessages } };
@@ -731,11 +747,18 @@ export class AiGateway {
   }
 }
 
+/**
+ * O código da resposta cortada pelo limite de saída da rota (o motivo de parada do fornecedor, `max_tokens` na Anthropic,
+ * chega como `length`): o JSON não fecha, e o mesmo pedido cortaria de novo. Diferente de `resposta_invalida` (o modelo
+ * terminou e o texto não está no formato pedido).
+ */
+export const RESPOSTA_CORTADA = 'resposta_cortada';
+
 /** Código curto do motivo da falha, sem o texto do fornecedor (que pode repetir o que foi enviado). */
 export function codigoDoErro(err: unknown): string {
   const e = RetryError.isInstance(err) ? err.lastError : err;
   if (APICallError.isInstance(e)) return e.statusCode ? `http_${e.statusCode}` : 'rede';
-  if (NoObjectGeneratedError.isInstance(e)) return 'resposta_invalida';
+  if (NoObjectGeneratedError.isInstance(e)) return e.finishReason === 'length' ? RESPOSTA_CORTADA : 'resposta_invalida';
   if (e instanceof Error && (e.name === 'AbortError' || e.name === 'TimeoutError')) return 'tempo_esgotado';
   return e instanceof Error ? `falha_${e.name.replace(/[^A-Za-z0-9_]/g, '').slice(0, 60)}` : 'falha';
 }

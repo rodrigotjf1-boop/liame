@@ -10,7 +10,8 @@ import { type AlvoDaTroca, type ItemDoPlanoDeConteudo, PlanoDeConteudoEstrategis
 // altera (V35), o que espera há mais tempo primeiro, e chama o Estrategista só na empresa com a flag `ia` ligada. Sem
 // IA, sem rota ou sem o raio-x pronto, o plano volta para a fila sem contar tentativa; o calendário recusado conta, com
 // espera crescente; na quinta, o plano falha com o motivo para a pessoa. A rotina também encerra o plano que ficou
-// montando até o primeiro dia dele passar (nada fica parado para sempre). A geração está em `PlanoDeConteudoEstrategista`.
+// montando até o primeiro dia dele passar (nada fica parado para sempre). A geração está em `PlanoDeConteudoEstrategista`,
+// parte por parte (a semana): a tentativa seguinte continua da parte que falhou, sem refazer as prontas.
 
 /** O plano reservado volta para a fila depois disto se o worker cair no meio. */
 const RESERVA = '30 minutes';
@@ -30,7 +31,12 @@ const VOLTA: Record<string, string> = {
 };
 
 export const MENSAGEM_DAS_RECUSAS = 'O Estrategista não conseguiu montar um calendário que passe nas regras do Liame. Peça o plano de novo, com outro mix ou outro período.';
+/** A última tentativa ficou sem resposta (o serviço de IA fora do ar, ou uma falha nossa no meio): o pedido não tem culpa. */
+export const MENSAGEM_DA_IA_FORA = 'O Estrategista ficou sem resposta nas tentativas, por uma falha passageira. Peça o plano de novo daqui a algumas horas; o mesmo pedido pode ser usado.';
 export const MENSAGEM_DO_PRAZO = 'O período do plano começou antes de o calendário ficar pronto. Peça o plano de novo, com outro período.';
+
+/** A frase do plano que falhou na última tentativa, pelo motivo dela: a recusa das regras e a falta de resposta dizem coisas diferentes. */
+export const mensagemDaUltimaTentativa = (motivo: string): string => (motivo === 'indisponivel' || motivo === 'erro' ? MENSAGEM_DA_IA_FORA : MENSAGEM_DAS_RECUSAS);
 
 export type VezDoPlano = { id: string; tenantId: string; status: ResultadoDoPlanoDeConteudo['status'] | 'falhou'; motivo?: string };
 
@@ -87,7 +93,7 @@ export class PlanoDeConteudoLoop {
         if (r.status === 'sem_ia') await this.devolver(item, r.motivo, r.voltaEm ? sql`greatest(${ref}, ${r.voltaEm.toISOString()}::timestamptz)` : ref);
         else if (r.status === 'espera') await this.devolver(item, r.motivo, ref);
         else if (r.status === 'recusado') await this.falhou(item, r.motivo, ref, r.custo);
-        else if (r.status === 'impossivel') await this.impossivel(item, r.motivo, r.mensagem);
+        else if (r.status === 'impossivel') await this.impossivel(item, r.motivo, r.mensagem, r.custo ?? 0);
         else if (r.status === 'proposto') this.logger.log(`plano ${item.id}: ${r.itens} itens propostos (${r.tirados} fora das regras)`);
         vezes.push({ ...vez, status: r.status, ...('motivo' in r ? { motivo: r.motivo } : {}) });
       } catch (err) {
@@ -116,7 +122,8 @@ export class PlanoDeConteudoLoop {
 
   /**
    * Uma tentativa que falhou: espera 15 minutos × 2^tentativas, até um dia, com o custo da chamada somado ao do plano
-   * (D-PC-29). Na última, o plano falha com a mensagem para a pessoa. Na instrução, `attempts` à direita é o de antes.
+   * (D-PC-29). Na última, o plano falha com a mensagem para a pessoa, pelo motivo da última (`mensagemDaUltimaTentativa`).
+   * Na instrução, `attempts` à direita é o de antes.
    */
   private async falhou(item: ItemDoPlanoDeConteudo, motivo: string, ref: SQL, custo: number): Promise<void> {
     await withSystem(this.database!.db, (tx) =>
@@ -127,17 +134,22 @@ export class PlanoDeConteudoLoop {
                next_attempt_at = case when attempts + 1 >= ${TENTATIVAS_DO_PLANO} then null
                                       else ${ref} + (least(15 * power(2, attempts), 1440) || ' minutes')::interval end,
                status = case when attempts + 1 >= ${TENTATIVAS_DO_PLANO} then 'falhou' else status end,
-               error = case when attempts + 1 >= ${TENTATIVAS_DO_PLANO} then ${MENSAGEM_DAS_RECUSAS} else error end,
+               error = case when attempts + 1 >= ${TENTATIVAS_DO_PLANO} then ${mensagemDaUltimaTentativa(motivo)} else error end,
                updated_at = now()
          where id = ${item.id} and tenant_id = ${item.tenantId} and status = 'montando'`),
     );
   }
 
-  /** O plano não pode ser montado (sem o Instagram, duas contas): falha de vez, com o que a pessoa faz. */
-  private async impossivel(item: ItemDoPlanoDeConteudo, motivo: string, mensagem: string): Promise<void> {
+  /**
+   * O plano não pode ser montado (sem o Instagram, duas contas, a metade de uma semana cortada pelo limite de saída):
+   * falha de vez, com o que a pessoa faz e o custo da chamada que falhou somado ao do plano (D-PC-29).
+   */
+  private async impossivel(item: ItemDoPlanoDeConteudo, motivo: string, mensagem: string, custo = 0): Promise<void> {
     await withSystem(this.database!.db, (tx) =>
       tx.execute(sql`
-        update liame.content_plan set status = 'falhou', error = ${mensagem}, last_error = ${motivo}, next_attempt_at = null, updated_at = now()
+        update liame.content_plan
+           set status = 'falhou', error = ${mensagem}, last_error = ${motivo}, next_attempt_at = null, updated_at = now(),
+               ai_cost_usd_micros = case when ${custo}::bigint > 0 then coalesce(ai_cost_usd_micros, 0) + ${custo}::bigint else ai_cost_usd_micros end
          where id = ${item.id} and tenant_id = ${item.tenantId} and status = 'montando'`),
     );
   }

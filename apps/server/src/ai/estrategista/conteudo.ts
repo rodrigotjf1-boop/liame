@@ -690,23 +690,36 @@ export function pedidoDaTroca(
   item: ItemATrocar,
   outros: ReadonlyArray<{ day: string; time: string; format: Formato; photoId: string | null; photoGroup?: string | null }>,
 ): PedidoDoCalendario {
-  const perto = (a: string | null, b: string): string => (a === null || Math.abs(diasEntre(b, item.day)) < Math.abs(diasEntre(a, item.day)) ? b : a);
-  // O outro item com a foto, ou com uma quase igual do mesmo grupo (D-PC-37), prende a foto como a mesma.
-  const mesma = (o: (typeof outros)[number], f: FotoDoPedido): boolean =>
-    o.photoId !== null && (o.photoId === f.id || (f.grupo != null && (o.photoGroup ?? null) === f.grupo));
-  const fotos = p.fotos.map((f) => {
-    let ultimo = f.ultimoUso;
-    for (const o of outros) if (mesma(o, f)) ultimo = perto(ultimo, o.day);
-    return { ...f, ultimoUso: ultimo };
-  });
   return {
     ...p,
     de: item.day,
     ate: item.day,
     mix: { reels: 0, carrossel: 0, foto: 0, story: 0, [item.format]: 1 },
     agendados: [...p.agendados, ...outros.map((o) => ({ day: o.day, time: o.time, format: o.format === 'story' ? ('story' as const) : ('feed' as const) }))],
-    fotos,
+    fotos: fotosComOsOutros(p.fotos, outros, item.day, item.day),
   };
+}
+
+/**
+ * As Fotos com o uso dos outros itens do plano (os outros itens, na troca; as partes já montadas, no calendário por
+ * partes): o outro item com a foto, ou com uma quase igual do mesmo grupo (D-PC-37), prende a foto como a mesma, e vale a
+ * data mais perto do período de `de` a `ate` (a R4 olha uma data por foto; no empate, fica a que já estava).
+ */
+export function fotosComOsOutros(
+  fotos: readonly FotoDoPedido[],
+  outros: ReadonlyArray<{ day: string; photoId: string | null; photoGroup?: string | null }>,
+  de: string,
+  ate: string,
+): FotoDoPedido[] {
+  const distancia = (d: string): number => (d < de ? diasEntre(d, de) : d > ate ? diasEntre(ate, d) : 0);
+  const perto = (a: string | null, b: string): string => (a === null || distancia(b) < distancia(a) ? b : a);
+  const mesma = (o: (typeof outros)[number], f: FotoDoPedido): boolean =>
+    o.photoId !== null && (o.photoId === f.id || (f.grupo != null && (o.photoGroup ?? null) === f.grupo));
+  return fotos.map((f) => {
+    let ultimo = f.ultimoUso;
+    for (const o of outros) if (mesma(o, f)) ultimo = perto(ultimo, o.day);
+    return { ...f, ultimoUso: ultimo };
+  });
 }
 
 export type ResultadoDaTroca =
@@ -750,4 +763,271 @@ export function alternativasDaResposta(bruto: unknown, p: PedidoDoCalendario, it
   });
   if (!alternativas.length) return { ok: false, recusa: 'poucos_itens', detalhe: ['nenhuma alternativa passou', ...[...new Set(tiradas.flatMap((t) => t.motivos))].slice(0, 7)] };
   return { ok: true, alternativas, tiradas };
+}
+
+// ------------------------------------------------------------ o calendário por partes, semana a semana (02/12/2026)
+//
+// Uma resposta só não cabe no limite de saída da rota (8.000 tokens, migration 0182): o plano de 28 dias com 40 peças da
+// Mister Burgers foi cortado nas quatro tentativas. O calendário passa a ser montado por partes: cada semana do período
+// (de segunda a domingo, `semanasDoPeriodo`) é um pedido ao Estrategista, com o mesmo prompt e o mesmo contexto, só com o
+// período da semana, a parte do mix dela e, como "já agendado", o que as partes de antes puseram. A parte que tem itens
+// demais para uma resposta, ou que volta cortada, vira as duas metades da semana; a metade cortada não se divide de novo.
+
+/**
+ * Quantos itens uma parte pede, no máximo, antes de se dividir ao meio sem esperar o corte: o plano mediu perto de 230
+ * tokens por item (migration 0182), e 28 itens (a semana inteira com o teto padrão, 1 post do feed e 3 Stories por dia)
+ * dão perto de 6.500 tokens, abaixo dos 8.000 da rota, com a folga do resumo.
+ */
+export const ITENS_POR_PARTE = 28;
+/** O resumo do plano inteiro, no máximo: o da coluna (`content_plan.summary`) e o do contrato. */
+export const RESUMO_DO_PLANO = 600;
+
+/** Uma parte do calendário: a semana inteira (`metade` 0) ou a primeira e a segunda metade dela (1 e 2), com o mix dela. */
+export interface ParteDoCalendario {
+  /** A ordem da semana no período (0, 1, 2…); as duas metades ficam com a ordem da semana. */
+  posicao: number;
+  metade: 0 | 1 | 2;
+  de: string;
+  ate: string;
+  mix: Record<Formato, number>;
+}
+
+const FORMATOS_DO_FEED = ['reels', 'carrossel', 'foto'] as const;
+
+export const totalDoMix = (m: Readonly<Record<Formato, number>>): number => m.reels + m.carrossel + m.foto + m.story;
+
+/**
+ * Reparte `total` pelos pesos, pelo maior resto, só com inteiros: cada um leva a parte inteira dele, e o que sobra vai, um
+ * a um, aos de maior resto (no empate, o primeiro). A soma é sempre `total`. Sem peso nenhum, todos pesam igual.
+ */
+export function repartirPorPesos(total: number, pesos: readonly number[]): number[] {
+  if (!pesos.length) return [];
+  const w = pesos.some((x) => x > 0) ? pesos.map((x) => Math.max(0, x)) : pesos.map(() => 1);
+  const soma = w.reduce((s, x) => s + x, 0);
+  const partes = w.map((x) => Math.floor((total * x) / soma));
+  const restos = w.map((x, i) => ({ i, resto: (total * x) % soma }));
+  let falta = total - partes.reduce((s, x) => s + x, 0);
+  for (const { i } of [...restos].sort((a, b) => b.resto - a.resto || a.i - b.i)) {
+    if (falta <= 0) break;
+    partes[i]! += 1;
+    falta -= 1;
+  }
+  return partes;
+}
+
+/**
+ * Os posts do feed do pedido em fila, com os formatos espalhados por igual (o rodízio com peso: a cada passo, o formato
+ * mais atrasado em relação ao peso dele; no empate, Reels, carrossel e foto). Cada formato aparece exatamente o número
+ * pedido, e cortar a fila em pedaços seguidos dá a cada semana uma mistura parecida com a do plano.
+ */
+export function filaDoFeed(mix: Readonly<Record<Formato, number>>): Formato[] {
+  const total = FORMATOS_DO_FEED.reduce((s, f) => s + mix[f], 0);
+  const atual: Record<(typeof FORMATOS_DO_FEED)[number], number> = { reels: 0, carrossel: 0, foto: 0 };
+  const fila: Formato[] = [];
+  for (let i = 0; i < total; i += 1) {
+    let escolhido: (typeof FORMATOS_DO_FEED)[number] | null = null;
+    for (const f of FORMATOS_DO_FEED) {
+      atual[f] += mix[f];
+      if (mix[f] > 0 && (escolhido === null || atual[f] > atual[escolhido])) escolhido = f;
+    }
+    atual[escolhido!] -= total;
+    fila.push(escolhido!);
+  }
+  return fila;
+}
+
+/**
+ * O mix do pedido repartido entre os trechos do período, pela mesma régua da R2: os posts do feed pelas vagas no feed de
+ * cada trecho, e os Stories pelas vagas de Stories (sem vaga nenhuma no período, pelos dias). Determinístico, e a soma dos
+ * trechos é exatamente o mix pedido. Com o pedido que cabe no período, nenhum trecho recebe mais do que as vagas dele (a
+ * parte inteira de uma fração da vaga nunca passa dela); o que não cabe fica como hoje: o contexto diz que o teto vence.
+ */
+export function repartirOMix(mix: Readonly<Record<Formato, number>>, trechos: ReadonlyArray<{ feed: number; stories: number; dias: number }>): Array<Record<Formato, number>> {
+  const feed = FORMATOS_DO_FEED.reduce((s, f) => s + mix[f], 0);
+  const peloLugar = (vagas: number[]) => (vagas.some((v) => v > 0) ? vagas : trechos.map((t) => t.dias));
+  const feedPorTrecho = repartirPorPesos(feed, peloLugar(trechos.map((t) => t.feed)));
+  const storiesPorTrecho = repartirPorPesos(mix.story, peloLugar(trechos.map((t) => t.stories)));
+  const fila = filaDoFeed(mix);
+  let i = 0;
+  return trechos.map((_, t) => {
+    const m: Record<Formato, number> = { reels: 0, carrossel: 0, foto: 0, story: storiesPorTrecho[t]! };
+    for (let k = 0; k < feedPorTrecho[t]!; k += 1) m[fila[i++]!] += 1;
+    return m;
+  });
+}
+
+/** As vagas de um trecho do período (a soma dos dias dele em `lugarDosDias`) e quantos dias ele tem. */
+function lugarDoTrecho(lugares: readonly LugarDoDia[], de: string, ate: string): { feed: number; stories: number; dias: number } {
+  const dias = lugares.filter((l) => l.dia >= de && l.dia <= ate);
+  return { feed: dias.reduce((s, l) => s + l.feed, 0), stories: dias.reduce((s, l) => s + l.stories, 0), dias: dias.length };
+}
+
+/**
+ * As duas metades de uma parte, pelos dias (a primeira com a metade arredondada para cima), com o mix dela repartido pelas
+ * vagas de cada metade. Nula na parte de um dia só (não há como dividir) e na que já é uma metade.
+ */
+export function metadesDaParte(p: PedidoDoCalendario, parte: ParteDoCalendario): [ParteDoCalendario, ParteDoCalendario] | null {
+  if (parte.metade !== 0) return null;
+  const dias = diasDoPeriodo(parte.de, parte.ate);
+  if (dias.length < 2) return null;
+  const meio = Math.ceil(dias.length / 2);
+  const primeira: [string, string] = [dias[0]!, dias[meio - 1]!];
+  const segunda: [string, string] = [dias[meio]!, dias[dias.length - 1]!];
+  const lugares = lugarDosDias({ ...p, de: parte.de, ate: parte.ate });
+  const [a, b] = repartirOMix(parte.mix, [lugarDoTrecho(lugares, ...primeira), lugarDoTrecho(lugares, ...segunda)]);
+  return [
+    { posicao: parte.posicao, metade: 1, de: primeira[0], ate: primeira[1], mix: a! },
+    { posicao: parte.posicao, metade: 2, de: segunda[0], ate: segunda[1], mix: b! },
+  ];
+}
+
+/**
+ * As partes do calendário: uma por semana do período, com o mix repartido pelas vagas de cada semana (`repartirOMix`). A
+ * semana sem nada pedido não vira pedido; a que pede mais de `ITENS_POR_PARTE` itens já sai nas duas metades. O plano de
+ * uma semana (ou menos) é uma parte só, como antes.
+ */
+export function partesDoPeriodo(p: PedidoDoCalendario): ParteDoCalendario[] {
+  const semanas = semanasDoPeriodo(p.de, p.ate);
+  const lugares = lugarDosDias(p);
+  const mixes = repartirOMix(
+    p.mix,
+    semanas.map(([de, ate]) => lugarDoTrecho(lugares, de, ate)),
+  );
+  return semanas.flatMap(([de, ate], posicao): ParteDoCalendario[] => {
+    const mix = mixes[posicao]!;
+    if (totalDoMix(mix) === 0) return [];
+    const parte: ParteDoCalendario = { posicao, metade: 0, de, ate, mix };
+    return totalDoMix(mix) > ITENS_POR_PARTE ? (metadesDaParte(p, parte) ?? [parte]) : [parte];
+  });
+}
+
+/**
+ * O pedido de uma parte: o do plano, com o período e o mix da parte. O que as partes de antes puseram entra como já
+ * agendado (conta no teto do dia, R2) e prende as fotos delas (R4, pela data mais perto, como na troca): o mesmo caminho
+ * do que já está agendado. As datas do plano vão inteiras (as mesmas referências em todas as partes): a que acaba antes da
+ * parte o contexto já marca como "não cite".
+ */
+export function pedidoDaParte(
+  p: PedidoDoCalendario,
+  parte: Pick<ParteDoCalendario, 'de' | 'ate' | 'mix'>,
+  anteriores: ReadonlyArray<{ day: string; time: string; format: Formato; photoId: string | null }>,
+): PedidoDoCalendario {
+  const grupo = new Map(p.fotos.filter((f) => f.grupo).map((f) => [f.id, f.grupo!]));
+  const outros = anteriores.map((a) => ({ ...a, photoGroup: a.photoId ? (grupo.get(a.photoId) ?? null) : null }));
+  return {
+    ...p,
+    de: parte.de,
+    ate: parte.ate,
+    mix: { ...parte.mix },
+    agendados: [...p.agendados, ...anteriores.map((a) => ({ day: a.day, time: a.time, format: a.format === 'story' ? ('story' as const) : ('feed' as const) }))],
+    fotos: fotosComOsOutros(p.fotos, outros, parte.de, parte.ate),
+  };
+}
+
+const ddmm = (d: string): string => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+const comPonto = (t: string): string => (/[.!?…]$/u.test(t) ? t : `${t}.`);
+
+/**
+ * O resumo do plano montado por partes (a tela mostra um parágrafo só, "O que o Estrategista propõe", com até 600
+ * caracteres): com uma parte, o resumo dela, como antes; com mais, o código junta o de cada parte com o período dela ("De
+ * 07/12 a 13/12: …"), na ordem, enquanto cabe, e diz que o resto está no calendário (que a tela mostra semana a semana).
+ * Os textos são do Estrategista, cada um conferido na parte dele; o código só escreve o período e a frase do fim.
+ */
+export function resumoDasPartes(partes: ReadonlyArray<{ de: string; ate: string; resumo: string }>): string {
+  if (partes.length === 1) return partes[0]!.resumo;
+  const fim = ' O resto está no calendário, semana a semana.';
+  let texto = '';
+  for (const [i, parte] of partes.entries()) {
+    const trecho = `${parte.de === parte.ate ? `Em ${ddmm(parte.de)}` : `De ${ddmm(parte.de)} a ${ddmm(parte.ate)}`}: ${comPonto(parte.resumo.trim())}`;
+    const junto = texto ? `${texto} ${trecho}` : trecho;
+    const reserva = i === partes.length - 1 ? 0 : fim.length;
+    if (junto.length + reserva > RESUMO_DO_PLANO) return texto ? `${texto}${fim}` : junto.slice(0, RESUMO_DO_PLANO);
+    texto = junto;
+  }
+  return texto;
+}
+
+/** Uma parte já montada e conferida: o período, o resumo do Estrategista e os itens que passaram. */
+export interface ParteMontada {
+  de: string;
+  ate: string;
+  resumo: string;
+  itens: readonly ItemDoCalendario[];
+}
+
+/** A segunda-feira da semana do dia (a semana do Reels de teste e do lote das peças). */
+const segundaDe = (d: string): string => {
+  const t = new Date(`${d}T12:00:00Z`);
+  return new Date(t.getTime() - ((t.getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+};
+
+/**
+ * A conferência do calendário inteiro, depois das partes: as regras que cruzam as partes rodam de novo sobre todos os
+ * itens, com o pedido do plano (R1 a R7 com o teto de cada dia, o mix inteiro e a mesma foto em menos de 21 dias entre
+ * semanas), o Compliance de cada texto e do resumo junto, a foto que saiu de Fotos entre uma volta e outra e o mínimo de
+ * 75% do que o plano pediu. Os números de cada item foram conferidos na parte dele, contra o contexto que o Estrategista
+ * leu (é a régua mais estreita: o número de uma parte só pode vir do pedido dela). O prazo da "Foto a produzir" é
+ * recalculado com o hoje desta volta, e o Reels de teste fica no máximo um por semana (o de mais sai da marca).
+ */
+export function calendarioDasPartes(partes: readonly ParteMontada[], p: PedidoDoCalendario, base: BaseDaConferencia): ResultadoDoCalendario {
+  const resumo = resumoDasPartes(partes).trim();
+  if (resumo.length < 10 || resumo.length > RESUMO_DO_PLANO) return { ok: false, recusa: 'formato', detalhe: [`resumo com ${resumo.length} caracteres`] };
+  const achadosDoResumo = conferirTexto(resumo, { ignorar: base.nomes, daMarca: base.daMarca });
+  if (achadosDoResumo.length) return { ok: false, recusa: 'compliance', detalhe: achadosDoResumo.map((a) => `resumo: ${a.regra}`) };
+
+  const fotos = new Map(p.fotos.map((f) => [f.id, f]));
+  const todos = partes.flatMap((x) => x.itens).sort((a, b) => (a.day === b.day ? a.time.localeCompare(b.time) : a.day.localeCompare(b.day)));
+  const tirados: Array<{ indice: number; motivos: string[] }> = [];
+  const candidatos: Array<{ item: ItemDoCalendario; proposto: ItemProposto }> = [];
+  todos.forEach((item, indice) => {
+    const motivos: string[] = [];
+    if (item.photoId && !fotos.has(item.photoId)) motivos.push('foto que não está mais em Fotos');
+    const textos = [item.idea, item.cta, item.why, item.photoToProduce?.what ?? null].filter((t): t is string => !!t);
+    for (const a of conferirTexto(textos, { ignorar: base.nomes, daMarca: base.daMarca })) motivos.push(`compliance: ${a.regra}`);
+    if (motivos.length) {
+      tirados.push({ indice, motivos });
+      return;
+    }
+    candidatos.push({
+      item,
+      proposto: { day: item.day, time: item.time, format: item.format, pillar: item.pillar, photoId: item.photoId, photoToProduce: !!item.photoToProduce, productCode: item.productCode, dateRef: item.dateRef, hashtags: 0 },
+    });
+  });
+  const datas = datasDoModelo(p.datas);
+  const ctx: ContextoDasRegras = {
+    from: p.de,
+    to: p.ate,
+    quotaLeft: base.quotaLeft,
+    cap: p.teto,
+    scheduled: p.agendados,
+    photosUsed: new Map(p.fotos.filter((f) => f.ultimoUso).map((f) => [f.id, f.ultimoUso!])),
+    photoGroup: new Map(p.fotos.filter((f) => f.grupo).map((f) => [f.id, f.grupo!])),
+    productsForSale: null,
+    datesAllowed: new Set(datas.map((d) => d.chave)),
+    mix: p.mix,
+  };
+  const itens: ItemDoCalendario[] = [];
+  const semanasComTeste = new Set<string>();
+  conferirItens(
+    candidatos.map((c) => c.proposto),
+    ctx,
+  ).forEach((c, i) => {
+    const { item } = candidatos[i]!;
+    if (!c.ok) {
+      tirados.push({ indice: todos.indexOf(item), motivos: c.checks.filter((k) => !k.ok).map((k) => `${k.rule}: ${k.note}`) });
+      return;
+    }
+    const semana = segundaDe(item.day);
+    const trialReel = item.trialReel && !semanasComTeste.has(semana);
+    if (trialReel) semanasComTeste.add(semana);
+    const photoToProduce = item.photoToProduce ? { ...item.photoToProduce, due: prazoDaFoto(item.day, p.hoje) } : null;
+    itens.push({ ...item, photoToProduce, trialReel, position: itens.length, checks: c.checks });
+  });
+
+  const pedidos = totalDoMix(p.mix);
+  if (itens.length < Math.ceil(pedidos * PARTE_MINIMA_DO_PEDIDO)) {
+    return { ok: false, recusa: 'poucos_itens', detalhe: [`${itens.length} de ${pedidos} itens passaram no calendário inteiro`, ...[...new Set(tirados.flatMap((t) => t.motivos))].slice(0, 7)] };
+  }
+  tirados.sort((a, b) => a.indice - b.indice);
+  return { ok: true, resumo, itens, tirados };
 }

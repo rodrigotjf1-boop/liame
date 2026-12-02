@@ -6,6 +6,7 @@ import {
   alternativasDaResposta,
   type BaseDaConferencia,
   calendarioDaResposta,
+  calendarioDasPartes,
   chaveDaData,
   contextoDoCalendario,
   DATAS_NO_PEDIDO,
@@ -15,8 +16,12 @@ import {
   type ItemDoCalendario,
   mensagemDaTroca,
   mensagemDoCalendario,
+  metadesDaParte,
   type Objetivo,
+  type ParteDoCalendario,
+  partesDoPeriodo,
   type PedidoDoCalendario,
+  pedidoDaParte,
   pedidoDaTroca,
   PRODUTOS_NO_PEDIDO,
   RespostaDoCalendario,
@@ -43,10 +48,16 @@ import { diaNoFuso } from '../results/fora-do-normal.js';
 // sem pessoa na sessão:
 //   1. lê, como a empresa, o pedido (`content_plan` montando), o raio-x, os produtos, as datas, as Fotos, o que já está
 //      agendado e o dossiê;
-//   2. chama o Estrategista, sem transação aberta e sem ferramenta (tudo vem calculado no contexto);
-//   3. confere o calendário (formato, R1 a R7, Compliance, o que a marca não diz e cada número do porquê);
-//   4. grava os itens e o plano passa a `proposto`, com o custo de IA somado (D-PC-29) e a auditoria do agente.
-// Nada publica nem agenda. Quem decide o que acontece com o plano depois de cada vez é a fila (`plano-de-conteudo-loop.ts`).
+//   2. reparte o calendário em partes, uma por semana do período (a correção de 02/12/2026: uma resposta só não cabe no
+//      limite de saída da rota), gravadas em `content_plan_part` na primeira volta;
+//   3. para cada parte que espera, chama o Estrategista, sem transação aberta e sem ferramenta (tudo vem calculado no
+//      contexto, com o que as partes de antes puseram como já agendado), confere a parte (formato, R1 a R7, Compliance, o
+//      que a marca não diz e cada número do porquê) e grava a parte pronta, com o custo, antes de pedir a seguinte. A
+//      parte cortada pelo limite de saída vira as duas metades da semana; a metade cortada encerra o plano;
+//   4. com todas prontas, confere o calendário inteiro e grava os itens: o plano passa a `proposto`, com o resumo e a
+//      auditoria do agente (o custo de IA, D-PC-29, já entrou a cada chamada).
+// O worker pode cair no meio: a parte pronta fica gravada e não volta ao modelo nem ao custo. Nada publica nem agenda.
+// Quem decide o que acontece com o plano depois de cada vez é a fila (`plano-de-conteudo-loop.ts`).
 
 /** O raio-x vale com pelo menos tantos posts com números; abaixo, o padrão do mercado, marcado como teste (D-PC-21). */
 export const POSTS_MINIMOS_DO_RAIO_X = 10;
@@ -65,8 +76,11 @@ export type ResultadoDoPlanoDeConteudo =
   | { status: 'espera'; motivo: string }
   /** Respondeu, e o calendário não passou (ou nem foi chamado: nome político nos dados). Conta como tentativa. */
   | { status: 'recusado'; motivo: string; custo: number }
-  /** O plano não pode ser montado (sem o Instagram, duas contas): falha de vez, com o motivo para a pessoa. */
-  | { status: 'impossivel'; motivo: string; mensagem: string }
+  /**
+   * O plano não pode ser montado (sem o Instagram, duas contas, a metade de uma semana cortada pelo limite de saída):
+   * falha de vez, com o motivo para a pessoa e o custo da chamada que falhou, quando houve.
+   */
+  | { status: 'impossivel'; motivo: string; mensagem: string; custo?: number }
   /** O plano não está mais montando (cancelado, a marca foi arquivada). */
   | { status: 'descartado'; motivo: string };
 
@@ -109,6 +123,53 @@ export async function fotosDoCalendario(tx: Tx, brandId: string, fuso: string): 
 
 const MENSAGEM_SEM_INSTAGRAM = 'Conecte o Instagram da marca em Contas conectadas para o Liame montar o plano.';
 const MENSAGEM_DUAS_CONTAS = 'A marca tem duas contas do Instagram: deixe uma só em Contas conectadas e peça o plano de novo.';
+/** A metade de uma semana voltou cortada pelo limite de saída: com os mesmos números, ela cortaria de novo. */
+export const MENSAGEM_DA_RESPOSTA_CORTADA =
+  'Uma semana do plano tem posts demais para o Estrategista montar de uma vez, mesmo dividida em duas partes. Peça o plano de novo com menos posts em "Quantos de cada formato, por semana" ou com um número menor em "O teto por dia".';
+
+/** Uma parte do calendário como está gravada (`content_plan_part`). */
+export interface ParteGravada extends ParteDoCalendario {
+  id: string;
+  /** `esperando` (o Estrategista ainda não montou), `pronta` ou `dividida` (voltou cortada e virou as duas metades). */
+  status: 'esperando' | 'pronta' | 'dividida';
+  /** Os itens que passaram na conferência da parte e o resumo dela; só na pronta. */
+  itens: ItemDoCalendario[] | null;
+  resumo: string | null;
+  /** Quantos itens a conferência da parte tirou. */
+  tirados: number;
+  usageId: string | null;
+}
+
+type LinhaDaParte = {
+  id: string;
+  position: number;
+  half: number;
+  from_day: string;
+  to_day: string;
+  mix: Record<Formato, number>;
+  status: ParteGravada['status'];
+  items: ItemDoCalendario[] | null;
+  summary: string | null;
+  left_out: number;
+  usage_id: string | null;
+};
+
+const daLinha = (l: LinhaDaParte): ParteGravada => ({
+  id: l.id,
+  posicao: l.position,
+  metade: l.half as ParteGravada['metade'],
+  de: l.from_day,
+  ate: l.to_day,
+  mix: l.mix,
+  status: l.status,
+  itens: l.items,
+  resumo: l.summary,
+  tirados: l.left_out,
+  usageId: l.usage_id,
+});
+
+/** A ordem das partes: a semana, e a primeira metade antes da segunda. */
+const naOrdem = (a: ParteDoCalendario, b: ParteDoCalendario): number => a.posicao - b.posicao || a.metade - b.metade;
 
 @Injectable()
 export class PlanoDeConteudoEstrategista {
@@ -121,64 +182,192 @@ export class PlanoDeConteudoEstrategista {
     private readonly conteudo: ConteudoService,
   ) {}
 
-  /** Monta o calendário do plano. O relógio injetado vale para a operação inteira (V34). */
+  /** Monta o calendário do plano, parte por parte. O relógio injetado vale para a operação inteira (V34). */
   async gerar(item: ItemDoPlanoDeConteudo, agora = new Date()): Promise<ResultadoDoPlanoDeConteudo> {
     if (!this.database) throw new Error('plano de conteúdo: sem banco');
+    const database = this.database;
     const quemDaRotina = { tenantId: item.tenantId, userId: null };
+    const naEmpresa = <T>(fn: () => Promise<T>) => naTransacaoDaEmpresa(database, quemDaRotina, fn);
+    const descartado = { status: 'descartado' as const, motivo: 'o plano não está mais montando' };
 
     // ---- 1. leitura, como a empresa (as datas abrem a transação delas e o Pulso fica fora dela)
-    const lido = await naTransacaoDaEmpresa(this.database, quemDaRotina, () => this.ler(item, agora));
+    const lido = await naEmpresa(() => this.ler(item, agora));
     if ('fim' in lido) return lido.fim;
     const datas = await this.conteudo.datas(lido.quem, { brand_id: item.brandId, unit_id: lido.unidade ?? undefined, from: lido.pedido.de, to: lido.pedido.ate }, agora);
     lido.pedido.datas = this.datasDoPedido(datas.dates);
-    const contexto = contextoDoCalendario(lido.pedido);
-    lido.base.fontes = fontesDosNumeros(lido.pedido);
 
-    // ---- 2. o Estrategista, sem transação aberta
-    let r: Awaited<ReturnType<AiGateway['structured']>>;
-    try {
-      r = await this.gateway.structured({
-        tenantId: item.tenantId,
-        brandId: item.brandId,
-        // O custo é de quem pediu o plano: conta no limite por pessoa.
-        userId: lido.pediu,
-        workflow: WORKFLOW_DO_CONTEUDO,
-        task: TAREFA_ESTRATEGISTA_CONTEUDO,
-        promptVersion: `${PROMPT_ESTRATEGISTA_CONTEUDO.key}@${PROMPT_ESTRATEGISTA_CONTEUDO.version}`,
-        instructions: PROMPT_ESTRATEGISTA_CONTEUDO.content,
-        context: contexto,
-        messages: [{ role: 'user', content: mensagemDoCalendario(lido.pedido) }],
-        schema: RespostaDoCalendario,
-      });
-    } catch (err) {
-      if (!(err instanceof AiError)) throw err;
-      // Fora do ar e entrada grande contam como tentativa; o resto volta para a fila sem contar.
-      return err.code === 'indisponivel' || err.code === 'entrada-grande' ? { status: 'recusado', motivo: err.code, custo: 0 } : { status: 'sem_ia', motivo: err.code, voltaEm: err.detalhe.voltaEm };
+    // ---- 2. as partes: repartidas na primeira volta e gravadas; nas seguintes, as mesmas
+    let partes = await naEmpresa(() => this.partes(item, lido.pedido));
+    if (!partes) return descartado;
+
+    // ---- 3. cada parte que espera, na ordem: o Estrategista sem transação aberta, a conferência e a parte gravada
+    for (let parte = partes.find((x) => x.status === 'esperando'); parte; parte = partes.find((x) => x.status === 'esperando')) {
+      // O que as partes de antes puseram: já agendado no pedido desta (R2) e as fotos delas presas (R4).
+      const anteriores = partes.filter((x) => x.status === 'pronta' && naOrdem(x, parte!) < 0).flatMap((x) => x.itens ?? []);
+      const pedido = pedidoDaParte(lido.pedido, parte, anteriores);
+      const base: BaseDaConferencia = { ...lido.base, fontes: fontesDosNumeros(pedido) };
+      let r: Awaited<ReturnType<AiGateway['structured']>>;
+      try {
+        r = await this.gateway.structured({
+          tenantId: item.tenantId,
+          brandId: item.brandId,
+          // O custo é de quem pediu o plano: conta no limite por pessoa.
+          userId: lido.pediu,
+          workflow: WORKFLOW_DO_CONTEUDO,
+          task: TAREFA_ESTRATEGISTA_CONTEUDO,
+          promptVersion: `${PROMPT_ESTRATEGISTA_CONTEUDO.key}@${PROMPT_ESTRATEGISTA_CONTEUDO.version}`,
+          instructions: PROMPT_ESTRATEGISTA_CONTEUDO.content,
+          context: contextoDoCalendario(pedido),
+          messages: [{ role: 'user', content: mensagemDoCalendario(pedido) }],
+          schema: RespostaDoCalendario,
+        });
+      } catch (err) {
+        if (!(err instanceof AiError)) throw err;
+        const custo = err.detalhe.custoUsdMicros ?? 0;
+        if (err.detalhe.cortada) {
+          // Cortada pelo limite de saída: o mesmo pedido cortaria de novo. A semana vira as duas metades (uma vez só).
+          const metades = metadesDaParte(lido.pedido, parte);
+          this.logger.warn(`plano ${item.id}: a parte de ${parte.de} a ${parte.ate} voltou cortada pelo limite de saída${metades ? '; vira as duas metades' : '; o plano falha'}`);
+          if (!metades) return { status: 'impossivel', motivo: 'resposta_cortada', mensagem: MENSAGEM_DA_RESPOSTA_CORTADA, custo };
+          const depois = await naEmpresa(() => this.dividir(item, parte!, metades, custo));
+          if (!depois) return descartado;
+          partes = depois;
+          continue;
+        }
+        // Fora do ar e entrada grande contam como tentativa (com o que a chamada custou); o resto volta para a fila sem contar.
+        return err.code === 'indisponivel' || err.code === 'entrada-grande' ? { status: 'recusado', motivo: err.code, custo } : { status: 'sem_ia', motivo: err.code, voltaEm: err.detalhe.voltaEm };
+      }
+
+      const calendario = calendarioDaResposta(r.object, pedido, base);
+      if (!calendario.ok) {
+        this.logger.warn(`calendário do Estrategista recusado na parte de ${parte.de} a ${parte.ate} (${calendario.recusa}: ${calendario.detalhe.slice(0, 6).join(' | ')}); uso ${r.usageId}`);
+        await registrarRecusa(database, {
+          tenantId: item.tenantId,
+          brandId: item.brandId,
+          userId: null,
+          usageId: r.usageId,
+          member: ESTRATEGISTA.key,
+          workflow: WORKFLOW_DO_CONTEUDO,
+          kind: calendario.recusa,
+          rules: calendario.recusa === 'compliance' ? calendario.detalhe.map((d) => d.replace(/^resumo: /, '')) : undefined,
+          rulesVersion: calendario.recusa === 'compliance' ? REGRAS_DE_TEXTO_VERSAO : null,
+        });
+        return { status: 'recusado', motivo: calendario.recusa, custo: r.costUsdMicros };
+      }
+      if (calendario.tirados.length) {
+        this.logger.log(`plano ${item.id}: ${calendario.tirados.length} item(ns) fora das regras saíram (${calendario.tirados.slice(0, 4).flatMap((t) => t.motivos).join(' | ')}); uso ${r.usageId}`);
+      }
+      const depois = await naEmpresa(() => this.parteMontada(item, parte!, { resumo: calendario.resumo, itens: calendario.itens, tirados: calendario.tirados.length }, r.costUsdMicros, r.usageId));
+      if (!depois) return descartado;
+      partes = depois;
     }
 
-    // ---- 3. conferência
-    const calendario = calendarioDaResposta(r.object, lido.pedido, lido.base);
-    if (!calendario.ok) {
-      this.logger.warn(`calendário do Estrategista recusado (${calendario.recusa}: ${calendario.detalhe.slice(0, 6).join(' | ')}); uso ${r.usageId}`);
-      await registrarRecusa(this.database, {
-        tenantId: item.tenantId,
-        brandId: item.brandId,
-        userId: null,
-        usageId: r.usageId,
-        member: ESTRATEGISTA.key,
-        workflow: WORKFLOW_DO_CONTEUDO,
-        kind: calendario.recusa,
-        rules: calendario.recusa === 'compliance' ? calendario.detalhe.map((d) => d.replace(/^resumo: /, '')) : undefined,
-        rulesVersion: calendario.recusa === 'compliance' ? REGRAS_DE_TEXTO_VERSAO : null,
-      });
-      return { status: 'recusado', motivo: calendario.recusa, custo: r.costUsdMicros };
+    // ---- 4. o calendário inteiro: as regras que cruzam as partes, e a gravação numa transação curta da empresa
+    const prontas = partes.filter((x) => x.status === 'pronta').sort(naOrdem);
+    const inteiro = calendarioDasPartes(
+      prontas.map((x) => ({ de: x.de, ate: x.ate, resumo: x.resumo ?? '', itens: x.itens ?? [] })),
+      lido.pedido,
+      lido.base,
+    );
+    if (!inteiro.ok) {
+      // Não passou junto (a foto saiu de Fotos entre uma volta e outra, o mix inteiro): as partes se refazem na próxima
+      // tentativa, que conta como as outras.
+      this.logger.warn(`plano ${item.id}: o calendário inteiro não passou (${inteiro.recusa}: ${inteiro.detalhe.slice(0, 6).join(' | ')}); as partes se refazem`);
+      await naEmpresa(() => this.refazerAsPartes(item));
+      return { status: 'recusado', motivo: inteiro.recusa, custo: 0 };
     }
-    if (calendario.tirados.length) {
-      this.logger.log(`plano ${item.id}: ${calendario.tirados.length} item(ns) fora das regras saíram (${calendario.tirados.slice(0, 4).flatMap((t) => t.motivos).join(' | ')}); uso ${r.usageId}`);
-    }
+    const tirados = prontas.reduce((s, x) => s + x.tirados, 0) + inteiro.tirados.length;
+    return naEmpresa(() => this.gravar(item, { resumo: inteiro.resumo, itens: inteiro.itens, tirados, partes: prontas.length, usageId: prontas[prontas.length - 1]?.usageId ?? null, agora }));
+  }
 
-    // ---- 4. gravação, numa transação curta da empresa
-    return naTransacaoDaEmpresa(this.database, quemDaRotina, () => this.gravar(item, { resumo: calendario.resumo, itens: calendario.itens, tirados: calendario.tirados.length, custo: r.costUsdMicros, usageId: r.usageId, agora }));
+  /**
+   * As partes do plano montando, na ordem. Na primeira volta, repartidas pelo pedido de agora (`partesDoPeriodo`) e
+   * gravadas: as voltas seguintes usam as mesmas, mesmo que o agendado mude. Nula se o plano não está mais montando.
+   */
+  private async partes(item: ItemDoPlanoDeConteudo, pedido: PedidoDoCalendario): Promise<ParteGravada[] | null> {
+    const tx = currentTx();
+    const plano = (await tx.execute<{ status: string }>(sql`select status from liame.content_plan where id = ${item.id} for update`)).rows[0];
+    if (!plano || plano.status !== 'montando') return null;
+    const lidas = await this.lerPartes(tx, item);
+    if (lidas.length) return lidas;
+    await this.inserirPartes(tx, item, partesDoPeriodo(pedido));
+    return this.lerPartes(tx, item);
+  }
+
+  private async lerPartes(tx: Tx, item: ItemDoPlanoDeConteudo): Promise<ParteGravada[]> {
+    return (
+      await tx.execute<LinhaDaParte>(sql`
+        select id, position, half, to_char(from_day, 'YYYY-MM-DD') as from_day, to_char(to_day, 'YYYY-MM-DD') as to_day, mix, status, items, summary,
+               left_out, usage_id
+          from liame.content_plan_part where plan_id = ${item.id} and tenant_id = ${item.tenantId}
+         order by position, half`)
+    ).rows.map(daLinha);
+  }
+
+  /** As partes novas numa instrução só; a que já existe (a mesma semana e metade) fica como está. */
+  private async inserirPartes(tx: Tx, item: ItemDoPlanoDeConteudo, partes: readonly ParteDoCalendario[]): Promise<void> {
+    if (!partes.length) return;
+    const linhas = partes.map((x) => ({ id: uuidv7(), position: x.posicao, half: x.metade, from_day: x.de, to_day: x.ate, mix: x.mix }));
+    await tx.execute(sql`
+      insert into liame.content_plan_part (id, tenant_id, plan_id, position, half, from_day, to_day, mix)
+      select x.id, ${item.tenantId}, ${item.id}, x.position, x.half, x.from_day, x.to_day, x.mix
+        from jsonb_to_recordset(${JSON.stringify(linhas)}::jsonb) as x(id uuid, position smallint, half smallint, from_day date, to_day date, mix jsonb)
+      on conflict (plan_id, position, half) do nothing`);
+  }
+
+  /**
+   * O custo de uma chamada vai ao plano na hora (D-PC-29: todas as chamadas contam, a que deu certo, a cortada e a
+   * repetida por outra volta). Devolve a situação do plano depois da soma.
+   */
+  private async somarAoPlano(tx: Tx, item: ItemDoPlanoDeConteudo, custo: number): Promise<string | null> {
+    return (
+      (
+        await tx.execute<{ status: string }>(sql`
+          update liame.content_plan
+             set ai_cost_usd_micros = case when ${custo}::bigint > 0 then coalesce(ai_cost_usd_micros, 0) + ${custo}::bigint else ai_cost_usd_micros end,
+                 updated_at = now()
+           where id = ${item.id} and tenant_id = ${item.tenantId}
+          returning status`)
+      ).rows[0]?.status ?? null
+    );
+  }
+
+  /** A parte que voltou cortada vira as duas metades; o custo da chamada entra no plano e na parte. Nula se o plano saiu de montando. */
+  private async dividir(item: ItemDoPlanoDeConteudo, parte: ParteGravada, metades: readonly ParteDoCalendario[], custo: number): Promise<ParteGravada[] | null> {
+    const tx = currentTx();
+    if ((await this.somarAoPlano(tx, item, custo)) !== 'montando') return null;
+    const r = await tx.execute(sql`
+      update liame.content_plan_part set status = 'dividida', ai_cost_usd_micros = ai_cost_usd_micros + ${custo}::bigint, updated_at = now()
+       where id = ${parte.id} and status = 'esperando'
+      returning id`);
+    if (r.rows.length) await this.inserirPartes(tx, item, metades);
+    return this.lerPartes(tx, item);
+  }
+
+  /**
+   * A parte conferida fica gravada antes da próxima (os itens, o resumo, quantos saíram, o custo e a chamada): repetir não
+   * a refaz nem a cobra de novo. Se outra volta já a gravou, fica a dela. Nula se o plano saiu de montando.
+   */
+  private async parteMontada(
+    item: ItemDoPlanoDeConteudo,
+    parte: ParteGravada,
+    g: { resumo: string; itens: ItemDoCalendario[]; tirados: number },
+    custo: number,
+    usageId: string,
+  ): Promise<ParteGravada[] | null> {
+    const tx = currentTx();
+    if ((await this.somarAoPlano(tx, item, custo)) !== 'montando') return null;
+    await tx.execute(sql`
+      update liame.content_plan_part
+         set status = 'pronta', items = ${JSON.stringify(g.itens)}::jsonb, summary = ${g.resumo}, left_out = ${g.tirados},
+             ai_cost_usd_micros = ai_cost_usd_micros + ${custo}::bigint, usage_id = ${usageId}, updated_at = now()
+       where id = ${parte.id} and status = 'esperando'`);
+    return this.lerPartes(tx, item);
+  }
+
+  /** O calendário inteiro não passou: as partes saem, e a próxima tentativa reparte e monta de novo. */
+  private async refazerAsPartes(item: ItemDoPlanoDeConteudo): Promise<void> {
+    await currentTx().execute(sql`delete from liame.content_plan_part where plan_id = ${item.id} and tenant_id = ${item.tenantId}`);
   }
 
   /** As datas do período como vão ao modelo: a referência (D1, D2…) e a chave guardada no item. */
@@ -288,10 +477,13 @@ export class PlanoDeConteudoEstrategista {
     };
   }
 
-  /** Grava os itens e o plano passa a `proposto`; o plano que saiu de `montando` no meio do caminho é descartado. */
+  /**
+   * Grava os itens e o plano passa a `proposto`; o plano que saiu de `montando` no meio do caminho é descartado. O custo
+   * não entra aqui: cada chamada já o somou ao plano quando a parte dela foi gravada.
+   */
   private async gravar(
     item: ItemDoPlanoDeConteudo,
-    g: { resumo: string; itens: ItemDoCalendario[]; tirados: number; custo: number; usageId: string; agora: Date },
+    g: { resumo: string; itens: ItemDoCalendario[]; tirados: number; partes: number; usageId: string | null; agora: Date },
   ): Promise<ResultadoDoPlanoDeConteudo> {
     const tx = currentTx();
     const atual = (await tx.execute<{ status: string }>(sql`select status from liame.content_plan where id = ${item.id} for update`)).rows[0];
@@ -326,7 +518,7 @@ export class PlanoDeConteudoEstrategista {
     await tx.execute(sql`
       update liame.content_plan
          set status = 'proposto', summary = ${g.resumo}, error = null, last_error = null, next_attempt_at = null,
-             ai_cost_usd_micros = coalesce(ai_cost_usd_micros, 0) + ${g.custo}, updated_at = ${g.agora.toISOString()}::timestamptz
+             updated_at = ${g.agora.toISOString()}::timestamptz
        where id = ${item.id}`);
     await writeAudit(tx, {
       tenantId: item.tenantId,
@@ -336,7 +528,7 @@ export class PlanoDeConteudoEstrategista {
       action: 'plano_conteudo.propor',
       resourceType: 'content_plan',
       resourceId: item.id,
-      after: { itens: g.itens.length, tirados: g.tirados, usage_id: g.usageId },
+      after: { itens: g.itens.length, tirados: g.tirados, partes: g.partes, usage_id: g.usageId },
       traceId: activeTraceId(),
       origin: 'worker',
       agent: ESTRATEGISTA.key,
@@ -400,7 +592,8 @@ export class PlanoDeConteudoEstrategista {
       });
     } catch (err) {
       if (!(err instanceof AiError)) throw err;
-      return err.code === 'indisponivel' || err.code === 'entrada-grande' ? { status: 'recusado', motivo: err.code, custo: 0 } : { status: 'sem_ia', motivo: err.code };
+      // A troca é de um item: cortada ou fora do ar, conta como recusa, com o que a chamada custou.
+      return err.code === 'indisponivel' || err.code === 'entrada-grande' ? { status: 'recusado', motivo: err.code, custo: err.detalhe.custoUsdMicros ?? 0 } : { status: 'sem_ia', motivo: err.code };
     }
     const troca = alternativasDaResposta(r.object, pedido, lido.item, lido.base);
     if (!troca.ok) {
