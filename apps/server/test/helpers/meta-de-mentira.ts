@@ -395,6 +395,7 @@ export async function ligarFlagDaEmpresa(
     | 'ritmo_da_semana'
     | 'ritmo_horario'
     | 'plano_conteudo'
+    | 'resumo_mister'
     | 'ia',
   tenantId: string,
   valor: boolean,

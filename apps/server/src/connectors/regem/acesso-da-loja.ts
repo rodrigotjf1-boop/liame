@@ -45,8 +45,13 @@ export const PERMISSOES_DA_ESCRITA = [...PERMISSOES_DA_LEITURA, 'cupons.criar'] 
  * O que a autorização por clique pede à loja (o `scope` do pedido): as de escrita e a dos canais que a Central de
  * atendimento do Regem atende (A6, Z12, D-A6-107; Regem #907), para o Liame não responder o Direct que o Regem já
  * responde. O token do DMS ID que empurra o pedido segue com as de escrita: a dos canais só vai na chamada dela.
+ *
+ * O resumo do marketing para o Mister (plano de conteúdo, PC10; D-PC-40 e D-PC-41; Regem PC11a): `marketing.resumo.enviar`,
+ * que o Regem trata como opcional e desligada no clique (o presidente liga em "O que o Liame envia ao seu Regem"; com a
+ * ligação que já existe, o "pede mais" mostra só ela e "Liberar o resumo"). Como a dos canais, só vai na chamada dela
+ * (`ESCOPO_DO_RESUMO`, com o token do DMS ID que pede só ela).
  */
-export const PERMISSOES_DO_CLIQUE_NO_REGEM = [...PERMISSOES_DA_ESCRITA, 'atendimento.canais.ler'] as const;
+export const PERMISSOES_DO_CLIQUE_NO_REGEM = [...PERMISSOES_DA_ESCRITA, 'atendimento.canais.ler', 'marketing.resumo.enviar'] as const;
 
 /** O recurso do Regem no DMS ID: o endereço das rotas de integração, que é o `aud` dos tokens (Regem `DMS_ID_RECURSO`). */
 export function recursoDoRegem(apiUrl: string): string {

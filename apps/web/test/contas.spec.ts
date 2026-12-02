@@ -635,8 +635,13 @@ describe('a autorização por clique do Regem', () => {
     expect(sempre).toContain('<b>Escolha as lojas</b> e confira o que cada uma libera.');
     expect(sempre).not.toContain('clientes.telefone.ler');
     expect(sempre).toContain('Nenhuma senha ou token passa por você: o Regem entrega o acesso direto ao Liame, com um token para cada loja.');
-    expect(pedidosAoRegem(true).at(-1)).toMatchObject({ cod: 'clientes.telefone.ler', opcional: true, nota: 'dado pessoal' });
+    expect(pedidosAoRegem(true).at(-2)).toMatchObject({ cod: 'clientes.telefone.ler', opcional: true, nota: 'dado pessoal' });
     expect(pedidosAoRegem().map((p) => p.cod)).not.toContain('clientes.telefone.ler');
+    // O resumo do marketing para o Mister (PC10; D-PC-40): só pelo clique, opcional, com o texto que o presidente lê no Regem.
+    expect(pedidosAoRegem(true).at(-1)).toMatchObject({ cod: 'marketing.resumo.enviar', rotulo: 'Resumo do marketing para o Mister', opcional: true, nota: 'envia ao Regem' });
+    expect(clique).toContain('<code>marketing.resumo.enviar</code><span class="st st--espera">envia ao Regem</span>');
+    expect(pedidosAoRegem().map((p) => p.cod)).not.toContain('marketing.resumo.enviar');
+    expect(sempre).not.toContain('marketing.resumo.enviar');
   });
 
   it('revogar a autorização e ligar a loja já ligada falam da ligação, não do token', () => {

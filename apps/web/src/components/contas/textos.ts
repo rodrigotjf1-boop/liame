@@ -704,6 +704,12 @@ const ESCOPOS_EXTRAS: Record<string, { rotulo: string; texto: string }> = {
     rotulo: 'Canais da Central de atendimento',
     texto: 'Quais contas do Instagram e páginas do Facebook a Central do Regem atende, para o Liame não responder o Direct que o Regem já responde. Sem mensagens nem dados de cliente.',
   },
+  // Plano de conteúdo, PC10 (D-PC-40 e D-PC-41; Regem PC11a): a única permissão que grava no Regem, opcional e desligada
+  // na página de lá; o texto é o que o presidente lê no Regem.
+  'marketing.resumo.enviar': {
+    rotulo: 'Resumo do marketing para o Mister',
+    texto: 'Mandar ao Regem o resumo do marketing: os números do plano de conteúdo, das postagens e das campanhas, as sugestões e os avisos. Sem dado de cliente.',
+  },
 };
 
 export type EscopoDaLoja = { cod: string; rotulo: string; texto: string; estado: 'liberado' | 'nao_liberado' | 'desligado' };
@@ -836,7 +842,9 @@ export function regemRevogado(c: ConnectionResponse): boolean {
  * "O que o Liame pede" no diálogo de conectar: o que vai sempre e o que o presidente decide na página do
  * Regem (o custo, que exige permissão financeira lá, e o cupom de campanha). Na autorização por clique (Hub DMS, F3,
  * parte C), o Liame pede também o telefone do cliente no pedido: um dado pessoal, que o presidente liga ou não. Os canais
- * que a Central do Regem atende (A6, Z12, D-A6-107) vão sempre, pelos dois caminhos (o Regem os dá ao Liame sempre).
+ * que a Central do Regem atende (A6, Z12, D-A6-107) vão sempre, pelos dois caminhos (o Regem os dá ao Liame sempre). Pelo
+ * clique, também o resumo do marketing para o Mister (plano de conteúdo, PC10; D-PC-40): a única permissão que grava no
+ * Regem, opcional e desligada na página de lá (só pela ligação da loja: a autorização antiga não a pede).
  */
 export function pedidosAoRegem(porClique = false): { cod: string; rotulo: string; texto: string; opcional: boolean; nota: string | null }[] {
   const canais = ESCOPOS_EXTRAS['atendimento.canais.ler']!;
@@ -852,7 +860,12 @@ export function pedidosAoRegem(porClique = false): { cod: string; rotulo: string
   ];
   if (!porClique) return pedidos;
   const telefone = ESCOPOS_EXTRAS['clientes.telefone.ler']!;
-  return [...pedidos, { cod: 'clientes.telefone.ler', rotulo: telefone.rotulo, texto: telefone.texto, opcional: true, nota: 'dado pessoal' }];
+  const resumo = ESCOPOS_EXTRAS['marketing.resumo.enviar']!;
+  return [
+    ...pedidos,
+    { cod: 'clientes.telefone.ler', rotulo: telefone.rotulo, texto: telefone.texto, opcional: true, nota: 'dado pessoal' },
+    { cod: 'marketing.resumo.enviar', rotulo: resumo.rotulo, texto: resumo.texto, opcional: true, nota: 'envia ao Regem' },
+  ];
 }
 
 /** O que a autorização pelo Regem nunca entrega (a página de lá diz o mesmo). */

@@ -113,6 +113,12 @@ import { MedidasDoPlanoService } from './medidas-do-plano.service.js';
 import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
 import { CampanhaDoDestaqueRotina } from './campanha-do-destaque.service.js';
 import { SugestoesDeCampanhaRotina } from './sugestoes-de-campanha.service.js';
+import { ResumoMisterRotina } from './resumo-mister.service.js';
+import { PlanoDeConteudoService } from '../conteudo/plano-de-conteudo.service.js';
+import { AjusteDoPlanoService } from '../conteudo/ajuste-do-plano.service.js';
+import { CampanhasDoPlanoService } from '../conteudo/campanhas-do-plano.service.js';
+import { SugestoesDeCampanhaService } from '../conteudo/sugestoes-de-campanha.service.js';
+import { LeituraDoResumoMister } from '../conteudo/resumo-mister-leitura.js';
 import { ImagensDoRaioXService } from './imagens-do-raio-x.service.js';
 import { EstiloDasMiniaturasRotina } from './estilo-das-miniaturas.service.js';
 import { QualidadeDasFotosService } from './qualidade-das-fotos.service.js';
@@ -331,6 +337,15 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
     // régua do post que foi bem e o ranking do cardápio, por código, a cada 3 horas por marca, com as vagas (2 abertas e 3
     // novas por semana). Só com a função `plano_conteudo`; sem IA, sem a Meta e sem gasto: nada vira campanha daqui.
     SugestoesDeCampanhaRotina,
+    // O resumo do marketing para o Mister do Regem (PC10; migration 0188; D-PC-12, D-PC-42 a D-PC-49): os blocos A a I
+    // por código, com as funções das telas do plano (as quatro abaixo), e o envio pela ligação da loja, numa fila durável.
+    // Só com as funções `resumo_mister` e `plano_conteudo`; sem IA e sem gasto.
+    PlanoDeConteudoService,
+    AjusteDoPlanoService,
+    SugestoesDeCampanhaService,
+    CampanhasDoPlanoService,
+    LeituraDoResumoMister,
+    ResumoMisterRotina,
     // O raio-x das imagens (PC2, parte 1; D-PC-7; migration 0178): a leitura da miniatura de cada publicação do Instagram
     // da marca, por código no worker (as cores, a impressão digital, o texto na arte e o preço escrito), sem guardar a
     // imagem. Só com a função `plano_conteudo`; sem IA.

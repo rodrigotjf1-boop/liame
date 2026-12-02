@@ -56,6 +56,7 @@ import { MedidasDoPlanoService } from './medidas-do-plano.service.js';
 import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
 import { CampanhaDoDestaqueRotina } from './campanha-do-destaque.service.js';
 import { SugestoesDeCampanhaRotina } from './sugestoes-de-campanha.service.js';
+import { ResumoMisterRotina } from './resumo-mister.service.js';
 import { ImagensDoRaioXService } from './imagens-do-raio-x.service.js';
 import { EstiloDasMiniaturasRotina } from './estilo-das-miniaturas.service.js';
 import { QualidadeDasFotosService } from './qualidade-das-fotos.service.js';
@@ -136,6 +137,7 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
     private readonly ajusteDoPlano: AjusteDoPlanoRotina,
     private readonly campanhaDoDestaque: CampanhaDoDestaqueRotina,
     private readonly sugestoesDeCampanha: SugestoesDeCampanhaRotina,
+    private readonly resumoMister: ResumoMisterRotina,
     private readonly imagensDoRaioX: ImagensDoRaioXService,
     private readonly estiloDasMiniaturas: EstiloDasMiniaturasRotina,
     private readonly qualidadeDasFotos: QualidadeDasFotosService,
@@ -320,6 +322,11 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
       // horas (sem a função, sem o Instagram ou sem a conta de anúncios, em 6). Sem IA, sem a Meta: nada vira campanha daqui.
       this.loop('sugestoes-de-campanha-abrir', 500, 600_000, (n) => this.sugestoesDeCampanha.abrir(n)),
       this.loop('sugestoes-de-campanha', 5, 60_000, async (n) => (await this.sugestoesDeCampanha.executarLote(n)).length),
+      // O resumo do marketing para o Mister do Regem (PC10; D-PC-12): a vez de cada loja do Regem de 15 em 15 minutos (o
+      // resumo da segunda às 07:00, o do dia e os avisos), a fila do envio a cada 30 segundos.
+      this.loop('resumo-mister-abrir', 500, 600_000, (n) => this.resumoMister.abrir(n)),
+      this.loop('resumo-mister', 5, 60_000, async (n) => (await this.resumoMister.executarLote(n)).length),
+      this.loop('resumo-mister-envio', 10, 30_000, async (n) => (await this.resumoMister.enviarLote(n)).length),
       // O raio-x das imagens (PC2, parte 1; D-PC-7): de 10 em 10 minutos, as publicações que a leitura do Instagram guarda
       // ganham a vez da leitura da imagem (a mídia que mudou volta para a fila); a fila é olhada a cada minuto, em lotes de
       // 5 (o lote cheio emenda o seguinte). Só com a função `plano_conteudo`; sem IA; só o arquivo da miniatura da Meta.

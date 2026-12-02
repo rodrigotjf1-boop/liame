@@ -69,6 +69,8 @@ const LISTA: Record<string, { usos: number; porque: string }> = {
   'results/atencao-ciclo.service.ts': { usos: 12, porque: `${MOSTRA}: os avisos de Atenção, inclusive o de conta desconectada` },
   'results/results.service.ts': { usos: 2, porque: MOSTRA },
   'resumo/resumo.service.ts': { usos: 1, porque: MOSTRA },
+  // PC10: o aviso "conta desconectada" do resumo para o Mister (a mesma regra da Atenção: ligada e com o status `desconectada`).
+  'conteudo/resumo-mister-leitura.ts': { usos: 1, porque: `${MOSTRA}: o aviso de conta desconectada que vai ao Mister do Regem` },
   'media/media.service.ts': { usos: 4, porque: MOSTRA },
   'avaliacoes/avaliacoes.service.ts': { usos: 2, porque: `${MOSTRA} (responder exige o status ativa, que é mais que conectada)` },
   'avaliacoes/avisos-do-perfil.ts': { usos: 2, porque: MOSTRA },
