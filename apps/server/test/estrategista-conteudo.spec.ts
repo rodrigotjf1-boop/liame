@@ -5,20 +5,31 @@ import {
   alternativasDaResposta,
   type BaseDaConferencia,
   calendarioDaResposta,
+  calendarioDasPartes,
   contextoDoCalendario,
   diasDoPeriodo,
   datasDoModelo,
   diasLivresDaFoto,
+  filaDoFeed,
   fontesDosNumeros,
   fotoDoProduto,
+  type ItemDoCalendario,
+  ITENS_POR_PARTE,
   lugarDosDias,
   mensagemDaTroca,
   mensagemDoCalendario,
+  metadesDaParte,
+  partesDoPeriodo,
   type PedidoDoCalendario,
+  pedidoDaParte,
   pedidoDaTroca,
   prazoDaFoto,
+  repartirPorPesos,
   type RespostaDoCalendario,
+  RESUMO_DO_PLANO,
+  resumoDasPartes,
   semanasDoPeriodo,
+  totalDoMix,
   usosDaFoto,
 } from '../src/ai/estrategista/conteudo.js';
 import { conferirItens } from '../src/conteudo/regras.js';
@@ -513,5 +524,218 @@ describe('A troca de um item (PC5, parte 3b; D-PC-23)', () => {
       recusa: 'poucos_itens',
     });
     expect(alternativasDaResposta({ resumo: 1 }, p, alvo, base(p))).toMatchObject({ ok: false, recusa: 'formato' });
+  });
+});
+
+// A correção de 02/12/2026: o calendário que não cabe numa resposta (o plano de 28 dias com 40 peças da Mister Burgers,
+// cortado pelo limite de saída nas quatro tentativas) é montado por partes, uma por semana do período.
+describe('O calendário por partes, semana a semana (correção de 02/12/2026)', () => {
+  const MIX_DA_MISTER = { foto: 4, reels: 8, story: 20, carrossel: 8 };
+
+  it('o plano de 04/12 a 31/12 com 40 peças vira 5 semanas, com o mix repartido pelas vagas e somando exatamente o pedido', () => {
+    const p = pedido({ de: '2026-12-04', ate: '2026-12-31', mix: MIX_DA_MISTER, agendados: [] });
+    const partes = partesDoPeriodo(p);
+    expect(partes).toEqual([
+      { posicao: 0, metade: 0, de: '2026-12-04', ate: '2026-12-06', mix: { reels: 1, carrossel: 1, foto: 0, story: 2 } },
+      { posicao: 1, metade: 0, de: '2026-12-07', ate: '2026-12-13', mix: { reels: 2, carrossel: 2, foto: 1, story: 5 } },
+      { posicao: 2, metade: 0, de: '2026-12-14', ate: '2026-12-20', mix: { reels: 2, carrossel: 2, foto: 1, story: 5 } },
+      { posicao: 3, metade: 0, de: '2026-12-21', ate: '2026-12-27', mix: { reels: 2, carrossel: 2, foto: 1, story: 5 } },
+      { posicao: 4, metade: 0, de: '2026-12-28', ate: '2026-12-31', mix: { reels: 1, carrossel: 1, foto: 1, story: 3 } },
+    ]);
+    // Determinístico: a mesma conta dá as mesmas partes.
+    expect(partesDoPeriodo(p)).toEqual(partes);
+    // O plano de uma semana (ou menos) é uma parte só, como antes.
+    expect(partesDoPeriodo(pedido())).toEqual([{ posicao: 0, metade: 0, de: '2026-12-07', ate: '2026-12-13', mix: pedido().mix }]);
+  });
+
+  it('a semana que pede mais itens do que cabem numa resposta já sai nas duas metades; a metade e o dia único não se dividem', () => {
+    const p = pedido({ teto: { feed: 3, stories: 5, feedGapMin: 180 }, agendados: [], mix: { reels: 7, carrossel: 7, foto: 7, story: 21 } });
+    expect(totalDoMix(p.mix)).toBeGreaterThan(ITENS_POR_PARTE);
+    const partes = partesDoPeriodo(p);
+    expect(partes).toEqual([
+      { posicao: 0, metade: 1, de: '2026-12-07', ate: '2026-12-10', mix: { reels: 4, carrossel: 4, foto: 4, story: 12 } },
+      { posicao: 0, metade: 2, de: '2026-12-11', ate: '2026-12-13', mix: { reels: 3, carrossel: 3, foto: 3, story: 9 } },
+    ]);
+    expect(metadesDaParte(p, partes[0]!)).toBeNull();
+    expect(metadesDaParte(p, { posicao: 0, metade: 0, de: '2026-12-07', ate: '2026-12-07', mix: p.mix })).toBeNull();
+    // Exatamente o máximo (a semana inteira com o teto padrão) fica numa parte só.
+    const cheia = pedido({ agendados: [], mix: { reels: 7, carrossel: 0, foto: 0, story: 21 } });
+    expect(partesDoPeriodo(cheia)).toHaveLength(1);
+    // A semana que volta cortada vira as duas metades, pelas vagas de cada uma, com o mesmo total.
+    const metades = metadesDaParte(cheia, partesDoPeriodo(cheia)[0]!);
+    expect(metades).toEqual([
+      { posicao: 0, metade: 1, de: '2026-12-07', ate: '2026-12-10', mix: { reels: 4, carrossel: 0, foto: 0, story: 12 } },
+      { posicao: 0, metade: 2, de: '2026-12-11', ate: '2026-12-13', mix: { reels: 3, carrossel: 0, foto: 0, story: 9 } },
+    ]);
+  });
+
+  it('a fila do feed espalha os formatos por igual, e o maior resto reparte sem perder nem sobrar', () => {
+    expect(filaDoFeed({ reels: 8, carrossel: 8, foto: 4, story: 20 }).join(' ')).toBe(Array.from({ length: 4 }, () => 'reels carrossel foto reels carrossel').join(' '));
+    expect(filaDoFeed({ reels: 0, carrossel: 0, foto: 0, story: 3 })).toEqual([]);
+    expect(repartirPorPesos(20, [3, 7, 7, 7, 4])).toEqual([2, 5, 5, 5, 3]);
+    expect(repartirPorPesos(1, [1, 1])).toEqual([1, 0]);
+    expect(repartirPorPesos(5, [0, 0, 0])).toEqual([2, 2, 1]);
+    expect(repartirPorPesos(0, [3, 4])).toEqual([0, 0]);
+  });
+
+  it('em todo período de 1 a 31 dias e todo teto, as partes somam exatamente o mix pedido e cabem nas vagas de cada uma', () => {
+    // V110: no laço, só a conta; as falhas numa lista, conferida no fim.
+    const falhas: string[] = [];
+    const mixes = [
+      { reels: 1, carrossel: 0, foto: 0, story: 0 },
+      { reels: 0, carrossel: 0, foto: 0, story: 5 },
+      { reels: 3, carrossel: 2, foto: 1, story: 4 },
+      MIX_DA_MISTER,
+      { reels: 7, carrossel: 7, foto: 7, story: 21 },
+      { reels: 31, carrossel: 31, foto: 31, story: 93 },
+    ];
+    const tetos = [
+      { feed: 1, stories: 3, feedGapMin: 180 },
+      { feed: 3, stories: 5, feedGapMin: 180 },
+    ];
+    for (let inicio = 0; inicio < 7; inicio += 1) {
+      const de = diasDoPeriodo('2026-12-07', '2026-12-13')[inicio]!;
+      for (let dias = 1; dias <= 31; dias += 1) {
+        const ate = diasDoPeriodo(de, '2027-02-28')[dias - 1]!;
+        for (const mix of mixes) {
+          for (const teto of tetos) {
+            const p = pedido({ de, ate, mix, teto, agendados: [{ day: de, time: '12:00', format: 'feed' }] });
+            const partes = partesDoPeriodo(p);
+            const soma = { reels: 0, carrossel: 0, foto: 0, story: 0 };
+            for (const x of partes) for (const f of ['reels', 'carrossel', 'foto', 'story'] as const) soma[f] += x.mix[f];
+            const chave = `${de} +${dias} ${JSON.stringify(mix)} ${teto.feed}/${teto.stories}`;
+            if (JSON.stringify(soma) !== JSON.stringify({ reels: mix.reels, carrossel: mix.carrossel, foto: mix.foto, story: mix.story })) falhas.push(`${chave}: soma ${JSON.stringify(soma)}`);
+            const lugares = lugarDosDias(p);
+            const cabeFeed = lugares.reduce((s, l) => s + l.feed, 0);
+            const cabeStories = lugares.reduce((s, l) => s + l.stories, 0);
+            for (const x of partes) {
+              if (x.de < de || x.ate > ate || x.ate < x.de || diasDoPeriodo(x.de, x.ate).length > 7) falhas.push(`${chave}: período ${x.de}..${x.ate}`);
+              if (totalDoMix(x.mix) === 0) falhas.push(`${chave}: parte vazia ${x.de}`);
+              const doTrecho = lugares.filter((l) => l.dia >= x.de && l.dia <= x.ate);
+              const feed = x.mix.reels + x.mix.carrossel + x.mix.foto;
+              if (feed <= cabeFeed && mix.reels + mix.carrossel + mix.foto <= cabeFeed && feed > doTrecho.reduce((s, l) => s + l.feed, 0)) falhas.push(`${chave}: feed acima das vagas em ${x.de}`);
+              if (mix.story <= cabeStories && x.mix.story > doTrecho.reduce((s, l) => s + l.stories, 0)) falhas.push(`${chave}: Stories acima das vagas em ${x.de}`);
+            }
+          }
+        }
+      }
+    }
+    expect(falhas.slice(0, 10)).toEqual([]);
+  });
+
+  it('o pedido de cada parte: o período e o mix dela, o que as partes de antes puseram já agendado e a foto delas presa (R4)', () => {
+    const p = pedido({
+      de: '2026-12-07',
+      ate: '2026-12-27',
+      fotos: pedido().fotos.map((f) => (f.id === F1 || f.id === F3 ? { ...f, grupo: 'g1' } : f)),
+    });
+    const parte = { de: '2026-12-14', ate: '2026-12-20', mix: { reels: 0, carrossel: 0, foto: 1, story: 0 } };
+    const anteriores = [
+      { day: '2026-12-08', time: '18:30', format: 'foto' as const, photoId: F3 },
+      { day: '2026-12-09', time: '12:00', format: 'story' as const, photoId: null },
+    ];
+    const q = pedidoDaParte(p, parte, anteriores);
+    expect([q.de, q.ate, q.mix]).toEqual(['2026-12-14', '2026-12-20', parte.mix]);
+    expect(q.agendados).toEqual([...p.agendados, { day: '2026-12-08', time: '18:30', format: 'feed' }, { day: '2026-12-09', time: '12:00', format: 'story' }]);
+    const usoDe = (id: string) => q.fotos.find((f) => f.id === id)!.ultimoUso;
+    // A F3 saiu na semana de antes; a F1 é quase igual a ela (o mesmo grupo) e fica presa junto; as outras, como estavam.
+    expect([usoDe(F1), usoDe(F2), usoDe(F3), usoDe(F4)]).toEqual(['2026-12-08', null, '2026-12-08', '2026-11-01']);
+    const c = contextoDoCalendario(q);
+    expect(c).toContain('Período do plano: de 14/12/2026 a 20/12/2026, 7 dias.');
+    expect(c).toContain('Quantos de cada formato, exatamente (1 itens): Reels 0, carrossel 0, foto 1, Stories 0.');
+    expect(c).toMatch(/- F3 · foto · TRIO 08 · "Trio de perto" · vai sair em 08\/12\/2026 · quase igual a F1 \(contam como a mesma foto\) · presa no período inteiro/);
+    expect(mensagemDoCalendario(q)).toBe('Monte o calendário do plano de conteúdo de 14/12/2026 a 20/12/2026, com o objetivo "Engajamento" e o destaque "TRIO 08".');
+    // O pedido do plano não muda.
+    expect(p.fotos.find((f) => f.id === F3)!.ultimoUso).toBeNull();
+  });
+
+  it('o resumo do plano: com uma parte, o dela; com várias, cada uma com o período, até 600 caracteres, e o resto no calendário', () => {
+    expect(resumoDasPartes([{ de: '2026-12-07', ate: '2026-12-13', resumo: 'Uma semana com o trio.' }])).toBe('Uma semana com o trio.');
+    expect(
+      resumoDasPartes([
+        { de: '2026-12-04', ate: '2026-12-06', resumo: 'O trio no fim de semana.' },
+        { de: '2026-12-07', ate: '2026-12-13', resumo: 'Bastidores e Stories' },
+        { de: '2026-12-14', ate: '2026-12-14', resumo: 'Um dia de oferta!' },
+      ]),
+    ).toBe('De 04/12 a 06/12: O trio no fim de semana. De 07/12 a 13/12: Bastidores e Stories. Em 14/12: Um dia de oferta!');
+    const longas = Array.from({ length: 5 }, (_, i) => ({ de: diasDoPeriodo('2026-12-07', '2027-01-10')[7 * i]!, ate: diasDoPeriodo('2026-12-07', '2027-01-10')[7 * i + 6]!, resumo: `${'Texto longo da semana '.repeat(13)}fim.` }));
+    const junto = resumoDasPartes(longas);
+    expect(junto.length).toBeLessThanOrEqual(RESUMO_DO_PLANO);
+    expect(junto.startsWith('De 07/12 a 13/12: Texto longo')).toBe(true);
+    expect(junto.endsWith(' O resto está no calendário, semana a semana.')).toBe(true);
+  });
+
+  /** Um item já conferido numa parte, como fica gravado. */
+  const pronto = (o: Partial<ItemDoCalendario>): ItemDoCalendario => ({
+    position: 0,
+    day: '2026-12-07',
+    time: '18:30',
+    format: 'reels',
+    pillar: 'bastidor',
+    metric: 'alcance',
+    photoId: null,
+    photoToProduce: { what: 'A chapa em ação, de perto', format: 'video', due: '2026-12-01' },
+    idea: 'A chapa em ação no fim da tarde.',
+    cta: null,
+    productCode: null,
+    dateRef: null,
+    why: 'Reels puxam alcance na conta.',
+    trialReel: false,
+    checks: [],
+    ...o,
+  });
+
+  it('o calendário inteiro: as regras rodam de novo entre as partes, o Reels de teste fica um por semana e o prazo da foto é o de hoje', () => {
+    const p = pedido({ de: '2026-12-07', ate: '2026-12-20', objetivo: 'seguidores', mix: { reels: 3, carrossel: 0, foto: 2, story: 0 }, agendados: [{ day: '2026-12-15', time: '19:00', format: 'feed' }] });
+    const semana1 = {
+      de: '2026-12-07',
+      ate: '2026-12-13',
+      resumo: 'A chapa e o trio na primeira semana.',
+      itens: [
+        pronto({ day: '2026-12-07', photoId: F2, photoToProduce: null, trialReel: true }),
+        pronto({ day: '2026-12-09', trialReel: true }),
+        pronto({ day: '2026-12-10', format: 'foto', photoId: F3, photoToProduce: null, idea: 'O trio de perto.' }),
+      ],
+    };
+    const semana2 = {
+      de: '2026-12-14',
+      ate: '2026-12-20',
+      resumo: 'Mais bastidores na segunda semana.',
+      itens: [
+        pronto({ day: '2026-12-14', trialReel: true }),
+        // A mesma F3 seis dias depois da semana de antes: a R4 entre as partes tira.
+        pronto({ day: '2026-12-16', format: 'foto', photoId: F3, photoToProduce: null, idea: 'O trio de novo.' }),
+      ],
+    };
+    const r = calendarioDasPartes([semana1, semana2], p, base(p));
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    if (!r.ok) return;
+    expect(r.resumo).toBe('De 07/12 a 13/12: A chapa e o trio na primeira semana. De 14/12 a 20/12: Mais bastidores na segunda semana.');
+    expect(r.itens.map((i) => [i.position, i.day, i.format, i.trialReel])).toEqual([
+      [0, '2026-12-07', 'reels', true],
+      [1, '2026-12-09', 'reels', false],
+      [2, '2026-12-10', 'foto', false],
+      [3, '2026-12-14', 'reels', true],
+    ]);
+    expect(r.itens[1]!.photoToProduce?.due).toBe(prazoDaFoto('2026-12-09', p.hoje));
+    expect(r.itens[0]!.checks.map((c) => c.rule)).toEqual(['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7']);
+    expect(r.tirados).toHaveLength(1);
+    expect(r.tirados[0]!.motivos.join(' | ')).toContain('R4');
+  });
+
+  it('o calendário inteiro: a foto que saiu de Fotos e o teto do dia tiram o item; com menos de 75% ou o resumo que falha, volta', () => {
+    const p = pedido({ de: '2026-12-07', ate: '2026-12-20', mix: { reels: 3, carrossel: 0, foto: 1, story: 0 }, agendados: [{ day: '2026-12-15', time: '19:00', format: 'feed' }] });
+    const partes = [
+      { de: '2026-12-07', ate: '2026-12-13', resumo: 'A chapa na primeira semana.', itens: [pronto({ day: '2026-12-07' }), pronto({ day: '2026-12-10', format: 'foto', photoId: '019a0000-0000-7000-8000-00000000dead', photoToProduce: null })] },
+      // Às 18:00, a uma hora do post do feed já agendado às 19:00: a R2 tira.
+      { de: '2026-12-14', ate: '2026-12-20', resumo: 'Mais bastidores na segunda semana.', itens: [pronto({ day: '2026-12-15', time: '18:00' }), pronto({ day: '2026-12-17' })] },
+    ];
+    const r = calendarioDasPartes(partes, p, base(p));
+    expect(r).toMatchObject({ ok: false, recusa: 'poucos_itens' });
+    if (r.ok) return;
+    expect(r.detalhe[0]).toBe('2 de 4 itens passaram no calendário inteiro');
+    expect(r.detalhe.join(' | ')).toContain('foto que não está mais em Fotos');
+    expect(r.detalhe.join(' | ')).toContain('R2');
+    expect(calendarioDasPartes([{ ...partes[0]!, resumo: 'Uma semana gourmet.' }, partes[1]!], p, base(p))).toMatchObject({ ok: false, recusa: 'compliance' });
   });
 });

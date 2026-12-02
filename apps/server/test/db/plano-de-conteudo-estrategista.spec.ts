@@ -14,10 +14,18 @@ import { DATABASE } from '../../src/database/database.module.js';
 import { FlagService } from '../../src/flags/flag.service.js';
 import { diasAntes } from '../../src/regiao/demanda.js';
 import { diaEmBrasilia } from '../../src/regiao/semana.js';
-import { MENSAGEM_DA_TROCA_RECUSADA, MENSAGEM_DA_TROCA_VENCIDA, MENSAGEM_DAS_RECUSAS, MENSAGEM_DO_PRAZO, PlanoDeConteudoLoop, TENTATIVAS_DO_PLANO } from '../../src/worker/plano-de-conteudo-loop.js';
-import { PlanoDeConteudoEstrategista } from '../../src/worker/plano-de-conteudo.service.js';
+import {
+  MENSAGEM_DA_IA_FORA,
+  MENSAGEM_DA_TROCA_RECUSADA,
+  MENSAGEM_DA_TROCA_VENCIDA,
+  MENSAGEM_DAS_RECUSAS,
+  MENSAGEM_DO_PRAZO,
+  PlanoDeConteudoLoop,
+  TENTATIVAS_DO_PLANO,
+} from '../../src/worker/plano-de-conteudo-loop.js';
+import { MENSAGEM_DA_RESPOSTA_CORTADA, PlanoDeConteudoEstrategista } from '../../src/worker/plano-de-conteudo.service.js';
 import { enableMfa, ownerQuery, resetIpRateLimits, signupAndLogin, startApi, type TestApi } from '../helpers/api.js';
-import { ligarIa, ModelosDeTeste, rotaCompartilhada, uso } from '../helpers/ia.js';
+import { ligarIa, ModelosDeTeste, recusa, rotaCompartilhada, uso } from '../helpers/ia.js';
 import { ligarFlagDaEmpresa } from '../helpers/meta-de-mentira.js';
 import { hasDb, OWNER_URL } from './env.js';
 
@@ -31,6 +39,18 @@ import { hasDb, OWNER_URL } from './env.js';
 const AGORA = new Date();
 const HOJE = diaEmBrasilia(AGORA);
 const depois = (n: number) => diasAntes(HOJE, -n);
+// O plano dos testes começa na próxima segunda: uma semana inteira é uma parte só (uma chamada), como antes da correção
+// de 02/12/2026; os testes das partes pedem duas ou três semanas a partir dela.
+const PRIMEIRA_SEGUNDA = [1, 2, 3, 4, 5, 6, 7].find((n) => new Date(`${depois(n)}T12:00:00Z`).getUTCDay() === 1)!;
+const seg = (n: number) => depois(PRIMEIRA_SEGUNDA + n);
+/** O período e o mix que o pedido de uma parte leva (o contexto e a mensagem que o código escreve, V184). */
+const doPedido = (prompt: unknown) => {
+  const texto = JSON.stringify(prompt);
+  const p = /de (\d{2})\/(\d{2})\/(\d{4}) a (\d{2})\/(\d{2})\/(\d{4}), com o objetivo/.exec(texto);
+  const m = /Quantos de cada formato, exatamente \(\d+ itens\): Reels (\d+), carrossel (\d+), foto (\d+), Stories (\d+)\./.exec(texto);
+  if (!p || !m) throw new Error('o pedido não traz o período ou o mix');
+  return { de: `${p[3]}-${p[2]}-${p[1]}`, ate: `${p[6]}-${p[5]}-${p[4]}`, mix: { reels: Number(m[1]), carrossel: Number(m[2]), foto: Number(m[3]), story: Number(m[4]) } };
+};
 
 type Dono = { cookie: string; tenantId: string; userId: string; brandId: string };
 
@@ -93,17 +113,64 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
   const calendario = () => ({
     resumo: 'Uma foto do trio no começo e um Story com a equipe para criar conversa.',
     itens: [
-      { dia: depois(1), hora: '18:30', formato: 'foto', pilar: 'produto', metrica: 'salvos', foto: 'F1', foto_a_produzir: null, ideia: 'O trio de perto, com uma pergunta no texto.', chamada: 'Salve para depois.', produto: null, data: null, porque: 'A foto do trio nunca saiu e o objetivo pede salvos.', reels_de_teste: false },
-      { dia: depois(2), hora: '12:00', formato: 'story', pilar: 'comunidade', metrica: 'comentarios', foto: null, foto_a_produzir: 'A equipe no balcão, sorrindo', ideia: 'Quem prepara o seu pedido.', chamada: null, produto: null, data: null, porque: 'Stories puxam conversa no objetivo de engajamento.', reels_de_teste: false },
+      { dia: seg(0), hora: '18:30', formato: 'foto', pilar: 'produto', metrica: 'salvos', foto: 'F1', foto_a_produzir: null, ideia: 'O trio de perto, com uma pergunta no texto.', chamada: 'Salve para depois.', produto: null, data: null, porque: 'A foto do trio nunca saiu e o objetivo pede salvos.', reels_de_teste: false },
+      { dia: seg(1), hora: '12:00', formato: 'story', pilar: 'comunidade', metrica: 'comentarios', foto: null, foto_a_produzir: 'A equipe no balcão, sorrindo', ideia: 'Quem prepara o seu pedido.', chamada: null, produto: null, data: null, porque: 'Stories puxam conversa no objetivo de engajamento.', reels_de_teste: false },
     ],
   });
+  /**
+   * O Estrategista de mentira das partes: lê no pedido o período e o mix da parte e devolve um calendário que passa nas
+   * regras (os posts do feed às 18:30, um por dia; os Stories de manhã, até três por dia; tudo como "Foto a produzir").
+   */
+  const calendarioDaParte = (prompt: unknown) => {
+    const { de, ate, mix } = doPedido(prompt);
+    const dias: string[] = [];
+    for (let d = de; d <= ate; d = diasAntes(d, -1)) dias.push(d);
+    const feed = (['reels', 'carrossel', 'foto'] as const).flatMap((f) => Array.from({ length: mix[f] }, () => f));
+    const item = (dia: string, hora: string, formato: string) => ({
+      dia,
+      hora,
+      formato,
+      pilar: 'bastidor',
+      metrica: 'alcance',
+      foto: null,
+      foto_a_produzir: 'A equipe no balcão, sorrindo',
+      ideia: 'Quem prepara o seu pedido, de perto.',
+      chamada: null,
+      produto: null,
+      data: null,
+      porque: 'O objetivo pede conversa com quem segue a marca.',
+      reels_de_teste: false,
+    });
+    return {
+      resumo: 'Bastidores da equipe e Stories para conversar.',
+      itens: [
+        ...feed.map((f, k) => item(dias[k % dias.length]!, '18:30', f)),
+        ...Array.from({ length: mix.story }, (_, k) => item(dias[k % dias.length]!, `${String(9 + Math.floor(k / dias.length)).padStart(2, '0')}:15`, 'story')),
+      ],
+    };
+  };
+  /** Responde a cada parte pelo pedido dela; `cortar` decide quais voltam cortadas pelo limite de saída. */
+  const responderPorParte = (o: { cortar?: (p: { de: string; ate: string }) => boolean; recusar?: (p: { de: string; ate: string }) => boolean } = {}) => {
+    const mock = new MockLanguageModelV4({
+      doGenerate: async ({ prompt }) => {
+        const pedido = doPedido(prompt);
+        if (o.cortar?.(pedido)) {
+          return { content: [{ type: 'text' as const, text: '{"resumo": "Parte cortada", "itens": [{"dia": "' }], finishReason: { unified: 'length' as const, raw: 'max_tokens' }, usage: uso(2000, 4000), warnings: [] };
+        }
+        const corpo = o.recusar?.(pedido) ? { resumo: 'x', itens: [] } : calendarioDaParte(prompt);
+        return { content: [{ type: 'text' as const, text: JSON.stringify(corpo) }], finishReason: { unified: 'stop' as const, raw: undefined }, usage: uso(2000, 800), warnings: [] };
+      },
+    });
+    modelos.porChave.set(`${alvo.provider}/${alvo.model}`, mock);
+    return mock;
+  };
   const rodar = (d: Dono) => loop.executarLote(5, { tenantIds: [d.tenantId] }, AGORA);
   const pedir = async (d: Dono, o: Record<string, unknown> = {}) => {
     // Cada teste começa sem plano em andamento na marca (um por marca, D-PC-20), mesmo se o anterior parou no meio.
     await ownerQuery(`update liame.content_plan set status = 'cancelado' where brand_id = $1 and status in ('montando', 'proposto')`, [d.brandId]);
     const r = await api.call('POST', '/v1/content/plans', {
       cookie: d.cookie,
-      body: { brand_id: d.brandId, from: depois(1), to: depois(7), objective: 'engajamento', channels: ['instagram'], mix: { reels: 0, carrossel: 0, foto: 1, story: 1 }, ...o },
+      body: { brand_id: d.brandId, from: seg(0), to: seg(6), objective: 'engajamento', channels: ['instagram'], mix: { reels: 0, carrossel: 0, foto: 1, story: 1 }, ...o },
     });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     return r.body.id as string;
@@ -145,7 +212,7 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
   }, 120_000);
 
   afterAll(async () => {
-    for (const d of [comIa]) if (d) await ligarFlagDaEmpresa(api, 'plano_conteudo', d.tenantId, false);
+    for (const d of [comIa, porPartes]) if (d) await ligarFlagDaEmpresa(api, 'plano_conteudo', d.tenantId, false);
     await api?.close();
   });
 
@@ -165,8 +232,8 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
     expect(detalhe.body.plan).toMatchObject({ status: 'proposto', summary: calendario().resumo, error: null });
     expect(detalhe.body.plan.ai_cost_usd).toBeGreaterThan(0);
     expect(detalhe.body.items.map((i: { day: string; time: string; format: string; photo_id: string | null }) => [i.day, i.time, i.format, i.photo_id])).toEqual([
-      [depois(1), '18:30', 'foto', foto],
-      [depois(2), '12:00', 'story', null],
+      [seg(0), '18:30', 'foto', foto],
+      [seg(1), '12:00', 'story', null],
     ]);
     expect(detalhe.body.items[1].photo_to_produce).toMatchObject({ what: 'A equipe no balcão, sorrindo', format: 'foto' });
     expect(detalhe.body.items[0].checks.map((c: { rule: string }) => c.rule)).toEqual(['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7']);
@@ -180,7 +247,9 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
       `select actor_type, agent, after from liame.audit_event where tenant_id = $1 and action = 'plano_conteudo.propor'`,
       [comIa.tenantId],
     );
-    expect(auditoria).toEqual([{ actor_type: 'agent', agent: 'estrategista', after: expect.objectContaining({ itens: 2, tirados: 0 }) }]);
+    expect(auditoria).toEqual([{ actor_type: 'agent', agent: 'estrategista', after: expect.objectContaining({ itens: 2, tirados: 0, partes: 1 }) }]);
+    // O plano de uma semana é uma parte só: a mesma chamada de antes, gravada pronta.
+    expect(await ownerQuery(`select position, half, status, left_out from liame.content_plan_part where plan_id = $1`, [id])).toEqual([{ position: 0, half: 0, status: 'pronta', left_out: 0 }]);
 
     // O proposto ainda se cancela (a aprovação é a parte 3).
     expect((await api.call('POST', `/v1/content/plans/${id}/cancel`, { cookie: comIa.cookie })).status).toBe(200);
@@ -250,7 +319,7 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
     expect(pedido.body.plan.swaps_used).toBe(1);
     expect(pedido.body.items[0].alternatives_status).toBe('pedido');
     expect((await api.call('POST', `/v1/content/plans/${id}/items/${foto.id}/alternatives`, { cookie: comIa.cookie })).status).toBe(409);
-    const mock = responder({ resumo: 'Duas formas de mostrar o trio.', itens: [alternativa('O trio montado na bancada.'), alternativa('Quem monta o trio, de perto.'), { ...alternativa('Outro dia.'), dia: depois(3) }] });
+    const mock = responder({ resumo: 'Duas formas de mostrar o trio.', itens: [alternativa('O trio montado na bancada.'), alternativa('Quem monta o trio, de perto.'), { ...alternativa('Outro dia.'), dia: seg(2) }] });
     expect(await trocas()).toEqual([{ itemId: foto.id, tenantId: comIa.tenantId, status: 'pronto' }]);
     expect(enviado(mock)).toContain('Troque o item de');
     const pronto = (await api.call('GET', `/v1/content/plans/${id}`, { cookie: comIa.cookie })).body;
@@ -267,7 +336,7 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
 
     // A falha devolve a troca, com o motivo.
     await api.call('POST', `/v1/content/plans/${id}/items/${foto.id}/alternatives`, { cookie: comIa.cookie });
-    responder({ resumo: 'Duas formas de mostrar o trio.', itens: [{ ...alternativa('Outro dia.'), dia: depois(3) }] });
+    responder({ resumo: 'Duas formas de mostrar o trio.', itens: [{ ...alternativa('Outro dia.'), dia: seg(2) }] });
     expect(await trocas()).toEqual([{ itemId: foto.id, tenantId: comIa.tenantId, status: 'recusado', motivo: 'poucos_itens' }]);
     const falhou = (await api.call('GET', `/v1/content/plans/${id}`, { cookie: comIa.cookie })).body;
     expect(falhou.items[0]).toMatchObject({ alternatives_status: 'falhou', alternatives_error: MENSAGEM_DA_TROCA_RECUSADA });
@@ -286,5 +355,167 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
     const esgotado = await api.call('POST', `/v1/content/plans/${id}/items/${foto.id}/alternatives`, { cookie: comIa.cookie });
     expect(esgotado.status).toBe(409);
     expect(esgotado.body.code).toBe('trocas-esgotadas');
+  });
+
+  // ---- a correção de 02/12/2026: o calendário por partes, semana a semana (o plano de 28 dias com 40 peças da Mister
+  // Burgers foi cortado pelo limite de saída nas quatro tentativas). Uma empresa só destas, para contar o uso de IA dela.
+  let porPartes: Dono | undefined;
+  const donoDasPartes = async () => (porPartes ??= await novoDono('Plano por partes', true));
+  const MIX_DE_3_SEMANAS = { reels: 3, carrossel: 3, foto: 0, story: 6 };
+  const partesNoBanco = (id: string) =>
+    ownerQuery<{ position: number; half: number; de: string; ate: string; status: string; itens: number | null; custo: string }>(
+      `select position, half, to_char(from_day, 'YYYY-MM-DD') as de, to_char(to_day, 'YYYY-MM-DD') as ate, status, jsonb_array_length(items) as itens,
+              ai_cost_usd_micros::text as custo
+         from liame.content_plan_part where plan_id = $1 order by position, half`,
+      [id],
+    );
+  const usosDesde = (tenantId: string, desde: string) =>
+    ownerQuery<{ outcome: string; error_code: string | null; custo: number }>(
+      `select outcome, error_code, cost_usd_micros::int as custo from liame.ai_usage where tenant_id = $1 and task = $2 and occurred_at >= $3 order by occurred_at, id`,
+      [tenantId, TAREFA_ESTRATEGISTA_CONTEUDO, desde],
+    );
+  const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+
+  it('o plano de três semanas é montado por partes: uma chamada por semana, com o período e o mix dela; cada parte gravada; o resumo e o custo de todas', async () => {
+    const d = await donoDasPartes();
+    const id = await pedir(d, { to: seg(20), mix: MIX_DE_3_SEMANAS });
+    const mock = responderPorParte();
+    expect(await rodar(d)).toEqual([{ id, tenantId: d.tenantId, status: 'proposto' }]);
+    // Uma chamada por semana, cada uma com a parte do mix dela (repartida pelas vagas, somando o pedido).
+    const semana = { reels: 1, carrossel: 1, foto: 0, story: 2 };
+    expect(mock.doGenerateCalls.map((c) => doPedido(c.prompt))).toEqual([
+      { de: seg(0), ate: seg(6), mix: semana },
+      { de: seg(7), ate: seg(13), mix: semana },
+      { de: seg(14), ate: seg(20), mix: semana },
+    ]);
+    expect((await partesNoBanco(id)).map((x) => [x.position, x.half, x.de, x.ate, x.status, x.itens, Number(x.custo)])).toEqual([
+      [0, 0, seg(0), seg(6), 'pronta', 4, 24_000],
+      [1, 0, seg(7), seg(13), 'pronta', 4, 24_000],
+      [2, 0, seg(14), seg(20), 'pronta', 4, 24_000],
+    ]);
+    const detalhe = (await api.call('GET', `/v1/content/plans/${id}`, { cookie: d.cookie })).body;
+    expect(detalhe.items).toHaveLength(12);
+    expect(detalhe.items.map((i: { position: number }) => i.position)).toEqual(Array.from({ length: 12 }, (_, k) => k));
+    const frase = 'Bastidores da equipe e Stories para conversar.';
+    expect(detalhe.plan.summary).toBe(`De ${ddmm(seg(0))} a ${ddmm(seg(6))}: ${frase} De ${ddmm(seg(7))} a ${ddmm(seg(13))}: ${frase} De ${ddmm(seg(14))} a ${ddmm(seg(20))}: ${frase}`);
+    // O custo das três chamadas, somado uma vez só.
+    expect(detalhe.plan.ai_cost_usd).toBeCloseTo(0.072, 6);
+  });
+
+  it('a parte recusada conta tentativa, e a volta seguinte continua dela: a parte pronta não volta ao modelo nem ao custo', async () => {
+    const d = await donoDasPartes();
+    const id = await pedir(d, { to: seg(20), mix: MIX_DE_3_SEMANAS });
+    const primeira = responderPorParte({ recusar: (p) => p.de === seg(7) });
+    expect(await rodar(d)).toEqual([{ id, tenantId: d.tenantId, status: 'recusado', motivo: 'formato' }]);
+    expect(primeira.doGenerateCalls).toHaveLength(2);
+    expect((await partesNoBanco(id)).map((x) => x.status)).toEqual(['pronta', 'esperando', 'esperando']);
+    const uma = await noBanco(id);
+    expect(uma).toMatchObject({ status: 'montando', attempts: 1, last_error: 'formato', error: null, espera_min: 15 });
+    expect(Number(uma.custo)).toBe(48_000);
+
+    await ownerQuery(`update liame.content_plan set next_attempt_at = null where id = $1`, [id]);
+    const segunda = responderPorParte();
+    expect(await rodar(d)).toEqual([{ id, tenantId: d.tenantId, status: 'proposto' }]);
+    // Só as que faltavam: a primeira semana não volta ao modelo.
+    expect(segunda.doGenerateCalls.map((c) => doPedido(c.prompt).de)).toEqual([seg(7), seg(14)]);
+    expect(Number((await noBanco(id)).custo)).toBe(96_000);
+    expect((await api.call('GET', `/v1/content/plans/${id}`, { cookie: d.cookie })).body.items).toHaveLength(12);
+  });
+
+  it('a semana cortada pelo limite de saída vira as duas metades (resposta_cortada no uso); a metade cortada encerra o plano com a mensagem e o custo', async () => {
+    const d = await donoDasPartes();
+    const mix = { reels: 2, carrossel: 1, foto: 0, story: 4 };
+    const id = await pedir(d, { mix });
+    const desde = new Date().toISOString();
+    const mock = responderPorParte({ cortar: (p) => p.de === seg(0) && p.ate === seg(6) });
+    expect(await rodar(d)).toEqual([{ id, tenantId: d.tenantId, status: 'proposto' }]);
+    // O pedido cortado não se repete igual: a semana inteira uma vez, depois as duas metades.
+    expect(mock.doGenerateCalls.map((c) => [doPedido(c.prompt).de, doPedido(c.prompt).ate])).toEqual([
+      [seg(0), seg(6)],
+      [seg(0), seg(3)],
+      [seg(4), seg(6)],
+    ]);
+    expect((await partesNoBanco(id)).map((x) => [x.position, x.half, x.status, Number(x.custo)])).toEqual([
+      [0, 0, 'dividida', 88_000],
+      [0, 1, 'pronta', 24_000],
+      [0, 2, 'pronta', 24_000],
+    ]);
+    expect((await usosDesde(d.tenantId, desde)).map((u) => [u.outcome, u.error_code, u.custo])).toEqual([
+      ['erro', 'resposta_cortada', 88_000],
+      ['ok', null, 24_000],
+      ['ok', null, 24_000],
+    ]);
+    expect(Number((await noBanco(id)).custo)).toBe(136_000);
+    expect((await api.call('GET', `/v1/content/plans/${id}`, { cookie: d.cookie })).body.items).toHaveLength(7);
+
+    // A metade que também volta cortada não se divide de novo: o plano falha com o que a pessoa faz, e o custo fica.
+    const outro = await pedir(d, { mix });
+    responderPorParte({ cortar: () => true });
+    expect(await rodar(d)).toEqual([{ id: outro, tenantId: d.tenantId, status: 'impossivel', motivo: 'resposta_cortada' }]);
+    const fim = await noBanco(outro);
+    expect(fim).toMatchObject({ status: 'falhou', last_error: 'resposta_cortada', error: MENSAGEM_DA_RESPOSTA_CORTADA, espera_min: null });
+    expect(Number(fim.custo)).toBe(176_000);
+    expect((await partesNoBanco(outro)).map((x) => [x.half, x.status])).toEqual([
+      [0, 'dividida'],
+      [1, 'esperando'],
+      [2, 'esperando'],
+    ]);
+    expect(await rodar(d)).toEqual([]);
+  });
+
+  it('na quinta tentativa sem resposta do serviço de IA, a mensagem diz que foi uma falha passageira (não as regras)', async () => {
+    const d = await donoDasPartes();
+    const id = await pedir(d);
+    modelos.porChave.set(`${alvo.provider}/${alvo.model}`, recusa(529));
+    await ownerQuery(`update liame.content_plan set attempts = $2 where id = $1`, [id, TENTATIVAS_DO_PLANO - 1]);
+    expect(await rodar(d)).toEqual([{ id, tenantId: d.tenantId, status: 'recusado', motivo: 'indisponivel' }]);
+    expect(await noBanco(id)).toMatchObject({ status: 'falhou', last_error: 'indisponivel', error: MENSAGEM_DA_IA_FORA });
+  });
+
+  it('as regras da tabela das partes (V119): cada uma recusa o caso de fora e aceita o certo', async () => {
+    const planId = await pedir(comIa);
+    const certo = {
+      position: '1',
+      half: '0',
+      from_day: `'${seg(7)}'::date`,
+      to_day: `'${seg(13)}'::date`,
+      mix: `'{"reels": 1}'::jsonb`,
+      status: "'esperando'",
+      items: 'null',
+      summary: 'null',
+      left_out: '0',
+      ai_cost_usd_micros: '0',
+    };
+    const inserir = (o: Partial<typeof certo>) => {
+      const v = { ...certo, ...o };
+      const colunas = Object.keys(v);
+      return ownerQuery(
+        `insert into liame.content_plan_part (id, tenant_id, plan_id, ${colunas.join(', ')}) values (gen_random_uuid(), $1, $2, ${colunas.map((k) => v[k as keyof typeof v]).join(', ')})`,
+        [comIa.tenantId, planId],
+      );
+    };
+    const recusa = async (o: Partial<typeof certo>, regra: string) => {
+      await expect(inserir(o), regra).rejects.toMatchObject({ code: '23514', constraint: regra });
+    };
+    await recusa({ position: '10' }, 'content_plan_part_ordem');
+    await recusa({ half: '3' }, 'content_plan_part_ordem');
+    await recusa({ to_day: `'${seg(14)}'::date` }, 'content_plan_part_intervalo');
+    await recusa({ to_day: `'${seg(6)}'::date` }, 'content_plan_part_intervalo');
+    await recusa({ mix: `'[]'::jsonb` }, 'content_plan_part_mix');
+    await recusa({ status: "'feita'" }, 'content_plan_part_situacao');
+    // A pronta sem os itens e o resumo (o nulo no lugar errado), e a que espera com os itens.
+    await recusa({ status: "'pronta'" }, 'content_plan_part_pronta');
+    await recusa({ status: "'pronta'", items: `'[]'::jsonb` }, 'content_plan_part_pronta');
+    await recusa({ items: `'[]'::jsonb`, summary: "'Uma semana.'" }, 'content_plan_part_pronta');
+    await recusa({ status: "'pronta'", items: `'{}'::jsonb`, summary: "'Uma semana.'" }, 'content_plan_part_itens');
+    await recusa({ status: "'pronta'", items: `'[]'::jsonb`, summary: "''" }, 'content_plan_part_resumo');
+    await recusa({ left_out: '-1' }, 'content_plan_part_contas');
+    await recusa({ ai_cost_usd_micros: '-1' }, 'content_plan_part_contas');
+    // Os certos: a que espera, a pronta com os itens e o resumo e a dividida; uma por semana e metade.
+    await inserir({});
+    await expect(inserir({})).rejects.toMatchObject({ code: '23505', constraint: 'content_plan_part_vez' });
+    await inserir({ half: '1', to_day: `'${seg(10)}'::date`, status: "'pronta'", items: `'[]'::jsonb`, summary: "'A primeira metade.'" });
+    await inserir({ half: '2', from_day: `'${seg(11)}'::date`, status: "'dividida'" });
+    await ownerQuery(`update liame.content_plan set status = 'cancelado' where id = $1`, [planId]);
   });
 });

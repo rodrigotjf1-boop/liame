@@ -224,6 +224,10 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   video_cut_request: { class: 'PERSONAL', retention: 'com a marca (quem pediu fica ligado ao pedido; os quadros saem do armazém no fim do pedido)' },
   content_plan: { class: 'PERSONAL', retention: 'com a marca (quem pediu e quem aprovou ficam ligados ao plano)' },
   content_plan_item: { class: 'INTERNAL', retention: 'com o plano' },
+  // As partes do calendário enquanto o Estrategista monta, semana a semana (migration 0189): o período, o mix da parte, a
+  // situação, os itens que passaram e o resumo (textos do Estrategista, como os de `content_plan_item`), o custo e a
+  // chamada. Nenhum dado de pessoa.
+  content_plan_part: { class: 'INTERNAL', retention: 'com o plano' },
   // A vez de cada semana do plano de conteúdo (PC6, parte 1; migration 0176): a semana, a situação, a fila e quando o
   // lote chegou. Nenhum texto nem pessoa: o texto da peça fica no post.
   content_plan_week: { class: 'INTERNAL', retention: 'com o plano' },

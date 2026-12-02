@@ -377,8 +377,32 @@ describe.skipIf(!hasDb)('AI Gateway: custo, teto, limpeza de dado pessoal e func
 
     const errado = await modelo(responde(JSON.stringify({ risco: 'gigante' })));
     const outra = await rota(errado);
-    expect(await falha(gateway().structured({ ...pedido(d, outra), schema: Explicacao }))).toBe('indisponivel');
+    const invalida = await erro(gateway().structured({ ...pedido(d, outra), schema: Explicacao }));
+    // Fora do formato não é a resposta cortada: o detalhe não a marca, e o custo do que foi gerado vai junto.
+    expect(invalida).toMatchObject({ code: 'indisponivel', detalhe: { custoUsdMicros: 14_000 } });
+    expect((invalida as AiError).detalhe.cortada).toBeUndefined();
     expect((await usos(d.tenantId, outra)).map((u) => [u.outcome, u.error_code, u.cost_usd_micros])).toEqual([['erro', 'resposta_invalida', 14_000]]);
+  });
+
+  it('a resposta cortada pelo limite de saída (o motivo de parada, não o formato): resposta_cortada no uso, e o erro marcado com o custo', async () => {
+    const d = await dono();
+    const Plano = z.object({ resumo: z.string(), itens: z.array(z.object({ dia: z.string() })) });
+    // O fornecedor parou no limite de saída (`max_tokens` na Anthropic): o JSON ficou aberto no meio do item.
+    const cortado = await modelo(
+      new MockLanguageModelV4({
+        doGenerate: async () => ({
+          content: [{ type: 'text' as const, text: '{"resumo": "Quatro semanas de posts", "itens": [{"dia": "2026-12-04"}, {"dia": "2026-12-0' }],
+          finishReason: { unified: 'length' as const, raw: 'max_tokens' },
+          usage: uso(1000, 4000),
+          warnings: [],
+        }),
+      }),
+    );
+    const task = await rota(cortado);
+    const e = await erro(gateway().structured({ ...pedido(d, task), schema: Plano }));
+    // Para quem não olha o detalhe, continua o `indisponivel` de sempre; quem pode pedir menos sabe que foi o corte.
+    expect(e).toMatchObject({ code: 'indisponivel', detalhe: { cortada: true, custoUsdMicros: 84_000 } });
+    expect((await usos(d.tenantId, task)).map((u) => [u.outcome, u.error_code, u.output_tokens, u.cost_usd_micros, u.answered])).toEqual([['erro', 'resposta_cortada', 4000, 84_000, false]]);
   });
 
   it('isolamento: outra empresa não vê o uso nem o conteúdo; a aplicação não altera o uso nem define o próprio teto', async () => {
