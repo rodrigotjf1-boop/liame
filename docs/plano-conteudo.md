@@ -23,7 +23,7 @@
 > - três níveis de uso da IA na mídia ("Só os originais", "Ajustes com IA" e "Liberdade de criação"), sempre dentro dos limites L1 a L6;
 > - a decisão item a item: ver, analisar, aceitar, editar, pedir alteração, recusar e excluir.
 >
-> A seção 18 vale sobre o que as seções 2, 7, 12.3 e 14 diziam da IA na imagem e no vídeo (D-A6-82). As decisões novas são a D-PC-66 a D-PC-80. A tela nova espera o protótipo P51.
+> A seção 18 vale sobre o que as seções 2, 7, 12.3 e 14 diziam da IA na imagem e no vídeo (D-A6-82). As decisões novas são a D-PC-66 a D-PC-82. A tela nova espera o protótipo P51.
 
 ## 1. De onde partimos (código, documentos e dados lidos em 27/11/2026, `origin/main` 6b65be3b)
 
@@ -664,7 +664,7 @@ O plano funciona desde a PC5, mesmo sem as imagens analisadas. A biblioteca inte
 5. ~~Aprovar o protótipo P50 (`mockups/prototipo-campanhas-do-plano.html`) e as decisões D-PC-52 a D-PC-65~~: **feito em 30/11/2026**, todas como recomendadas.
 6. **A revisão de 02/12/2026 (seção 18):**
    - aprovar o protótipo P51 (`mockups/prototipo-plano-cria-com-ia.html`);
-   - aprovar as decisões D-PC-66 a D-PC-80, seguidas na recomendada até lá;
+   - aprovar as decisões D-PC-66 a D-PC-82, seguidas na recomendada até lá;
    - o resto está na §18.15.
 
 ## 17. Andamento
@@ -684,7 +684,7 @@ O plano funciona desde a PC5, mesmo sem as imagens analisadas. A biblioteca inte
 | PC9 · Campanhas do plano | **Parte 1 (01/12/2026; migration 0185; a função `campanha_nova` segue desligada; sem tela nova, o P42 como referência):** impulsionar a foto e o carrossel já publicados, pelo caminho do Reels da X5, parte 6 (D-A4-46). O guia "Use Posts as Instagram Ads" da Meta, relido em 30/11/2026 (v27.0, base §20.2), aceita o post do feed com uma foto, um vídeo, um carrossel ou um Reels e o Story ativo, recusa o post do Instagram TV e dá os mesmos motivos de recusa para todos (a música protegida e os elementos interativos, como os filtros), sem regra própria do carrossel. Em Fotos › Do seu Instagram, a gaveta da foto e a do carrossel ganham o bloco "Campanha nova na Meta" com "Usar como base de um anúncio", que abre a mesma gaveta da campanha nova, agora "Campanha a partir de uma foto" (ou "de um carrossel"), com as palavras de cada tipo; Aprovações diz o tipo do post. No servidor, `POST /v1/new-campaigns` aceita o Reels, a foto e o carrossel do Instagram ligado à Página (a regra é uma só, `instagramKindForCampaign`, no contrato, para o servidor e a tela); o vídeo do feed fica de fora (`tipo-de-post-nao-aceito`: a leitura não o separa do post do Instagram TV, que a Meta recusa) e o Story não está na leitura (`reels-nao-encontrado`). A campanha guarda o tipo do post (`instagram_media_kind`, 0185; `instagram_kind` na resposta, sem quebra do contrato); o estado aprovado leva o tipo; na criação, antes de tudo, a mesma pergunta `boost_eligibility_info` para todo post (o "não" encerra sem criar nada) e o criativo com `source_instagram_media_id`. A elegibilidade antes do botão não entrou: a leitura da PC1 não traz o campo (detalhes em `andamento.md`). **Partes 2 e 3** (as sugestões, a campanha do destaque e as campanhas no resumo): o protótipo **P50 aprovado pelo dono em 30/11/2026** (`mockups/prototipo-campanhas-do-plano.html`), com as decisões D-PC-52 a D-PC-65 na recomendada. **Parte 2 (01/12/2026; migration 0186; as funções `plano_conteudo` e `campanha_nova` seguem desligadas; P50):** as sugestões, por código, sem IA e sem a Meta (D-PC-52 a D-PC-58, D-PC-62, D-PC-63 e D-PC-65). A rotina das sugestões, de 3 em 3 horas por marca, sugere "Impulsionar o que foi bem" (o Reels, a foto ou o carrossel de 24 horas a 7 dias depois de publicado, ainda sem campanha e sem a recusa da Meta, entre os 20% melhores dos últimos 50 posts lidos pelos envios e salvos por mil alcançados, ou com 3 pedidos confirmados pelo link do post) e o produto do cardápio pelo ranking da PC4 (o anúncio sai de um post medido: o produto pede o post antes), com no máximo 2 abertas e 3 novas por semana no fuso da loja, na ordem do pedido, do engajamento e do cardápio; "Agora não" (o post não volta; o produto, em 28 dias) e "Desfazer"; "Usar a sugestão" abre a gaveta do P42 preenchida (o objetivo pelo plano, R$ 6 por dia por 5 dias dentro do teto por campanha e do que sobra do mês, o raio), e o pedido confere o post de novo e congela a origem e o porquê no pedido de Aprovações e na campanha. O cartão fica no Calendário de conteúdo e, sem plano aprovado, na Agenda; a linha "Sugestões de campanha · N" no cartão do plano; "De onde veio" em Aprovações. O que não coube (o "Pedir a foto" e o "Pôr no próximo ajuste" do cardápio, a Meta consultada antes do botão) fica em `andamento.md`. **Parte 3 (01/12/2026; migration 0187; as funções `plano_conteudo` e `campanha_nova` seguem desligadas, e o cupom só sai com a escrita no Regem ligada; P50):** a campanha do destaque, o cupom exclusivo e as campanhas no resumo do plano, por código, sem IA (D-PC-53, D-PC-59, D-PC-60, D-PC-61, D-PC-63 e D-PC-64). Com destaque (produto, oferta ou evento) ou o objetivo "Divulgar um produto", o calendário ganha, no começo da semana da escolha, "Campanha · escolhe o melhor post da semana": na segunda às 9h, no mesmo laço do ajuste da semana, o código escolhe entre os posts do destaque da semana anterior que a Meta deixa impulsionar (o Story fora), os "Acima da conta" na medida de 48 horas, com o desempate por pedidos e depois pela diferença; a escolhida vira a sugestão `destaque` (uma por plano; entra sempre e não conta na semana), e sem post acima a escolha passa para a semana seguinte, até a última segunda dentro do plano; até a escolha, os posts do destaque não viram "Impulsionar o que foi bem". Na campanha do destaque de oferta, o cupom só da campanha, com o mesmo desconto do cupom do Regem que a oferta cita, vai no mesmo pedido de Aprovações e no link do anúncio (o cardápio do Regem põe o cupom no carrinho); ele nasce no Regem só na execução aprovada, antes da campanha na Meta, e é desativado se a campanha não nascer; sem a ligação que cria cupom, o link rastreado, e a tela diz por quê. No cartão "O plano", "Campanhas do plano"; o cartão "As campanhas do plano" com a verba, os pedidos, a receita, o custo por pedido, o retorno, o cupom, a situação e o ritmo da semana (`GET /v1/content/plans/{id}/campaigns`); a gaveta "Como o melhor post do destaque foi escolhido". Os Termos 2.6 corrigidos (o Liame cria a campanha nova e a de teste, pausadas). O que não coube (a campanha no dia da Agenda, o alcance por campanha) fica em `andamento.md`. **A PC9 está completa** |
 | PC10 · O resumo para o Mister (Liame) | **Feita (01/12/2026; migration 0188; a função `resumo_mister` nasce desligada, além da `plano_conteudo`; D-PC-12 a D-PC-14 e D-PC-40 a D-PC-49; o contrato é o da PC11a do Regem):** os blocos A a I por código, nunca pela IA, cada um pela função da tela que mostra o número (V74): A do calendário e das peças; C dos pedidos e da receita pelo link dos posts do plano (`pedidosDosPosts`) e dos usos do cupom do plano; D do cartão "As campanhas do plano" (D-PC-64), em centavos; F de Fotos (o que entrou, as peças paradas e "A produzir"); G das datas e tendências dos próximos 14 dias; H das regras do "o que mudar" do ajuste que espera a decisão e das sugestões de campanha abertas, cada uma com o número e o link pronto da tela do Liame (D-PC-47); I dos avisos (a conta desconectada, a publicação que falhou, a aprovação vencendo, o plano acabando). **Ficam de fora até haver o número:** B (o Regem pede os seguidores ganhos e as visitas ao perfil, que o Liame não lê) e E (o realizado da meta, D-PC-15, não é calculado em nenhuma tela). O que nunca vai (§9.2) fica fora pelo formato e pela régua do texto do Regem (o nome com telefone, e-mail, @ ou endereço é trocado pelo do código). O envio: o resumo da semana na segunda às 07:00 no fuso da loja (P49), a atualização do dia (A, C e I) e os avisos na hora, abertos e fechados pela chave; uma loja ligada = um resumo (D-PC-42; a loja de referência da marca: a primeira do Regem conectada); a fila durável na própria linha, idempotente pela loja, o tipo e a referência, com a resposta do Regem conferida e gravada (`gravado`/`ignorado`; o 403 `permissao-retirada` para a loja até a credencial mudar, sem alarde; o 409 e o 422, recusa visível para a distribuição). O clique do Regem passa a pedir `marketing.resumo.enviar` (D-PC-40, opcional lá). Detalhes e o que falta da distribuição em `andamento.md` |
 | PC11 · O marketing no Mister (Regem) | A PC11a (a permissão, a rota e a tabela `marketing_resumo` do Regem, migration 541 de lá) num PR aberto do Regem; a PC11b e a PC11c esperam a PC10 |
-| Revisão · A IA cria com você (seção 18) | **Proposta em 02/12/2026**, a pedido do dono, com as decisões D-PC-66 a D-PC-80 seguidas na recomendada. O protótipo P51 espera a aprovação. As entregas PC12 a PC16 seguem num ramo só, numa PR (regra do dono de 02/12/2026). O primeiro plano real montado por partes (04/12 a 31/12, 39 itens, US$ 0,22) é a medida de partida: 16 itens viraram "Foto a produzir" e 2 Reels receberam foto (a R8 nova) |
+| Revisão · A IA cria com você (seção 18) | **Proposta em 02/12/2026**, a pedido do dono, com as decisões D-PC-66 a D-PC-82 seguidas na recomendada. O protótipo P51 espera a aprovação. As entregas PC12 a PC16 seguem num ramo só, numa PR (regra do dono de 02/12/2026). O primeiro plano real montado por partes (04/12 a 31/12, 39 itens, US$ 0,22) é a medida de partida: 16 itens viraram "Foto a produzir" e 2 Reels receberam foto (a R8 nova) |
 
 ## 18. A IA cria com você (revisão do fundamento, 02/12/2026)
 
@@ -810,6 +810,12 @@ A pergunta "Como a IA pode usar o seu material?" vai no pedido do plano e vale p
 | **Ajustes com IA** | Tudo do nível anterior, mais: luz e cor, fundo limpo, borda completada para caber no formato, tirar o que distrai (nunca do produto), legenda pela fala e os melhores trechos escolhidos pela IA | `editar_imagem` do DMS Graph (Google), recorte do fundo, whisper.cpp, Z16 | Perto de R$ 0,30 por foto editada pelo Graph, da franquia de imagem da empresa (dividida com o Regem). O resto roda na VPS |
 | **Liberdade de criação** | O Criativo faz a receita de cada peça como quiser, dentro do catálogo e dos limites L1 a L6. Por exemplo: cenário novo em volta do produto real, Reels com fotos em movimento e transições, arte de uma data, carrossel composto, narração, música (depois de conferida a D-PC-16) e imagem sem produto criada do zero (fundo, textura, ilustração) | Tudo do nível anterior, mais `criar_imagem` e a voz (`falar`) do DMS Graph, a música pela Audio API do Instagram e o Remotion com modelos livres. O vídeo criado pelo Graph (F3b) entra quando existir | A estimativa de cada plano, antes de pedir, com o teto (L5) |
 
+- **O pedido para a IA no plano** (D-PC-81, pedido do dono de 02/12/2026):
+  - é um campo opcional no pedido do plano, com até 500 letras;
+  - a pessoa diz como quer o conteúdo: o tom, o que mostrar e o que evitar. Por exemplo: "tom divertido, mostrar o telão de led e o salão cheio, sem foto de bebida alcoólica";
+  - ele orienta todos os agentes do plano (Pesquisador, Estrategista, Criativo e Social media), fica guardado no plano e aparece em "O que o plano cobre";
+  - entra no pedido de cada agente como dado, depois das regras fixas;
+  - só a parte que fere L1 ou L2 é recusada, antes de gastar, com o motivo (ex.: "faça o lanche parecer maior"); o resto do pedido segue.
 - **O Criativo sugere onde a IA ajudaria**, mesmo no nível "Só os originais". Por exemplo: "Esta foto está escura. Quer que a IA clareie? (R$ 0,30)". A pessoa responde item a item, ou escolhe "Ajustar todas" ou "Usar os originais".
 - **"Dar liberdade de criação" aparece sempre** que um nível com IA é escolhido, com o que a IA pode usar e o custo. A chave é o próprio terceiro nível (P51): ligada, vale "Liberdade de criação"; desligada, volta a "Ajustes com IA", e a IA só faz o que está na lista desse nível.
 
@@ -854,8 +860,11 @@ Pedido do dono na segunda mensagem. Cada item do calendário, e cada material ge
   - o que se muda: o dia, a hora, o formato, o objetivo, o texto, as hashtags, o link, outra mídia de Fotos, o corte do vídeo e a capa;
   - o código confere de novo (R1 a R8 e o Compliance).
 - **Pedir alteração:**
-  - a pessoa escreve "O que mudar?" em até 300 letras;
-  - só aquele item volta ao agente certo: a ideia, o formato ou o dia vão ao Estrategista; o texto, ao Social media; a imagem ou o vídeo, ao Criativo;
+  - há dois campos, cada um com até 300 letras (D-PC-82, pedido do dono de 02/12/2026):
+    - "O que mudar no texto ou na ideia", que vai ao Estrategista (a ideia, o formato ou o dia) ou ao Social media (o texto);
+    - "O que mudar na imagem ou no vídeo", que vai ao Criativo. Exemplos: "foto mais quente", "vídeo mais rápido, na batida da música", "trocar o fundo por madeira";
+  - só aquele item volta ao agente;
+  - em cada mídia da peça, nos níveis com IA, há também o "Pedido para a IA nesta mídia", com até 200 letras (o `FOTO_EDICAO_PEDIDO_MAX` do contrato do Liame, o mesmo do pedido da edição de foto), e o botão "Refazer esta mídia";
   - a versão nova chega ao lado da anterior, e a pessoa fica com uma das duas;
   - o limite é de 5 por item e 40 por plano, com o custo de cada uma mostrado antes.
 - **Usar o original:** desfaz o que a IA fez na mídia.
@@ -891,7 +900,11 @@ As licenças e as datas de cada item estão na base §20.6. Pela regra da §12.1
 | --- | --- | --- | --- | --- | --- |
 | **sharp** (já no Liame) | Recorta, comprime, ajusta cor e luz simples, compõe camadas e amplia (lanczos com nitidez) | Apache-2.0 | VPS | 0 | Só os originais |
 | **Remotion e os modelos do Liame** (Z15, já ligados) | O vídeo com fotos, os trechos, o texto e as cores da marca, a capa | Grátis para empresa de até 3 pessoas (§12.2) | A fila do `liame-render`, na VPS | 0 | Só os originais, com os modelos do Liame. Liberdade de criação, com modelos compostos pela receita |
-| **ffmpeg** (o do Remotion) | Corta, junta, põe em 9:16 e trata o som. Também faz movimento sobre a foto (`zoompan`) e transições (`xfade`) | Os dois filtros são LGPL | Linha de comando, sem ligar código (§12.2) | 0 | Só os originais |
+| **As peças do Remotion** | Ficam fora o `zoompan` e o `xfade` do ffmpeg do Remotion, que não vêm nele (base §20.7). Movimento sobre a foto, como o "Ken Burns", pelo `interpolate` do Remotion; transições pelo `@remotion/transitions`: 21 prontas, de fade, slide, wipe e flip a cross-zoom e film-burn; legenda por palavra (`@remotion/captions` e `install-whisper-cpp`); texto que cabe na caixa (`@remotion/layout-utils`); formas (`@remotion/shapes`); elementos animados em Lottie e Rive (`@remotion/lottie`, `@remotion/rive`) | A licença do Remotion, e MIT nas peças de legenda, texto e formas | VPS, dentro do `liame-render` | 0 | Só os originais, com os modelos do Liame. Liberdade de criação, nas receitas |
+| **ffmpeg** (o do Remotion) | Corta, junta, põe em 9:16, normaliza o volume (`loudnorm`) e muda a velocidade (`atempo`). Ele foi compilado com poucos filtros, ~29 (base §20.7) | GPLv2+, chamado como programa à parte, sem ligar código (§12.2) | Linha de comando | 0 | Só os originais |
+| **ffmpeg completo, à parte** (novo, PC15) | Os filtros que faltam ao do Remotion, todos LGPL: corte de cena (`scdet`), tirar o tremor (`deshake`), limpar o ruído da imagem (`nlmeans`) e do som (`afftdn`) e a cor da marca por LUT (`lut3d`) | Compilação LGPL. `hqdn3d` e `vidstab` ficam fora, porque são GPL | Linha de comando, na VPS | 0. Antes, medir o tempo na VPS | Ajustes com IA |
+| **Mediabunny** | Lê os dados do vídeo e corta trechos sem recodificar. O Remotion está trocando o `media-parser` por ele | MPL-2.0 (aceita código fechado) | Node (`@mediabunny/server`); a codificação em Node fica [confirmar] | 0 | Só os originais |
+| **web-audio-beat-detector** | A batida da música, para cortar no ritmo | MIT | Node pelo `node-web-audio-api` [confirmar] | 0 | Liberdade de criação |
 | **Os melhores momentos** (Z16, já ligados) | Escolhe os trechos do vídeo longo | Código do Liame e a IA da Anthropic | VPS e IA | O da tarefa `social_cortes` | Ajustes com IA |
 | **BiRefNet lite em ONNX** | Recorta o fundo do produto | MIT (código e pesos) | VPS, pelo `onnxruntime-node` (MIT) | 0 | Ajustes com IA |
 | **whisper.cpp** | A legenda pela fala | MIT (os pesos do Whisper também) | VPS | 0 | Ajustes com IA |
@@ -901,6 +914,13 @@ As licenças e as datas de cada item estão na base §20.6. Pela regra da §12.1
 | **Audio API do Instagram** | A música do Reels (`audio_configuration{audio_id}`), desde 01/06/2026, só pelo login do Facebook | "Authorized for third party use"; o uso comercial e as regiões ficam [confirmar] (D-PC-16) | Meta | 0 | Liberdade de criação |
 | **Satori e resvg** | A arte de texto e o carrossel composto por código, se o Remotion não bastar | MPL-2.0; Apache-2.0 ou MIT | VPS | 0 | Liberdade de criação (medir antes) |
 | **`criar_video` e `editar_video` do DMS Graph** (F3b, ainda não existem) | O vídeo criado | Serviço da DMS | DMS Graph | Quando existirem | Liberdade de criação |
+| **Uma biblioteca de trilhas da DMS** | A música dos vídeos que não saem como Reels: o Story, a Página e o vídeo para baixar. As faixas são escolhidas e baixadas à mão pela distribuição, com a licença de cada uma guardada. Exemplo: a Pixabay Music é grátis e sem atribuição, mas não tem API e proíbe baixar em massa | A de cada faixa (base §20.7) | Armazém do Liame | 0 | Liberdade de criação |
+
+**Para avaliar, medindo na VPS antes** (base §20.7):
+- **ACE-Step 1.5:** gera música, com código e pesos MIT. Aceita CPU, mas não há medida publicada.
+- **Stable Audio Open Small:** gera até 11 s de som em menos de 8 s numa CPU Arm de celular. A licença da Stability só vale abaixo de US$ 1 milhão de receita e pede registro.
+- **MediaPipe:** rosto e objeto, para o enquadramento 9:16 dos vídeos. Apache-2.0; em Node e a licença dos pesos ficam [confirmar]. Até lá, a máscara do BiRefNet acha o produto para centralizar o recorte.
+- **HyperFrames** (Apache-2.0, HTML para MP4) e **Revideo** (MIT): só se a licença do Remotion pesar. Com 4 pessoas ou mais na DMS, ela passa a US$ 0,01 por vídeo, com mínimo de US$ 100 por mês.
 
 **O que fica de fora, e por quê:**
 
@@ -914,6 +934,13 @@ As licenças e as datas de cada item estão na base §20.6. Pela regra da §12.1
 | **Kokoro e Piper** (voz aberta) | Os dois dependem do espeak-ng, que é GPL-3.0, e o Piper novo também é GPL-3.0. O efeito disso num SaaS fica [confirmar com o advogado]. Até lá, a voz vai pelo Graph |
 | **Real-ESRGAN** | É BSD-3, mas inventa detalhe no produto (L1, D-PC-80) |
 | **MoviePy e auto-editor** | São Python. O Remotion e o ffmpeg já cobrem isso em Node (§12.1) |
+| **Geradores de vídeo com peso aberto** (Wan 2.2, LTX-2, CogVideoX, Mochi 1, HunyuanVideo) | Só rodam em placa de vídeo. O Wan 2.2, por exemplo, publica cerca de 9 min para 5 s em 720p, com 24 GB ou mais de memória de vídeo. Nenhum publica tempo em CPU. O LTX-2 e o CogVideoX 5B têm teto de receita ou de uso, e o HunyuanVideo exclui territórios. O vídeo criado vai pelo Graph (F3b) |
+| **etro, aubio, essentia.js** | GPL-3.0 ou AGPL-3.0, que entram no código |
+| **MusicGen** | Os pesos são CC BY-NC (não comercial) |
+| **GSAP** | Uso grátis, mas não é código aberto, e a licença proíbe ferramentas de animação sem código que concorram com o Webflow. As receitas do Liame podem cair nisso |
+| **Motion Canvas, editly, FFCreator, smartcrop** | Parados há mais de 18 meses (§12.1) |
+| **AutoFlip, fluent-ffmpeg** | Sem suporte ou arquivados |
+| **`hqdn3d` e `vidstab`** | GPL no ffmpeg. O `deshake` e o `nlmeans` fazem o mesmo papel em LGPL |
 
 **Como a receita funciona (L6):**
 - O Criativo devolve uma lista de passos. Cada passo traz uma ferramenta do catálogo, a mídia de entrada (de Fotos ou de um passo anterior) e os parâmetros, que o contrato limita.
@@ -947,7 +974,7 @@ Plano de 28 dias com 40 peças. O que tem número foi medido na nuvem em 02/12/2
 
 ### 18.10 Decisões
 
-D-PC-66 a D-PC-80, propostas em 02/12/2026 e seguidas na recomendada (regra do dono de 06/11/2026). A recomendada vem primeiro.
+D-PC-66 a D-PC-82, propostas em 02/12/2026 e seguidas na recomendada (regra do dono de 06/11/2026). A recomendada vem primeiro.
 
 | Decisão | Pergunta | Recomendada (primeiro) e as alternativas |
 | --- | --- | --- |
@@ -966,6 +993,8 @@ D-PC-66 a D-PC-80, propostas em 02/12/2026 e seguidas na recomendada (regra do d
 | **D-PC-78** | Quem pode usar | **As permissões de hoje** (criar post e aprovar post) e a função nova `criacao_ia`, desligada, que a distribuição liga por empresa. A liberdade de criação também pede a função ligada. Alternativa: uma permissão nova só para a IA no material |
 | **D-PC-79** | O teto de custo do plano | **A estimativa antes de pedir. O plano para em 120% dela e pergunta antes de continuar**, além do `ai_budget` e da franquia do Graph. Alternativa: só o `ai_budget` |
 | **D-PC-80** | O produto "melhorado" | **A IA nunca amplia nem refaz o produto** (o Real-ESRGAN segue fora, §12.3: inventa detalhe). A foto pequena se amplia com o sharp, e a que não serve vira pedido de material. Alternativa: ampliar por IA, com a marca |
+| **D-PC-81** | O pedido para a IA no plano (pedido do dono de 02/12/2026) | **Um campo opcional de até 500 letras no pedido do plano.** Vale para todos os agentes, fica guardado no plano e aparece em "O que o plano cobre". Entra como dado, depois das regras fixas; só a parte que fere L1 ou L2 é recusada, com o motivo. Alternativas: só botões prontos (tom, o que mostrar); sem campo |
+| **D-PC-82** | O pedido por item e por mídia (pedido do dono de 02/12/2026) | **Dois campos no "Pedir alteração"**, cada um com até 300 letras: um para o texto ou a ideia e outro para a imagem ou o vídeo. **Um campo por mídia**, de até 200 letras, com "Refazer esta mídia". Sempre depois das regras fixas, como dado. Alternativas: um campo único sem separar texto e mídia; só botões prontos ("mais curto", "outra foto") |
 
 ### 18.11 O que muda nas outras seções
 
@@ -1028,6 +1057,19 @@ O **P51 · O plano que cria com você** (`mockups/prototipo-plano-cria-com-ia.ht
 - 37 estados e 8 fluxos clicáveis.
 - Conferida em 1440 e 375 px, no tema claro e no escuro: 180 medições, sem rolagem lateral, sem erro no console e sem campo sem rótulo.
 - As 12 diferenças entre este texto e a tela estão no painel "Notas" do protótipo. As que mudam o plano já estão nesta seção: o prazo do material, a chave da liberdade como terceiro nível e "Recusar e tirar do plano".
+
+**Versão 2, de 02/12/2026: os pedidos para a IA** (D-PC-81 e D-PC-82, pedido do dono no mesmo dia).
+- **O que entrou:**
+  - o "Pedido para a IA (opcional)" no pedido do plano;
+  - os dois campos do "Pedir alteração";
+  - o "Pedido para a IA nesta mídia", com "Refazer esta mídia";
+  - no Pro, a receita começa pelos pedidos da pessoa, marcados como "texto da pessoa (dado)".
+- **A conferência:** 51 estados e fluxos, em 1440 e 375 px, no tema claro e no escuro. Foram 204 medições, todas sem problema.
+- **As escolhas da tela** (painel "Notas"):
+  - o pedido do plano é conferido em partes, cortadas na pontuação, e só a parte que fere L1 ou L2 é recusada;
+  - na alteração, se um campo fere L1 ou L2, o pedido inteiro volta, apontando o campo, sem gastar;
+  - o campo do plano aparece mesmo com a `criacao_ia` desligada, porque o Estrategista e o Social media também são IA;
+  - cada "Refazer esta mídia" conta nos 5 pedidos do item e nos 40 do plano.
 
 ### 18.15 O que depende do dono
 

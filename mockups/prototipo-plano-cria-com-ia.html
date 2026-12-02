@@ -5,7 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Plano que cria P51</title>
 <!--
-@prototipo Liame · Conteúdo · P51 · O plano que cria com você (PC12 a PC16 do plano de conteúdo, §18) · versão 1 de 02/12/2026, PARA APROVAÇÃO DO DONO, com as decisões D-PC-66 a D-PC-80 seguidas na recomendada (regra do dono de 06/11/2026)
+@prototipo Liame · Conteúdo · P51 · O plano que cria com você (PC12 a PC16 do plano de conteúdo, §18) · versão 2 de 02/12/2026, PARA APROVAÇÃO DO DONO, com as decisões D-PC-66 a D-PC-82 seguidas na recomendada (regra do dono de 06/11/2026)
+versão 2 (pedido do dono, 02/12/2026: "a IA cria junto com você, ter opção de adicionar prompt para ajuda na produção. E nas
+      alterações pontuais também espaço de prompt para melhoria e ajustes"): o "Pedido para a IA (opcional)" no pedido do
+      plano (500 letras, recusa só da parte que fere L1 ou L2, mostrado em "O que o plano cobre"); "Pedir alteração" com
+      dois campos de 300 letras (o texto ou a ideia, ao Social media ou ao Estrategista; a imagem ou o vídeo, ao Criativo);
+      o "Pedido para a IA nesta mídia" (200 letras) com "Refazer esta mídia" na gaveta, só nos níveis com IA; no Pro, o
+      texto da pessoa como passo de entrada da receita ("texto da pessoa (dado)"); as decisões D-PC-81 e D-PC-82.
 pedido: a §18 do plano de conteúdo (docs/plano-conteudo.md), "A IA cria com você", de 02/12/2026: o plano aceita até 3
       objetivos com a parte de cada um; pergunta como a IA pode usar o material (Só os originais · Ajustes com IA ·
       Liberdade de criação); confere o material antes do calendário e pede o que falta; chega completo, com cada peça
@@ -1138,6 +1144,13 @@ textarea.input { min-height: 88px; padding: var(--sp-2) var(--sp-3); resize: ver
 .p50-alts li.rec { color: var(--text); }
 .p50-alts li.rec b { font-weight: 600; }
 
+/* versão 2: o pedido para a IA no item (dois campos) e na mídia */
+.p51-al-campo { display: grid; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); min-width: 0; }
+.p51-al-campo .opcoes { gap: 4px; }
+.p51-mp { display: grid; gap: var(--sp-2); min-width: 0; margin-top: var(--sp-2); padding: var(--sp-3); border: 1px dashed color-mix(in srgb, var(--ai) 45%, var(--border)); border-radius: var(--radius); background: var(--surface); }
+.p51-cobre-todo { grid-column: 1 / -1; }
+.p51-citacao { margin: 0; padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--ai-fill); border-radius: 0 var(--radius) var(--radius) 0; background: var(--surface-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
+
 /* as notas (nota do protótipo) */
 .p51-notas h2 { font-size: var(--text-md); }
 .p51-notas { display: grid; gap: var(--sp-4); }
@@ -1260,7 +1273,7 @@ textarea.input { min-height: 88px; padding: var(--sp-2) var(--sp-3); resize: ver
 <p class="sr-only" id="anuncio" role="status" aria-live="polite"></p>
 
 <div class="revisao" role="region" aria-label="Controles do protótipo">
-  <p class="revisao-marca"><b>Protótipo para aprovação · O plano que cria com você · P51</b><span>Na Agenda › Calendário de conteúdo · números do raio-x, da biblioteca e custos medidos reais; plano, textos, decisões e estimativas de exemplo · código 000000 = não confere</span></p>
+  <p class="revisao-marca"><b>Protótipo para aprovação · O plano que cria com você · P51 · versão 2</b><span>Na Agenda › Calendário de conteúdo · números do raio-x, da biblioteca e custos medidos reais; plano, textos, decisões e estimativas de exemplo · código 000000 = não confere</span></p>
   <label>Estado <select id="rev-p51"></select></label>
   <button class="btn btn--sm btn--ghost" type="button" id="rev-tema" aria-pressed="false">Tema escuro</button>
 </div>
@@ -1872,7 +1885,9 @@ const POOL = {
 const CATALOGO = [
   { nivel: 'originais', ic: 'i-scissors', t: 'Recortar, comprimir, ajustar a luz simples e pôr a marca', d: 'sharp, no servidor do Liame · sem custo' },
   { nivel: 'originais', ic: 'i-video', t: 'O vídeo com fotos, os trechos, o texto e as cores da marca, a capa', d: 'Remotion e os modelos do Liame (Z15), na fila de vídeo do servidor · sem custo' },
-  { nivel: 'originais', ic: 'i-layers', t: 'Cortar, juntar, pôr em 9:16, tratar o som, movimento sobre a foto e transições', d: 'ffmpeg (zoompan e xfade), no servidor do Liame · sem custo' },
+  { nivel: 'originais', ic: 'i-layers', t: 'Movimento sobre a foto, 21 transições, a legenda palavra por palavra e o texto que cabe na caixa', d: 'as peças do Remotion (transitions, captions, layout-utils), no servidor do Liame · sem custo' },
+  { nivel: 'originais', ic: 'i-layers', t: 'Cortar, juntar, pôr em 9:16, igualar o volume e mudar a velocidade', d: 'o ffmpeg do Remotion, no servidor do Liame · sem custo' },
+  { nivel: 'ajustes', ic: 'i-wand', t: 'Achar o corte de cena, tirar o tremor, limpar o ruído e pôr a cor da marca', d: 'um ffmpeg completo à parte, com os filtros LGPL, no servidor do Liame · sem custo; medir o tempo antes' },
   { nivel: 'ajustes', ic: 'i-sparkles', t: 'Escolher os melhores trechos do vídeo longo', d: 'os melhores momentos (Z16), com a IA da Anthropic · o custo da tarefa de cortes' },
   { nivel: 'ajustes', ic: 'i-scissors', t: 'Recortar o fundo do produto', d: 'BiRefNet lite, no servidor do Liame · sem custo' },
   { nivel: 'ajustes', ic: 'i-message', t: 'A legenda pela fala', d: 'whisper.cpp, no servidor do Liame · sem custo' },
@@ -1880,6 +1895,7 @@ const CATALOGO = [
   { nivel: 'liberdade', ic: 'i-sparkles', t: 'Imagem sem produto: fundo, textura, arte de uma data', d: 'criar_imagem do DMS Graph · da franquia; o preço [a conferir]' },
   { nivel: 'liberdade', ic: 'i-mic', t: 'A narração', d: 'falar do DMS Graph · o custo [a conferir]' },
   { nivel: 'liberdade', ic: 'i-music', t: 'A música do Reels', d: 'Audio API do Instagram, desde 01/06/2026 · o uso comercial e as regiões [a conferir] (D-PC-16)' },
+  { nivel: 'liberdade', ic: 'i-music', t: 'A música do Story e da Página, cortada na batida', d: 'a biblioteca de trilhas da DMS, com a licença de cada faixa, e o web-audio-beat-detector · sem custo' },
   { nivel: 'liberdade', ic: 'i-video', t: 'Modelos de vídeo compostos pela receita, a arte de texto e o carrossel composto', d: 'Remotion; Satori e resvg só se o Remotion não bastar (medir antes) · sem custo' },
   { nivel: 'liberdade', ic: 'i-clock', t: 'O vídeo criado', d: 'criar_video e editar_video do DMS Graph: entram quando existirem' },
 ];
@@ -1909,6 +1925,8 @@ const DECISOES = [
   { id: 'D-PC-78', t: 'Quem pode usar', alts: ['As permissões de hoje (criar post e aprovar post) e a função nova criacao_ia, desligada, que a distribuição liga por empresa. A liberdade de criação também pede a função ligada.', 'Uma permissão nova só para a IA no material.'] },
   { id: 'D-PC-79', t: 'O teto de custo do plano', alts: ['A estimativa antes de pedir. O plano para em 120% dela e pergunta antes de continuar, além do ai_budget e da franquia do Graph.', 'Só o ai_budget.'] },
   { id: 'D-PC-80', t: 'O produto "melhorado"', alts: ['A IA nunca amplia nem refaz o produto (o Real-ESRGAN segue fora, §12.3: inventa detalhe). A foto pequena se amplia com o sharp, e a que não serve vira pedido de material.', 'Ampliar por IA, com a marca.'] },
+  { id: 'D-PC-81', t: 'O pedido do plano para a IA', novo: true, alts: ['Um campo "Pedido para a IA", opcional, de até 500 letras, que vale para todos os agentes do plano, fica guardado no plano e aparece em "O que o plano cobre". O código confere antes de gastar e recusa só a parte que fere L1 ou L2; o resto segue.', 'Só botões prontos (o tom, o que mostrar, o que evitar), sem texto livre.', 'Um campo único, sem separar o que vale para o texto e o que vale para a mídia.'], porque: 'O dono pediu espaço para orientar a produção com as próprias palavras (02/12/2026). O texto entra como dado, depois das regras fixas, com o mesmo cuidado do pedido de alteração (D-PC-75); recusar só a parte que fere L1 ou L2 não joga fora o resto do pedido.' },
+  { id: 'D-PC-82', t: 'O pedido por item e por mídia', novo: true, alts: ['Na alteração, dois campos de até 300 letras: "O que mudar no texto ou na ideia" (vai ao Social media ou ao Estrategista) e "O que mudar na imagem ou no vídeo" (vai ao Criativo). Em cada mídia da peça, nos níveis com IA, o "Pedido para a IA nesta mídia", de até 200 letras (o limite do pedido do editar_imagem do DMS Graph), com "Refazer esta mídia". Sempre depois das regras fixas, como dado; o que fere L1 ou L2 é recusado antes de gastar; conta no limite de 5 por item e 40 por plano (revisa o campo único da D-PC-75).', 'Só botões prontos ("mais curto", "foto mais quente", "outra foto").', 'Um campo único, sem separar o texto da mídia (a versão 1 do P51).'], porque: 'O dono pediu espaço de pedido também nas alterações pontuais. Separar o texto da mídia leva cada pedido ao agente certo sem a IA adivinhar, e as 200 letras da mídia são o que o DMS Graph aceita.' },
 ];
 const APROVADAS = [
   ['D-PC-15', 'O código propõe a meta pela média das 4 últimas semanas da conta, e a pessoa ajusta. Agora, uma meta por objetivo.'],
@@ -1957,6 +1975,13 @@ const NOTAS = [
     'O plano mora em Agenda › Calendário de conteúdo; Aprovações recebe só o aviso de que há itens para decidir.',
     'O que mudou depois de agendado perde a aprovação e volta para "Aprovar e agendar" (§18.7).',
   ] },
+  { t: 'Versão 2: o pedido para a IA (escolhas do protótipo, para o dono confirmar)', l: [
+    'O "Pedido para a IA" do plano fica logo depois da pergunta do nível da IA e aparece também com a função criacao_ia desligada: o Estrategista e o Social media também são IA.',
+    'A recusa do pedido do plano é por partes: o código corta o texto nas vírgulas, nos pontos e nos ponto e vírgula e recusa só a parte que fere L1 ou L2. O primeiro "Pedir o plano" mostra o aviso e vira "Pedir o plano sem essa parte"; mudar o texto confere de novo.',
+    'Na alteração, o primeiro campo escolhe entre o Social media (o texto) e o Estrategista (a ideia, o formato ou o dia) por dois botões de opção; os dois campos juntos contam como 1 pedido. Se um campo fere L1 ou L2, o pedido inteiro volta, apontando o campo, e nada é gasto.',
+    'O "Pedido para a IA nesta mídia" aparece em toda mídia de um item cujo nível usa IA: no ajustado e no criado e, num plano com IA, também na mídia da marca e na montada. Não aparece com "Só o original" nem sem material. No carrossel, escolhe-se a foto. Cada "Refazer esta mídia" conta nos 5 pedidos do item e nos 40 do plano.',
+    'Os textos de exemplo dos pedidos ("tom divertido e próximo…", "foto mais quente…") são de exemplo. O limite de 200 letras do pedido do editar_imagem é o FOTO_EDICAO_PEDIDO_MAX do contrato do Liame, o mesmo do pedido da edição de foto (conferido em 02/12/2026).',
+  ] },
 ];
 
 /* ---------- o estado ---------- */
@@ -1975,6 +2000,9 @@ function p51Base() {
     it: {}, trocas: 0, filtroDec: 'todos', filtroOrig: 'todas',
     agendou: 0, parado: null, aceitosAgora: [],
     aprov: { codigo: '', erro: '' }, gasto: { usd: 0.81 },
+    // o pedido para a IA do plano (D-PC-81), guardado no plano; de exemplo
+    pedidoIA: 'Tom divertido e próximo, mostrar o salão cheio e a chapa ligada, sem foto de bebida alcoólica', pedidoIARecusado: [],
+    mp: {},
     g: null, ed: null, al: null, tr: null, recusando: null, aberto: null, timer: 0, timerAlt: 0,
   };
 }
@@ -2024,13 +2052,24 @@ function contar(s) {
   return c;
 }
 const totalAlteracoes = (s) => Object.values(s.it).reduce((a, x) => a + (x.alt ? x.alt.n : 0), 0);
+/* o pedido de alteração (D-PC-82): o campo do texto ou da ideia vai ao Social media ou ao Estrategista; o da mídia, ao Criativo */
+const agentesAlt = (alt) => [alt.paraTxt && alt.txt ? AGENTE[alt.paraTxt].nome : '', alt.midia ? AGENTE.criativo.nome : ''].filter(Boolean);
+const quemRefaz = (alt) => { const a = agentesAlt(alt); return `${a.map((n) => `o ${n}`).join(' e ')} ${a.length > 1 ? 'estão' : 'está'}`; };
+const pedidoAltTxt = (alt) => [alt.txt ? `no texto ou na ideia, "${alt.txt}"` : '', alt.midia ? `na mídia, "${alt.midia}"` : ''].filter(Boolean).join('; ');
+/* o texto da pessoa (o pedido do plano) se confere em partes: só a parte que fere L1 ou L2 é recusada (D-PC-81) */
+function partesRecusadas(texto) {
+  const partes = String(texto || '').split(/[.;\n]+|,\s+/).map((p) => p.trim()).filter(Boolean);
+  const recusadas = []; const seguem = [];
+  partes.forEach((p) => { const bar = PROIBIDO.find((x) => x.re.test(p)); if (bar) recusadas.push({ parte: p, msg: bar.msg, regra: bar.regra }); else seguem.push(p); });
+  return { recusadas, segue: seguem.join(', ') };
+}
 function situacao(it, s) {
   if (s.parado === it.id) return { tom: 'falha', ic: 'i-alert-circle', rot: `Parado na conferência: o ${it.produto} está pausado no Regem` };
   if (it.agendado) {
     if (`${it.dia}T${it.hora}` < `${s.hoje}T${s.hora}`) return { tom: 'ok', ic: 'i-check', rot: 'Saiu' };
     return { tom: 'ok', ic: 'i-clock', rot: `Agendado · sai ${it.dia === s.hoje ? 'hoje' : diaCurto(it.dia)} às ${it.hora}` };
   }
-  if (it.alt && it.alt.estado === 'refazendo') return { tom: 'info', gira: true, rot: `Alteração pedida · o ${AGENTE[it.alt.para].nome} está refazendo` };
+  if (it.alt && it.alt.estado === 'refazendo') return { tom: 'info', gira: true, rot: `Alteração pedida · ${quemRefaz(it.alt)} refazendo` };
   if (it.alt && it.alt.estado === 'nova') return { tom: 'espera', ic: 'i-swap', rot: 'Alteração pedida · a versão nova chegou: compare' };
   if (it.dec === 'recusado') return { tom: 'falha', ic: 'i-x', rot: `Recusado${it.motivo ? ` · ${it.motivo}` : ''}` };
   if (it.origem === 'falta') return { tom: 'espera', ic: 'i-camera', rot: `Esperando material até ${prazoDe(it)}` };
@@ -2328,6 +2367,7 @@ function cardCobre(s) {
   const o = contaOr(l);
   return `<section class="card p47-card" aria-labelledby="p51-cobre-t" id="p51-cobre"><div class="p47-card-cab"><div><h2 id="p51-cobre-t" tabindex="-1">${ic('i-target')}O que o plano cobre</h2><p class="card-sub">Os ${total} itens que vão sair (sem os recusados), contados pelo código.</p></div></div>
     <div class="p51-cobre">
+      <section class="p51-cobre-todo" aria-labelledby="p51-cb-pia"><h3 id="p51-cb-pia">${ic('i-message', 'ic ic-sm')}O seu pedido para a IA</h3>${s.pedidoIA ? `<p class="p51-citacao">"${esc(s.pedidoIA)}"</p><p class="p51-item-obj"><span>Vale para todos os agentes deste plano, depois das regras do Liame: o produto não muda, e ninguém é inventado.</span></p>` : '<p class="p51-item-obj"><span>Sem pedido para a IA: os agentes seguiram o raio-x, os objetivos e o destaque.</span></p>'}${s.pedidoIARecusado.length ? `<p class="p47-item-aviso">${ic('i-alert')}<span>Não foi aos agentes, recusado antes de gastar: ${esc(s.pedidoIARecusado.map((p) => `"${p.parte}" (${p.regra === 'L1' ? 'L1: o produto não muda' : 'L2: ninguém é inventado'})`).join('; '))}.</span></p>` : ''}</section>
       <section aria-labelledby="p51-cb-obj"><h3 id="p51-cb-obj">${ic('i-target', 'ic ic-sm')}A parte de cada objetivo</h3><ul class="p51-linhas">${objs}</ul></section>
       <section aria-labelledby="p51-cb-or"><h3 id="p51-cb-or">${ic('i-layers', 'ic ic-sm')}A origem do material</h3>${barraHtml(o, total, partesTxt(o))}<p class="p51-item-obj"><span>${partesTxt(o)}</span></p>${chaveOrigemHtml()}</section>
       <section aria-labelledby="p51-cb-fmt"><h3 id="p51-cb-fmt">${ic('i-grid', 'ic ic-sm')}Os formatos</h3><ul class="p51-linhas">${fmts}</ul></section>
@@ -2378,9 +2418,9 @@ function cabPlano(s) {
     <div class="p47-acoes">${vistas}${pronto ? `<button class="btn" type="button" data-p51-ir="#p51-cobre-t">${ic('i-target')}O que o plano cobre</button>` : ''}${aceitar}</div></div>`;
 }
 function decisoesHtml() {
-  const lista = DECISOES.map((d) => `<li class="p47-dec"><p class="p47-dec-cab"><code>${d.id}</code><b>${esc(d.t)}</b><span class="st st--info p51-dec-st">Seguida: a recomendada</span></p><ol class="p50-alts">${d.alts.map((a, i) => `<li${i === 0 ? ' class="rec"' : ''}>${i === 0 ? '<b>Recomendada:</b> ' : ''}${comAC(a)}</li>`).join('')}</ol>${d.porque ? `<p>Por quê: ${comAC(d.porque)}</p>` : ''}</li>`).join('');
+  const lista = DECISOES.map((d) => `<li class="p47-dec"><p class="p47-dec-cab"><code>${d.id}</code><b>${esc(d.t)}</b><span class="st st--info p51-dec-st">${d.novo ? 'Nova na versão 2 · seguida: a recomendada' : 'Seguida: a recomendada'}</span></p><ol class="p50-alts">${d.alts.map((a, i) => `<li${i === 0 ? ' class="rec"' : ''}>${i === 0 ? '<b>Recomendada:</b> ' : ''}${comAC(a)}</li>`).join('')}</ol>${d.porque ? `<p>Por quê: ${comAC(d.porque)}</p>` : ''}</li>`).join('');
   const aprovadas = APROVADAS.map(([id, t]) => `<li><code>${id}</code><span>${comAC(t)}</span></li>`).join('');
-  return `<section class="card p47-proto p47-decisoes" aria-labelledby="p51-dec-t"><h2 id="p51-dec-t">Decisões deste protótipo (D-PC-66 a D-PC-80)</h2><p class="lite-frase">Propostas em 02/12/2026 e seguidas na recomendada (regra do dono de 06/11/2026), como na §18.10 do plano de conteúdo. A recomendada vem primeiro; as alternativas ficam para o registro.</p><ul class="p47-dec-lista">${lista}</ul></section>
+  return `<section class="card p47-proto p47-decisoes" aria-labelledby="p51-dec-t"><h2 id="p51-dec-t">Decisões deste protótipo (D-PC-66 a D-PC-82)</h2><p class="lite-frase">D-PC-66 a D-PC-80: propostas em 02/12/2026 e seguidas na recomendada (regra do dono de 06/11/2026), como na §18.10 do plano de conteúdo. D-PC-81 e D-PC-82: novas na versão 2 do P51, pelo pedido do dono de 02/12/2026 (o pedido para a IA no plano, no item e na mídia). A recomendada vem primeiro; as alternativas ficam para o registro.</p><ul class="p47-dec-lista">${lista}</ul></section>
   <section class="card p47-proto p47-decisoes" aria-labelledby="p51-dec-ap-t"><h2 id="p51-dec-ap-t">Já aprovadas que valem para esta tela</h2><p class="lite-frase">Do plano de conteúdo (seção 10), aprovadas em 28 e 30/11/2026.</p><ul class="p47-aprovadas">${aprovadas}</ul></section>`;
 }
 function notasHtml() {
@@ -2479,7 +2519,26 @@ function nivelDoItemHtml(it, s) {
 }
 function receitaHtml(it) {
   const r = it.receita && !it.usouOriginal && !it.mudou && !it.chegou ? it.receita : RECEITA_MARCA;
-  return `<section class="p51-g-sec"><h3>A receita do Criativo</h3><ol class="p51-receita">${r.map((t) => `<li><code>${esc(t.split(':')[0])}</code>${esc(t.slice(t.split(':')[0].length))}</li>`).join('')}</ol><p class="campo-dica">O código conferiu cada passo antes de rodar: a ferramenta está no catálogo, os parâmetros estão dentro dos limites, a mídia é da marca e o custo cabe (L6). O resultado ficou em Fotos, ligado ao original e à receita.</p></section>`;
+  // os passos de entrada: o texto da pessoa vai depois das regras fixas, como dado (D-PC-81, D-PC-82)
+  const dado = '<span class="st st--espera">texto da pessoa (dado)</span>';
+  const entradas = [];
+  if (p51.pedidoIA) entradas.push(['o pedido do plano', p51.pedidoIA]);
+  if (it.alt && it.alt.txt) entradas.push(['o pedido de alteração no texto ou na ideia', it.alt.txt]);
+  if (it.alt && it.alt.midia) entradas.push([it.alt.daMidia ? 'o pedido nesta mídia' : 'o pedido de alteração na mídia', it.alt.midia]);
+  const ent = entradas.map(([o, t]) => `<li><code>entrada</code> · ${o} ${dado}: "${esc(t)}"</li>`).join('');
+  return `<section class="p51-g-sec"><h3>A receita do Criativo</h3><ol class="p51-receita">${ent}${r.map((t) => `<li><code>${esc(t.split(':')[0])}</code>${esc(t.slice(t.split(':')[0].length))}</li>`).join('')}</ol><p class="campo-dica">O texto da pessoa entra depois das regras fixas, como dado: orienta a receita, nunca muda as regras. O código conferiu cada passo antes de rodar: a ferramenta está no catálogo, os parâmetros estão dentro dos limites, a mídia é da marca e o custo cabe (L6). O resultado ficou em Fotos, ligado ao original e à receita.</p></section>`;
+}
+/* "Pedido para a IA nesta mídia" (D-PC-82): só nos níveis com IA; até 200 letras, o limite do pedido do editar_imagem */
+function midiaPromptHtml(it, s) {
+  if (!s.funcao || !s.podeDecidir || it.origem === 'falta' || it.dec === 'recusado' || temAlt(it) || it.usouOriginal) return '';
+  if (!(comIA(it) || s.nivel !== 'originais')) return '';
+  const mp = s.mp[it.id] || { texto: '', foto: 1, erro: '' };
+  const n = mp.texto.length;
+  const foto = it.fmt === 'carrossel' && it.n ? `<div class="campo"><label for="p51-mp-foto">Em qual foto</label><select class="input" id="p51-mp-foto">${[...Array(it.n)].map((_, i) => `<option value="${i + 1}"${mp.foto === i + 1 ? ' selected' : ''}>Foto ${i + 1} de ${it.n}</option>`).join('')}</select></div>` : '';
+  return `<div class="p51-mp">${foto}<div class="campo"><label for="p51-mp-txt">Pedido para a IA nesta mídia</label><input class="input" id="p51-mp-txt" maxlength="200" autocomplete="off" value="${esc(mp.texto)}" placeholder="Ex.: foto mais quente, fundo de madeira" aria-describedby="p51-mp-n p51-mp-dica${mp.erro ? ' p51-mp-erro' : ''}"${mp.erro ? ' aria-invalid="true"' : ''}><span class="p51-contador${n >= 180 ? ' p51-contador--perto' : ''}" id="p51-mp-n">${n} de 200 letras</span></div>
+    ${mp.erro ? `<p class="campo-erro" id="p51-mp-erro" role="alert">${esc(mp.erro)}</p>` : ''}
+    <p class="campo-dica" id="p51-mp-dica">Vai ao Criativo, depois das regras fixas: refaz só esta mídia, e a versão nova chega ao lado desta. Conta nos 5 pedidos do item. Custo: cerca de R$ 0,30 da franquia por foto refeita no DMS Graph e US$ 0,01 da receita (estimativa).<span class="so-pro"> Até 200 letras, o limite do pedido do <code>editar_imagem</code> do DMS Graph.</span></p>
+    <div class="p47-acoes"><button class="btn btn--sm" type="button" data-p51-refazer-midia="${it.id}">${ic('i-refresh', 'ic ic-sm')}Refazer esta mídia</button></div></div>`;
 }
 function regrasDoItemHtml(it) {
   const r = ['R1 · hora entre 8h e 22h', 'R2 · teto do dia e espaço entre posts', 'R4 · mídia sem repetir em 21 dias', 'R5 · mídia que serve', 'R8 · mídia do formato'];
@@ -2501,9 +2560,10 @@ function paradoHtml(it, s) {
 function versoesHtml(it, s) {
   const nova = { ...it, ...(it.alt.nova || {}) };
   const pode = s.podeDecidir;
-  const texto = it.alt.para === 'social';
-  const col = (x, rot, v, cls) => `<div class="p51-versao${cls}"><h4>${rot}</h4>${texto ? `${pecaHtml(x, { compacto: true })}<p>${esc(x.legenda || x.cta || '')}</p>` : `${previaHtml(x)}<p>${esc(x.ideia)}</p>`}${pode ? `<button class="btn${v === 'nova' ? ' btn--primary' : ''}" type="button" data-p51-ficar="${it.id}" data-v="${v}">Ficar com esta</button>` : ''}</div>`;
-  return `<section class="p51-g-sec" aria-labelledby="p51-ver-t"><h3 id="p51-ver-t">A versão nova ao lado da anterior</h3><p class="campo-dica">O seu pedido ao ${AGENTE[it.alt.para].nome}: "${esc(it.alt.texto)}". Fique com uma das duas; a outra continua guardada.</p>
+  const midia = !!it.alt.midia;
+  const linha = (x) => (it.alt.paraTxt === 'estrategista' ? x.ideia : (x.legenda || x.cta || x.ideia));
+  const col = (x, rot, v, cls) => `<div class="p51-versao${cls}"><h4>${rot}</h4>${midia ? previaHtml(x) : pecaHtml(x, { compacto: true })}<p>${esc(linha(x))}</p>${pode ? `<button class="btn${v === 'nova' ? ' btn--primary' : ''}" type="button" data-p51-ficar="${it.id}" data-v="${v}">Ficar com esta</button>` : ''}</div>`;
+  return `<section class="p51-g-sec" aria-labelledby="p51-ver-t"><h3 id="p51-ver-t">A versão nova ao lado da anterior</h3><p class="campo-dica">O seu pedido (${esc(agentesAlt(it.alt).join(' e '))}): ${esc(pedidoAltTxt(it.alt))}. Fique com uma das duas; a outra continua guardada.</p>
     <div class="p51-lado"><div class="p51-lado-grade">${col(it, 'A anterior', 'anterior', '')}${col(nova, 'A nova <span class="st st--info">Versão 2</span>', 'nova', ' p51-versao--nova')}</div></div></section>`;
 }
 function materialDoItemHtml(it, s) {
@@ -2547,11 +2607,11 @@ function gavetaItem(id, origem = null, { focar = '#dlg-item-t' } = {}) {
   const sit = situacao(it, s);
   let c = '';
   if (s.parado === id) c += paradoHtml(it, s);
-  if (it.alt && it.alt.estado === 'refazendo') c += `<p class="p47-ia" role="status"><span class="girando" aria-hidden="true"></span><span><b>O ${AGENTE[it.alt.para].nome} está refazendo este item.</b> O seu pedido: "${esc(it.alt.texto)}". A versão nova chega ao lado desta, e você fica com uma das duas.</span></p>`;
+  if (it.alt && it.alt.estado === 'refazendo') { const q = quemRefaz(it.alt); c += `<p class="p47-ia" role="status"><span class="girando" aria-hidden="true"></span><span><b>${q.charAt(0).toUpperCase()}${q.slice(1)} refazendo este item.</b> O seu pedido: ${esc(pedidoAltTxt(it.alt))}. A versão nova chega ao lado desta, e você fica com uma das duas.</span></p>`; }
   if (it.alt && it.alt.estado === 'nova') c += versoesHtml(it, s);
   if (it.origem === 'falta') c += materialDoItemHtml(it, s);
-  else if (it.origem === 'ajustado' && it.original) c += `<section class="p51-g-sec" aria-labelledby="p51-pv-t"><h3 id="p51-pv-t">Como vai sair, com o original ao lado</h3><div class="p51-lado"><div class="p51-lado-grade"><div class="p51-lado-col"><h4>O original</h4>${previaHtml(it, { original: true })}</div><div class="p51-lado-col"><h4>Como vai sair</h4>${previaHtml(it)}</div></div></div></section>`;
-  else c += `<section class="p51-g-sec" aria-labelledby="p51-pv-t"><h3 id="p51-pv-t">Como vai sair</h3>${previaHtml(it)}</section>`;
+  else if (it.origem === 'ajustado' && it.original) c += `<section class="p51-g-sec" aria-labelledby="p51-pv-t"><h3 id="p51-pv-t">Como vai sair, com o original ao lado</h3><div class="p51-lado"><div class="p51-lado-grade"><div class="p51-lado-col"><h4>O original</h4>${previaHtml(it, { original: true })}</div><div class="p51-lado-col"><h4>Como vai sair</h4>${previaHtml(it)}</div></div></div>${midiaPromptHtml(it, s)}</section>`;
+  else c += `<section class="p51-g-sec" aria-labelledby="p51-pv-t"><h3 id="p51-pv-t">Como vai sair</h3>${previaHtml(it)}${midiaPromptHtml(it, s)}</section>`;
   c += `<div class="p51-selos">${seloOrigem(it)}${it.usouOriginal ? '<span class="st st--espera">Usando o original</span>' : ''}</div>`;
   c += feitoHtml(it);
   if (comIA(it)) c += marcadoIaHtml(it);
@@ -2648,7 +2708,19 @@ function mandarMaterial(id) {
 
 /* ---------- a gaveta do pedido ---------- */
 function novoPedido(extra = {}) {
-  return { inicio: PLANO_INI, fim: PLANO_FIM, objs: SUGESTAO.map((o) => ({ ...o })), sugerir: true, destaque: 'produto', produto: '108', eventoNome: '', eventoData: '', mix: { reels: 2, carrossel: 2, foto: 1, story: 5 }, nivel: null, refs: ['@hamburgueria.exemplo', '@smash.exemplo', '@lanchonete.exemplo'], refTxt: '', erroRef: '', erros: {}, ...extra };
+  return { inicio: PLANO_INI, fim: PLANO_FIM, objs: SUGESTAO.map((o) => ({ ...o })), sugerir: true, destaque: 'produto', produto: '108', eventoNome: '', eventoData: '', mix: { reels: 2, carrossel: 2, foto: 1, story: 5 }, nivel: null, refs: ['@hamburgueria.exemplo', '@smash.exemplo', '@lanchonete.exemplo'], refTxt: '', erroRef: '', promptIA: '', promptRecusa: null, erros: {}, ...extra };
+}
+/* "Pedido para a IA (opcional)": até 500 letras; só a parte que fere L1 ou L2 é recusada, antes de gastar (D-PC-81) */
+function promptHtml(g) {
+  const n = g.promptIA.length;
+  const r = g.promptRecusa;
+  const aviso = r ? `<div class="dialogo-erro" role="alert" id="p51-prompt-recusa" tabindex="-1">${ic('i-alert-circle')}<span><b>Uma parte do seu pedido não vai aos agentes:</b> ${r.recusadas.map((x) => `"${esc(x.parte)}". ${esc(x.msg)}`).join(' ')} ${r.segue ? `O resto do pedido segue: "${esc(r.segue)}".` : 'Nada do pedido segue.'} Ajuste o texto ou peça o plano sem essa parte.</span></div>` : '';
+  return `<div class="campo"><label for="p51-prompt">Pedido para a IA <span class="campo-dica">(opcional)</span></label>
+    <textarea class="input" id="p51-prompt" maxlength="500" rows="4" aria-describedby="p51-prompt-n p51-prompt-dica p51-prompt-regra${r ? ' p51-prompt-recusa' : ''}"${r ? ' aria-invalid="true"' : ''}>${esc(g.promptIA)}</textarea>
+    <span class="p51-contador${n >= 450 ? ' p51-contador--perto' : ''}" id="p51-prompt-n">${n} de 500 letras</span>
+    <p class="campo-dica" id="p51-prompt-dica">Diga como quer o conteúdo: o tom, o que mostrar, o que evitar. Ex.: "tom divertido, mostrar o telão de led e o salão cheio, sem foto de bebida alcoólica"</p>
+    <p class="p47-ia" id="p51-prompt-regra">${ic('i-shield')}<span>Seu pedido orienta todos os agentes deste plano. As regras do Liame continuam valendo: o produto não muda, e ninguém é inventado.</span></p>
+    ${aviso}</div>`;
 }
 const diasDoPedido = (g) => (g.inicio && g.fim && g.fim >= g.inicio ? diasEntre(g.inicio, g.fim) + 1 : 0);
 const totalDoPedido = (g) => Math.round(((g.mix.reels + g.mix.carrossel + g.mix.foto + g.mix.story) * diasDoPedido(g)) / 7);
@@ -2769,10 +2841,11 @@ function pedidoRender(focar = null) {
         <p class="p47-mix-total" aria-live="polite">Por semana: <b>${feed} ${feed === 1 ? 'post' : 'posts'} no feed</b> e <b>${g.mix.story} Stories</b>. No período: <b>${total} peças</b>.</p>
       </fieldset>
       ${iaHtml(g, s)}
+      ${promptHtml(g)}
       ${refsHtml(g)}
       ${custoPedidoHtml(g, s)}
     </div>
-    <div class="dialogo-acoes"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn btn--primary" type="submit">${ic('i-sparkles')}Pedir o plano</button></div>`;
+    <div class="dialogo-acoes"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn btn--primary" type="submit">${ic('i-sparkles')}${g.promptRecusa ? 'Pedir o plano sem essa parte' : 'Pedir o plano'}</button></div>`;
   if (focar) { const a = $(focar); if (a) a.focus(); }
 }
 function abrirPedido(origem, extra = {}) {
@@ -2787,6 +2860,11 @@ function enviarPedido() {
   g.erros = validarPedido(g, s);
   const ks = Object.keys(g.erros);
   if (ks.length) { pedidoRender('#p51-erros'); anunciar(`Falta corrigir ${ks.length === 1 ? '1 ponto' : `${ks.length} pontos`}.`); return; }
+  // o pedido para a IA: o código confere antes de qualquer chamada; a parte que fere L1 ou L2 fica de fora, o resto segue
+  const pr = partesRecusadas(g.promptIA);
+  if (pr.recusadas.length && !g.promptRecusa) { g.promptRecusa = pr; pedidoRender('#p51-prompt-recusa'); anunciar('Uma parte do pedido para a IA foi recusada antes de gastar. O resto segue.'); return; }
+  s.pedidoIA = g.promptIA.trim() ? pr.segue : '';
+  s.pedidoIARecusado = pr.recusadas.map((x) => ({ parte: x.parte, regra: x.regra }));
   $('#dlg-pedido').close('pedir');
   s.objs = g.objs.map((o) => ({ ...o }));
   s.produto = nomeProduto(g);
@@ -2925,12 +3003,11 @@ function salvarEdicao() {
 
 /* ---------- pedir alteração ---------- */
 const PROIBIDO = [
-  { re: /(aument|maior|amplia|dobr|engord|mais alto|mais cheio|mais recheio|mais (queijo|cheddar|bacon|carne|batata)|troc\w* o (p[ãa]o|hamb[úu]rguer|lanche))/i, msg: 'A IA não muda o produto: o hambúrguer que aparece é o que a loja vende (L1). Nada foi gasto. Dá para pedir outro enquadramento, mais luz, outro fundo ou outra foto de Fotos.' },
-  { re: /((p[õo]e|coloc|cri|adicion|inclu|bot)\w*\s+(uma |um |umas |uns )?(pessoa|cliente|modelo|gente|mo[çc]a|rapaz|crian[çc]a|mulher|homem))|((mud|troc|mex|melhor|afin)\w*\s+(o |a )?(rosto|cara|corpo|sorriso))/i, msg: 'A IA não cria pessoa nem mexe no rosto ou no corpo de alguém (L2). Nada foi gasto. Para mostrar gente, mande uma foto de quem autorizou o uso da imagem.' },
+  { regra: 'L1', re: /(aument|maior|amplia|dobr|engord|mais alto|mais cheio|mais recheio|mais (queijo|cheddar|bacon|carne|batata)|troc\w* o (p[ãa]o|hamb[úu]rguer|lanche))/i, msg: 'A IA não muda o produto: o lanche que aparece é o que a loja vende (L1). Nada foi gasto. Dá para pedir outro enquadramento, mais luz, outro fundo ou outra foto de Fotos.' },
+  { regra: 'L2', re: /((p[õo]e|coloc|cri|adicion|inclu|bot)\w*\s+(uma |um |umas |uns )?(pessoa|cliente|modelo|gente|mo[çc]a|rapaz|crian[çc]a|mulher|homem))|((mud|troc|mex|melhor|afin)\w*\s+(o |a )?(rosto|cara|corpo|sorriso))/i, msg: 'A IA não cria pessoa nem mexe no rosto ou no corpo de alguém (L2). Nada foi gasto. Para mostrar gente, mande uma foto de quem autorizou o uso da imagem.' },
 ];
 function abrirAlterar(id, origem, extra = {}) {
-  const it = itemEf(id);
-  p51.al = { id, para: comIA(it) || it.origem === 'montado' ? 'criativo' : 'social', texto: '', erro: '', ...extra };
+  p51.al = { id, paraTxt: 'social', txt: '', midia: '', erro: '', erroCampo: '', ...extra };
   alterarRender();
   abrirDialogo($('#dlg-alterar'), origem);
   setTimeout(() => { const a = $('#dlg-alterar-t'); if (a) a.focus(); }, 0);
@@ -2941,44 +3018,47 @@ function alterarRender(focar = null) {
   const nItem = it.alt ? it.alt.n : 0;
   const nPlano = totalAlteracoes(s);
   const cheio = nItem >= 5 || nPlano >= 40;
-  const ops = Object.entries(AGENTE).map(([k, a]) => `<label class="opcao" for="p51-al-${k}"><input type="radio" name="p51-al-para" id="p51-al-${k}" value="${k}"${al.para === k ? ' checked' : ''}><span class="opcao-txt"><b>${a.o}</b><span>Vai ao ${a.nome} · ${a.custo} (estimativa)</span></span></label>`).join('');
-  const n = al.texto.length;
+  const semMidia = it.origem === 'falta';
+  const cont = (id, n, max) => `<span class="p51-contador${n >= max * 0.9 ? ' p51-contador--perto' : ''}" id="${id}">${n} de ${max} letras</span>`;
+  const inval = (k) => (al.erroCampo === k ? ' aria-invalid="true"' : '');
+  const descErro = (k) => (al.erroCampo === k ? ' p51-al-erro' : '');
+  const para = ['social', 'estrategista'].map((k) => `<label class="check" for="p51-al-para-${k}"><input type="radio" name="p51-al-para" id="p51-al-para-${k}" value="${k}"${al.paraTxt === k ? ' checked' : ''}${cheio ? ' disabled' : ''}><span><b>${AGENTE[k].nome}</b> · ${k === 'social' ? 'o texto' : 'a ideia, o formato ou o dia'} · ${AGENTE[k].custo}</span></label>`).join('');
   $('#p51-alterar-form').innerHTML = `
     <div class="dialogo-cab"><div class="dlg-titulo"><h2 id="dlg-alterar-t" tabindex="-1">Pedir alteração</h2><p>${esc(fmtNome(it))} · ${diaCurto(it.dia)}, ${it.hora}: ${esc(it.ideia)}</p></div><button class="btn btn--icon btn--ghost" type="button" data-fechar aria-label="Fechar">${ic('i-x')}</button></div>
     <div class="dialogo-corpo">
       ${al.erro ? `<div class="dialogo-erro" role="alert" id="p51-al-erro" tabindex="-1">${ic('i-alert-circle')}<span>${esc(al.erro)}</span></div>` : ''}
-      <div class="p51-lado"><div class="p51-mat-grade"><div>${pecaHtml(it, { compacto: true })}</div><p class="campo-dica">Só este item volta à equipe. A versão nova chega ao lado desta, e você fica com uma das duas.</p></div></div>
-      <fieldset class="p47-g-bloco"><legend>O que você quer mudar?</legend><div class="opcoes">${ops}</div></fieldset>
-      <div class="campo"><label for="p51-al-txt">O que mudar?</label><textarea class="input" id="p51-al-txt" maxlength="300" rows="4" aria-describedby="p51-al-n p51-al-dica" placeholder="Ex.: deixe a foto um pouco mais quente e tire o guardanapo do canto"${cheio ? ' disabled' : ''}>${esc(al.texto)}</textarea><span class="p51-contador${n >= 270 ? ' p51-contador--perto' : ''}" id="p51-al-n">${n} de 300 letras</span></div>
-      <p class="p47-ia" id="p51-al-dica">${ic('i-shield')}<span>O seu texto vai à equipe como pedido, depois das regras fixas. O que for contra os limites (o produto de verdade, pessoas reais) é recusado antes de gastar.</span></p>
-      <p class="p51-item-obj">${ic('i-info', 'ic ic-sm')}<span>Neste item: ${nItem} de 5 pedidos usados · No plano: ${nPlano} de 40.${cheio ? ' O limite acabou: edite à mão ou troque o item.' : ''}</span></p>
-      <p class="p47-custo">${ic('i-wallet')}<span><b>Custo:</b> ${AGENTE[al.para].custo} (estimativa; cada pedido fica entre US$ 0,01 e US$ 0,05). Só é cobrado se a equipe refizer.</span></p>
+      <div class="p51-lado"><div class="p51-mat-grade"><div>${pecaHtml(it, { compacto: true })}</div><p class="campo-dica">Só este item volta à equipe. Use um campo ou os dois: cada um vai ao agente certo, e a versão nova chega ao lado desta.</p></div></div>
+      <div class="p51-al-campo">
+        <div class="campo"><label for="p51-al-txt">O que mudar no texto ou na ideia</label><textarea class="input" id="p51-al-txt" maxlength="300" rows="3" aria-describedby="p51-al-txt-n p51-al-dica${descErro('txt')}" placeholder="Ex.: texto mais curto, com uma pergunta no fim"${cheio ? ' disabled' : ''}${inval('txt')}>${esc(al.txt)}</textarea>${cont('p51-al-txt-n', al.txt.length, 300)}</div>
+        <fieldset class="p47-g-bloco"><legend>Vai ao</legend><div class="opcoes">${para}</div></fieldset>
+      </div>
+      <div class="p51-al-campo">
+        <div class="campo"><label for="p51-al-midia">O que mudar na imagem ou no vídeo</label><textarea class="input" id="p51-al-midia" maxlength="300" rows="3" aria-describedby="p51-al-midia-n p51-al-midia-d p51-al-dica${descErro('midia')}" placeholder="Ex.: foto mais quente"${cheio || semMidia ? ' disabled' : ''}${inval('midia')}>${esc(al.midia)}</textarea>${cont('p51-al-midia-n', al.midia.length, 300)}</div>
+        <p class="campo-dica" id="p51-al-midia-d">${semMidia ? 'Este item ainda não tem mídia: mande o material ou use outra de Fotos.' : `Vai ao <b>Criativo</b> · ${AGENTE.criativo.custo}. Ex.: "foto mais quente", "vídeo mais rápido, com a batida da música", "trocar o fundo por madeira".`}</p>
+      </div>
+      <p class="p47-ia" id="p51-al-dica">${ic('i-shield')}<span>O seu texto vai à equipe depois das regras fixas, como dado. O que for contra os limites (o produto de verdade, pessoas reais) é recusado antes de gastar.</span></p>
+      <p class="p51-item-obj">${ic('i-info', 'ic ic-sm')}<span>Neste item: ${nItem} de 5 pedidos usados · No plano: ${nPlano} de 40. Os dois campos juntos contam como 1 pedido.${cheio ? ' O limite acabou: edite à mão ou troque o item.' : ''}</span></p>
+      <p class="p47-custo">${ic('i-wallet')}<span><b>Custo:</b> só o que a equipe refizer, de US$ 0,01 a US$ 0,05 por campo (estimativa), e R$ 0,30 da franquia se a imagem for editada.</span></p>
     </div>
     <div class="dialogo-acoes"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn btn--primary" type="submit"${cheio ? ' aria-disabled="true"' : ''}>${ic('i-send')}Pedir alteração</button></div>`;
   if (focar) { const a = $(focar); if (a) a.focus(); }
 }
 function gerarNova(it, alt) {
-  if (alt.para === 'social') return { legenda: it.novaLegenda || `${(it.legenda || it.ideia).split('. ')[0]}. Peça pelo link do perfil.`, cta: it.cta };
-  if (alt.para === 'criativo') return { midia: `${it.midia} (versão 2: ${cortar(alt.texto, 60)})`, feitoCurto: 'Versão 2, pelo seu pedido', feito: [...(it.feito || []), `Versão 2, pelo seu pedido: "${alt.texto}". O produto não foi mexido (L1).`] };
-  return { ideia: `${it.ideia} (versão 2)`, porque: `${it.porque} Refeito pelo seu pedido: "${alt.texto}".` };
+  const nova = {};
+  if (alt.txt && alt.paraTxt === 'social') { if (it.fmt === 'story') nova.cta = `${it.cta} (versão 2)`; else nova.legenda = it.novaLegenda || `${(it.legenda || it.ideia).split('. ')[0]}. Peça pelo link do perfil.`; }
+  if (alt.txt && alt.paraTxt === 'estrategista') { nova.ideia = `${it.ideia} (versão 2)`; nova.porque = `${it.porque} Refeito pelo seu pedido: "${alt.txt}".`; }
+  if (alt.midia) { nova.midia = `${it.midia} (versão 2: ${cortar(alt.midia, 60)})`; nova.feitoCurto = 'Versão 2 da mídia, pelo seu pedido'; nova.feito = [...(it.feito || []), `Versão 2 da mídia, pelo seu pedido: "${alt.midia}". O produto não foi mexido (L1).`]; }
+  return nova;
 }
-function pedirAlteracao() {
-  const s = p51, al = s.al; if (!al) return;
-  const t = al.texto.trim();
-  const it = itemEf(al.id);
-  if ((it.alt ? it.alt.n : 0) >= 5 || totalAlteracoes(s) >= 40) { anunciar('O limite de pedidos acabou.'); return; }
-  if (!t) { al.erro = 'Escreva o que mudar, em até 300 letras.'; alterarRender('#p51-al-erro'); return; }
-  const bar = PROIBIDO.find((p) => p.re.test(t));
-  if (bar) { al.erro = bar.msg; alterarRender('#p51-al-erro'); anunciar(bar.msg); return; }
-  const st = estIt(s, al.id);
+/* começa a alteração (pelo diálogo ou por "Refazer esta mídia"): conta 1 pedido, perde a aprovação, refaz e traz a versão nova */
+function iniciarAlteracao(id, pedido) {
+  const s = p51; const st = estIt(s, id);
   const extra = perdeAprovacao(st);
-  st.alt = { n: (st.alt ? st.alt.n : 0) + 1, estado: 'refazendo', para: al.para, texto: t };
+  st.alt = { n: (st.alt ? st.alt.n : 0) + 1, estado: 'refazendo', ...pedido };
   st.dec = 'alteracao';
-  const id = al.id, para = al.para;
-  $('#dlg-alterar').close();
-  s.al = null;
+  delete s.mp[id];
   redesenhar({ focarGaveta: '#dlg-item-t' });
-  toast(`Pedido enviado ao ${AGENTE[para].nome}. A versão nova chega ao lado da anterior.${extra}`);
+  toast(`Pedido enviado: ${agentesAlt(st.alt).join(' e ')}. A versão nova chega ao lado da anterior.${extra}`);
   const estado = s.estado;
   clearTimeout(s.timerAlt);
   s.timerAlt = setTimeout(() => {
@@ -2988,6 +3068,35 @@ function pedirAlteracao() {
     redesenhar();
     anunciar('A versão nova chegou: compare na gaveta do item.');
   }, 1800);
+}
+function pedirAlteracao() {
+  const s = p51, al = s.al; if (!al) return;
+  const txt = al.txt.trim(), midia = al.midia.trim();
+  const it = itemEf(al.id);
+  if ((it.alt ? it.alt.n : 0) >= 5 || totalAlteracoes(s) >= 40) { anunciar('O limite de pedidos acabou.'); return; }
+  al.erroCampo = '';
+  if (!txt && !midia) { al.erro = 'Escreva o que mudar em pelo menos um dos campos, em até 300 letras.'; al.erroCampo = 'txt'; alterarRender('#p51-al-erro'); return; }
+  for (const [k, t] of [['txt', txt], ['midia', midia]]) {
+    const bar = t && PROIBIDO.find((p) => p.re.test(t));
+    if (bar) { al.erro = `${k === 'txt' ? 'No campo do texto ou da ideia' : 'No campo da imagem ou do vídeo'}: ${bar.msg}`; al.erroCampo = k; alterarRender('#p51-al-erro'); anunciar(al.erro); return; }
+  }
+  const id = al.id;
+  const pedido = { paraTxt: txt ? al.paraTxt : null, txt, midia, daMidia: false };
+  $('#dlg-alterar').close();
+  s.al = null;
+  iniciarAlteracao(id, pedido);
+}
+function refazerMidia(id) {
+  const s = p51; const it = itemEf(id);
+  const mp = s.mp[id] || (s.mp[id] = { texto: '', foto: 1, erro: '' });
+  const campo = $('#p51-mp-txt'); if (campo) mp.texto = campo.value;
+  const t = mp.texto.trim();
+  const volta = (msg) => { mp.erro = msg; gavetaItem(id, null, { focar: '#p51-mp-txt' }); anunciar(msg); };
+  if ((it.alt ? it.alt.n : 0) >= 5 || totalAlteracoes(s) >= 40) { volta('O limite de 5 pedidos deste item acabou: edite à mão ou troque o item.'); return; }
+  if (!t) { volta('Escreva o pedido para esta mídia, em até 200 letras.'); return; }
+  const bar = PROIBIDO.find((p) => p.re.test(t));
+  if (bar) { volta(bar.msg); return; }
+  iniciarAlteracao(id, { paraTxt: null, txt: '', midia: it.fmt === 'carrossel' && it.n ? `na foto ${mp.foto}, ${t}` : t, daMidia: true });
 }
 function ficar(id, v) {
   const s = p51; const st = estIt(s, id);
@@ -3075,49 +3184,53 @@ const P51_ESTADOS = {
   'pedido-ajustes': '3 · O pedido com "Ajustes com IA" e a chave da liberdade',
   'pedido-liberdade': '4 · O pedido com a liberdade de criação ligada (o catálogo)',
   'pedido-erros': '5 · O pedido com o que falta corrigir',
-  'sem-franquia': '6 · Sem franquia de imagem do DMS Graph',
-  desligada: '7 · A função criacao_ia desligada (só os originais)',
-  conferindo: '8 · Conferindo o material (carregando)',
-  conferencia: '9 · A conferência: 31 das 40, faltam 9',
-  'conferencia-liberdade': '10 · A conferência com a liberdade: 33 das 40',
-  montando: '11 · A equipe montando o plano completo (carregando)',
-  erro: '12 · Não deu para montar o plano (erro)',
-  teto: '13 · O teto de custo: parou em 120% da estimativa',
-  'plano-chegou': '14 · O plano completo acabou de chegar (tudo proposto)',
-  plano: '15 · O plano no meio da decisão, na semana',
-  'plano-mes': '16 · O plano no mês',
-  'com-o-que-tem': '17 · O plano montado com o que tem (o que mudou)',
-  material: '18 · O material que falta (o pedido de material)',
-  cobre: '19 · O que o plano cobre',
-  'item-ajustado': '20 · Um item ajustado com IA: o original ao lado',
-  'item-criado': '21 · Um item criado com IA (arte da data)',
-  'item-montado': '22 · Um item montado pelo Liame (Reels com fotos)',
-  'item-material': '23 · Um item esperando material (a sugestão do Criativo)',
-  editar: '24 · Editar à mão',
-  'editar-aviso': '25 · Editar: a reconferência barra a hora (R1)',
-  alterar: '26 · Pedir alteração',
-  refazendo: '27 · Pedir alteração: refazendo',
-  'nova-versao': '28 · A versão nova ao lado da anterior',
-  'alterar-recusada': '29 · Pedido de alteração recusado antes de gastar (L1)',
-  trocar: '30 · Trocar: 3 alternativas',
-  recusar: '31 · Recusar, com o motivo opcional',
-  aprovar: '32 · Aprovar e agendar os itens aceitos',
-  'aprovar-codigo': '33 · Aprovar: o código não confere',
-  agendado: '34 · Agendado: o que ficou de fora espera',
-  parado: '35 · Um item parado na conferência antes de publicar',
-  leitura: '36 · Quem só vê (sem botões)',
-  pro: '37 · Modo Pro: a receita do Criativo',
+  'pedido-prompt': '6 · O pedido com o "Pedido para a IA" preenchido (novo)',
+  'pedido-prompt-recusa': '7 · O "Pedido para a IA" com uma parte recusada antes de gastar (novo)',
+  'sem-franquia': '8 · Sem franquia de imagem do DMS Graph',
+  desligada: '9 · A função criacao_ia desligada (só os originais)',
+  conferindo: '10 · Conferindo o material (carregando)',
+  conferencia: '11 · A conferência: 31 das 40, faltam 9',
+  'conferencia-liberdade': '12 · A conferência com a liberdade: 33 das 40',
+  montando: '13 · A equipe montando o plano completo (carregando)',
+  erro: '14 · Não deu para montar o plano (erro)',
+  teto: '15 · O teto de custo: parou em 120% da estimativa',
+  'plano-chegou': '16 · O plano completo acabou de chegar (tudo proposto)',
+  plano: '17 · O plano no meio da decisão, na semana',
+  'plano-mes': '18 · O plano no mês',
+  'com-o-que-tem': '19 · O plano montado com o que tem (o que mudou)',
+  material: '20 · O material que falta (o pedido de material)',
+  cobre: '21 · O que o plano cobre (com o pedido para a IA)',
+  'item-ajustado': '22 · Um item ajustado com IA: o original ao lado',
+  'midia-prompt': '23 · "Pedido para a IA nesta mídia" preenchido (novo)',
+  'midia-recusa': '24 · "Refazer esta mídia" recusado antes de gastar (novo)',
+  'item-criado': '25 · Um item criado com IA (arte da data)',
+  'item-montado': '26 · Um item montado pelo Liame (Reels com fotos)',
+  'item-material': '27 · Um item esperando material (a sugestão do Criativo)',
+  editar: '28 · Editar à mão',
+  'editar-aviso': '29 · Editar: a reconferência barra a hora (R1)',
+  alterar: '30 · Pedir alteração: o texto ou a ideia e a mídia',
+  refazendo: '31 · Pedir alteração: refazendo',
+  'nova-versao': '32 · A versão nova ao lado da anterior',
+  'alterar-recusada': '33 · Pedido de alteração recusado antes de gastar (L1)',
+  trocar: '34 · Trocar: 3 alternativas',
+  recusar: '35 · Recusar, com o motivo opcional',
+  aprovar: '36 · Aprovar e agendar os itens aceitos',
+  'aprovar-codigo': '37 · Aprovar: o código não confere',
+  agendado: '38 · Agendado: o que ficou de fora espera',
+  parado: '39 · Um item parado na conferência antes de publicar',
+  leitura: '40 · Quem só vê (sem botões)',
+  pro: '41 · Modo Pro: a receita, com o texto da pessoa como dado',
 };
-const ITEM_DO_ESTADO = { 'item-ajustado': 's2e', 'item-criado': 's4h', 'item-montado': 's1a', 'item-material': 's5f', editar: 's1c', 'editar-aviso': 's3e', alterar: 's2e', refazendo: 's2c', 'nova-versao': 's2c', 'alterar-recusada': 's1a', trocar: 's3h', recusar: 's2k', pro: 's2e' };
+const ITEM_DO_ESTADO = { 'item-ajustado': 's2e', 'midia-prompt': 's2e', 'midia-recusa': 's2e', 'item-criado': 's4h', 'item-montado': 's1a', 'item-material': 's5f', editar: 's1c', 'editar-aviso': 's3e', alterar: 's2e', refazendo: 's2c', 'nova-versao': 's2c', 'alterar-recusada': 's1a', trocar: 's3h', recusar: 's2k', pro: 's2e' };
 function decisoesDoMeio(s) {
   s.it = {};
   s.it.s4h = { dec: 'aceito', nivelItem: 'liberdade' };
   const MEIO = { s1c: 'editado', s3e: 'editado', s2c: 'alteracao', s2f: 'recusado', s2k: 'proposto', s3h: 'proposto', s5c: 'proposto' };
   ITENS.forEach((b) => { if (b.id === 's4h') return; const o = itemEf(b.id, s).origem; s.it[b.id] = { dec: MEIO[b.id] || (o === 'falta' ? 'proposto' : 'aceito') }; });
   s.it.s1c.edit = { legenda: 'Monte o seu TRIO 08 do seu jeito: o hambúrguer, a batata e o refri. Peça pelo link do perfil e use o cupom TRIO10.' };
-  s.it.s1c.alt = { n: 1, estado: null, para: 'social', texto: 'Ponha o cupom TRIO10 no fim do texto.' };
+  s.it.s1c.alt = { n: 1, estado: null, paraTxt: 'social', txt: 'Ponha o cupom TRIO10 no fim do texto.', midia: '' };
   s.it.s3e.edit = { hora: '17:30' };
-  s.it.s2c.alt = { n: 1, estado: 'refazendo', para: 'social', texto: 'Ponha o bacon em destaque no texto e tire a pergunta do fim.' };
+  s.it.s2c.alt = { n: 1, estado: 'refazendo', paraTxt: 'social', txt: 'Ponha o bacon em destaque no texto e tire a pergunta do fim.', midia: '' };
   s.it.s2f.motivo = 'Não mostro a cozinha fechando';
 }
 function agendarProntos(s) { const c = contar(s); c.prontos.forEach((it) => { estIt(s, it.id).agendado = true; }); s.agendou = c.prontos.length; }
@@ -3129,7 +3242,7 @@ function p51Aplicar(estado, { focar = false } = {}) {
   p51 = s;
   const meio = () => { s.fase = 'plano'; s.saida = 'pedir'; decisoesDoMeio(s); s.semanaSel = 2; };
   switch (estado) {
-    case 'vazio': case 'pedido': case 'pedido-ajustes': case 'pedido-liberdade': case 'pedido-erros': case 'sem-franquia': case 'desligada':
+    case 'vazio': case 'pedido': case 'pedido-ajustes': case 'pedido-liberdade': case 'pedido-erros': case 'pedido-prompt': case 'pedido-prompt-recusa': case 'sem-franquia': case 'desligada':
       s.tela = 'agenda'; s.fase = 'vazio';
       if (estado === 'sem-franquia') s.franquia.usadas = 30;
       if (estado === 'desligada') { s.funcao = false; s.nivel = 'originais'; }
@@ -3143,7 +3256,9 @@ function p51Aplicar(estado, { focar = false } = {}) {
     case 'plano-chegou': s.fase = 'plano'; s.semanaSel = 1; s.gasto = { usd: 0.78 }; break;
     case 'com-o-que-tem': s.fase = 'plano'; s.nivel = 'liberdade'; s.liberdade = true; s.saida = 'com-o-que-tem'; s.semanaSel = 2; s.gasto = { usd: 0.8 }; break;
     case 'plano-mes': meio(); s.vista = 'mes'; break;
-    case 'nova-versao': meio(); s.it.s2c.alt = { n: 1, estado: 'nova', para: 'social', texto: 'Ponha o bacon em destaque no texto e tire a pergunta do fim.', nova: { legenda: ITENS.find((i) => i.id === 's2c').novaLegenda } }; break;
+    case 'nova-versao': meio(); s.it.s2c.alt = { n: 1, estado: 'nova', paraTxt: 'social', txt: 'Ponha o bacon em destaque no texto e tire a pergunta do fim.', midia: '', nova: { legenda: ITENS.find((i) => i.id === 's2c').novaLegenda } }; break;
+    case 'midia-prompt': meio(); s.mp.s2e = { texto: 'Foto um pouco mais quente e fundo de madeira no lugar do balcão', foto: 1, erro: '' }; break;
+    case 'midia-recusa': meio(); s.mp.s2e = { texto: 'Deixe a batata maior e com mais bacon por cima', foto: 1, erro: '' }; break;
     case 'aprovar-codigo': meio(); s.aprov = { codigo: '000000', erro: 'Código incorreto ou já usado. Espere o próximo código do app e tente de novo.' }; break;
     case 'agendado': meio(); s.hora = '10:48'; agendarProntos(s); s.simulado = 'Neste estado, a aprovação acabou de ser feita (quarta, 02/12/2026, 10:48), com o código do app.'; break;
     case 'parado':
@@ -3177,8 +3292,12 @@ function p51Aplicar(estado, { focar = false } = {}) {
       gavetaItem(ITEM_DO_ESTADO[estado], card(ITEM_DO_ESTADO[estado])); break;
     case 'editar': gavetaItem('s1c', card('s1c')); abrirEditar('s1c', $('[data-p51-editar="s1c"]')); break;
     case 'editar-aviso': gavetaItem('s3e', card('s3e')); abrirEditar('s3e', $('[data-p51-editar="s3e"]'), { hora: '23:30' }); salvarEdicao(); break;
-    case 'alterar': gavetaItem('s2e', card('s2e')); abrirAlterar('s2e', $('[data-p51-alterar="s2e"]'), { para: 'criativo', texto: 'Deixe a foto um pouco mais quente e tire o guardanapo do canto.' }); break;
-    case 'alterar-recusada': gavetaItem('s1a', card('s1a')); abrirAlterar('s1a', $('[data-p51-alterar="s1a"]'), { para: 'criativo', texto: 'Aumente o hambúrguer e coloque mais queijo derretendo.' }); pedirAlteracao(); break;
+    case 'pedido-prompt': abrirPedido(plan, { nivel: 'ajustes', promptIA: 'Tom divertido e próximo, mostrar o salão cheio e a chapa ligada, sem foto de bebida alcoólica.' }); setTimeout(() => { const a = $('#p51-prompt'); if (a) { a.scrollIntoView({ block: 'center' }); a.focus({ preventScroll: true }); } }, 30); break;
+    case 'pedido-prompt-recusa': abrirPedido(plan, { nivel: 'ajustes', promptIA: 'Tom divertido, mostrar o salão cheio e a chapa ligada, sem foto de bebida alcoólica, faça o lanche parecer maior.' }); enviarPedido(); setTimeout(() => { const a = $('#p51-prompt-recusa'); if (a) { a.scrollIntoView({ block: 'center' }); a.focus({ preventScroll: true }); } }, 30); break;
+    case 'midia-prompt': gavetaItem('s2e', card('s2e'), { focar: '#p51-mp-txt' }); break;
+    case 'midia-recusa': gavetaItem('s2e', card('s2e')); refazerMidia('s2e'); break;
+    case 'alterar': gavetaItem('s2e', card('s2e')); abrirAlterar('s2e', $('[data-p51-alterar="s2e"]'), { paraTxt: 'social', txt: 'Troque o fim por uma pergunta: com quem você divide a batata?', midia: 'Foto mais quente e sem o guardanapo do canto.' }); break;
+    case 'alterar-recusada': gavetaItem('s1a', card('s1a')); abrirAlterar('s1a', $('[data-p51-alterar="s1a"]'), { paraTxt: 'social', txt: 'Deixe o texto mais curto.', midia: 'Aumente o hambúrguer e coloque mais queijo derretendo.' }); pedirAlteracao(); break;
     case 'trocar': abrirTrocar('s3h', card('s3h')); break;
     case 'recusar': s.recusando = 's2k'; gavetaItem('s2k', card('s2k'), { focar: '#p51-rec-motivo' }); break;
     default: break;
@@ -3228,6 +3347,7 @@ function p51Iniciar() {
     if ((el = q('data-p51-ficar'))) { ficar(el.dataset.p51Ficar, el.dataset.v); return; }
     if ((el = q('data-p51-nivel-item'))) { nivelDoItem(el.dataset.p51NivelItem, el.dataset.nivel); return; }
     if ((el = q('data-p51-criar'))) { criarComIA(el.dataset.p51Criar); return; }
+    if ((el = q('data-p51-refazer-midia'))) { refazerMidia(el.dataset.p51RefazerMidia); return; }
     if ((el = q('data-p51-mandar'))) { mandarMaterial(el.dataset.p51Mandar); return; }
     if ((el = q('data-p51-ir'))) { irPara(el.dataset.p51Ir); return; }
     if (q('data-p51-tentar')) { montar(2); return; }
@@ -3301,7 +3421,8 @@ function p51Iniciar() {
       if (t.name === 'p51-ed-capa') { ed.capa = t.value; return; }
     }
     const al = s.al;
-    if (al && t.name === 'p51-al-para') { al.para = t.value; alterarRender(`#p51-al-${t.value}`); return; }
+    if (al && t.name === 'p51-al-para') { al.paraTxt = t.value; return; }
+    if (t.id === 'p51-mp-foto' && s.aberto) { const mp = s.mp[s.aberto] || (s.mp[s.aberto] = { texto: '', foto: 1, erro: '' }); mp.foto = Number(t.value); return; }
     if (s.tr && t.name === 'p51-alt') { s.tr.escolha = Number(t.value); }
   });
 
@@ -3311,7 +3432,11 @@ function p51Iniciar() {
     if (t.id === 'p51-cod') { t.value = t.value.replace(/\D/g, '').slice(0, 6); s.aprov.codigo = t.value; return; }
     if (s.g && t.id === 'p51-ref') { s.g.refTxt = t.value; return; }
     if (s.g && t.id === 'p51-ev-nome') { s.g.eventoNome = t.value; return; }
-    if (s.al && t.id === 'p51-al-txt') { s.al.texto = t.value; const n = $('#p51-al-n'); if (n) { n.textContent = `${t.value.length} de 300 letras`; n.classList.toggle('p51-contador--perto', t.value.length >= 270); } return; }
+    const contador = (id, n, max) => { const c = $(id); if (c) { c.textContent = `${n} de ${max} letras`; c.classList.toggle('p51-contador--perto', n >= max * 0.9); } };
+    if (s.al && t.id === 'p51-al-txt') { s.al.txt = t.value; contador('#p51-al-txt-n', t.value.length, 300); return; }
+    if (s.al && t.id === 'p51-al-midia') { s.al.midia = t.value; contador('#p51-al-midia-n', t.value.length, 300); return; }
+    if (s.g && t.id === 'p51-prompt') { s.g.promptIA = t.value; s.g.promptRecusa = null; contador('#p51-prompt-n', t.value.length, 500); return; }
+    if (t.id === 'p51-mp-txt' && s.aberto) { const mp = s.mp[s.aberto] || (s.mp[s.aberto] = { texto: '', foto: 1, erro: '' }); mp.texto = t.value; contador('#p51-mp-n', t.value.length, 200); return; }
     if (s.ed && t.id === 'p51-ed-txt') { const n = $('#p51-ed-txt-n'); if (n) n.textContent = `${t.value.length} de 2.200 letras`; return; }
     if (s.ed && t.id === 'p51-ed-tags') { const n = $('#p51-ed-tags-d'); if (n) n.textContent = `${t.value.split(/\s+/).filter(Boolean).length} de até 5, separadas por espaço (R2).`; }
   });
@@ -3351,6 +3476,16 @@ window.uiuxCenarios['p51-fluxo-pedido'] = { larguras: [1440, 375], executar: asy
   $('[data-p51-liberdade]').click(); await esperar(40);
   $('#p51-pedido-form').requestSubmit(); await esperar(1400);
   $('#p51-saida-form').requestSubmit(); await esperar(3200);
+} };
+window.uiuxCenarios['p51-fluxo-prompt'] = { larguras: [1440, 375], executar: async () => {
+  p51Aplicar('pedido-prompt-recusa'); await esperar(60);
+  $('#p51-pedido-form').requestSubmit(); await esperar(1400);
+  $('#p51-saida-form').requestSubmit(); await esperar(3200);
+  $('[data-p51-ir="#p51-cobre-t"]').click(); await esperar(100);
+} };
+window.uiuxCenarios['p51-fluxo-midia'] = { larguras: [1440, 375], executar: async () => {
+  p51Aplicar('midia-prompt'); await esperar(60);
+  $('[data-p51-refazer-midia="s2e"]').click(); await esperar(2100);
 } };
 window.uiuxCenarios['p51-fluxo-decidir'] = { larguras: [1440, 375], executar: async () => {
   p51Aplicar('plano'); $('[data-p51-aceitar]').click(); await esperar(40);

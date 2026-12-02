@@ -2238,7 +2238,7 @@ Lido na ajuda do Google Ads e na documentação da API em 27/11/2026: são os do
 
 ### 20.6 A IA na criação: a regra da Meta, a lei no Brasil e as bibliotecas para criar (pesquisa de 02/12/2026)
 
-Esta é a base da revisão "A IA cria com você" (`plano-conteudo.md` §18; D-PC-66 a D-PC-80). Cada fato traz o link e a data da página. O que não foi achado em fonte oficial está marcado [confirmar].
+Esta é a base da revisão "A IA cria com você" (`plano-conteudo.md` §18; D-PC-66 a D-PC-82). Cada fato traz o link e a data da página. O que não foi achado em fonte oficial está marcado [confirmar].
 
 **Conferido de novo na página oficial em 02/12/2026:**
 - **O parâmetro `is_ai_generated` existe no `POST /{ig-user-id}/media`** (referência v27.0). É "a self-disclosure of AI usage in the post", ou seja, a autodeclaração do uso de IA no post. Ele não vale para os itens de dentro de um carrossel.
@@ -2399,3 +2399,145 @@ Esta é a base da revisão "A IA cria com você" (`plano-conteudo.md` §18; D-PC
 - Termos de uso do SDXL (OpenRAIL++); licenças do FLUX.3 Klein e do SDXS.
 - Qualidade do Kokoro em pt-BR; efeito da GPL do espeak-ng; se o `kokoro-js` fala pt-BR.
 - Licença dos pesos do Real-ESRGAN publicados como release (presumo a mesma BSD-3 do repositório).
+
+### 20.7 Bibliotecas para produzir vídeo, além do Remotion (pesquisa de 02/12/2026; plano-conteudo.md §18.8)
+
+Fontes: a API do GitHub (licença, último push e release), o npm, a API do Hugging Face e as páginas oficiais linkadas. "Parado" quer dizer mais de 18 meses sem release nem commit.
+
+**Achado principal:** o FFmpeg que vem com o Remotion é GPLv2+, da linha 7.1, e foi compilado com `--disable-filters`, deixando só ~29 filtros. Ele tem `loudnorm`, `atempo`, `amix`, `volume`, `scale` e `zscale`. Faltam `scdet`, `deshake`, `vidstab`, `nlmeans`, `hqdn3d`, `lut3d`, `arnndn` e `afftdn` ([compile-ffmpeg.mjs, commit 65b3a85, 29/10/2026](https://github.com/remotion-dev/remotion/blob/main/packages/compositor/ffmpeg/build/compile-ffmpeg.mjs); [licença](https://www.remotion.dev/docs/miscellaneous/ffmpeg-license)).
+
+#### 1. Edição/composição por código
+
+| Nome | Faz | Licença | Roda em | CPU | Último release | Link |
+|---|---|---|---|---|---|---|
+| Revideo | Vídeo por código TS, com `renderVideo()` | MIT | Node + navegador headless | Sem GPU no README; sem medida | 0.11.0 (10/07/2026) | [GitHub](https://github.com/midrender/revideo) |
+| HyperFrames | HTML/CSS → MP4; ~450 blocos; CLI feita para agentes | Apache-2.0, "no per-render fees" | Node 22.19+ + Chrome headless + FFmpeg | GPU não citada | v0.10.10 (02/12/2026) | [GitHub](https://github.com/heygen-com/hyperframes) |
+| Motion Canvas | Animação por código, com editor | MIT | Navegador | — | v3.17.2 (14/12/2024): **parado** (sem release) | [GitHub](https://github.com/motion-canvas/motion-canvas) |
+| editly | Edição declarativa + gl-transitions | MIT | Node + ffmpeg (headless-gl) | Sim | 0.15.0-rc.1; push 12/05/2025: **parado** | [GitHub](https://github.com/mifi/editly) |
+| FFCreator | Vídeo em Node | MIT | Node | [confirmar] | 7.5.8 (27/07/2024): **parado** | [GitHub](https://github.com/tnfe/FFCreator) |
+| Diffusion Studio core | Edição no navegador | MPL-2.0 | Navegador | — | 4.0.3 (30/11/2025) | [GitHub](https://github.com/diffusionstudio/core) |
+| Mediabunny | Ler, escrever e converter MP4, WebM e MP3 | MPL-2.0 (aceita código fechado) | Navegador; Node via `@mediabunny/server` | Codificar em Node [confirmar] | v1.66.5 (26/11/2026); o Remotion é patrocinador | [GitHub](https://github.com/Vanilagy/mediabunny) |
+| MLT/melt | Framework + CLI | LGPL-2.1 | Binário C/C++ | Sim | v7.42.0 (03/10/2026) | [GitHub](https://github.com/mltframework/mlt) |
+| fluent-ffmpeg | Wrapper do ffmpeg | MIT | Node | — | **Arquivado**; npm "no longer supported" | [GitHub](https://github.com/fluent-ffmpeg/node-fluent-ffmpeg) |
+
+#### 2. Peças do Remotion (4.0.548, de 30/11/2026)
+
+O uso é "governed by the proprietary Remotion License" ([FAQ](https://www.remotion.dev/docs/license/faq.md)). É grátis até 3 pessoas. Acima disso, o plano Automators cobra US$ 0,01 por render, com mínimo de US$ 100/mês ([preços](https://www.remotion.dev/docs/license/pricing.md)).
+
+| Pacote | Faz | package.json |
+|---|---|---|
+| [transitions](https://www.remotion.dev/docs/transitions) | `<TransitionSeries>`; 21 transições no código (fade, slide, wipe, flip, iris, cube, cross-zoom, film-burn…) ([pasta](https://github.com/remotion-dev/remotion/tree/main/packages/transitions/src/presentations)) | Remotion License |
+| [captions](https://www.remotion.dev/docs/captions/api) | `parseSrt`, `parseVtt`, `createTikTokStyleCaptions` | MIT |
+| [install-whisper-cpp](https://www.remotion.dev/docs/install-whisper-cpp/) | Transcrição local com `tokenLevelTimestamps` | MIT |
+| lottie / rive | Lottie e Rive no vídeo | Remotion License |
+| three | Cenas Three.js | MIT |
+| [shapes](https://www.remotion.dev/docs/shapes) | Formas SVG: arrow, circle, heart, pie, star, triangle… | MIT |
+| [animation-utils](https://www.remotion.dev/docs/animation-utils/) | `makeTransform`, `interpolateStyles` | MIT |
+| [layout-utils](https://www.remotion.dev/docs/layout-utils) | `measureText`, `fitText`, `fillTextBox` | MIT |
+| [media-parser](https://www.remotion.dev/docs/media-parser/) | Lê metadados. Em retirada: "moving to Mediabunny" | Remotion License |
+| webcodecs | Situação [confirmar] | Remotion License |
+| [Templates](https://www.remotion.dev/templates) | 20 grátis (TikTok, Audiogram, Render Server, Prompt to Video…) e 3 pagos | — |
+
+#### 3. Animação
+
+| Nome | Licença | Último release | Link |
+|---|---|---|---|
+| lottie-web | MIT | 5.13.0 (21/05/2025) | [GitHub](https://github.com/airbnb/lottie-web) |
+| Rive (rive-wasm) | MIT | 2.57.0 (02/12/2026) | [GitHub](https://github.com/rive-app/rive-wasm) |
+| GSAP | "Standard No Charge": uso comercial grátis, **mas não é open source**. Proíbe "tools that allow users to build visual animations without code" que concorram com o Webflow | 3.15.1 (30/11/2026) | [licença](https://gsap.com/standard-license) |
+| anime.js | MIT | v5.0.0 (01/12/2026) | [GitHub](https://github.com/juliangarnier/anime) |
+| three.js | MIT | r187 (30/10/2026) | [GitHub](https://github.com/mrdoob/three.js) |
+
+#### 4. Corte e enquadramento 9:16
+
+| Nome | Faz | Licença | Roda em | Último release | Link |
+|---|---|---|---|---|---|
+| PySceneDetect | Acha cortes (content, adaptive, threshold) e divide o vídeo | BSD-3 | Python/CLI, CPU | v0.7.3 (08/11/2026) | [GitHub](https://github.com/Breakthrough/PySceneDetect) |
+| ffmpeg `scdet` | "Detect video scene change" | LGPL | ffmpeg completo (**não** o do Remotion) | — | [docs](https://ffmpeg.org/ffmpeg-filters.html) |
+| smartcrop.js / -sharp | Recorte de imagem pelo conteúdo | MIT | Navegador / Node (sharp) | 2.0.5 (2021) / 2.0.8 (09/2023): **parado** | [GitHub](https://github.com/jwagner/smartcrop.js) |
+| MediaPipe Tasks | Detecção de rosto e objeto | Apache-2.0; pesos [confirmar] | Python, Web (WASM), mobile; Node [confirmar] | v1.2.3 (11/11/2026) | [GitHub](https://github.com/google-ai-edge/mediapipe) |
+| AutoFlip | Auto-reframe | — | — | "Support ended" (01/03/2023) | [guia](https://developers.google.com/edge/mediapipe/solutions/guide) |
+
+#### 5. Ritmo e som
+
+| Nome | Faz | Licença | Roda em | Último release | Link |
+|---|---|---|---|---|---|
+| web-audio-beat-detector | BPM e posição da 1ª batida (`guess()`) | MIT | Web Audio API; Node via node-web-audio-api (BSD-3) [confirmar] | 8.2.39 (26/08/2026) | [GitHub](https://github.com/chrisguttandin/web-audio-beat-detector) |
+| music-tempo | BPM | MIT | JS | 2020: **parado** | [GitHub](https://github.com/killercrush/music-tempo) |
+| `loudnorm` | EBU R128 | LGPL | **Já no ffmpeg do Remotion** | — | [docs](https://ffmpeg.org/ffmpeg-filters.html) |
+| `afftdn` / `arnndn` | Redução de ruído (FFT / RNN, com modelo obrigatório) | LGPL; modelos do arnndn sem licença | ffmpeg completo | — | idem |
+| rnnoise | Biblioteca C de redução de ruído | BSD-3; modelo [confirmar] | C | v0.2 (15/04/2024) | [GitHub](https://github.com/xiph/rnnoise) |
+
+#### 6. Estabilização e melhoria
+
+Arquivo que não está na lista GPL do FFmpeg = LGPL 2.1+ ([LICENSE.md](https://github.com/FFmpeg/FFmpeg/blob/master/LICENSE.md)).
+
+| Filtro | Faz | Licença |
+|---|---|---|
+| `deshake` | Tira tremor de câmera na mão | LGPL |
+| `vidstab*` | Estabilização em 2 passadas (`--enable-libvidstab`) | O FFmpeg ainda trata como GPL v2. A [vid.stab](https://github.com/georgmartius/vid.stab) virou LGPL-2.1+ só **depois** da v1.1.2 (29/07/2026) |
+| `hqdn3d` | Denoise 3D | **GPL** |
+| `nlmeans` | Denoise Non-Local Means | LGPL; custo em CPU [confirmar] |
+| `lut3d` | LUT 3D (cor da marca) | LGPL |
+
+#### 7. Geração por IA (pesos abertos)
+
+Nenhum vídeo publica tempo em CPU.
+
+| Nome | Licença código / pesos | Hardware publicado | Link |
+|---|---|---|---|
+| Wan 2.1/2.2 | Apache-2.0 / Apache-2.0 | 5 s em 720p "under 9 minutes" em GPU de consumo; ≥24 GB de VRAM | [GitHub](https://github.com/Wan-Video/Wan2.2) |
+| LTX-Video / LTX-2 | Apache-2.0 / própria: grátis abaixo de US$ 10 mi de receita/ano | CUDA/MPS | [licença](https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2) |
+| CogVideoX | Apache-2.0 / 2B Apache; 5B com registro e até 1 mi de visitas/mês | GPU | [licença](https://huggingface.co/THUDM/CogVideoX-5b/blob/main/LICENSE) |
+| Mochi 1 | Apache-2.0 / Apache-2.0 | GPU [confirmar] | [HF](https://huggingface.co/genmo/mochi-1-preview) |
+| HunyuanVideo 1.5 | Tencent Community: exclui UE, Reino Unido e Coreia do Sul | GPU | [licença](https://github.com/Tencent-Hunyuan/HunyuanVideo-1.5/blob/master/LICENSE) |
+| Stable Audio Open Small | MIT / Stability Community: grátis abaixo de US$ 1 mi, com registro | Até 11 s de áudio, gerado em menos de 8 s numa CPU Arm de celular; sem vocal realista | [notícia](https://stability.ai/news/stability-ai-and-arm-release-stable-audio-open-small-enabling-real-world-deployment-for-on-device-audio-control) |
+| ACE-Step 1.5 | MIT / MIT | Menos de 4 GB de VRAM; aceita CPU, sem medida | [HF](https://huggingface.co/ACE-Step/Ace-Step1.5) |
+
+#### 8. Música com licença
+
+| Fonte | Termos | API | Link |
+|---|---|---|---|
+| Pixabay Music | Grátis, sem atribuição; proibido distribuir a faixa sozinha ("Standalone") | A API só tem imagens e vídeos; "mass downloads are not allowed" | [licença](https://pixabay.com/service/license-summary/), [API](https://pixabay.com/api/docs/) |
+| Incompetech | CC com crédito obrigatório, ou licença paga sem crédito | Download manual | [licenças](https://incompetech.com/music/royalty-free/licenses/) |
+| YouTube Audio Library | Sem Content ID no YouTube; fora dele, "consult a qualified lawyer" | Não tem API | [ajuda](https://support.google.com/youtube/answer/3376882) |
+| Free Music Archive | Licença diferente em cada faixa | API oficial não encontrada | [site](https://freemusicarchive.org) |
+
+#### Fora, e por quê
+
+| Nome | Por quê |
+|---|---|
+| etro | GPL-3.0, entra no código |
+| essentia.js | AGPL-3.0 |
+| aubio | GPL-3.0 |
+| MusicGen (pesos) | CC-BY-NC-4.0 |
+| Modelos do `arnndn` (richardpl, GregorR) | Repositório sem licença |
+| HunyuanVideo | Território excluído; só roda em GPU |
+| AutoFlip, fluent-ffmpeg | Sem suporte / arquivado |
+| `hqdn3d`, libvidstab ≤1.1.2 | GPL. Só como executável separado, como o ffmpeg GPLv2+ do Remotion [confirmar com o jurídico] |
+
+#### Recomendação para o Liame
+
+1. **Instalar um ffmpeg completo e separado** (achado principal). Ele traz `scdet`, `deshake`, `nlmeans`, `afftdn` e `lut3d`, todos LGPL (F4–F6): corte de cena, estabilização, limpeza e cor da marca.
+2. **Ligar transitions, captions, install-whisper-cpp e layout-utils** (F2). Já estão na licença do Remotion: 21 transições, legenda por token e texto que cabe na caixa.
+3. **Mediabunny** (F1) para metadados e trechos. O Remotion está trocando o media-parser por ele.
+4. **Para o 9:16:** smartcrop-sharp nas fotos e MediaPipe num worker Python nos vídeos (F4), medindo na VPS antes.
+5. **Para cortar na batida:** web-audio-beat-detector (F5), depois de confirmar que roda em Node.
+6. **HyperFrames** (F1): avaliar só se o custo do Automators pesar.
+7. **IA generativa fica fora** (F7: nada roda em CPU com medida publicada). A música vem de uma biblioteca curada, baixada à mão (F8).
+
+#### [confirmar]
+
+- Tempo de render em CPU do Revideo e do HyperFrames.
+- Codificação do Mediabunny em Node.
+- Situação do @remotion/webcodecs.
+- MediaPipe em Node e a licença dos pesos.
+- Custo do `nlmeans` em CPU.
+- Licença do modelo do rnnoise.
+- Beat detector em Node.
+- VRAM do Mochi.
+- Preço da licença paga e versão CC da Incompetech.
+- Termos do download do YouTube.
+- API do FMA.
+- Se as receitas do Liame caem na proibição do GSAP.
+- Leitura jurídica do ffmpeg GPL como executável separado.
