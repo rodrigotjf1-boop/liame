@@ -150194,7 +150194,7 @@
     },
     "/v1/content/plans": {
       "post": {
-        "description": "Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`.",
+        "description": "Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`. `material_choice` (PC12, parte 2): `montar_e_pedir` (o padrão: o que falta vira \"Foto a produzir\") ou `montar_com_o_que_tem` (o mix é ajustado ao material antes do Estrategista, pela conta de `POST /v1/content/plans/material-check`, e o plano guarda o \"de → para\" em `mix_changes`; sem material para nenhum post, 422 `material-insuficiente`).",
         "operationId": "PlanoDeConteudoController_pedir",
         "parameters": [],
         "requestBody": {
@@ -150358,6 +150358,13 @@
                       "target"
                     ],
                     "additionalProperties": false
+                  },
+                  "material_choice": {
+                    "type": "string",
+                    "enum": [
+                      "montar_com_o_que_tem",
+                      "montar_e_pedir"
+                    ]
                   }
                 },
                 "required": [
@@ -150539,6 +150546,41 @@
                       ],
                       "additionalProperties": false
                     },
+                    "material_choice": {
+                      "type": "string",
+                      "maxLength": 60,
+                      "pattern": "^[a-z0-9_]+$"
+                    },
+                    "mix_changes": {
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "format": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "from": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 93
+                          },
+                          "to": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 93
+                          }
+                        },
+                        "required": [
+                          "format",
+                          "from",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "summary": {
                       "type": [
                         "string",
@@ -150595,6 +150637,8 @@
                     "mix",
                     "daily_cap",
                     "goal",
+                    "material_choice",
+                    "mix_changes",
                     "summary",
                     "swaps_used",
                     "ai_cost_usd",
@@ -151145,6 +151189,41 @@
                             ],
                             "additionalProperties": false
                           },
+                          "material_choice": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "mix_changes": {
+                            "maxItems": 4,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "format": {
+                                  "type": "string",
+                                  "maxLength": 60,
+                                  "pattern": "^[a-z0-9_]+$"
+                                },
+                                "from": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 93
+                                },
+                                "to": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 93
+                                }
+                              },
+                              "required": [
+                                "format",
+                                "from",
+                                "to"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "summary": {
                             "type": [
                               "string",
@@ -151201,6 +151280,8 @@
                           "mix",
                           "daily_cap",
                           "goal",
+                          "material_choice",
+                          "mix_changes",
                           "summary",
                           "swaps_used",
                           "ai_cost_usd",
@@ -151431,6 +151512,725 @@
         ]
       }
     },
+    "/v1/content/plans/material-check": {
+      "post": {
+        "description": "A conferência do material antes do calendário (PC12, parte 2; `plano-conteudo.md` §18.3), por código, sem IA, sem custo e sem gravar nada (por isso sem auditoria). Recebe o período e o mix do pedido do plano (as mesmas regras: de hoje em diante, até 31 dias, o mix com ao menos um item) e devolve, por formato, quantas peças saem com a mídia da marca como está (`from_brand`), quantas o código do Liame monta (`assembled`: o carrossel com 2 fotos do mesmo produto, o Reels com os melhores trechos dos vídeos com `video_momentos`, o Reels com 3 a 8 fotos com `video_montado`, o Story com uma foto), as ajustadas com IA (`ai_adjusted`, zero até a PC15) e quantas faltam (`missing`, com o motivo). A mídia é a mesma lista que o Estrategista recebe (as 60 de Fotos, sem as que a escolha automática deixa de lado), com a R4 do período (as quase iguais contam como uma só); a conta é gulosa, numa ordem fixa, e é uma estimativa (a peça da semana escolhe a mídia de cada item na hora). `instagram`: os posts do Instagram da marca que ainda podem vir para Fotos (o \"pode\" de \"Do seu Instagram\"), à parte da conta. `adjusted_mix` e `mix_changes`: o mix que `material_choice` `montar_com_o_que_tem` usaria agora no pedido do plano. Quem pede o plano confere (`campanhas.operar`); com a função `plano_conteudo` desligada, 409 `funcao-desligada`.",
+        "operationId": "PlanoDeConteudoController_conferirMaterial",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "brand_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "unit_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "from": {
+                    "type": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  },
+                  "to": {
+                    "type": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  },
+                  "mix": {
+                    "type": "object",
+                    "properties": {
+                      "reels": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 31
+                      },
+                      "carrossel": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 31
+                      },
+                      "foto": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 31
+                      },
+                      "story": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 93
+                      }
+                    },
+                    "required": [
+                      "reels",
+                      "carrossel",
+                      "foto",
+                      "story"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "brand_id",
+                  "from",
+                  "to",
+                  "mix"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "brand_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "from": {
+                      "type": "string",
+                      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                    },
+                    "to": {
+                      "type": "string",
+                      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                    },
+                    "functions": {
+                      "type": "object",
+                      "properties": {
+                        "videos": {
+                          "type": "boolean"
+                        },
+                        "stories": {
+                          "type": "boolean"
+                        },
+                        "video_montado": {
+                          "type": "boolean"
+                        },
+                        "video_momentos": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "videos",
+                        "stories",
+                        "video_montado",
+                        "video_momentos"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "totals": {
+                      "type": "object",
+                      "properties": {
+                        "requested": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 186
+                        },
+                        "with_material": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 186
+                        },
+                        "from_brand": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 186
+                        },
+                        "assembled": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 186
+                        },
+                        "ai_adjusted": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 186
+                        },
+                        "missing": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 186
+                        }
+                      },
+                      "required": [
+                        "requested",
+                        "with_material",
+                        "from_brand",
+                        "assembled",
+                        "ai_adjusted",
+                        "missing"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "formats": {
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "format": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "requested": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 93
+                          },
+                          "from_brand": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 93
+                          },
+                          "assembled": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 93
+                          },
+                          "ai_adjusted": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 93
+                          },
+                          "missing": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 93
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "sources": {
+                            "maxItems": 8,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "maxLength": 60,
+                                  "pattern": "^[a-z0-9_]+$"
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 93
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "count"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "format",
+                          "requested",
+                          "from_brand",
+                          "assembled",
+                          "ai_adjusted",
+                          "missing",
+                          "reason",
+                          "sources"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "material": {
+                      "type": "object",
+                      "properties": {
+                        "photos": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 60
+                        },
+                        "videos": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 60
+                        },
+                        "videos_with_segments": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 60
+                        }
+                      },
+                      "required": [
+                        "photos",
+                        "videos",
+                        "videos_with_segments"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "instagram": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "photos": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 50
+                        },
+                        "carousels": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 50
+                        },
+                        "videos": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 50
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "photos",
+                        "carousels",
+                        "videos"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "adjusted_mix": {
+                      "type": "object",
+                      "properties": {
+                        "reels": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 31
+                        },
+                        "carrossel": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 31
+                        },
+                        "foto": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 31
+                        },
+                        "story": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 93
+                        }
+                      },
+                      "required": [
+                        "reels",
+                        "carrossel",
+                        "foto",
+                        "story"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "mix_changes": {
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "format": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "from": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 93
+                          },
+                          "to": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 93
+                          }
+                        },
+                        "required": [
+                          "format",
+                          "from",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "checked_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "brand_id",
+                    "from",
+                    "to",
+                    "functions",
+                    "totals",
+                    "formats",
+                    "material",
+                    "instagram",
+                    "adjusted_mix",
+                    "mix_changes",
+                    "checked_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "liame_sessao": []
+          }
+        ],
+        "summary": "Conferir o material antes de pedir o plano",
+        "tags": [
+          "conteudo"
+        ]
+      }
+    },
     "/v1/content/plans/{id}": {
       "get": {
         "description": "O plano e os itens do calendário, na ordem do dia e da hora, cada um com as conferências do código (R1 a R7). No plano aprovado, `end_notice` traz o aviso do fim (D-PC-28): o plano termina em até 5 dias e nenhum plano que começa depois dele foi pedido, com a mesma regra e as mesmas frases do aviso `plano_conteudo_no_fim` da Atenção; nulo fora disso ou com a função `plano_conteudo` desligada.",
@@ -151614,6 +152414,41 @@
                           ],
                           "additionalProperties": false
                         },
+                        "material_choice": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "mix_changes": {
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "format": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "from": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              },
+                              "to": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              }
+                            },
+                            "required": [
+                              "format",
+                              "from",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "summary": {
                           "type": [
                             "string",
@@ -151670,6 +152505,8 @@
                         "mix",
                         "daily_cap",
                         "goal",
+                        "material_choice",
+                        "mix_changes",
                         "summary",
                         "swaps_used",
                         "ai_cost_usd",
@@ -152381,6 +153218,41 @@
                       ],
                       "additionalProperties": false
                     },
+                    "material_choice": {
+                      "type": "string",
+                      "maxLength": 60,
+                      "pattern": "^[a-z0-9_]+$"
+                    },
+                    "mix_changes": {
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "format": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "from": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 93
+                          },
+                          "to": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 93
+                          }
+                        },
+                        "required": [
+                          "format",
+                          "from",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "summary": {
                       "type": [
                         "string",
@@ -152437,6 +153309,8 @@
                     "mix",
                     "daily_cap",
                     "goal",
+                    "material_choice",
+                    "mix_changes",
                     "summary",
                     "swaps_used",
                     "ai_cost_usd",
@@ -152857,6 +153731,41 @@
                           ],
                           "additionalProperties": false
                         },
+                        "material_choice": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "mix_changes": {
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "format": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "from": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              },
+                              "to": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              }
+                            },
+                            "required": [
+                              "format",
+                              "from",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "summary": {
                           "type": [
                             "string",
@@ -152913,6 +153822,8 @@
                         "mix",
                         "daily_cap",
                         "goal",
+                        "material_choice",
+                        "mix_changes",
                         "summary",
                         "swaps_used",
                         "ai_cost_usd",
@@ -153752,6 +154663,41 @@
                       ],
                       "additionalProperties": false
                     },
+                    "material_choice": {
+                      "type": "string",
+                      "maxLength": 60,
+                      "pattern": "^[a-z0-9_]+$"
+                    },
+                    "mix_changes": {
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "format": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "from": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 93
+                          },
+                          "to": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 93
+                          }
+                        },
+                        "required": [
+                          "format",
+                          "from",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "summary": {
                       "type": [
                         "string",
@@ -153808,6 +154754,8 @@
                     "mix",
                     "daily_cap",
                     "goal",
+                    "material_choice",
+                    "mix_changes",
                     "summary",
                     "swaps_used",
                     "ai_cost_usd",
@@ -154216,6 +155164,41 @@
                           ],
                           "additionalProperties": false
                         },
+                        "material_choice": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "mix_changes": {
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "format": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "from": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              },
+                              "to": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              }
+                            },
+                            "required": [
+                              "format",
+                              "from",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "summary": {
                           "type": [
                             "string",
@@ -154272,6 +155255,8 @@
                         "mix",
                         "daily_cap",
                         "goal",
+                        "material_choice",
+                        "mix_changes",
                         "summary",
                         "swaps_used",
                         "ai_cost_usd",
@@ -155058,6 +156043,41 @@
                           ],
                           "additionalProperties": false
                         },
+                        "material_choice": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "mix_changes": {
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "format": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "from": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              },
+                              "to": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              }
+                            },
+                            "required": [
+                              "format",
+                              "from",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "summary": {
                           "type": [
                             "string",
@@ -155114,6 +156134,8 @@
                         "mix",
                         "daily_cap",
                         "goal",
+                        "material_choice",
+                        "mix_changes",
                         "summary",
                         "swaps_used",
                         "ai_cost_usd",
@@ -155900,6 +156922,41 @@
                           ],
                           "additionalProperties": false
                         },
+                        "material_choice": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "mix_changes": {
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "format": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "from": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              },
+                              "to": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              }
+                            },
+                            "required": [
+                              "format",
+                              "from",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "summary": {
                           "type": [
                             "string",
@@ -155956,6 +157013,8 @@
                         "mix",
                         "daily_cap",
                         "goal",
+                        "material_choice",
+                        "mix_changes",
                         "summary",
                         "swaps_used",
                         "ai_cost_usd",
@@ -156763,6 +157822,41 @@
                           ],
                           "additionalProperties": false
                         },
+                        "material_choice": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "mix_changes": {
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "format": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "from": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              },
+                              "to": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              }
+                            },
+                            "required": [
+                              "format",
+                              "from",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "summary": {
                           "type": [
                             "string",
@@ -156819,6 +157913,8 @@
                         "mix",
                         "daily_cap",
                         "goal",
+                        "material_choice",
+                        "mix_changes",
                         "summary",
                         "swaps_used",
                         "ai_cost_usd",

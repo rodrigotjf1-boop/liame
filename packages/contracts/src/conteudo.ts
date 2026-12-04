@@ -488,6 +488,8 @@ export const CONTENT_FORMATS = ['reels', 'carrossel', 'foto', 'story'] as const;
 export const CONTENT_PLAN_CHANNELS = ['instagram', 'pagina', 'threads', 'google'] as const;
 /** O intervalo máximo do plano (D-PC-4). */
 export const CONTENT_PLAN_MAX_DAYS = 31;
+/** O que fazer com o material que falta, no pedido do plano (PC12, parte 2; §18.3). O padrão é `montar_e_pedir`. */
+export const CONTENT_MATERIAL_CHOICES = ['montar_com_o_que_tem', 'montar_e_pedir'] as const;
 
 const Mix = z.strictObject({
   reels: z.number().int().min(0).max(31),
@@ -517,8 +519,103 @@ export const CreateContentPlanRequest = z.strictObject({
   mix: Mix,
   daily_cap: Teto.optional(),
   goal: Meta.nullable().optional(),
+  /**
+   * O que fazer com o material que falta (PC12, parte 2; §18.3): `montar_e_pedir` (o padrão, como sempre: o que falta vira
+   * "Foto a produzir") ou `montar_com_o_que_tem` (o código ajusta o mix ao material antes do Estrategista: tira as vagas do
+   * formato sem material e põe no formato com material, mantendo o total quando dá; senão, reduz; o plano guarda o "de →
+   * para" em `mix_changes`). Sem material para nenhum post, 422 `material-insuficiente`.
+   */
+  material_choice: z.enum(CONTENT_MATERIAL_CHOICES).optional(),
 });
 export type CreateContentPlanRequest = z.infer<typeof CreateContentPlanRequest>;
+
+/** O que o código mudou no mix de um formato com `montar_com_o_que_tem`: de quantos para quantos. */
+const MudancaDoMix = z.strictObject({ format: Slug, from: z.number().int().min(0).max(93), to: z.number().int().min(0).max(93) });
+
+// PC12, parte 2: a conferência do material antes do calendário (`plano-conteudo.md` §18.3), por código, sem IA e sem custo.
+// A tela manda o período e o mix do pedido e recebe, por formato, o que sai com o que a marca tem, o que o Liame monta e o
+// que falta; os posts do Instagram que ainda podem vir para Fotos vêm à parte. Números e códigos: a tela monta a frase.
+
+export const ContentPlanMaterialCheckRequest = z.strictObject({
+  brand_id: z.uuid(),
+  unit_id: z.uuid().optional(),
+  /** O primeiro dia (no fuso da loja), de hoje em diante, como no pedido do plano. */
+  from: Dia,
+  /** O último dia, até 31 dias depois do primeiro. */
+  to: Dia,
+  mix: Mix,
+});
+export type ContentPlanMaterialCheckRequest = z.infer<typeof ContentPlanMaterialCheckRequest>;
+
+const PecasDoMaterial = z.number().int().min(0).max(93);
+
+export const ContentPlanMaterialFormat = z.strictObject({
+  /** `reels`, `carrossel`, `foto` ou `story`. */
+  format: Slug,
+  requested: PecasDoMaterial,
+  /** As peças que saem com a mídia da marca como está: o vídeo inteiro no Reels e no Story, a foto no post de foto. */
+  from_brand: PecasDoMaterial,
+  /** As peças que o código do Liame monta, sem IA: o carrossel, o Reels com os trechos ou com 3 a 8 fotos, o Story com uma foto. */
+  assembled: PecasDoMaterial,
+  /** As ajustadas com IA: zero até os níveis de IA (PC15). */
+  ai_adjusted: PecasDoMaterial,
+  /** O que falta: vira "Foto a produzir" com `montar_e_pedir`. */
+  missing: PecasDoMaterial,
+  /** Por que falta: `sem_material`, `videos_desligados` (o Reels pede a função `videos`) ou `stories_desligados`; nulo sem falta. */
+  reason: Slug.nullable(),
+  /**
+   * De onde saem as peças, na ordem da conta: `video_inteiro`, `foto`, `carrossel_de_fotos`, `trechos_dos_videos`,
+   * `fotos_montadas`, `video_no_story` e `foto_no_story`, com quantas peças cada uma.
+   */
+  sources: z.array(z.strictObject({ kind: Slug, count: PecasDoMaterial })).max(8),
+});
+export type ContentPlanMaterialFormat = z.infer<typeof ContentPlanMaterialFormat>;
+
+const TotalDoMaterial = z.number().int().min(0).max(186);
+
+export const ContentPlanMaterialCheck = z.strictObject({
+  brand_id: z.uuid(),
+  from: Dia,
+  to: Dia,
+  /** As funções que a conta usou: os vídeos (o Reels), os Stories, o vídeo montado com fotos e os melhores trechos. */
+  functions: z.strictObject({ videos: z.boolean(), stories: z.boolean(), video_montado: z.boolean(), video_momentos: z.boolean() }),
+  /** A linha da §18.3: o pedido, o que sai com material (da marca + montadas + com IA), cada parte e o que falta. */
+  totals: z.strictObject({
+    requested: TotalDoMaterial,
+    with_material: TotalDoMaterial,
+    from_brand: TotalDoMaterial,
+    assembled: TotalDoMaterial,
+    ai_adjusted: TotalDoMaterial,
+    missing: TotalDoMaterial,
+  }),
+  /** Um por formato, na ordem Reels, carrossel, foto e Story. */
+  formats: z.array(ContentPlanMaterialFormat).max(4),
+  /**
+   * O que a conta leu de Fotos (as mesmas que o Estrategista recebe, até 60): as fotos e os vídeos que servem e estão livres
+   * pela R4 em algum dia do período, e os vídeos com trechos que bastam para o Reels com os trechos.
+   */
+  material: z.strictObject({
+    photos: z.number().int().min(0).max(60),
+    videos: z.number().int().min(0).max(60),
+    videos_with_segments: z.number().int().min(0).max(60),
+  }),
+  /**
+   * Os posts do Instagram da marca que ainda podem vir para Fotos (o "pode" de "Do seu Instagram", entre os 50 mais novos),
+   * à parte: ainda não estão em Fotos e não entram na conta. `status`: `disponivel`, `desligado` (as funções de trazer),
+   * `sem_conta` ou `duas_contas`.
+   */
+  instagram: z.strictObject({
+    status: Slug,
+    photos: z.number().int().min(0).max(50),
+    carousels: z.number().int().min(0).max(50),
+    videos: z.number().int().min(0).max(50),
+  }),
+  /** O mix que `montar_com_o_que_tem` usaria agora, e o "de → para" de cada formato que muda. */
+  adjusted_mix: Mix,
+  mix_changes: z.array(MudancaDoMix).max(4),
+  checked_at: z.string(),
+});
+export type ContentPlanMaterialCheck = z.infer<typeof ContentPlanMaterialCheck>;
 
 export const ContentPlanCheck = z.strictObject({ rule: z.string().regex(/^R[1-7]$/), ok: z.boolean(), note: z.string().max(300) });
 
@@ -584,9 +681,14 @@ export const ContentPlan = z.strictObject({
   objective: Slug,
   highlight: Destaque.nullable(),
   channels: z.array(Slug).max(4),
+  /** O mix que o Estrategista recebe: o pedido, ou o ajustado ao material com `montar_com_o_que_tem`. */
   mix: Mix,
   daily_cap: Teto,
   goal: Meta.nullable(),
+  /** `montar_e_pedir` (o padrão) ou `montar_com_o_que_tem` (PC12, parte 2). */
+  material_choice: Slug,
+  /** O que o ajuste ao material mudou no mix, por formato ("de → para"); vazio sem ajuste. */
+  mix_changes: z.array(MudancaDoMix).max(4),
   /** O que o calendário propõe, em uma ou duas frases do Estrategista (PC5, parte 2); nulo até ele montar. */
   summary: z.string().max(600).nullable(),
   /** Quantas alternativas a pessoa já pediu neste plano (até 20, D-PC-23; a troca que falha devolve a sua). */
@@ -681,8 +783,10 @@ export const ContentPlanPiece = z.strictObject({
    */
   reason: Slug.nullable(),
   /**
-   * O que mudou na peça: `outra_foto` (a foto a produzir não chegou no prazo, e a peça usa outra de Fotos) e `virou_foto`
-   * (o carrossel sem fotos bastantes do mesmo produto saiu como foto). Na barrada, os nomes do que barrou.
+   * O que mudou na peça: `outra_foto` (a foto a produzir não chegou no prazo, e a peça usa outra de Fotos), `virou_foto`
+   * (o carrossel sem fotos bastantes do mesmo produto saiu como foto), `video_montado` (o Reels saiu como o vídeo montado
+   * pelo Liame, PC12) e `video_trechos` (com os melhores trechos dos vídeos do produto, PC12, parte 2). Na barrada, os
+   * nomes do que barrou.
    */
   notes: z.array(Slug).max(20),
   /** Até quando a foto a produzir pode chegar; nulo quando o item tem a mídia, ou a peça já acabou. */

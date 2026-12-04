@@ -65,6 +65,8 @@ function plano(extra: Partial<ContentPlan> = {}): ContentPlan {
     mix: { reels: 8, carrossel: 8, foto: 4, story: 20 },
     daily_cap: { feed: 1, stories: 3, feed_gap_min: 180 },
     goal: null,
+    material_choice: 'montar_e_pedir',
+    mix_changes: [],
     summary: null,
     swaps_used: 0,
     ai_cost_usd: 0.11,

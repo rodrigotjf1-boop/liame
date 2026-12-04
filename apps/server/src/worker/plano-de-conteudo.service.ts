@@ -10,7 +10,6 @@ import {
   chaveDaData,
   contextoDoCalendario,
   DATAS_NO_PEDIDO,
-  FOTOS_NO_PEDIDO,
   type Formato,
   fontesDosNumeros,
   type ItemDoCalendario,
@@ -35,11 +34,12 @@ import { registrarRecusa } from '../ai/recusas.js';
 import { funcionarioAtivo } from '../ai/registro/ativacao.js';
 import { activeTraceId, writeAudit } from '../audit/audit.js';
 import { ConteudoService, FLAG_DO_PLANO_DE_CONTEUDO, type QuemLe } from '../conteudo/conteudo.service.js';
+import { midiasDoCalendario } from '../conteudo/material.js';
 import { currentTx } from '../context/request-context.js';
 import { FLAG_DO_VIDEO_MONTADO } from '../video/video-montado.service.js';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
-import { fotosDeLadoNaEscolha, grupoDaFoto, ultimoUsoDaR4 } from '../fotos/biblioteca.js';
+import { grupoDaFoto } from '../fotos/biblioteca.js';
 import { dossieParaOModelo, proibidasDaMarca } from '../marca/marca.service.js';
 import { nomesDaMarca } from '../planos/prazo.js';
 import { nomesPoliticos, REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
@@ -107,19 +107,19 @@ export type ResultadoDaTrocaNoWorker = Exclude<ResultadoDoPlanoDeConteudo, { sta
  * (o primeiro uso, PC3, parte 3; D-PC-38; `ultimoUsoDaR4`), e o grupo. Sem as que a escolha automática deixa
  * de lado (PC3, parte 2; D-PC-37, segunda metade: o aviso da qualidade em aberto e a que foi mal, `fotosDeLadoNaEscolha`):
  * o filtro vai no `where`, antes do teto, e a conta "as fotos livres dão no máximo para N itens" do contexto sai desta
- * lista já filtrada. Sem análise e sem medida (a avaliação gravada, a marca antes da PC3), a lista é a de antes.
+ * lista já filtrada. Sem análise e sem medida (a avaliação gravada, a marca antes da PC3), a lista é a de antes. A leitura
+ * é a de `midiasDoCalendario` (PC12, parte 2): a conferência do material conta a mesma lista que o Estrategista recebe.
  */
 export async function fotosDoCalendario(tx: Tx, brandId: string, fuso: string): Promise<PedidoDoCalendario['fotos']> {
-  const deLado = [...(await fotosDeLadoNaEscolha(tx, brandId)).keys()];
-  return (
-    await tx.execute<{ id: string; kind: string; product: string | null; description: string; ultimo: string | null; grupo: string | null }>(sql`
-      select f.id, f.kind, f.product, f.description, ${grupoDaFoto(sql`f.id`)} as grupo, ${ultimoUsoDaR4(sql`f.id`, fuso)} as ultimo
-        from liame.brand_photo f
-       where f.brand_id = ${brandId} and f.status = 'pronta' and f.removed_at is null
-         ${deLado.length ? sql`and f.id not in ${deLado}` : sql``}
-       order by ultimo nulls first, f.created_at desc, f.id
-       limit ${FOTOS_NO_PEDIDO}`)
-  ).rows.map((f, i) => ({ ref: `F${i + 1}`, id: f.id, video: f.kind === 'video', produto: f.product, descricao: f.description || null, ultimoUso: f.ultimo, grupo: f.grupo }));
+  return (await midiasDoCalendario(tx, brandId, fuso)).map((f, i) => ({
+    ref: `F${i + 1}`,
+    id: f.id,
+    video: f.kind === 'video',
+    produto: f.product,
+    descricao: f.description || null,
+    ultimoUso: f.ultimo,
+    grupo: f.grupo,
+  }));
 }
 
 const MENSAGEM_SEM_INSTAGRAM = 'Conecte o Instagram da marca em Contas conectadas para o Liame montar o plano.';

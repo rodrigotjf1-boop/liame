@@ -6,6 +6,8 @@ import {
   ContentPlanAdjustmentsResponse,
   ContentPlanCampaignsResponse,
   ContentPlanDetailResponse,
+  ContentPlanMaterialCheck,
+  ContentPlanMaterialCheckRequest,
   ContentPlanReportQuery,
   ContentPlanReportResponse,
   ContentPlanPiecesQuery,
@@ -30,7 +32,7 @@ import {
   ApiTags,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
-import { Auditar } from '../audit/auditar.js';
+import { Auditar, SemAuditoria } from '../audit/auditar.js';
 import { Auth, Permissao } from '../auth/access.js';
 import type { AuthContext } from '../context/request-context.js';
 import { AjusteDoPlanoService } from './ajuste-do-plano.service.js';
@@ -76,7 +78,7 @@ export class PlanoDeConteudoController {
   @ApiOperation({
     summary: 'Pedir um plano de conteúdo',
     description:
-      'Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`.',
+      'Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`. `material_choice` (PC12, parte 2): `montar_e_pedir` (o padrão: o que falta vira "Foto a produzir") ou `montar_com_o_que_tem` (o mix é ajustado ao material antes do Estrategista, pela conta de `POST /v1/content/plans/material-check`, e o plano guarda o "de → para" em `mix_changes`; sem material para nenhum post, 422 `material-insuficiente`).',
   })
   @ApiCreatedResponse({ standardSchema: ContentPlan })
   @ApiBadRequestResponse({ standardSchema: ProblemDetails })
@@ -86,6 +88,28 @@ export class PlanoDeConteudoController {
   @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
   pedir(@Auth() auth: AuthContext, @Body({ schema: CreateContentPlanRequest }) body: CreateContentPlanRequest): Promise<ContentPlan> {
     return this.planos.pedir(auth, body);
+  }
+
+  @Post('content/plans/material-check')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @SemAuditoria('conferir o material só lê o que a marca tem e conta; não grava nada nem chama a IA')
+  @ApiOperation({
+    summary: 'Conferir o material antes de pedir o plano',
+    description:
+      'A conferência do material antes do calendário (PC12, parte 2; `plano-conteudo.md` §18.3), por código, sem IA, sem custo e sem gravar nada (por isso sem auditoria). Recebe o período e o mix do pedido do plano (as mesmas regras: de hoje em diante, até 31 dias, o mix com ao menos um item) e devolve, por formato, quantas peças saem com a mídia da marca como está (`from_brand`), quantas o código do Liame monta (`assembled`: o carrossel com 2 fotos do mesmo produto, o Reels com os melhores trechos dos vídeos com `video_momentos`, o Reels com 3 a 8 fotos com `video_montado`, o Story com uma foto), as ajustadas com IA (`ai_adjusted`, zero até a PC15) e quantas faltam (`missing`, com o motivo). A mídia é a mesma lista que o Estrategista recebe (as 60 de Fotos, sem as que a escolha automática deixa de lado), com a R4 do período (as quase iguais contam como uma só); a conta é gulosa, numa ordem fixa, e é uma estimativa (a peça da semana escolhe a mídia de cada item na hora). `instagram`: os posts do Instagram da marca que ainda podem vir para Fotos (o "pode" de "Do seu Instagram"), à parte da conta. `adjusted_mix` e `mix_changes`: o mix que `material_choice` `montar_com_o_que_tem` usaria agora no pedido do plano. Quem pede o plano confere (`campanhas.operar`); com a função `plano_conteudo` desligada, 409 `funcao-desligada`.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanMaterialCheck })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  conferirMaterial(
+    @Auth() auth: AuthContext,
+    @Body({ schema: ContentPlanMaterialCheckRequest }) body: ContentPlanMaterialCheckRequest,
+  ): Promise<ContentPlanMaterialCheck> {
+    return this.planos.conferirMaterial(auth, body);
   }
 
   @Get('content/plans')
