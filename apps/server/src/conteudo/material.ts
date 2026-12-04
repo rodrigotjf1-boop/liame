@@ -128,7 +128,9 @@ export function conferirMaterial(e: EntradaDoMaterial): ConferenciaDoMaterial {
   const montadas: MixDoPedido = { reels: 0, carrossel: 0, foto: 0, story: 0 };
   const fontes: Record<Formato, FormatoConferido['fontes']> = { reels: [], carrossel: [], foto: [], story: [] };
   const falta = (f: Formato): number => Math.max(0, e.mix[f] - daMarca[f] - montadas[f]);
-  const usar = (u: Unidade): void => void resto.set(u.chave, (resto.get(u.chave) ?? 0) - 1);
+  const usar = (u: Unidade): void => {
+    resto.set(u.chave, (resto.get(u.chave) ?? 0) - 1);
+  };
   const anotar = (f: Formato, fonte: FonteDoMaterial, pecas: number, deQuem: 'marca' | 'liame'): void => {
     if (pecas <= 0) return;
     fontes[f].push({ fonte, pecas });
