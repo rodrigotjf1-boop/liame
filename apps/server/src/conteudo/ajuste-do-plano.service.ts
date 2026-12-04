@@ -16,7 +16,7 @@ import { type BaseDoAjuste, type MudancaDoAjuste, type Mix, mixDepois, mudancasQ
 import { lerItensDoAjuste, lerPlanoParaOAjuste } from './ajuste-leitura.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from './conteudo.service.js';
 import { baseVemDoRaioX, DIFERENCA_DO_SELO, fraseDaMedida, HORAS_DA_JANELA, type Janela, janelaEmPalavras, janelasDoFormato, medidaFinal, type Resultado } from './medida.js';
-import { diaNoFuso, semanasDoPlano, somarDias } from './pecas.js';
+import { diaNoFuso, modeloDoItemNoBanco, semanasDoPlano, somarDias } from './pecas.js';
 import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
 
 // Medir e ajustar o plano de conteúdo, nas rotas (PC8, parte 1; `plano-conteudo.md` §7.5; D-PC-27 e D-PC-28): o
@@ -332,6 +332,10 @@ function camposParaGravar(m: MudancaDoAjuste, checks: unknown): SQL[] {
   if (a.photo_to_produce !== undefined) sets.push(sql`photo_to_produce = ${a.photo_to_produce ? JSON.stringify(a.photo_to_produce) : null}::jsonb`);
   if (a.date_ref !== undefined) sets.push(sql`date_ref = ${a.date_ref}`);
   if (a.why !== undefined) sets.push(sql`why = ${a.why}`);
+  // A R8: o formato ou a mídia que mudam refazem a marca do Reels montado com fotos, com o formato e a mídia que vão ficar.
+  if (a.format !== undefined || a.photo_id !== undefined) {
+    sets.push(sql`template = ${modeloDoItemNoBanco(a.format !== undefined ? sql`${a.format}::text` : sql`format`, a.photo_id !== undefined ? sql`${a.photo_id}::uuid` : sql`photo_id`)}`);
+  }
   if (checks) sets.push(sql`checks = ${JSON.stringify(checks)}::jsonb`);
   return sets;
 }

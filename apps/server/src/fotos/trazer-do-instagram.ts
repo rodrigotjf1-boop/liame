@@ -20,8 +20,11 @@ export const ACAO_TRAZER_DO_INSTAGRAM = 'fotos.trazer_do_instagram';
 export const ACAO_TRAZIDA_DO_INSTAGRAM = 'fotos.trazida_do_instagram';
 export const RECURSO_DO_PEDIDO = 'brand_photo_import';
 
-/** Os campos pedidos à Meta na hora de trazer (`GET /{ig-media-id}`): o tipo, o arquivo e, no carrossel, cada item. */
-export const CAMPOS_DO_POST = 'id,media_type,media_product_type,media_url,children{id,media_type,media_url}';
+/**
+ * Os campos pedidos à Meta na hora de trazer (`GET /{ig-media-id}`): o tipo, o arquivo, a capa do vídeo (`thumbnail_url`,
+ * "only available on VIDEO media") e, no carrossel, cada item com os mesmos campos (PC12, parte 1: os vídeos também vêm).
+ */
+export const CAMPOS_DO_POST = 'id,media_type,media_product_type,media_url,thumbnail_url,children{id,media_type,media_url,thumbnail_url}';
 /** O carrossel do Instagram tem até 20 itens (base §2.2). */
 export const ITENS_DO_POST_MAX = 20;
 /** A vez do "Trazer para Fotos" de um post (a pessoa espera na tela) e a do "Trazer todos os que dá" (atrás). */
@@ -37,8 +40,20 @@ export const HORAS_DE_ESPERA_DESLIGADA = 6;
  */
 export const TENTATIVAS_ATE_DESISTIR = ESPERAS_DA_FALHA_MIN.length + 4;
 
-/** Um item do post: a foto (ou o vídeo) com o endereço do arquivo na Meta, quando veio. */
-export type ItemDoPost = { item_id: string; position: number; tipo: 'foto' | 'video'; url: string | null };
+/**
+ * Um item do post: a foto (ou o vídeo) com o endereço do arquivo na Meta, quando veio, e a capa do vídeo (`capa`, o
+ * `thumbnail_url`; nula na foto e quando não veio).
+ */
+export type ItemDoPost = { item_id: string; position: number; tipo: 'foto' | 'video'; url: string | null; capa: string | null };
+
+/**
+ * Por que o vídeo do Instagram não entra (PC12, parte 1; D-PC-38 e D-PC-69). Sem o `media_url` (o áudio protegido ou
+ * licenciado, inclusive o da biblioteca do Instagram, ou o vídeo marcado por direito autoral, base §20.6, item A4), a Meta
+ * não entrega o arquivo: `musica`, o motivo que a tela já explica. A recusa da conferência de Fotos vai com o prefixo
+ * `video_` (o `grande` da foto quer dizer outra coisa).
+ */
+export const SEM_O_VIDEO = 'musica';
+export const motivoDoVideo = (motivo: string): string => `video_${motivo}`.slice(0, 40);
 
 const ID = /^[0-9]{1,40}$/;
 const ENDERECO_MAX = 2000;
@@ -57,8 +72,8 @@ const idValido = (v: unknown): v is string => typeof v === 'string' && v.length 
 
 function itemDe(m: Record<string, unknown>, posicao: number): ItemDoPost | null {
   if (!idValido(m.id)) return null;
-  if (m.media_type === 'IMAGE') return { item_id: m.id, position: posicao, tipo: 'foto', url: endereco(m.media_url) };
-  if (m.media_type === 'VIDEO') return { item_id: m.id, position: posicao, tipo: 'video', url: endereco(m.media_url) };
+  if (m.media_type === 'IMAGE') return { item_id: m.id, position: posicao, tipo: 'foto', url: endereco(m.media_url), capa: null };
+  if (m.media_type === 'VIDEO') return { item_id: m.id, position: posicao, tipo: 'video', url: endereco(m.media_url), capa: endereco(m.thumbnail_url) };
   return null;
 }
 
@@ -116,9 +131,10 @@ export type PostParaTrazer = {
 /**
  * A situação de um post (a mesma régua na tela, em "Trazer para Fotos" e em "Trazer todos os que dá"). Na ordem: o pedido
  * na fila; o que já está em Fotos (o que entrou; o mesmo arquivo; o post que o Liame publicou com uma foto de Fotos: a
- * foto é a mesma); o pedido que não deu ou falhou; o Reels sem o arquivo (a música do Instagram) e o vídeo, que esta parte
- * não traz (a capa do vídeo de Fotos sai do navegador, D-A6-70); e, no resto, pode. O post trazido cujas fotos foram
- * apagadas de Fotos volta a poder.
+ * foto é a mesma); o pedido que não deu ou falhou; o Reels e o vídeo sem o arquivo (a Meta não entrega o vídeo com áudio
+ * protegido ou licenciado, ou marcado por direito autoral: `musica`); e, no resto, pode: a foto, o carrossel e, desde a
+ * PC12 (parte 1; D-PC-69), o vídeo e o Reels com o arquivo, com a capa que a Meta manda (`thumbnail_url`). O post trazido
+ * cujas fotos foram apagadas de Fotos volta a poder.
  */
 export function situacaoParaTrazer(p: PostParaTrazer): { situacao: SituacaoParaTrazer; motivo: string | null; igualA: string | null } {
   if (p.pedido?.status === 'na_fila') return { situacao: 'na_fila', motivo: null, igualA: null };
@@ -127,9 +143,8 @@ export function situacaoParaTrazer(p: PostParaTrazer): { situacao: SituacaoParaT
   if (p.do_liame) return { situacao: 'ja_esta', motivo: 'publicado_pelo_liame', igualA: p.do_liame };
   if (p.pedido?.status === 'nao_da') return { situacao: 'nao_da', motivo: p.pedido.reason, igualA: null };
   if (p.pedido?.status === 'falhou') return { situacao: 'nao_veio', motivo: p.pedido.reason, igualA: null };
-  if (p.kind === 'reels' && !p.has_file) return { situacao: 'nao_da', motivo: 'musica', igualA: null };
-  if (p.kind === 'reels' || p.kind === 'video') return { situacao: 'nao_da', motivo: 'video', igualA: null };
-  if (p.kind !== 'foto' && p.kind !== 'carrossel') return { situacao: 'nao_da', motivo: 'tipo', igualA: null };
+  if ((p.kind === 'reels' || p.kind === 'video') && !p.has_file) return { situacao: 'nao_da', motivo: SEM_O_VIDEO, igualA: null };
+  if (p.kind !== 'foto' && p.kind !== 'carrossel' && p.kind !== 'reels' && p.kind !== 'video') return { situacao: 'nao_da', motivo: 'tipo', igualA: null };
   return { situacao: 'pode', motivo: null, igualA: null };
 }
 

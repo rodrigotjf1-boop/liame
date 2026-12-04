@@ -2,14 +2,18 @@ import { randomUUID } from 'node:crypto';
 import { ContentPlanPiecesResponse } from '@liame/contracts';
 import { createDatabase, type Database } from '@liame/database';
 import { MockLanguageModelV4 } from 'ai/test';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { BudgetService } from '../../src/actions/budget.service.js';
 import { AiGateway } from '../../src/ai/gateway.js';
 import { ModelosIa } from '../../src/ai/modelos.js';
+import { naTransacaoDaEmpresa } from '../../src/ai/na-empresa.js';
 import { currentStep, totpCode } from '../../src/auth/totp.js';
 import { loadConfig } from '../../src/config.js';
 import { diaNoFuso, instanteLocal, somarDias } from '../../src/conteudo/pecas.js';
+import { currentTx } from '../../src/context/request-context.js';
 import { FlagService } from '../../src/flags/flag.service.js';
+import { ultimoUsoDaR4, usoQuePrendeAFoto } from '../../src/fotos/biblioteca.js';
 import { ARMAZEM_DE_IMAGENS, type ArmazemNaMemoria } from '../../src/imagens/armazem.js';
 import { KillSwitchService } from '../../src/kill-switch/kill-switch.service.js';
 import { PostsService } from '../../src/posts/posts.service.js';
@@ -19,7 +23,7 @@ import { PecasDaSemanaService } from '../../src/worker/pecas-da-semana.service.j
 import { ownerQuery, resetIpRateLimits, startApi, type TestApi } from '../helpers/api.js';
 import * as ia from '../helpers/ia.js';
 import { ligarFlagDaEmpresa } from '../helpers/meta-de-mentira.js';
-import { type EmpresaComCanais, empresaComCanais, fotoGuardada } from '../helpers/posts-semeados.js';
+import { type EmpresaComCanais, empresaComCanais, fotoGuardada, videoGuardado } from '../helpers/posts-semeados.js';
 import { APP_URL, hasDb } from './env.js';
 
 // PC6, parte 1 (`plano-conteudo.md` §7.4 e §13; D-PC-3, D-PC-22, D-PC-24 e D-PC-25; migration 0176): as peças da semana,
@@ -575,5 +579,357 @@ describe.skipIf(!hasDb)('as peças da semana (PC6, parte 1)', () => {
       piece_status: 'pronta',
       post_id: null,
     });
+  }, 120_000);
+
+  // ---------------------------------------------------------------- a R8 e o Reels montado com fotos (PC12, parte 1)
+
+  type Montagem = { id: string; plan_item_id: string; template: string; format: string; duration_s: number; media_ids: string[]; title: string; price_line: string | null; cta: string; status: string; requested_by: string };
+  const montagens = (e: EmpresaComCanais) =>
+    ownerQuery<Montagem>(
+      `select id, plan_item_id, template, format, duration_s, media_ids, title, price_line, cta, status, requested_by from liame.video_montage where tenant_id = $1 and plan_item_id is not null order by created_at, id`,
+      [e.tenantId],
+    );
+  const tentativas = async (planId: string) => (await ownerQuery<{ n: number }>(`select piece_attempts as n from liame.content_plan_item where plan_id = $1 order by day, time_local, position`, [planId])).map((l) => l.n);
+  /** O último dia de uso da foto pela R4 (`ultimoUsoDaR4`, a consulta do Estrategista e do ajuste). */
+  const ultimoUso = (e: EmpresaComCanais, fotoId: string) =>
+    naTransacaoDaEmpresa(database, { tenantId: e.tenantId, userId: null }, async () => (await currentTx().execute<{ dia: string | null }>(sql`select ${ultimoUsoDaR4(sql`${fotoId}::uuid`, SP)} as dia`)).rows[0]!.dia);
+
+  it('o Reels com foto (a R8): com o vídeo montado ligado, a peça pede o vídeo com 3 a 8 fotos do produto, espera sem gastar tentativa e sai com o vídeo; a montagem que não deu sai com o motivo; com menos de 3 fotos, segue como hoje', async () => {
+    const e = await empresa('Brasa Reels Montado');
+    await ligarFlagDaEmpresa(api, 'video_montado', e.tenantId, true);
+    const smash = await foto(e, 'Smash Clássico', 'O smash de lado');
+    const smashes = [await foto(e, 'Smash Clássico', 'O smash de cima'), await foto(e, 'smash clássico', 'O smash cortado'), await foto(e, 'Smash Clássico', 'O smash na bandeja')];
+    const batata = await foto(e, 'Batata Rústica', 'A porção');
+    await foto(e, 'Batata Rústica', 'A porção de cima');
+    const shake = await foto(e, 'Milk-shake', 'O shake');
+    const shakes = [await foto(e, 'Milk-shake', 'O shake de cima'), await foto(e, 'Milk-shake', 'O shake com canudo')];
+    const outroSmash = await foto(e, 'Smash Clássico', 'O smash no balcão');
+    const { id, itens } = await plano(e, [
+      { day: dia(1), format: 'reels', foto: smash, idea: 'O smash da chapa ao prato' },
+      // Só duas fotos da batata: a montagem não é pedida, e o Reels segue como hoje (espera o vídeo até o prazo).
+      { day: dia(2), format: 'reels', foto: batata, idea: 'A batata saindo do óleo' },
+      { day: dia(3), format: 'reels', foto: shake, idea: 'O milk-shake sendo batido' },
+      // Outro Reels do smash: as fotos que o vídeo do primeiro pediu descansam (R4), e sobra só a dele: segue como hoje.
+      { day: dia(4), format: 'reels', foto: outroSmash, idea: 'O smash no balcão' },
+    ]);
+    await abrir(e, AGORA);
+    await rodar(e, AGORA);
+    // A primeira volta: o vídeo pedido à fila do vídeo montado para o smash e o shake, sem chamar o modelo nem gastar tentativa.
+    expect((await pecas(id)).map((p) => [p.piece_status, p.piece_reason])).toEqual([
+      ['esperando', 'video_montando'],
+      ['esperando_foto', 'video_a_produzir'],
+      ['esperando', 'video_montando'],
+      ['esperando_foto', 'video_a_produzir'],
+    ]);
+    expect(await tentativas(id)).toEqual([0, 0, 0, 0]);
+    expect(simulado.doGenerateCalls).toHaveLength(0);
+    const [m1, m3] = await montagens(e);
+    // O modelo "Combo" do Liame, em pé, 15 s, sem a linha do preço; a foto do item primeiro, e as do mesmo produto (4 e 3).
+    expect(m1).toMatchObject({ plan_item_id: itens[0], template: 'combo', format: '9x16', duration_s: 15, title: 'Smash Clássico', price_line: null, cta: 'Peça o seu', status: 'na_fila', requested_by: e.userId });
+    expect(m1!.media_ids[0]).toBe(smash);
+    expect([...m1!.media_ids].sort()).toEqual([smash, ...smashes].sort());
+    expect(m3).toMatchObject({ plan_item_id: itens[2], title: 'Milk-shake' });
+    expect([...m3!.media_ids].sort()).toEqual([shake, ...shakes].sort());
+    const pedidoDoVideo = await ownerQuery<{ after: Record<string, unknown> }>(
+      `select "after" from liame.audit_event where tenant_id = $1 and action = 'plano_conteudo.video_montado_pedido' order by chain_seq`,
+      [e.tenantId],
+    );
+    expect(pedidoDoVideo.map((a) => [a.after.montage_id, a.after.fotos])).toEqual([
+      [m1!.id, 4],
+      [m3!.id, 3],
+    ]);
+    // A R4 enquanto o vídeo não saiu: as fotos pedidas pela montagem de outro item ficam presas na janela.
+    const presaNaFila = await naTransacaoDaEmpresa(database, { tenantId: e.tenantId, userId: null }, () =>
+      usoQuePrendeAFoto(currentTx(), { tenantId: e.tenantId, brandId: e.brandId, planId: id, itemId: itens[1]!, dia: dia(2), fuso: SP }, shakes[0]!),
+    );
+    expect(presaNaFila).toEqual({ onde: 'item', dia: dia(3), foto: shakes[0] });
+    // Antes de o vídeo sair num post, a foto do vídeo ainda não tem uso na R4 dos posts.
+    expect(await ultimoUso(e, smashes[1]!)).toBeNull();
+
+    // Na fila: a peça espera de novo, sem gastar tentativa, e o pedido é um só por item.
+    await rodar(e, new Date(AGORA.getTime() + 6 * 60_000));
+    expect((await pecas(id)).map((p) => p.piece_reason)).toEqual(['video_montando', 'video_a_produzir', 'video_montando', 'video_a_produzir']);
+    expect(await tentativas(id)).toEqual([0, 0, 0, 0]);
+    expect(await montagens(e)).toHaveLength(2);
+
+    // O vídeo do smash fica pronto (o serviço de montagem põe o vídeo em Fotos); o do shake não deu.
+    const video = await videoGuardado(e, armazem, { duracaoMs: 15_000 });
+    await ownerQuery(`update liame.brand_photo set montage_id = $2 where id = $1`, [video.id, m1!.id]);
+    await ownerQuery(`update liame.video_montage set status = 'pronto', progress = 100, photo_id = $2, started_at = now(), finished_at = now() where id = $1`, [m1!.id, video.id]);
+    await ownerQuery(`update liame.video_montage set status = 'nao_deu', error = 'Não deu para montar este vídeo.', started_at = now(), finished_at = now() where id = $1`, [m3!.id]);
+    await rodar(e, new Date(AGORA.getTime() + 12 * 60_000));
+    const [p1, p2, p3] = await pecas(id);
+    // O Reels sai com o vídeo montado, pelo Social media (o vídeo vai com o produto e a descrição da foto do item).
+    expect(p1).toMatchObject({ piece_status: 'pronta', piece_notes: ['video_montado'] });
+    expect(await postDa(p1!.post_id!)).toMatchObject({ photo_id: video.id });
+    expect(simulado.doGenerateCalls).toHaveLength(1);
+    expect(JSON.stringify(simulado.doGenerateCalls[0]!.prompt)).toContain('Smash Clássico');
+    // A montagem que não deu: o caminho do "sem vídeo que sirva", sem esperar o prazo (o vídeo montado do smash já saiu num post).
+    expect([p2!.piece_status, p3!.piece_status, p3!.piece_reason]).toEqual(['esperando_foto', 'fora', 'montagem_nao_deu']);
+    // A R4 depois do post (a régua única do Estrategista, do ajuste e das peças, V197): as fotos do vídeo montado saíram com ele.
+    expect(await ultimoUso(e, smashes[1]!)).toBe(dia(1));
+    expect(await ultimoUso(e, batata)).toBeNull();
+    await ligarFlagDaEmpresa(api, 'video_montado', e.tenantId, false);
+  }, 120_000);
+
+  it('o Reels com foto sem o vídeo montado segue como hoje, sem pedir nada; com ele, o limite do dia da marca faz a peça esperar a virada do dia sem gastar tentativa; as regras novas (V119)', async () => {
+    const e = await empresa('Brasa Reels Sem Montagem');
+    const fotos = [await foto(e, 'Smash Clássico', 'De lado'), await foto(e, 'Smash Clássico', 'De cima'), await foto(e, 'Smash Clássico', 'Cortado'), await foto(e, 'Smash Clássico', 'Na bandeja')];
+    const outras = [await foto(e, 'Combo', 'A bandeja'), await foto(e, 'Combo', 'De cima'), await foto(e, 'Combo', 'Com refri')];
+    const um = await plano(e, [{ day: dia(1), format: 'reels', foto: fotos[0], idea: 'O smash da chapa ao prato' }]);
+    await abrir(e, AGORA);
+    await rodar(e, AGORA);
+    // Sem a função, o Reels com foto espera o vídeo até o prazo, como hoje, e nenhum vídeo é pedido.
+    expect((await pecas(um.id)).map((p) => [p.piece_status, p.piece_reason])).toEqual([['esperando_foto', 'video_a_produzir']]);
+    expect(await montagens(e)).toEqual([]);
+
+    // Com a função e os 10 vídeos de hoje já montados: a peça espera a virada do dia (no fuso da empresa), sem gastar tentativa.
+    await ligarFlagDaEmpresa(api, 'video_montado', e.tenantId, true);
+    for (let n = 0; n < 10; n += 1) {
+      await ownerQuery(
+        `insert into liame.video_montage (id, tenant_id, brand_id, template, format, duration_s, media_ids, title, cta, status, created_at)
+         values ($1, $2, $3, 'destaque', '9x16', 10, $4::uuid[], 'Smash', 'Peça já', 'pronto', $5::timestamptz)`,
+        [randomUUID(), e.tenantId, e.brandId, `{${fotos[1]}}`, AGORA.toISOString()],
+      );
+    }
+    const dois = await plano(e, [{ day: dia(2), format: 'reels', foto: outras[0], idea: 'O combo na bandeja' }]);
+    await abrir(e, AGORA);
+    await rodar(e, AGORA);
+    const [p] = await ownerQuery<{ piece_status: string; piece_reason: string; piece_attempts: number; piece_next_at: Date }>(
+      `select piece_status, piece_reason, piece_attempts, piece_next_at from liame.content_plan_item where plan_id = $1`,
+      [dois.id],
+    );
+    expect([p!.piece_status, p!.piece_reason, p!.piece_attempts]).toEqual(['esperando', 'limite_de_videos', 0]);
+    expect(new Date(p!.piece_next_at).toISOString()).toBe(instanteLocal(somarDias(QUINTA, 1), '00:00', SP).toISOString());
+    expect(await montagens(e)).toEqual([]);
+
+    // As regras novas da 0190: o modelo do item pelo formato do código; de 1 a 8 fotos no pedido; um pedido por item.
+    const item = um.itens[0]!;
+    await expect(ownerQuery(`update liame.content_plan_item set template = 'Montagem' where id = $1`, [item])).rejects.toMatchObject({ code: '23514', constraint: 'content_plan_item_modelo' });
+    expect(await ownerQuery(`update liame.content_plan_item set template = 'montagem' where id = $1 returning id`, [item])).toHaveLength(1);
+    const pedido = (n: number, planItem: string | null) =>
+      ownerQuery(
+        `insert into liame.video_montage (id, tenant_id, brand_id, template, format, duration_s, media_ids, title, cta, status, plan_item_id)
+         values ($1, $2, $3, 'combo', '9x16', 15, $4::uuid[], 'Smash', 'Peça já', 'pronto', $5) returning id`,
+        [randomUUID(), e.tenantId, e.brandId, `{${Array.from({ length: n }, () => fotos[1]).join(',')}}`, planItem],
+      );
+    await expect(pedido(9, null)).rejects.toMatchObject({ code: '23514', constraint: 'video_montage_midias' });
+    await expect(pedido(0, null)).rejects.toMatchObject({ code: '23514', constraint: 'video_montage_midias' });
+    expect(await pedido(8, item)).toHaveLength(1);
+    await expect(pedido(3, item)).rejects.toMatchObject({ code: '23505', constraint: 'video_montage_do_item' });
+    await ligarFlagDaEmpresa(api, 'video_montado', e.tenantId, false);
+  }, 120_000);
+
+  // ---------------------------------------------------------------- PC12, parte 2: o Reels com os melhores trechos (Z16)
+  type ComCortes = Montagem & { cuts: Array<{ media_id: string; start_ms: number; end_ms: number; caption: string }> | null };
+  const comCortes = (e: EmpresaComCanais) =>
+    ownerQuery<ComCortes>(
+      `select id, plan_item_id, template, format, duration_s, media_ids, title, price_line, cta, cuts, status, requested_by from liame.video_montage
+        where tenant_id = $1 and plan_item_id is not null order by created_at, id`,
+      [e.tenantId],
+    );
+  /** Um vídeo do produto com os trechos lidos (PC3, parte 4; migration 0184): [começo, fim, nota da troca, som]. */
+  async function videoComTrechos(e: EmpresaComCanais, produto: string, trechos: Array<[number, number, number | null, string]>, duracaoMs = 24_000): Promise<string> {
+    const v = await videoGuardado(e, armazem, { duracaoMs });
+    await ownerQuery(`update liame.brand_photo set product = $2, description = $3 where id = $1`, [v.id, produto, `O ${produto} em vídeo`]);
+    await ownerQuery(
+      `insert into liame.brand_photo_analysis (photo_id, tenant_id, brand_id, status, priority, next_at, segments_status, segments_at, segments_audio)
+       values ($1, $2, $3, 'na_fila', 0, now(), 'lidos', now(), true)`,
+      [v.id, e.tenantId, e.brandId],
+    );
+    for (const [n, [inicio, fim, nota, som]] of trechos.entries()) {
+      await ownerQuery(
+        `insert into liame.brand_photo_segment (photo_id, position, tenant_id, brand_id, start_ms, end_ms, starts_by, cut_score, sound, motion)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 50)`,
+        [v.id, n + 1, e.tenantId, e.brandId, inicio, fim, inicio === 0 ? 'inicio' : 'cena', inicio === 0 ? null : nota, som],
+      );
+    }
+    return v.id;
+  }
+  /** Os trechos que dão o Reels: o primeiro, sem nota; o melhor no meio (nota 80, som forte); o último, mais fraco. */
+  const BONS: Array<[number, number, number | null, string]> = [
+    [0, 6000, null, 'forte'],
+    [6000, 12_000, 80, 'forte'],
+    [12_000, 24_000, 30, 'medio'],
+  ];
+
+  it('o Reels com foto e os trechos (PC12, parte 2): com video_momentos, os melhores trechos dos vídeos do produto vêm antes das fotos montadas; sem trechos que bastem, as fotos; a chamada que a régua recusa vira "Peça o seu"; o vídeo de origem descansa (R4); pronto, sai com video_montado e video_trechos; não deu, volta ao vídeo livre sem pedir outro', async () => {
+    const e = await empresa('Brasa Trechos');
+    await ligarFlagDaEmpresa(api, 'video_montado', e.tenantId, true);
+    await ligarFlagDaEmpresa(api, 'video_momentos', e.tenantId, true);
+    const marca = (await ownerQuery<{ name: string }>(`select name from liame.brand where id = $1`, [e.brandId]))[0]!.name;
+    // O smash: 4 fotos (a montagem com fotos seria possível) e 2 vídeos com trechos que bastam.
+    const smash = await foto(e, 'Smash Clássico', 'O smash de lado');
+    for (const d of ['De cima', 'Cortado', 'Na bandeja']) await foto(e, 'Smash Clássico', d);
+    const v1 = await videoComTrechos(e, 'Smash Clássico', BONS);
+    const v2 = await videoComTrechos(e, 'Smash Clássico', [
+      [0, 10_000, null, 'baixo'],
+      [10_000, 24_000, 90, 'sem_som'],
+    ]);
+    // A batata: o vídeo dela tem um trecho só (não dá 2 cortes): a montagem sai com as fotos.
+    const batata = await foto(e, 'Batata Rústica', 'A porção');
+    for (const d of ['De cima', 'Com páprica', 'No cone']) await foto(e, 'Batata Rústica', d);
+    await videoComTrechos(e, 'Batata Rústica', [[0, 24_000, null, 'forte']]);
+    // O shake: o vídeo com bons trechos está no calendário de outro item a menos de 21 dias (R4): as fotos montam.
+    const shake = await foto(e, 'Milk-shake', 'O shake');
+    for (const d of ['De cima', 'Com canudo', 'Na mesa']) await foto(e, 'Milk-shake', d);
+    const videoDoShake = await videoComTrechos(e, 'Milk-shake', BONS);
+    // A costela: um vídeo só, com dois trechos bons; a chamada do item tem um preço que não é oferta (a régua recusa).
+    const costela = await foto(e, 'Costela', 'A costela no prato');
+    const videoDaCostela = await videoComTrechos(
+      e,
+      'Costela',
+      [
+        [0, 5000, null, 'forte'],
+        [5000, 12_000, 70, 'forte'],
+        [12_000, 20_000, 60, 'medio'],
+      ],
+      20_000,
+    );
+    const { id, itens } = await plano(e, [
+      { day: dia(1), format: 'reels', foto: smash, idea: 'O smash da chapa ao prato' },
+      { day: dia(2), format: 'reels', foto: batata, idea: 'A batata saindo do óleo' },
+      { day: dia(3), format: 'reels', foto: shake, idea: 'O milk-shake sendo batido' },
+      { day: dia(4), format: 'reels', foto: costela, idea: 'A costela desfiando' },
+      // Na segunda semana (ainda não abre): o Story com o vídeo do shake prende o vídeo para o Reels do dia 3.
+      { day: dia(8), format: 'story', foto: videoDoShake, idea: 'O shake no Story' },
+    ]);
+    await ownerQuery(`update liame.content_plan_item set cta = 'Hoje por R$ 9,90' where id = $1`, [itens[3]]);
+    await abrir(e, AGORA);
+    await rodar(e, AGORA);
+    expect((await pecas(id)).slice(0, 4).map((p) => [p.piece_status, p.piece_reason])).toEqual([
+      ['esperando', 'video_montando'],
+      ['esperando', 'video_montando'],
+      ['esperando', 'video_montando'],
+      ['esperando', 'video_montando'],
+    ]);
+    expect(await tentativas(id)).toEqual([0, 0, 0, 0, 0]);
+    expect(simulado.doGenerateCalls).toHaveLength(0);
+    const [mSmash, mBatata, mShake, mCostela] = await comCortes(e);
+    // O smash pelos trechos, por código: os 3 melhores (o do meio do vídeo 1, o fim do vídeo 2 e o fim do vídeo 1), cada um
+    // com 5 s pelo meio do trecho, somando os 15 s; na ordem do vídeo de melhor nota e, dentro dele, do tempo.
+    expect(mSmash).toMatchObject({ plan_item_id: itens[0], template: 'momentos', format: '9x16', duration_s: 15, title: 'Os melhores momentos', price_line: null, cta: '', status: 'na_fila', requested_by: e.userId });
+    expect(mSmash!.media_ids).toEqual([v1, v2]);
+    expect(mSmash!.cuts).toEqual([
+      { media_id: v1, start_ms: 6500, end_ms: 11_500, caption: 'Smash Clássico' },
+      { media_id: v1, start_ms: 15_500, end_ms: 20_500, caption: marca },
+      { media_id: v2, start_ms: 14_500, end_ms: 19_500, caption: 'Peça o seu' },
+    ]);
+    // A batata (um trecho só) e o shake (o vídeo preso pela R4) pelas fotos, como a parte 1.
+    expect(mBatata).toMatchObject({ plan_item_id: itens[1], template: 'combo', cuts: null, title: 'Batata Rústica' });
+    expect(mBatata!.media_ids[0]).toBe(batata);
+    expect(mShake).toMatchObject({ plan_item_id: itens[2], template: 'combo', cuts: null });
+    expect(mShake!.media_ids).not.toContain(videoDoShake);
+    // A costela: a chamada com o preço (sem oferta) foi recusada pela régua dos cortes; vai a padrão.
+    expect(mCostela).toMatchObject({ plan_item_id: itens[3], template: 'momentos', media_ids: [videoDaCostela] });
+    expect(mCostela!.cuts).toEqual([
+      { media_id: videoDaCostela, start_ms: 5000, end_ms: 12_000, caption: 'Costela' },
+      { media_id: videoDaCostela, start_ms: 12_000, end_ms: 20_000, caption: 'Peça o seu' },
+    ]);
+    const auditoria = await ownerQuery<{ after: Record<string, unknown> }>(
+      `select "after" from liame.audit_event where tenant_id = $1 and action = 'plano_conteudo.video_montado_pedido' order by chain_seq`,
+      [e.tenantId],
+    );
+    expect(auditoria.map((a) => [a.after.montage_id, a.after.template, a.after.videos ?? null, a.after.cortes ?? null, a.after.fotos ?? null])).toEqual([
+      [mSmash!.id, 'momentos', 2, 3, null],
+      [mBatata!.id, 'combo', null, null, 4],
+      [mShake!.id, 'combo', null, null, 4],
+      [mCostela!.id, 'momentos', 1, 2, null],
+    ]);
+    // Enquanto o vídeo não sai, os vídeos de origem ficam presos para os outros itens (V197).
+    const presoNaFila = await naTransacaoDaEmpresa(database, { tenantId: e.tenantId, userId: null }, () =>
+      usoQuePrendeAFoto(currentTx(), { tenantId: e.tenantId, brandId: e.brandId, planId: id, itemId: itens[1]!, dia: dia(2), fuso: SP }, v2),
+    );
+    expect(presoNaFila).toEqual({ onde: 'item', dia: dia(1), foto: v2 });
+
+    // O vídeo do smash fica pronto; o da costela não deu.
+    const video = await videoGuardado(e, armazem, { duracaoMs: 15_000 });
+    await ownerQuery(`update liame.brand_photo set montage_id = $2 where id = $1`, [video.id, mSmash!.id]);
+    await ownerQuery(`update liame.video_montage set status = 'pronto', progress = 100, photo_id = $2, started_at = now(), finished_at = now() where id = $1`, [mSmash!.id, video.id]);
+    await ownerQuery(`update liame.video_montage set status = 'nao_deu', error = 'Não deu para montar este vídeo.', started_at = now(), finished_at = now() where id = $1`, [mCostela!.id]);
+    await rodar(e, new Date(AGORA.getTime() + 12 * 60_000));
+    const [p1, , , p4] = await pecas(id);
+    // O Reels sai com o vídeo dos trechos, pelo Social media (com o produto e a descrição do primeiro vídeo de origem).
+    expect(p1).toMatchObject({ piece_status: 'pronta', piece_notes: ['video_montado', 'video_trechos'] });
+    expect(await postDa(p1!.post_id!)).toMatchObject({ photo_id: video.id });
+    expect(JSON.stringify(simulado.doGenerateCalls[0]!.prompt)).toContain('Smash Clássico');
+    // A R4 depois do post: os vídeos de origem saíram com ele.
+    expect(await ultimoUso(e, v1)).toBe(dia(1));
+    expect(await ultimoUso(e, v2)).toBe(dia(1));
+    // A costela: o pedido que não deu solta o vídeo dela, que serve inteiro (o caminho de antes); nenhum pedido novo.
+    expect(p4).toMatchObject({ piece_status: 'pronta' });
+    expect(p4!.piece_notes).toContain('outra_foto');
+    expect(p4!.piece_notes).not.toContain('video_trechos');
+    expect((await comCortes(e)).filter((m) => m.plan_item_id === itens[3])).toHaveLength(1);
+    await ligarFlagDaEmpresa(api, 'video_momentos', e.tenantId, false);
+    await ligarFlagDaEmpresa(api, 'video_montado', e.tenantId, false);
+  }, 180_000);
+
+  it('sem video_momentos, os vídeos com trechos não entram: o Reels com foto monta com as fotos (a parte 1)', async () => {
+    const e = await empresa('Brasa Sem Trechos');
+    await ligarFlagDaEmpresa(api, 'video_montado', e.tenantId, true);
+    const smash = await foto(e, 'Smash Clássico', 'O smash de lado');
+    for (const d of ['De cima', 'Cortado', 'Na bandeja']) await foto(e, 'Smash Clássico', d);
+    const v1 = await videoComTrechos(e, 'Smash Clássico', BONS);
+    const { itens } = await plano(e, [{ day: dia(1), format: 'reels', foto: smash, idea: 'O smash da chapa ao prato' }]);
+    await abrir(e, AGORA);
+    await rodar(e, AGORA);
+    const [m] = await comCortes(e);
+    expect(m).toMatchObject({ plan_item_id: itens[0], template: 'combo', cuts: null });
+    expect(m!.media_ids).not.toContain(v1);
+    await ligarFlagDaEmpresa(api, 'video_montado', e.tenantId, false);
+  }, 120_000);
+
+  it('o "A produzir" de Reels cujo prazo passou sem vídeo livre: monta com as fotos do produto do item, antes de o item sair; sem elas, sai', async () => {
+    const e = await empresa('Brasa Produzir Vencido');
+    await ligarFlagDaEmpresa(api, 'video_montado', e.tenantId, true);
+    await ligarFlagDaEmpresa(api, 'video_momentos', e.tenantId, true);
+    // O nome do produto do item vem dos pedidos do Regem pelo código (como a peça lê).
+    const conta = randomUUID();
+    await ownerQuery(
+      `insert into liame.connected_account (id, tenant_id, brand_id, provider, external_id, name, currency, timezone) values ($1, $2, $3, 'regem', $4, 'Loja', 'BRL', 'America/Sao_Paulo')`,
+      [conta, e.tenantId, e.brandId, `loja-${randomUUID().slice(0, 8)}`],
+    );
+    for (const [codigo, nome] of [
+      ['costela-01', 'Costela da Casa'],
+      ['picanha-01', 'Picanha'],
+    ]) {
+      const pedidoRegem = randomUUID();
+      await ownerQuery(
+        `insert into liame.order_fact (id, tenant_id, brand_id, connected_account_id, provider, external_id, channel, channel_group, status, currency, timezone,
+                                       revenue_micros, placed_at, confirmed_at, source_version, source_updated_at)
+         values ($1, $2, $3, $4, 'regem', $5, 'cardapio', 'cardapio', 'confirmado', 'BRL', 'America/Sao_Paulo', 35000000, now() - interval '2 days', now() - interval '2 days', 1, now())`,
+        [pedidoRegem, e.tenantId, e.brandId, conta, `p-${pedidoRegem.slice(0, 8)}`],
+      );
+      await ownerQuery(
+        `insert into liame.order_item_fact (id, tenant_id, order_id, external_id, product_external_id, name, quantity, revenue_micros) values (gen_random_uuid(), $1, $2, 'i1', $3, $4, 1, 35000000)`,
+        [e.tenantId, pedidoRegem, codigo, nome],
+      );
+    }
+    const costelas = [await foto(e, 'Costela da Casa', 'No prato'), await foto(e, 'Costela da Casa', 'Desfiando'), await foto(e, 'Costela da Casa', 'Na tábua')];
+    const { id, itens } = await plano(e, [
+      { day: dia(2), format: 'reels', idea: 'A costela desfiando' },
+      { day: dia(3), format: 'reels', idea: 'A picanha na brasa' },
+    ]);
+    await ownerQuery(`update liame.content_plan_item set product_code = 'costela-01' where id = $1`, [itens[0]]);
+    await ownerQuery(`update liame.content_plan_item set product_code = 'picanha-01' where id = $1`, [itens[1]]);
+    await abrir(e, AGORA);
+    await rodar(e, AGORA);
+    expect((await pecas(id)).map((p) => [p.piece_status, p.piece_reason])).toEqual([
+      ['esperando_foto', 'video_a_produzir'],
+      ['esperando_foto', 'video_a_produzir'],
+    ]);
+    expect(await comCortes(e)).toEqual([]);
+    // O prazo passou (a véspera às 14h) sem vídeo nenhum em Fotos: a costela monta com as fotos dela; a picanha, sem foto, sai.
+    await rodar(e, as(dia(2), '14:01'));
+    expect((await pecas(id)).map((p) => [p.piece_status, p.piece_reason])).toEqual([
+      ['esperando', 'video_montando'],
+      ['fora', 'sem_video_que_sirva'],
+    ]);
+    const [m] = await comCortes(e);
+    expect(m).toMatchObject({ plan_item_id: itens[0], template: 'combo', title: 'Costela da Casa', cuts: null });
+    expect([...m!.media_ids].sort()).toEqual([...costelas].sort());
+    await ligarFlagDaEmpresa(api, 'video_momentos', e.tenantId, false);
+    await ligarFlagDaEmpresa(api, 'video_montado', e.tenantId, false);
   }, 120_000);
 });

@@ -5,7 +5,7 @@ import { type RefObject, useId, useRef } from 'react';
 import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
 import { ResultadoDoItem } from './resultado-do-item';
-import { dataEmPalavras, diaCurto, diaLongo, formatoDoItem, midiaEmPalavras, nomeDaMetrica, nomeDaRegra, nomeDoPilar, ondeSai, produtoEmPalavras } from './textos';
+import { dataEmPalavras, diaCurto, diaLongo, formatoDoItem, midiaEmPalavras, nomeDaMetrica, nomeDaRegra, nomeDoModelo, nomeDoPilar, ondeSai, produtoEmPalavras } from './textos';
 
 // Um item do calendário na gaveta (P47, estado 13): a mídia, a ideia, a chamada, o porquê, o resto do item e as regras
 // conferidas, cada uma com a nota do sistema. Trocar e tirar, para quem cria post, enquanto o calendário espera a aprovação.
@@ -54,7 +54,7 @@ export function GavetaDoItem({ item, plano, hoje, nomesDosProdutos, podeMexer, p
     ['Ideia do texto', item.idea],
     ['Chamada', item.cta ?? '—'],
   ];
-  if (item.template) linhas.push(['Modelo', item.template]);
+  if (item.template) linhas.push(['Modelo', nomeDoModelo(item.template)]);
   if (item.link_url) linhas.push(['Link', item.link_url]);
   if (produto) linhas.push(['Produto', produto]);
   if (data) linhas.push(['Data', data]);

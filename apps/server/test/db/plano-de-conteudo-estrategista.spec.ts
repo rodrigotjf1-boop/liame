@@ -255,6 +255,39 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
     expect((await api.call('POST', `/v1/content/plans/${id}/cancel`, { cookie: comIa.cookie })).status).toBe(200);
   });
 
+  it('a R8 (PC12, parte 1): o Reels com foto vale como montagem com o vídeo montado ligado (a marca no item); sem ele, vira o pedido de vídeo no calendário', async () => {
+    const comReels = () => ({
+      resumo: 'O trio num Reels e um Story com a equipe para criar conversa.',
+      itens: [
+        { ...calendario().itens[0]!, formato: 'reels', metrica: 'alcance', ideia: 'O trio montado na chapa.', porque: 'A foto do trio nunca saiu e o Reels leva alcance.' },
+        calendario().itens[1]!,
+      ],
+    });
+    const mix = { reels: 1, carrossel: 0, foto: 0, story: 1 };
+    const itens = async (id: string) =>
+      (await api.call('GET', `/v1/content/plans/${id}`, { cookie: comIa.cookie })).body.items as Array<{ format: string; photo_id: string | null; photo_to_produce: { what: string; format: string } | null; template: string | null }>;
+    try {
+      await ligarFlagDaEmpresa(api, 'video_montado', comIa.tenantId, true);
+      const ligada = await pedir(comIa, { mix });
+      responder(comReels());
+      expect(await rodar(comIa)).toEqual([{ id: ligada, tenantId: comIa.tenantId, status: 'proposto' }]);
+      expect((await itens(ligada)).map((i) => [i.format, i.photo_id, i.photo_to_produce, i.template])).toEqual([
+        ['reels', foto, null, 'montagem'],
+        ['story', null, expect.objectContaining({ format: 'foto' }), null],
+      ]);
+      expect((await api.call('POST', `/v1/content/plans/${ligada}/cancel`, { cookie: comIa.cookie })).status).toBe(200);
+
+      await ligarFlagDaEmpresa(api, 'video_montado', comIa.tenantId, false);
+      const desligada = await pedir(comIa, { mix });
+      responder(comReels());
+      expect(await rodar(comIa)).toEqual([{ id: desligada, tenantId: comIa.tenantId, status: 'proposto' }]);
+      expect((await itens(desligada))[0]).toMatchObject({ format: 'reels', photo_id: null, template: null, photo_to_produce: { what: 'Vídeo para o Reels: O trio montado na chapa.', format: 'video' } });
+      expect((await api.call('POST', `/v1/content/plans/${desligada}/cancel`, { cookie: comIa.cookie })).status).toBe(200);
+    } finally {
+      await ligarFlagDaEmpresa(api, 'video_montado', comIa.tenantId, false);
+    }
+  });
+
   it('o calendário recusado conta tentativa com espera; na quinta, o plano falha com o motivo e o custo somado', async () => {
     const id = await pedir(comIa);
     responder({ resumo: 'x', itens: [] });

@@ -5,7 +5,7 @@ import { Icone } from '@/components/ui/icone';
 import { useDetalhes } from '@/lib/modo';
 import { SeloDoResultadoNaTela } from './resultado-do-item';
 import { seloDoResultado } from './resultado-textos';
-import { dataEmPalavras, formatoDoItem, midiaEmPalavras, nomeDaMetrica, nomeDaRegra, nomeDoPilar, ondeSai, produtoEmPalavras } from './textos';
+import { dataEmPalavras, formatoDoItem, midiaEmPalavras, nomeDaMetrica, nomeDaRegra, nomeDoModelo, nomeDoPilar, ondeSai, produtoEmPalavras } from './textos';
 
 // Um item do calendário (P47, estado 12): a hora, o formato pelo nome e pelo ícone, o pilar, a ideia, a mídia (de Fotos ou
 // "Foto a produzir", com o prazo), o porquê e, no Lite em "Ver detalhes" (no Pro, aberto), a métrica, a chamada, o produto,
@@ -62,7 +62,7 @@ export function ItemDoCalendario({
     ['Objetivo e métrica', nomeDaMetrica(item.metric)],
     ['Chamada', item.cta ?? '—'],
   ];
-  if (item.template) linhas.push(['Modelo', item.template]);
+  if (item.template) linhas.push(['Modelo', nomeDoModelo(item.template)]);
   if (item.link_url) linhas.push(['Link', item.link_url]);
   if (produto) linhas.push(['Produto', produto]);
   if (data) linhas.push(['Data', data]);

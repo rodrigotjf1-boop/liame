@@ -5,11 +5,14 @@ import {
   type ContentPlan,
   type ContentPlanDetailResponse,
   type ContentPlanItem,
+  type ContentPlanMaterialCheck,
+  type ContentPlanMaterialCheckRequest,
   type ContentPlanPiece,
   type ContentPlanPiecesResponse,
   type ContentPlansResponse,
   type ContentPlanWeek,
   type CreateContentPlanRequest,
+  INSTAGRAM_MEDIA_LIMIT,
   type MarkContentPlanItemPhotoRequest,
   type SwapContentPlanItemRequest,
 } from '@liame/contracts';
@@ -18,6 +21,8 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { TROCAS_POR_PLANO } from '../ai/estrategista/conteudo.js';
 import { canonicalJson, sha256 } from '../audit/audit.js';
+import { contaConectada } from '../connections/conectada.js';
+import { FLAG_DOS_STORIES, PROVEDOR_INSTAGRAM } from '../connectors/meta/publicacao.js';
 import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
@@ -25,7 +30,33 @@ import { diaNoFuso } from '../results/fora-do-normal.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from './conteudo.service.js';
 import { planosNoFimDasMarcas } from './fim-do-plano.js';
 import { aindaConferindo, usoQuePrendeAFoto } from '../fotos/biblioteca.js';
-import { aberturaDoLote, instanteLocal, midiaServe, PECA_ACABOU, prazoDaFotoDaPeca, type SituacaoDaPeca, segundaDaSemana, semanasDoPlano, somarDias } from './pecas.js';
+import { FLAG_VIDEOS } from '../fotos/fotos.service.js';
+import { estadosParaTrazer, trazerLigado } from '../fotos/para-trazer.js';
+import { FLAG_DOS_MELHORES_MOMENTOS } from '../video/cortes-do-social.service.js';
+import {
+  conferirMaterial,
+  contarDoInstagram,
+  type EntradaDoMaterial,
+  midiaDoMaterial,
+  midiasDoCalendario,
+  type MudancaDoMix,
+  mixComOQueTem,
+  totalDoMix,
+  videosQueDaoTrechos,
+} from './material.js';
+import {
+  aberturaDoLote,
+  FLAG_DO_VIDEO_MONTADO,
+  instanteLocal,
+  midiaServe,
+  modeloDoItemNoBanco,
+  PECA_ACABOU,
+  prazoDaFotoDaPeca,
+  type SituacaoDaPeca,
+  segundaDaSemana,
+  semanasDoPlano,
+  somarDias,
+} from './pecas.js';
 import { diasEntre } from './regras.js';
 
 // O plano de conteúdo (PC5, partes 1 e 3): o pedido do plano, a lista, o detalhe, a aprovação do calendário com um clique
@@ -58,6 +89,8 @@ type LinhaDoPlano = {
   mix: ContentPlan['mix'];
   daily_cap: ContentPlan['daily_cap'];
   goal: ContentPlan['goal'];
+  material_choice: string;
+  mix_changes: ContentPlan['mix_changes'] | null;
   summary: string | null;
   swaps_used: number;
   ai_cost_usd_micros: string | number | null;
@@ -71,10 +104,13 @@ function problema(status: number, codigo: string, titulo: string, detalhe: strin
   return new AppProblem(status, codigo, titulo, detalhe);
 }
 
+/** O "de → para" do ajuste ao material como o contrato e o banco guardam (`format`, `from`, `to`). */
+const paraOContrato = (mudancas: readonly MudancaDoMix[]): ContentPlan['mix_changes'] => mudancas.map((m) => ({ format: m.formato, from: m.de, to: m.para }));
+
 const COLUNAS = sql`
   p.id, p.brand_id, p.unit_id, p.status, to_char(p.from_day, 'YYYY-MM-DD') as from_day, to_char(p.to_day, 'YYYY-MM-DD') as to_day,
-  p.objective, p.highlight, p.channels, p.mix, p.daily_cap, p.goal, p.summary, p.swaps_used, p.ai_cost_usd_micros::text as ai_cost_usd_micros, p.error,
-  u.name as requested_by, p.approved_at, p.created_at`;
+  p.objective, p.highlight, p.channels, p.mix, p.daily_cap, p.goal, p.material_choice, p.mix_changes, p.summary, p.swaps_used,
+  p.ai_cost_usd_micros::text as ai_cost_usd_micros, p.error, u.name as requested_by, p.approved_at, p.created_at`;
 
 function paraResposta(l: LinhaDoPlano): ContentPlan {
   return {
@@ -90,6 +126,8 @@ function paraResposta(l: LinhaDoPlano): ContentPlan {
     mix: l.mix,
     daily_cap: { ...TETO_PADRAO, ...l.daily_cap },
     goal: l.goal,
+    material_choice: l.material_choice,
+    mix_changes: l.mix_changes ?? [],
     summary: l.summary,
     swaps_used: l.swaps_used,
     ai_cost_usd: l.ai_cost_usd_micros === null ? null : Number(l.ai_cost_usd_micros) / 1_000_000,
@@ -109,32 +147,150 @@ export class PlanoDeConteudoService {
     if (!ligada) throw problema(409, 'funcao-desligada', 'Função desligada', 'O plano de conteúdo ainda não está ligado para esta empresa.');
   }
 
+  /**
+   * A montagem do Reels é possível (a R8: a função `video_montado` ligada)? O Reels com foto serve e vira o vídeo montado.
+   * Pública: o resumo para o Mister conta "A produzir" pela mesma regra.
+   */
+  montagemDoReels(quem: { tenantId: string | null; userId: string | null }, brandId: string): Promise<boolean> {
+    return this.flags.isEnabled(FLAG_DO_VIDEO_MONTADO, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId }));
+  }
+
+  private montagemLigada(auth: AuthContext, brandId: string): Promise<boolean> {
+    return this.montagemDoReels(auth, brandId);
+  }
+
   private async marca(brandId: string): Promise<void> {
     const r = await currentTx().execute<{ id: string }>(sql`select id from liame.brand where id = ${brandId} and archived_at is null`);
     if (!r.rows[0]) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Marca não encontrada nesta empresa.');
   }
 
-  /** Cria o pedido do plano (`montando`). Um por marca montando ou proposto, e o aprovado só se o pedido começa depois dele. */
-  async pedir(auth: AuthContext, body: CreateContentPlanRequest, agora = new Date()): Promise<ContentPlan> {
-    const tx = currentTx();
+  /**
+   * A marca, a função, a loja, o período e o mix de um pedido (o do plano e o da conferência do material): 404 sem a marca
+   * ou a loja, 409 com a função desligada, 422 com o período fora (de hoje em diante, até 31 dias) ou o mix vazio. Devolve a
+   * loja (a primeira da marca, sem `unit_id`) e o fuso dela.
+   */
+  private async conferirPedido(
+    auth: AuthContext,
+    body: { brand_id: string; unit_id?: string; from: string; to: string; mix: ContentPlan['mix']; channels?: readonly string[] },
+    agora: Date,
+  ): Promise<{ loja: string | null; fuso: string }> {
     await this.marca(body.brand_id);
     await this.exigirLigada(auth, body.brand_id);
     const loja = (
-      await tx.execute<{ id: string; timezone: string | null }>(sql`
+      await currentTx().execute<{ id: string; timezone: string | null }>(sql`
         select id, timezone from liame.unit
          where brand_id = ${body.brand_id} ${body.unit_id ? sql`and id = ${body.unit_id}` : sql``}
          order by created_at, id limit 1`)
     ).rows[0];
     if (body.unit_id && !loja) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Loja não encontrada nesta marca.');
-    const hoje = diaNoFuso(agora, loja?.timezone ?? 'America/Sao_Paulo');
+    const fuso = loja?.timezone ?? 'America/Sao_Paulo';
+    const hoje = diaNoFuso(agora, fuso);
     if (body.from < hoje) throw problema(422, 'periodo-invalido', 'Período inválido', 'O plano começa de hoje em diante.');
     if (body.to < body.from || diasEntre(body.from, body.to) + 1 > CONTENT_PLAN_MAX_DAYS) {
       throw problema(422, 'periodo-invalido', 'Período inválido', `O plano vai de 1 a ${CONTENT_PLAN_MAX_DAYS} dias.`);
     }
-    if (!body.channels.includes('instagram')) throw problema(422, 'canal-invalido', 'Escolha o Instagram', 'O plano sai sempre no Instagram; os outros canais são cópias.');
-    if (body.mix.reels + body.mix.carrossel + body.mix.foto + body.mix.story === 0) {
+    if (body.channels && !body.channels.includes('instagram')) throw problema(422, 'canal-invalido', 'Escolha o Instagram', 'O plano sai sempre no Instagram; os outros canais são cópias.');
+    if (totalDoMix(body.mix) === 0) {
       throw problema(422, 'mix-vazio', 'Escolha o que publicar', 'O plano precisa de ao menos um post, carrossel, Reels ou Story.');
     }
+    return { loja: loja?.id ?? null, fuso };
+  }
+
+  /**
+   * A entrada da conferência do material (PC12, parte 2; `material.ts`): as funções que a conta usa e a mídia de Fotos que
+   * o Estrategista recebe (`midiasDoCalendario`), com os vídeos cujos trechos bastam. Na transação da requisição.
+   */
+  private async entradaDoMaterial(
+    auth: AuthContext,
+    body: { brand_id: string; from: string; to: string; mix: ContentPlan['mix'] },
+    fuso: string,
+  ): Promise<{ entrada: EntradaDoMaterial; linhas: number }> {
+    const tx = currentTx();
+    const contexto = this.flags.context({ tenantId: auth.tenantId, userId: auth.userId, brandId: body.brand_id });
+    const montagem = await this.flags.isEnabled(FLAG_DO_VIDEO_MONTADO, contexto);
+    const funcoes = {
+      videos: await this.flags.isEnabled(FLAG_VIDEOS, contexto),
+      stories: await this.flags.isEnabled(FLAG_DOS_STORIES, contexto),
+      montagem,
+      momentos: montagem && (await this.flags.isEnabled(FLAG_DOS_MELHORES_MOMENTOS, contexto)),
+    };
+    const linhas = await midiasDoCalendario(tx, body.brand_id, fuso);
+    const comTrechos = await videosQueDaoTrechos(tx, auth.tenantId!, linhas);
+    const midias = linhas.map((l) => midiaDoMaterial(l, comTrechos)).filter((m) => m !== null);
+    return { entrada: { de: body.from, ate: body.to, mix: { ...body.mix }, funcoes, midias }, linhas: linhas.length };
+  }
+
+  /**
+   * Os posts do Instagram da marca que ainda podem vir para Fotos (o "pode" de `situacaoParaTrazer`, entre os 50 mais novos
+   * da conta, como "Do seu Instagram"), à parte da conta: com as funções de trazer e uma conta do Instagram só.
+   */
+  private async doInstagram(auth: AuthContext, brandId: string): Promise<ContentPlanMaterialCheck['instagram']> {
+    const zero = { photos: 0, carousels: 0, videos: 0 };
+    if (!(await trazerLigado(this.flags, { tenantId: auth.tenantId!, userId: auth.userId, brandId }))) return { status: 'desligado', ...zero };
+    const tx = currentTx();
+    const contas = (
+      await tx.execute<{ id: string }>(sql`
+        select a.id from liame.connected_account a
+         where a.brand_id = ${brandId} and a.provider = ${PROVEDOR_INSTAGRAM} and ${contaConectada('a')}
+         order by a.connected_at, a.id`)
+    ).rows;
+    if (contas.length === 0) return { status: 'sem_conta', ...zero };
+    if (contas.length > 1) return { status: 'duas_contas', ...zero };
+    const conta = contas[0]!.id;
+    const posts = (
+      await tx.execute<{ media_id: string }>(sql`
+        select media_id from liame.instagram_media where connected_account_id = ${conta}
+         order by published_at desc, media_id limit ${INSTAGRAM_MEDIA_LIMIT}`)
+    ).rows.map((p) => p.media_id);
+    const c = contarDoInstagram((await estadosParaTrazer(tx, brandId, conta, posts)).values());
+    return { status: 'disponivel', photos: c.fotos, carousels: c.carrosseis, videos: c.videos };
+  }
+
+  /**
+   * A conferência do material antes do calendário (PC12, parte 2; §18.3), por código, sem IA, sem custo e sem gravar nada:
+   * por formato, o que sai com o que a marca tem, o que o Liame monta e o que falta, para o período e o mix do pedido; os
+   * posts do Instagram que ainda podem vir para Fotos, à parte; e o mix que `montar_com_o_que_tem` usaria agora.
+   */
+  async conferirMaterial(auth: AuthContext, body: ContentPlanMaterialCheckRequest, agora = new Date()): Promise<ContentPlanMaterialCheck> {
+    const { fuso } = await this.conferirPedido(auth, body, agora);
+    const { entrada } = await this.entradaDoMaterial(auth, body, fuso);
+    const conta = conferirMaterial(entrada);
+    const ajuste = mixComOQueTem(entrada);
+    return {
+      brand_id: body.brand_id,
+      from: body.from,
+      to: body.to,
+      functions: { videos: entrada.funcoes.videos, stories: entrada.funcoes.stories, video_montado: entrada.funcoes.montagem, video_momentos: entrada.funcoes.momentos },
+      totals: {
+        requested: conta.totais.pedido,
+        with_material: conta.totais.comMaterial,
+        from_brand: conta.totais.daMarca,
+        assembled: conta.totais.montadas,
+        ai_adjusted: conta.totais.comIa,
+        missing: conta.totais.faltam,
+      },
+      formats: conta.formatos.map((f) => ({
+        format: f.formato,
+        requested: f.pedido,
+        from_brand: f.daMarca,
+        assembled: f.montadas,
+        ai_adjusted: f.comIa,
+        missing: f.faltam,
+        reason: f.motivo,
+        sources: f.fontes.map((x) => ({ kind: x.fonte, count: x.pecas })),
+      })),
+      material: { photos: conta.material.fotos, videos: conta.material.videos, videos_with_segments: conta.material.videosComTrechos },
+      instagram: await this.doInstagram(auth, body.brand_id),
+      adjusted_mix: ajuste.mix,
+      mix_changes: paraOContrato(ajuste.mudancas),
+      checked_at: agora.toISOString(),
+    };
+  }
+
+  /** Cria o pedido do plano (`montando`). Um por marca montando ou proposto, e o aprovado só se o pedido começa depois dele. */
+  async pedir(auth: AuthContext, body: CreateContentPlanRequest, agora = new Date()): Promise<ContentPlan> {
+    const tx = currentTx();
+    const { loja, fuso } = await this.conferirPedido(auth, body, agora);
     const ocupada = await tx.execute<{ status: string; to_day: string }>(sql`
       select status, to_char(to_day, 'YYYY-MM-DD') as to_day from liame.content_plan
        where brand_id = ${body.brand_id}
@@ -150,13 +306,33 @@ export class PlanoDeConteudoService {
         o.status === 'aprovado' ? `O plano atual vai até ${o.to_day.split('-').reverse().join('/')}. O próximo começa no dia seguinte.` : 'Há um plano montando ou esperando a sua aprovação. Termine ou cancele esse antes de pedir outro.',
       );
     }
+    // A escolha do material (PC12, parte 2; §18.3): com `montar_com_o_que_tem`, o mix que o Estrategista recebe é o ajustado
+    // ao material (pelos mesmos números de hoje: nem o prompt nem a forma do contexto mudam), e o plano guarda o "de → para".
+    const escolha = body.material_choice ?? 'montar_e_pedir';
+    let mix = body.mix;
+    let mudancas: ContentPlan['mix_changes'] = [];
+    if (escolha === 'montar_com_o_que_tem') {
+      const ajuste = mixComOQueTem((await this.entradaDoMaterial(auth, body, fuso)).entrada);
+      if (totalDoMix(ajuste.mix) === 0) {
+        throw problema(
+          422,
+          'material-insuficiente',
+          'Falta material',
+          'A marca ainda não tem fotos nem vídeos livres para nenhum post do pedido. Envie o material em Fotos, ou peça o plano pedindo o que falta.',
+        );
+      }
+      mix = ajuste.mix;
+      mudancas = paraOContrato(ajuste.mudancas);
+    }
     const id = uuidv7();
     try {
       await tx.execute(sql`
-        insert into liame.content_plan (id, tenant_id, brand_id, unit_id, status, from_day, to_day, objective, highlight, channels, mix, daily_cap, goal, created_by)
-        values (${id}, ${auth.tenantId}, ${body.brand_id}, ${loja?.id ?? null}, 'montando', ${body.from}::date, ${body.to}::date, ${body.objective},
-                ${body.highlight ? JSON.stringify(body.highlight) : null}::jsonb, ${JSON.stringify([...new Set(body.channels)])}::jsonb, ${JSON.stringify(body.mix)}::jsonb,
-                ${JSON.stringify(body.daily_cap ?? TETO_PADRAO)}::jsonb, ${body.goal ? JSON.stringify(body.goal) : null}::jsonb, ${auth.userId})`);
+        insert into liame.content_plan (id, tenant_id, brand_id, unit_id, status, from_day, to_day, objective, highlight, channels, mix, daily_cap, goal,
+                                        material_choice, mix_changes, created_by)
+        values (${id}, ${auth.tenantId}, ${body.brand_id}, ${loja}, 'montando', ${body.from}::date, ${body.to}::date, ${body.objective},
+                ${body.highlight ? JSON.stringify(body.highlight) : null}::jsonb, ${JSON.stringify([...new Set(body.channels)])}::jsonb, ${JSON.stringify(mix)}::jsonb,
+                ${JSON.stringify(body.daily_cap ?? TETO_PADRAO)}::jsonb, ${body.goal ? JSON.stringify(body.goal) : null}::jsonb,
+                ${escolha}, ${mudancas.length ? JSON.stringify(mudancas) : null}::jsonb, ${auth.userId})`);
     } catch (e) {
       if ((e as { code?: string }).code === '23505') throw problema(409, 'plano-em-andamento', 'Já há um plano', 'Há um plano montando ou esperando a sua aprovação.');
       throw e;
@@ -330,6 +506,7 @@ export class PlanoDeConteudoService {
     await tx.execute(sql`
       update liame.content_plan_item
          set pillar = ${escolhida.pillar}, metric = ${escolhida.metric}, photo_id = ${escolhida.photo_id}, photo_to_produce = ${escolhida.photo_to_produce ? JSON.stringify(escolhida.photo_to_produce) : null}::jsonb,
+             template = ${modeloDoItemNoBanco(sql`format`, sql`${escolhida.photo_id}::uuid`)},
              idea = ${escolhida.idea}, cta = ${escolhida.cta}, product_code = ${escolhida.product_code}, date_ref = ${escolhida.date_ref}, why = ${escolhida.why},
              trial_reel = ${escolhida.trial_reel}, checks = ${JSON.stringify(escolhida.checks)}::jsonb, status = 'trocado',
              alternatives_status = null, alternatives = null, alternatives_error = null, alternatives_requested_at = null, updated_at = ${quando}::timestamptz
@@ -345,11 +522,11 @@ export class PlanoDeConteudoService {
    * o lote abre e quando chegou, e cada item aprovado com a peça (a situação, o porquê, o prazo da "Foto a produzir", o
    * post e o pedido em Aprovações com o hash do plano, que vai no lote). Com `semana` (uma segunda-feira do plano), só ela.
    */
-  async pecas(_auth: AuthContext, id: string, semana?: string, agora = new Date()): Promise<ContentPlanPiecesResponse> {
+  async pecas(auth: AuthContext, id: string, semana?: string, agora = new Date()): Promise<ContentPlanPiecesResponse> {
     const tx = currentTx();
     const plano = (
-      await tx.execute<{ status: string; from_day: string; to_day: string; approved_at: Date | string | null; fuso: string }>(sql`
-        select p.status, to_char(p.from_day, 'YYYY-MM-DD') as from_day, to_char(p.to_day, 'YYYY-MM-DD') as to_day, p.approved_at,
+      await tx.execute<{ status: string; brand_id: string; from_day: string; to_day: string; approved_at: Date | string | null; fuso: string }>(sql`
+        select p.status, p.brand_id, to_char(p.from_day, 'YYYY-MM-DD') as from_day, to_char(p.to_day, 'YYYY-MM-DD') as to_day, p.approved_at,
                coalesce((select u.timezone from liame.unit u where u.id = p.unit_id),
                         (select u.timezone from liame.unit u where u.brand_id = p.brand_id order by u.created_at, u.id limit 1),
                         'America/Sao_Paulo') as fuso
@@ -403,6 +580,8 @@ export class PlanoDeConteudoService {
     ).rows;
     const aprovadoEm = plano.approved_at ? new Date(plano.approved_at) : null;
     const instante = (x: Date | string | null): string | null => (x ? new Date(x).toISOString() : null);
+    // A R8: o Reels com foto tem mídia quando a montagem é possível (a mesma regra da peça e de "A produzir").
+    const montagem = await this.montagemLigada(auth, plano.brand_id);
     const semanasDaResposta: ContentPlanWeek[] = semanas.map((s) => {
       const vez = vezes.get(s);
       const abertura = aprovadoEm ? aberturaDoLote(s, aprovadoEm, plano.fuso) : null;
@@ -412,7 +591,7 @@ export class PlanoDeConteudoService {
         .filter((l) => l.day >= s && l.day <= fim)
         .map((l) => {
           const acabou = l.piece_status !== null && PECA_ACABOU.includes(l.piece_status);
-          const temMidia = midiaServe(l.format, l.media_kind) || l.produced_photo_id !== null;
+          const temMidia = midiaServe(l.format, l.media_kind, montagem) || l.produced_photo_id !== null;
           const prazo =
             l.piece_status === 'esperando_foto'
               ? instante(l.piece_next_at)
@@ -502,10 +681,12 @@ export class PlanoDeConteudoService {
     ).rows[0];
     if (!item) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
     if (item.status !== 'aprovado') throw problema(409, 'item-fora', 'O item saiu', 'Este item não está no calendário aprovado.');
-    if (midiaServe(item.format, item.media_kind)) throw problema(409, 'item-com-foto', 'O item já tem a foto', 'Este item já tem a foto de Fotos escolhida no calendário.');
+    // A R8: com a montagem possível, a foto serve ao Reels (a peça monta o vídeo com ela e as do mesmo produto).
+    const montagem = await this.montagemLigada(auth, atual.brand_id);
+    if (midiaServe(item.format, item.media_kind, montagem)) throw problema(409, 'item-com-foto', 'O item já tem a foto', 'Este item já tem a foto de Fotos escolhida no calendário.');
     const semana = segundaDaSemana(item.day);
     const acabou = item.piece_status !== null && PECA_ACABOU.includes(item.piece_status);
-    const ligada = midiaServe(item.format, item.produced_kind) ? item.produced_photo_id : null;
+    const ligada = midiaServe(item.format, item.produced_kind, montagem) ? item.produced_photo_id : null;
     // De novo, a mesma foto, com a peça ainda por fazer: devolve o mesmo (o pedido que se repete, o clique duplo).
     if (!acabou && ligada === photoId) {
       auditDetail({ after: { item_id: itemId, plan_id: id, photo_id: photoId, ja_ligada: true } });
@@ -523,7 +704,7 @@ export class PlanoDeConteudoService {
          where f.id = ${photoId} and f.brand_id = ${atual.brand_id} and f.status = 'pronta' and f.removed_at is null`)
     ).rows[0];
     if (!foto) throw new AppProblem(422, 'foto-fora-da-marca', 'Foto não encontrada', 'A foto não está nas Fotos desta marca (ou ainda não terminou de chegar).', {}, [{ path: 'photo_id', message: 'Foto não encontrada nas Fotos desta marca.' }]);
-    if (!midiaServe(item.format, foto.kind)) {
+    if (!midiaServe(item.format, foto.kind, montagem)) {
       const frase = item.format === 'reels' ? 'O Reels precisa de um vídeo de Fotos.' : 'Este item precisa de uma foto, não de um vídeo.';
       throw new AppProblem(422, 'foto-nao-serve', 'A mídia não serve ao item', frase, {}, [{ path: 'photo_id', message: frase }]);
     }

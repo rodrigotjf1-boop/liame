@@ -102,13 +102,24 @@ describe('trazer do Instagram para Fotos: a ação de cada post', () => {
 
   it('os motivos em palavras, com o de sempre para o código que a tela não conhece', () => {
     expect(['video', 'pequena', 'grande', 'grande_demais', 'nao_abre', 'sem_arquivo', 'outro'].map(motivoDeNaoDar)).toEqual([
-      'por enquanto, só as fotos vêm para Fotos',
+      'o vídeo ficou de fora quando só as fotos vinham para Fotos',
       'a foto tem menos de 600 px no lado menor',
       'a foto passa de 10.000 px no lado maior',
       'o arquivo passa de 10 MB',
       'o arquivo não abre como foto',
       'a Meta não entregou o arquivo',
       'nenhum item deste post dá para trazer',
+    ]);
+    // PC12, parte 1: o vídeo trazido que a conferência de Fotos recusa vem com o prefixo `video_` (nunca o texto da foto).
+    expect(['video_longo', 'video_curto', 'video_grande', 'video_codec', 'video_resolucao', 'video_nao_abre', 'video_fora_da_meta', 'video_outro'].map(motivoDeNaoDar)).toEqual([
+      'o vídeo passa de 90 segundos',
+      'o vídeo tem menos de 3 segundos',
+      'o vídeo passa de 300 MB',
+      'o vídeo não está em H.264 ou HEVC, com o som em AAC',
+      'o vídeo passa de 4K',
+      'o arquivo não abre como vídeo',
+      'a Meta não entregou o arquivo',
+      'o vídeo não passou na conferência de Fotos',
     ]);
     expect(['sem_conta', 'sem_marca', 'nao_respondeu', 'nao_deu'].map(motivoDeNaoVir)).toEqual([
       'a conta do Instagram foi desligada',
@@ -152,7 +163,7 @@ describe('trazer do Instagram para Fotos: o alto da aba', () => {
     ];
     expect(notaDasContas(itens)).toEqual([
       { destaque: '3 dos 4 Reels não dá para trazer:', texto: 'a Meta não entrega o arquivo do vídeo com música licenciada.' },
-      { destaque: '1 vídeo ainda não vem:', texto: 'por enquanto, só as fotos vêm para Fotos. Envie o vídeo original em "Enviados por vocês".' },
+      { destaque: '1 vídeo ficou de fora:', texto: 'foram pedidos quando só as fotos vinham para Fotos. Envie o vídeo original em "Enviados por vocês".' },
       { destaque: '2 posts já estão em Fotos', texto: '(trazidos antes, ou o mesmo arquivo), e não entram de novo.' },
     ]);
     expect(notaDasContas([itens[0]!])[0]!.destaque).toBe('O Reels não dá para trazer:');

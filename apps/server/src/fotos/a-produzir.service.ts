@@ -35,7 +35,9 @@ export class AProduzirService {
     };
     const ligada = await this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId }));
     if (!ligada) return { ...base, enabled: false, items: [] };
-    return { ...base, enabled: true, items: await pedidosAProduzir(currentTx(), brandId, agora) };
+    // A R8 (PC12): com o vídeo montado ligado, a foto ligada a um Reels serve, e o pedido sai da lista (a regra da peça).
+    const montagem = await this.planos.montagemDoReels(quem, brandId);
+    return { ...base, enabled: true, items: await pedidosAProduzir(currentTx(), brandId, agora, montagem) };
   }
 
   /**

@@ -41,8 +41,11 @@ type Linha = {
   fuso: string;
 };
 
-/** Os pedidos abertos da marca, o prazo mais perto primeiro (na transação de quem chama). */
-export async function pedidosAProduzir(tx: Tx, brandId: string, agora: Date): Promise<BrandPhotoRequest[]> {
+/**
+ * Os pedidos abertos da marca, o prazo mais perto primeiro (na transação de quem chama). `montagem`: a função
+ * `video_montado` ligada (a R8, PC12): a foto ligada a um Reels serve, e o pedido sai da lista, como na peça.
+ */
+export async function pedidosAProduzir(tx: Tx, brandId: string, agora: Date, montagem = false): Promise<BrandPhotoRequest[]> {
   const quando = sql`${agora.toISOString()}::timestamptz`;
   const linhas = (
     await tx.execute<Linha>(sql`
@@ -55,9 +58,9 @@ export async function pedidosAProduzir(tx: Tx, brandId: string, agora: Date): Pr
          and i.photo_to_produce is not null
          and (i.piece_status is null or i.piece_status in ${[...PECA_ESPERA]})
          and not exists (select 1 from liame.brand_photo f where f.id = i.photo_id and f.status = 'pronta' and f.removed_at is null
-                            and ${midiaServeNoBanco(sql`i.format`, sql`f.kind`)})
+                            and ${midiaServeNoBanco(sql`i.format`, sql`f.kind`, montagem)})
          and not exists (select 1 from liame.brand_photo f where f.id = i.produced_photo_id and f.status = 'pronta' and f.removed_at is null
-                            and ${midiaServeNoBanco(sql`i.format`, sql`f.kind`)})
+                            and ${midiaServeNoBanco(sql`i.format`, sql`f.kind`, montagem)})
          and ((i.day + i.time_local)::timestamp at time zone ${FUSO_DO_PLANO}) > ${quando}
        order by i.day, i.time_local, i.position, i.id
        limit ${PEDIDOS_NA_LISTA}`)

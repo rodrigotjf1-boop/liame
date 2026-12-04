@@ -10,7 +10,6 @@ import {
   chaveDaData,
   contextoDoCalendario,
   DATAS_NO_PEDIDO,
-  FOTOS_NO_PEDIDO,
   type Formato,
   fontesDosNumeros,
   type ItemDoCalendario,
@@ -35,10 +34,12 @@ import { registrarRecusa } from '../ai/recusas.js';
 import { funcionarioAtivo } from '../ai/registro/ativacao.js';
 import { activeTraceId, writeAudit } from '../audit/audit.js';
 import { ConteudoService, FLAG_DO_PLANO_DE_CONTEUDO, type QuemLe } from '../conteudo/conteudo.service.js';
+import { midiasDoCalendario } from '../conteudo/material.js';
 import { currentTx } from '../context/request-context.js';
+import { FLAG_DO_VIDEO_MONTADO } from '../video/video-montado.service.js';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
-import { fotosDeLadoNaEscolha, grupoDaFoto, ultimoUsoDaR4 } from '../fotos/biblioteca.js';
+import { grupoDaFoto } from '../fotos/biblioteca.js';
 import { dossieParaOModelo, proibidasDaMarca } from '../marca/marca.service.js';
 import { nomesDaMarca } from '../planos/prazo.js';
 import { nomesPoliticos, REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
@@ -106,19 +107,19 @@ export type ResultadoDaTrocaNoWorker = Exclude<ResultadoDoPlanoDeConteudo, { sta
  * (o primeiro uso, PC3, parte 3; D-PC-38; `ultimoUsoDaR4`), e o grupo. Sem as que a escolha automática deixa
  * de lado (PC3, parte 2; D-PC-37, segunda metade: o aviso da qualidade em aberto e a que foi mal, `fotosDeLadoNaEscolha`):
  * o filtro vai no `where`, antes do teto, e a conta "as fotos livres dão no máximo para N itens" do contexto sai desta
- * lista já filtrada. Sem análise e sem medida (a avaliação gravada, a marca antes da PC3), a lista é a de antes.
+ * lista já filtrada. Sem análise e sem medida (a avaliação gravada, a marca antes da PC3), a lista é a de antes. A leitura
+ * é a de `midiasDoCalendario` (PC12, parte 2): a conferência do material conta a mesma lista que o Estrategista recebe.
  */
 export async function fotosDoCalendario(tx: Tx, brandId: string, fuso: string): Promise<PedidoDoCalendario['fotos']> {
-  const deLado = [...(await fotosDeLadoNaEscolha(tx, brandId)).keys()];
-  return (
-    await tx.execute<{ id: string; kind: string; product: string | null; description: string; ultimo: string | null; grupo: string | null }>(sql`
-      select f.id, f.kind, f.product, f.description, ${grupoDaFoto(sql`f.id`)} as grupo, ${ultimoUsoDaR4(sql`f.id`, fuso)} as ultimo
-        from liame.brand_photo f
-       where f.brand_id = ${brandId} and f.status = 'pronta' and f.removed_at is null
-         ${deLado.length ? sql`and f.id not in ${deLado}` : sql``}
-       order by ultimo nulls first, f.created_at desc, f.id
-       limit ${FOTOS_NO_PEDIDO}`)
-  ).rows.map((f, i) => ({ ref: `F${i + 1}`, id: f.id, video: f.kind === 'video', produto: f.product, descricao: f.description || null, ultimoUso: f.ultimo, grupo: f.grupo }));
+  return (await midiasDoCalendario(tx, brandId, fuso)).map((f, i) => ({
+    ref: `F${i + 1}`,
+    id: f.id,
+    video: f.kind === 'video',
+    produto: f.product,
+    descricao: f.description || null,
+    ultimoUso: f.ultimo,
+    grupo: f.grupo,
+  }));
 }
 
 const MENSAGEM_SEM_INSTAGRAM = 'Conecte o Instagram da marca em Contas conectadas para o Liame montar o plano.';
@@ -468,9 +469,11 @@ export class PlanoDeConteudoEstrategista {
       fotos,
     };
     const nomes = [marca.name, ...(pedido.produtos ?? []).flatMap((pr) => [pr.codigo, pr.nome]), ...fotos.flatMap((f) => [f.produto ?? '', f.descricao ?? '']).filter(Boolean)];
+    // A R8 (PC12, parte 1): com o vídeo montado ligado, o Reels com foto vale como montagem; sem ele, vira o pedido de vídeo.
+    const montagemDoReels = await this.flags.isEnabled(FLAG_DO_VIDEO_MONTADO, contexto);
     return {
       pedido,
-      base: { daMarca: await proibidasDaMarca(marca.id), nomes, fontes: [], quotaLeft: null },
+      base: { daMarca: await proibidasDaMarca(marca.id), nomes, fontes: [], quotaLeft: null, montagemDoReels },
       pediu: plano.created_by,
       unidade: plano.unit_id,
       quem,
@@ -499,6 +502,7 @@ export class PlanoDeConteudoEstrategista {
       metric: i.metric,
       photo_id: i.photoId,
       photo_to_produce: i.photoToProduce,
+      template: i.template ?? null,
       idea: i.idea,
       cta: i.cta,
       product_code: i.productCode,
@@ -509,12 +513,12 @@ export class PlanoDeConteudoEstrategista {
     }));
     await tx.execute(sql`
       insert into liame.content_plan_item (id, tenant_id, plan_id, position, day, time_local, format, pillar, metric, photo_id, photo_to_produce,
-                                           idea, cta, product_code, date_ref, why, trial_reel, checks)
+                                           template, idea, cta, product_code, date_ref, why, trial_reel, checks)
       select x.id, ${item.tenantId}, ${item.id}, x.position, x.day, x.time::time, x.format, x.pillar, x.metric, x.photo_id, x.photo_to_produce,
-             x.idea, x.cta, x.product_code, x.date_ref, x.why, x.trial_reel, coalesce(x.checks, '[]'::jsonb)
+             x.template, x.idea, x.cta, x.product_code, x.date_ref, x.why, x.trial_reel, coalesce(x.checks, '[]'::jsonb)
         from jsonb_to_recordset(${JSON.stringify(linhas)}::jsonb) as x(
           id uuid, position smallint, day date, time text, format text, pillar text, metric text, photo_id uuid, photo_to_produce jsonb,
-          idea text, cta text, product_code text, date_ref text, why text, trial_reel boolean, checks jsonb)`);
+          template text, idea text, cta text, product_code text, date_ref text, why text, trial_reel boolean, checks jsonb)`);
     await tx.execute(sql`
       update liame.content_plan
          set status = 'proposto', summary = ${g.resumo}, error = null, last_error = null, next_attempt_at = null,

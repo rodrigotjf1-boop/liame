@@ -103,6 +103,8 @@ export type EntradaDoAjuste = {
   fotos: readonly FotoDoAjuste[];
   /** O contexto das regras R1 a R7 (o mix vem do plano e muda com o ajuste). */
   ctx: Omit<ContextoDasRegras, 'mix'>;
+  /** A montagem do Reels é possível (a R8; a função `video_montado`)? Com ela, a foto serve ao Reels, como na peça. */
+  montagem?: boolean;
 };
 
 /** O que muda num item (só os campos que mudam; os nomes são os da API). */
@@ -259,9 +261,12 @@ export function conferenciaDoAjuste(itens: readonly ItemDoAjuste[], ctx: Omit<Co
 
 type Conferidor = ReturnType<typeof conferenciaDoAjuste>;
 
-/** A mídia do item serve ao formato novo? A foto de Fotos, pelo tipo; a "Foto a produzir" vira a do formato novo. */
-function midiaAceita(i: ItemDoAjuste, formato: string): boolean {
-  if (i.photoId !== null) return i.photoKind !== null && midiaServe(formato, i.photoKind);
+/**
+ * A mídia do item serve ao formato novo? A foto de Fotos, pelo tipo (a R8: a foto serve ao Reels com a montagem
+ * possível, e o item vira o Reels montado); a "Foto a produzir" vira a do formato novo.
+ */
+function midiaAceita(i: ItemDoAjuste, formato: string, montagem: boolean): boolean {
+  if (i.photoId !== null) return i.photoKind !== null && midiaServe(formato, i.photoKind, montagem);
   return i.photoToProduce !== null;
 }
 
@@ -305,7 +310,7 @@ function regraDoFormato(e: EntradaDoAjuste, semanas: ReadonlySet<string>, conf: 
       notas.push(`${ficaram}, mas nenhum outro formato do feed tem medida acima disso para receber o espaço.`);
       continue;
     }
-    const candidatos = e.itens.filter((i) => i.format === f.format && !usados.has(i.id) && podeMudar(i, semanas, e.hoje) && midiaAceita(i, destino.format)).sort(porDiaEHora);
+    const candidatos = e.itens.filter((i) => i.format === f.format && !usados.has(i.id) && podeMudar(i, semanas, e.hoje) && midiaAceita(i, destino.format, e.montagem ?? false)).sort(porDiaEHora);
     if (!candidatos.length) {
       notas.push(`${ficaram}, mas as semanas que ainda podem mudar não têm ${nomeDoFormato(f.format)} que possam virar ${nomeDoFormato(destino.format)}.`);
       continue;
@@ -426,7 +431,7 @@ function regraDoTema(e: EntradaDoAjuste, semanas: ReadonlySet<string>, conf: Con
   const reason = `${tema} ficou ${diferencaEmPalavras(v.diffPct)} da média da conta em ${NOME_DA_METRICA[v.metric] ?? v.metric}. O tema que foi bem volta com outra foto.`;
   for (const c of candidatos) {
     const fotos = v.photoProduct
-      ? e.fotos.filter((f) => f.id !== v.photoId && midiaServe(c.format, f.kind) && mesmoProduto(f.product, v.photoProduct)).slice(0, FOTOS_DO_TEMA)
+      ? e.fotos.filter((f) => f.id !== v.photoId && midiaServe(c.format, f.kind, e.montagem ?? false) && mesmoProduto(f.product, v.photoProduct)).slice(0, FOTOS_DO_TEMA)
       : [];
     const antes: CamposDoItem = {
       pillar: c.pillar,
