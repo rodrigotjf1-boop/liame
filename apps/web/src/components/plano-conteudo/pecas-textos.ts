@@ -91,6 +91,9 @@ const MOTIVO_DA_PECA: Record<string, string> = {
   posts_desligados: 'Os posts estão desligados para esta empresa.',
   foto_a_produzir: 'A foto a produzir ainda não chegou.',
   video_a_produzir: 'O vídeo a produzir ainda não chegou.',
+  video_montando: 'O Liame está montando o vídeo do Reels com as fotos do produto.',
+  limite_de_videos: 'O limite de vídeos montados de hoje acabou: o vídeo do Reels é montado amanhã.',
+  montagem_nao_deu: 'Não deu para montar o vídeo do Reels com as fotos, e nenhum vídeo de Fotos serve ao item.',
 };
 
 /** O motivo em palavras; o que começa por `ia_` (desligada, no limite) é a IA que espera. */

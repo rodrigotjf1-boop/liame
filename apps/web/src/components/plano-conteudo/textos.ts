@@ -546,12 +546,21 @@ export function fotoAProduzir(p: NonNullable<ContentPlanItem['photo_to_produce']
   return { oQue: p.what, tipo: p.format === 'video' ? 'vídeo' : 'foto', prazo: ehDiaIso(p.due) ? `até ${diaCurto(p.due)}` : 'sem prazo', venceu };
 }
 
+/**
+ * O modelo de montagem do item em palavras (o código fica fora da tela). `montagem` (PC12, parte 1; a R8): o Reels do
+ * calendário que leva fotos e sai como o vídeo montado pelo Liame.
+ */
+export function nomeDoModelo(modelo: string): string {
+  return modelo === 'montagem' ? 'Vídeo montado com as fotos do produto' : modelo;
+}
+
 /** A mídia do item em uma frase. */
-export function midiaEmPalavras(i: Pick<ContentPlanItem, 'photo_id' | 'photo_to_produce'>, hoje: string): string {
+export function midiaEmPalavras(i: Pick<ContentPlanItem, 'photo_id' | 'photo_to_produce'> & { template?: string | null }, hoje: string): string {
   if (i.photo_to_produce) {
     const f = fotoAProduzir(i.photo_to_produce, hoje);
     return `Foto a produzir: ${f.oQue} (${f.tipo}), prazo ${f.prazo}${f.venceu ? ', já passou' : ''}`;
   }
+  if (i.photo_id && i.template === 'montagem') return 'Fotos de Fotos, montadas em vídeo pelo Liame';
   return i.photo_id ? 'Foto ou vídeo de Fotos' : 'Sem mídia escolhida';
 }
 

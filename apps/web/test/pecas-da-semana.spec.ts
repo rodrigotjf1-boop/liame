@@ -320,6 +320,12 @@ describe('a peça em palavras', () => {
     expect(motivoDaPeca('hora_passou')).toBe('A hora do item passou antes de a peça ficar pronta.');
     expect(motivoDaPeca(null)).toBeNull();
     expect(motivoDaPeca('outro')).toBeNull();
+    // PC12, parte 1: o Reels montado com fotos (a espera, o limite do dia e a montagem que não deu) tem a frase própria.
+    expect(['video_montando', 'limite_de_videos', 'montagem_nao_deu'].map(motivoDaPeca)).toEqual([
+      'O Liame está montando o vídeo do Reels com as fotos do produto.',
+      'O limite de vídeos montados de hoje acabou: o vídeo do Reels é montado amanhã.',
+      'Não deu para montar o vídeo do Reels com as fotos, e nenhum vídeo de Fotos serve ao item.',
+    ]);
   });
 
   it('o que mudou na peça: a outra foto e o carrossel que virou foto (na barrada, as notas são o que barrou)', () => {

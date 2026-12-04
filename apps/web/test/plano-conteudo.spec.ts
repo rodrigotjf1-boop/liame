@@ -24,6 +24,7 @@ import {
   midiaEmPalavras,
   mixDoPeriodo,
   mixEmPalavras,
+  nomeDoModelo,
   ondeSai,
   pedidoInicial,
   periodoEmPalavras,
@@ -353,6 +354,9 @@ describe('o calendário em palavras', () => {
     expect(fotoAProduzir({ what: 'Fachada', format: 'video', due: '2026-11-27' }, HOJE)).toEqual({ oQue: 'Fachada', tipo: 'vídeo', prazo: 'até sex 27/11', venceu: true });
     expect(midiaEmPalavras(ITENS[2]!, HOJE)).toBe('Foto a produzir: Fachada à noite com o letreiro aceso (foto), prazo até ter 01/12');
     expect(midiaEmPalavras(ITENS[0]!, HOJE)).toBe('Foto ou vídeo de Fotos');
+    // PC12, parte 1 (a R8): o Reels com fotos sai montado em vídeo, e o código do modelo não aparece na tela.
+    expect(midiaEmPalavras({ ...ITENS[0]!, template: 'montagem' }, HOJE)).toBe('Fotos de Fotos, montadas em vídeo pelo Liame');
+    expect(nomeDoModelo('montagem')).toBe('Vídeo montado com as fotos do produto');
     expect(ondeSai(ITENS[0]!, ['instagram', 'pagina', 'threads', 'google'])).toBe('Instagram, Página do Facebook, Threads e Perfil no Google');
     expect(ondeSai(ITENS[1]!, ['instagram', 'pagina', 'threads'])).toBe('Instagram e Página do Facebook');
     expect(ondeSai(ITENS[3]!, ['instagram', 'pagina'])).toBe('Instagram, só para quem não segue');
