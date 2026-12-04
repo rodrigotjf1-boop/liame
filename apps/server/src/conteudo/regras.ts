@@ -61,6 +61,31 @@ const minutos = (hora: string): number => {
   return (h ?? 0) * 60 + (m ?? 0);
 };
 
+// ------------------------------------------------------------ R8 · Mídia do formato (PC12, parte 1; §18.5)
+
+/**
+ * A marca do item do calendário que leva foto num Reels (`content_plan_item.template`, "o modelo de montagem" da §7.2;
+ * migration 0190): a peça dele sai como o vídeo montado com fotos (Z15), pedido pela peça da semana.
+ */
+export const MODELO_DA_MONTAGEM = 'montagem';
+
+/** O item é o Reels com foto, que sai como o vídeo montado? O modelo de montagem dele, ou nulo nos outros. */
+export const modeloDoItem = (formato: string, tipo: string | null | undefined): typeof MODELO_DA_MONTAGEM | null =>
+  formato === 'reels' && tipo === 'foto_produto' ? MODELO_DA_MONTAGEM : null;
+
+/** O texto numa linha só, sem os espaços repetidos. */
+const numaLinha = (texto: string): string => texto.replace(/\s+/g, ' ').trim();
+
+/** O texto numa linha, cortado até `max` letras sem partir a palavra (sem espaço antes do corte, corta no limite). */
+export function cortarNaPalavra(texto: string, max: number): string {
+  const t = numaLinha(texto);
+  const letras = Array.from(t);
+  if (letras.length <= max) return t;
+  const corte = letras.slice(0, max + 1).join('');
+  const espaco = corte.lastIndexOf(' ');
+  return (espaco > 0 ? corte.slice(0, espaco) : letras.slice(0, max).join('')).trim();
+}
+
 /** Quantos dias de calendário de `a` até `b` (positivo quando `b` é depois). */
 export function diasEntre(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);

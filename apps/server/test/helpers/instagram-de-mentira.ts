@@ -752,16 +752,20 @@ export class InstagramDeMentira {
   /**
    * O post pedido sozinho (`GET /{ig-media-id}?fields=…`; PC3, parte 3), pela referência do objeto de mídia e da aresta
    * `children` lidas em 30/11/2026 (base §20.2): o id, o tipo, o produto e o arquivo (que não vem no vídeo com música do
-   * Instagram) e, com `children{…}` pedido, os itens do carrossel com o id, o tipo e o arquivo de cada um.
+   * Instagram) e, com `children{…}` pedido, os itens do carrossel com o id, o tipo e o arquivo de cada um. A capa do vídeo
+   * (`thumbnail_url`, "only available on VIDEO media", a mesma referência; PC12, parte 1), quando pedida: no vídeo e no
+   * vídeo do carrossel; nula, a Meta não manda o campo (o pior caso, V125).
    */
   private oPost(p: PostNoInstagram, campos: string): Record<string, unknown> {
     const tipo = p.media_type ?? 'IMAGE';
     const filhos = tipo === 'CAROUSEL_ALBUM' && campos.includes('children{') ? (p.filhos ?? []) : null;
+    const comCapa = campos.split(/[,{}]/).includes('thumbnail_url');
     return {
       id: p.id,
       media_type: tipo,
       media_product_type: p.media_product_type ?? 'FEED',
       ...(p.media_url === null ? {} : { media_url: p.media_url ?? `https://scontent.cdninstagram.com/v/${p.id}.jpg?oe=teste` }),
+      ...(comCapa && tipo === 'VIDEO' && p.thumbnail_url !== null ? { thumbnail_url: p.thumbnail_url ?? `https://scontent.cdninstagram.com/v/${p.id}-capa.jpg?oe=teste` } : {}),
       ...(filhos
         ? {
             children: {
@@ -769,6 +773,7 @@ export class InstagramDeMentira {
                 id: f.id,
                 media_type: f.media_type,
                 ...(f.media_url === null ? {} : { media_url: f.media_url ?? `https://scontent.cdninstagram.com/v/${f.id}.jpg?oe=teste` }),
+                ...(comCapa && f.media_type === 'VIDEO' ? { thumbnail_url: `https://scontent.cdninstagram.com/v/${f.id}-capa.jpg?oe=teste` } : {}),
               })),
             },
           }

@@ -3,18 +3,25 @@ import { prazoDaFoto } from '../src/ai/estrategista/conteudo.js';
 import { ITEM_NO_PEDIDO } from '../src/ai/social/post-contexto.js';
 import {
   aberturaDoLote,
+  CHAMADA_DA_MONTAGEM,
+  cortarNaPalavra,
   diaDoLote,
   diasDaSemanaNoPlano,
+  FOTOS_NA_MONTAGEM,
   instanteLocal,
   itemParaOSocial,
+  MODELO_DA_MONTAGEM,
   mesmoProduto,
   midiaServe,
+  modeloDoItem,
   nomeDaData,
+  PEDIDO_DA_MONTAGEM,
   prazoDaFotoDaPeca,
   produtoCombina,
   segundaDaSemana,
   semanasDoPlano,
   semMidiaQueSirva,
+  textosDaMontagem,
   tipoQueOFormatoPede,
   vesperaDoLote,
 } from '../src/conteudo/pecas.js';
@@ -91,6 +98,40 @@ describe('a mídia que serve a cada formato', () => {
     expect(midiaServe('story', 'logo')).toBe(false);
     expect([tipoQueOFormatoPede('reels'), tipoQueOFormatoPede('story'), tipoQueOFormatoPede('carrossel')]).toEqual(['video', 'foto_produto', 'foto_produto']);
     expect([semMidiaQueSirva('reels'), semMidiaQueSirva('foto')]).toEqual(['sem_video_que_sirva', 'sem_foto_que_sirva']);
+  });
+
+  it('a R8 (PC12, parte 1): com a montagem possível, a foto serve ao Reels (vira o vídeo montado); o resto não muda', () => {
+    expect(['foto', 'carrossel', 'reels', 'story'].map((f) => [f, midiaServe(f, 'foto_produto', true), midiaServe(f, 'video', true)])).toEqual([
+      ['foto', true, false],
+      ['carrossel', true, false],
+      ['reels', true, true],
+      ['story', true, true],
+    ]);
+    expect([midiaServe('reels', null, true), midiaServe('reels', 'logo', true), midiaServe('reels', 'foto_produto', false)]).toEqual([false, false, false]);
+    // A marca do item: só o Reels com foto.
+    expect([modeloDoItem('reels', 'foto_produto'), modeloDoItem('reels', 'video'), modeloDoItem('carrossel', 'foto_produto'), modeloDoItem('reels', null)]).toEqual([MODELO_DA_MONTAGEM, null, null, null]);
+    expect(FOTOS_NA_MONTAGEM).toEqual({ min: 3, max: 8 });
+    expect(PEDIDO_DA_MONTAGEM).toEqual({ template: 'combo', format: '9x16', duration_s: 15 });
+  });
+});
+
+describe('os textos do vídeo montado do Reels (PC12, parte 1)', () => {
+  it('o título é o produto (ou a marca), até 40 letras sem partir a palavra; a chamada é a do item quando cabe em 30, senão a padrão; sem repetir', () => {
+    expect(textosDaMontagem({ produto: 'TRIO 08', marca: 'Mister Burgers', chamada: 'Peça pelo link da bio.' })).toEqual([
+      { title: 'TRIO 08', cta: 'Peça pelo link da bio.' },
+      { title: 'TRIO 08', cta: CHAMADA_DA_MONTAGEM },
+      { title: 'Mister Burgers', cta: CHAMADA_DA_MONTAGEM },
+    ]);
+    // A chamada longa não vai cortada (a do item fica de fora); sem produto, o título é a marca (e não se repete).
+    expect(textosDaMontagem({ produto: null, marca: 'Mister Burgers', chamada: 'Salve este post para pedir no fim de semana com a família.' })).toEqual([
+      { title: 'Mister Burgers', cta: CHAMADA_DA_MONTAGEM },
+    ]);
+    expect(textosDaMontagem({ produto: '  ', marca: 'Mister Burgers', chamada: null })).toEqual([{ title: 'Mister Burgers', cta: CHAMADA_DA_MONTAGEM }]);
+    const longo = textosDaMontagem({ produto: 'Hambúrguer artesanal duplo com cheddar e bacon crocante', marca: 'Mister Burgers', chamada: null })[0]!;
+    expect(longo.title).toBe('Hambúrguer artesanal duplo com cheddar e');
+    expect(Array.from(longo.title).length).toBeLessThanOrEqual(40);
+    expect(cortarNaPalavra('Supercalifragilisticexpialidocious', 10)).toBe('Supercalif');
+    expect(cortarNaPalavra('  um   dois  ', 40)).toBe('um dois');
   });
 });
 

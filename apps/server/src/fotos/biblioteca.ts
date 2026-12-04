@@ -31,10 +31,26 @@ export function grupoDaFoto(foto: SQL): SQL {
   return sql`(select a.similar_group from liame.brand_photo_analysis a where a.photo_id = ${foto})`;
 }
 
-/** O post `p` usou a foto `foto` ou uma do grupo dela: como a foto do post ou como um item do carrossel. */
+/**
+ * O post `p` usou a foto `foto` ou uma do grupo dela: como a foto do post, como um item do carrossel ou dentro do vídeo
+ * montado com fotos que o post leva (o Reels montado da peça, PC12: as fotos do vídeo saíram com ele; V197).
+ */
 export function postDoGrupo(p: SQL, foto: SQL): SQL {
   return sql`(${p}.photo_id in ${fotosDoGrupo(foto)}
-              or exists (select 1 from liame.social_post_item si where si.post_id = ${p}.id and si.photo_id in ${fotosDoGrupo(foto)}))`;
+              or exists (select 1 from liame.social_post_item si where si.post_id = ${p}.id and si.photo_id in ${fotosDoGrupo(foto)})
+              or exists (select 1 from liame.video_montage vm where vm.photo_id = ${p}.photo_id
+                            and exists (select 1 from unnest(vm.media_ids) as m(id) where m.id in ${fotosDoGrupo(foto)})))`;
+}
+
+/**
+ * As fotos de `foto` (ou do grupo dela) que o vídeo montado de outro item do mesmo plano pediu e que ainda não saiu (na
+ * fila, montando ou pronto, antes de o post existir): a R4 da peça não as escolhe de novo na janela (PC12; V197).
+ */
+export function montagemDoPlanoNaJanela(planId: string, itemId: string, foto: SQL, dia: string): SQL {
+  return sql`exists (select 1 from liame.video_montage vm join liame.content_plan_item o on o.id = vm.plan_item_id
+                      where o.plan_id = ${planId} and o.id <> ${itemId} and vm.status <> 'nao_deu'
+                        and ${itemNaJanelaDaR4(sql`o`, dia)}
+                        and exists (select 1 from unnest(vm.media_ids) as m(id) where m.id in ${fotosDoGrupo(foto)}))`;
 }
 
 /**
@@ -135,7 +151,10 @@ export async function usoQuePrendeAFoto(
     select x.onde, x.dia, x.foto from (
       select 'post' as onde, to_char(sp.publish_at at time zone ${alvo.fuso}, 'YYYY-MM-DD') as dia,
              case when sp.photo_id in ${fotosDoGrupo(foto)} then sp.photo_id
-                  else (select si.photo_id from liame.social_post_item si where si.post_id = sp.id and si.photo_id in ${fotosDoGrupo(foto)} order by si.position limit 1) end as foto
+                  else coalesce(
+                    (select si.photo_id from liame.social_post_item si where si.post_id = sp.id and si.photo_id in ${fotosDoGrupo(foto)} order by si.position limit 1),
+                    (select m.id from liame.video_montage vm, unnest(vm.media_ids) with ordinality as m(id, n)
+                      where vm.photo_id = sp.photo_id and m.id in ${fotosDoGrupo(foto)} order by m.n limit 1)) end as foto
         from liame.social_post sp
        where sp.tenant_id = ${alvo.tenantId} and sp.brand_id = ${alvo.brandId}
          and ${postDoGrupo(sql`sp`, foto)}
@@ -147,6 +166,15 @@ export async function usoQuePrendeAFoto(
         from liame.content_plan_item o
        where o.plan_id = ${alvo.planId} and o.id <> ${alvo.itemId} and o.status = 'aprovado' and o.piece_status is distinct from 'fora'
          and (o.photo_id in ${fotosDoGrupo(foto)} or o.produced_photo_id in ${fotosDoGrupo(foto)})
+         and ${itemNaJanelaDaR4(sql`o`, alvo.dia)}
+      union all
+      -- O vídeo montado do Reels de outro item do plano, que pediu a foto e ainda não saiu (PC12).
+      select 'item' as onde, to_char(o.day, 'YYYY-MM-DD') as dia, m.id as foto
+        from liame.video_montage vm
+        join liame.content_plan_item o on o.id = vm.plan_item_id
+        cross join lateral unnest(vm.media_ids) as m(id)
+       where o.plan_id = ${alvo.planId} and o.id <> ${alvo.itemId} and vm.status <> 'nao_deu'
+         and m.id in ${fotosDoGrupo(foto)}
          and ${itemNaJanelaDaR4(sql`o`, alvo.dia)}
       union all
       -- O post do Instagram de onde a foto (ou a quase igual dela) foi trazida: o primeiro uso (D-PC-38).

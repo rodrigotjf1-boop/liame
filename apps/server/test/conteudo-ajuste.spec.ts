@@ -223,6 +223,30 @@ describe('o ajuste da semana: as três regras (D-PC-28)', () => {
     expect(fora).toEqual({ ok: false, motivos: ['R1: Fora da janela: o post sai entre 8h e 22h'] });
     expect(conf.aceitas()).toEqual([]);
   });
+
+  it('a R8 (PC12, parte 1): com a montagem possível, a foto serve ao Reels: o tema volta com a foto do produto num Reels, e a foto pode virar Reels', () => {
+    // O tema que foi bem: sem a montagem, o Reels do i3 recebe o vídeo do produto; com ela, a primeira foto do produto.
+    expect(proporAjuste(entrada()).mudancas.find((m) => m.item_id === 'i3')!.after.photo_id).toBe('v-trio');
+    expect(proporAjuste(entrada({ montagem: true })).mudancas.find((m) => m.item_id === 'i3')!.after.photo_id).toBe('f-trio2');
+    // O formato: as fotos abaixo da conta nas 3 semanas e os Reels acima. Sem a montagem, nenhuma foto vira Reels; com ela,
+    // metade das que podem mudar vira, com a foto (o vídeo montado sai na peça).
+    const medidas = [
+      medida('n1', '2026-12-01', '20:00', 'foto', -30),
+      medida('n2', '2026-12-02', '12:00', 'reels', 30),
+      medida('n3', '2026-12-08', '20:00', 'foto', -25),
+      medida('n4', '2026-12-09', '12:00', 'reels', 25),
+      medida('n5', '2026-12-15', '20:00', 'foto', -40),
+      medida('n6', '2026-12-16', '12:00', 'reels', 35),
+    ];
+    const itens = [item('j1', '2026-12-29', '18:00', 'foto', comFoto('g1')), item('j2', '2027-01-05', '18:00', 'foto', comFoto('g2'))];
+    const base = { itens, medidas, plano: { de: '2026-12-14', ate: '2027-01-10', mix: { reels: 0, carrossel: 0, foto: 2, story: 0 } } };
+    expect(proporAjuste(entrada(base)).mudancas.filter((m) => m.rule === 'formato_abaixo')).toEqual([]);
+    expect(
+      proporAjuste(entrada({ ...base, montagem: true }))
+        .mudancas.filter((m) => m.rule === 'formato_abaixo')
+        .map((m) => [m.item_id, m.after]),
+    ).toEqual([['j1', { format: 'reels' }]]);
+  });
 });
 
 describe('o hash, o mix e a aprovação', () => {

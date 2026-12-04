@@ -25,7 +25,19 @@ import { diaNoFuso } from '../results/fora-do-normal.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from './conteudo.service.js';
 import { planosNoFimDasMarcas } from './fim-do-plano.js';
 import { aindaConferindo, usoQuePrendeAFoto } from '../fotos/biblioteca.js';
-import { aberturaDoLote, instanteLocal, midiaServe, PECA_ACABOU, prazoDaFotoDaPeca, type SituacaoDaPeca, segundaDaSemana, semanasDoPlano, somarDias } from './pecas.js';
+import {
+  aberturaDoLote,
+  FLAG_DO_VIDEO_MONTADO,
+  instanteLocal,
+  midiaServe,
+  modeloDoItemNoBanco,
+  PECA_ACABOU,
+  prazoDaFotoDaPeca,
+  type SituacaoDaPeca,
+  segundaDaSemana,
+  semanasDoPlano,
+  somarDias,
+} from './pecas.js';
 import { diasEntre } from './regras.js';
 
 // O plano de conteúdo (PC5, partes 1 e 3): o pedido do plano, a lista, o detalhe, a aprovação do calendário com um clique
@@ -107,6 +119,18 @@ export class PlanoDeConteudoService {
   private async exigirLigada(auth: AuthContext, brandId: string): Promise<void> {
     const ligada = await this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId: auth.tenantId, userId: auth.userId, brandId }));
     if (!ligada) throw problema(409, 'funcao-desligada', 'Função desligada', 'O plano de conteúdo ainda não está ligado para esta empresa.');
+  }
+
+  /**
+   * A montagem do Reels é possível (a R8: a função `video_montado` ligada)? O Reels com foto serve e vira o vídeo montado.
+   * Pública: o resumo para o Mister conta "A produzir" pela mesma regra.
+   */
+  montagemDoReels(quem: { tenantId: string | null; userId: string | null }, brandId: string): Promise<boolean> {
+    return this.flags.isEnabled(FLAG_DO_VIDEO_MONTADO, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId }));
+  }
+
+  private montagemLigada(auth: AuthContext, brandId: string): Promise<boolean> {
+    return this.montagemDoReels(auth, brandId);
   }
 
   private async marca(brandId: string): Promise<void> {
@@ -330,6 +354,7 @@ export class PlanoDeConteudoService {
     await tx.execute(sql`
       update liame.content_plan_item
          set pillar = ${escolhida.pillar}, metric = ${escolhida.metric}, photo_id = ${escolhida.photo_id}, photo_to_produce = ${escolhida.photo_to_produce ? JSON.stringify(escolhida.photo_to_produce) : null}::jsonb,
+             template = ${modeloDoItemNoBanco(sql`format`, sql`${escolhida.photo_id}::uuid`)},
              idea = ${escolhida.idea}, cta = ${escolhida.cta}, product_code = ${escolhida.product_code}, date_ref = ${escolhida.date_ref}, why = ${escolhida.why},
              trial_reel = ${escolhida.trial_reel}, checks = ${JSON.stringify(escolhida.checks)}::jsonb, status = 'trocado',
              alternatives_status = null, alternatives = null, alternatives_error = null, alternatives_requested_at = null, updated_at = ${quando}::timestamptz
@@ -345,11 +370,11 @@ export class PlanoDeConteudoService {
    * o lote abre e quando chegou, e cada item aprovado com a peça (a situação, o porquê, o prazo da "Foto a produzir", o
    * post e o pedido em Aprovações com o hash do plano, que vai no lote). Com `semana` (uma segunda-feira do plano), só ela.
    */
-  async pecas(_auth: AuthContext, id: string, semana?: string, agora = new Date()): Promise<ContentPlanPiecesResponse> {
+  async pecas(auth: AuthContext, id: string, semana?: string, agora = new Date()): Promise<ContentPlanPiecesResponse> {
     const tx = currentTx();
     const plano = (
-      await tx.execute<{ status: string; from_day: string; to_day: string; approved_at: Date | string | null; fuso: string }>(sql`
-        select p.status, to_char(p.from_day, 'YYYY-MM-DD') as from_day, to_char(p.to_day, 'YYYY-MM-DD') as to_day, p.approved_at,
+      await tx.execute<{ status: string; brand_id: string; from_day: string; to_day: string; approved_at: Date | string | null; fuso: string }>(sql`
+        select p.status, p.brand_id, to_char(p.from_day, 'YYYY-MM-DD') as from_day, to_char(p.to_day, 'YYYY-MM-DD') as to_day, p.approved_at,
                coalesce((select u.timezone from liame.unit u where u.id = p.unit_id),
                         (select u.timezone from liame.unit u where u.brand_id = p.brand_id order by u.created_at, u.id limit 1),
                         'America/Sao_Paulo') as fuso
@@ -403,6 +428,8 @@ export class PlanoDeConteudoService {
     ).rows;
     const aprovadoEm = plano.approved_at ? new Date(plano.approved_at) : null;
     const instante = (x: Date | string | null): string | null => (x ? new Date(x).toISOString() : null);
+    // A R8: o Reels com foto tem mídia quando a montagem é possível (a mesma regra da peça e de "A produzir").
+    const montagem = await this.montagemLigada(auth, plano.brand_id);
     const semanasDaResposta: ContentPlanWeek[] = semanas.map((s) => {
       const vez = vezes.get(s);
       const abertura = aprovadoEm ? aberturaDoLote(s, aprovadoEm, plano.fuso) : null;
@@ -412,7 +439,7 @@ export class PlanoDeConteudoService {
         .filter((l) => l.day >= s && l.day <= fim)
         .map((l) => {
           const acabou = l.piece_status !== null && PECA_ACABOU.includes(l.piece_status);
-          const temMidia = midiaServe(l.format, l.media_kind) || l.produced_photo_id !== null;
+          const temMidia = midiaServe(l.format, l.media_kind, montagem) || l.produced_photo_id !== null;
           const prazo =
             l.piece_status === 'esperando_foto'
               ? instante(l.piece_next_at)
@@ -502,10 +529,12 @@ export class PlanoDeConteudoService {
     ).rows[0];
     if (!item) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
     if (item.status !== 'aprovado') throw problema(409, 'item-fora', 'O item saiu', 'Este item não está no calendário aprovado.');
-    if (midiaServe(item.format, item.media_kind)) throw problema(409, 'item-com-foto', 'O item já tem a foto', 'Este item já tem a foto de Fotos escolhida no calendário.');
+    // A R8: com a montagem possível, a foto serve ao Reels (a peça monta o vídeo com ela e as do mesmo produto).
+    const montagem = await this.montagemLigada(auth, atual.brand_id);
+    if (midiaServe(item.format, item.media_kind, montagem)) throw problema(409, 'item-com-foto', 'O item já tem a foto', 'Este item já tem a foto de Fotos escolhida no calendário.');
     const semana = segundaDaSemana(item.day);
     const acabou = item.piece_status !== null && PECA_ACABOU.includes(item.piece_status);
-    const ligada = midiaServe(item.format, item.produced_kind) ? item.produced_photo_id : null;
+    const ligada = midiaServe(item.format, item.produced_kind, montagem) ? item.produced_photo_id : null;
     // De novo, a mesma foto, com a peça ainda por fazer: devolve o mesmo (o pedido que se repete, o clique duplo).
     if (!acabou && ligada === photoId) {
       auditDetail({ after: { item_id: itemId, plan_id: id, photo_id: photoId, ja_ligada: true } });
@@ -523,7 +552,7 @@ export class PlanoDeConteudoService {
          where f.id = ${photoId} and f.brand_id = ${atual.brand_id} and f.status = 'pronta' and f.removed_at is null`)
     ).rows[0];
     if (!foto) throw new AppProblem(422, 'foto-fora-da-marca', 'Foto não encontrada', 'A foto não está nas Fotos desta marca (ou ainda não terminou de chegar).', {}, [{ path: 'photo_id', message: 'Foto não encontrada nas Fotos desta marca.' }]);
-    if (!midiaServe(item.format, foto.kind)) {
+    if (!midiaServe(item.format, foto.kind, montagem)) {
       const frase = item.format === 'reels' ? 'O Reels precisa de um vídeo de Fotos.' : 'Este item precisa de uma foto, não de um vídeo.';
       throw new AppProblem(422, 'foto-nao-serve', 'A mídia não serve ao item', frase, {}, [{ path: 'photo_id', message: frase }]);
     }

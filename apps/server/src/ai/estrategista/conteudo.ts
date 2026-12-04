@@ -2,7 +2,18 @@ import { CONTENT_FORMATS, type ContentInstagramXray } from '@liame/contracts';
 import { z } from 'zod';
 import { chavesDoNome, textoComparavel } from '../../conteudo/produtos.js';
 import { FAIXAS_DE_HORA, MINIMO_POR_FORMATO } from '../../conteudo/raio-x.js';
-import { type Conferencia, type ContextoDasRegras, conferirItens, DIAS_SEM_REPETIR_FOTO, diasEntre, HORA_MAXIMA, HORA_MINIMA, type ItemProposto } from '../../conteudo/regras.js';
+import {
+  type Conferencia,
+  type ContextoDasRegras,
+  conferirItens,
+  cortarNaPalavra,
+  DIAS_SEM_REPETIR_FOTO,
+  diasEntre,
+  HORA_MAXIMA,
+  HORA_MINIMA,
+  type ItemProposto,
+  MODELO_DA_MONTAGEM,
+} from '../../conteudo/regras.js';
 import { conferirTexto, nomesPoliticos } from '../../policy/texto.js';
 import { dia } from '../registro/formatos.js';
 import { conferirNumeros } from '../verificador-numeros.js';
@@ -512,6 +523,11 @@ export interface ItemDoCalendario {
   metric: (typeof METRICAS)[number];
   photoId: string | null;
   photoToProduce: { what: string; format: 'foto' | 'video'; due: string } | null;
+  /**
+   * O modelo de montagem (`content_plan_item.template`): `montagem` no Reels com foto, que sai como o vídeo montado com
+   * fotos (a R8; PC12, parte 1). Ausente nas partes gravadas antes da R8 (o calendário inteiro confere de novo).
+   */
+  template?: typeof MODELO_DA_MONTAGEM | null;
   idea: string;
   cta: string | null;
   productCode: string | null;
@@ -534,6 +550,30 @@ export interface BaseDaConferencia {
   fontes: string[];
   /** A cota de publicações da Meta que sobra nas últimas 24 horas, ou nula. */
   quotaLeft: number | null;
+  /**
+   * A montagem do Reels é possível (a função `video_montado` ligada para a empresa)? A R8: com ela, o Reels com foto vale
+   * como montagem; sem ela, vira "Foto a produzir" com o pedido de vídeo. Fica fora do contexto do modelo (o prompt e o
+   * contexto não mudam).
+   */
+  montagemDoReels?: boolean;
+}
+
+/**
+ * A R8 · Mídia do formato (`plano-conteudo.md` §18.5; PC12, parte 1), por código: o Reels com uma foto de Fotos (o
+ * Estrategista escolheu foto, e o Reels só publica vídeo) vale como montagem quando a função `video_montado` está ligada
+ * (o item leva a marca `montagem`, e a peça pede o vídeo montado com fotos); sem ela, vira "Foto a produzir" já no
+ * calendário, com o pedido de vídeo (nunca chega à pessoa uma foto num Reels). O Reels sem mídia e os outros formatos não
+ * mudam. `foto` é a de Fotos do item (nula: a foto saiu, e quem chama tira o item).
+ */
+export function midiaDoFormato(
+  item: Pick<ItemDoCalendario, 'format' | 'idea' | 'photoId' | 'photoToProduce'>,
+  foto: { video: boolean } | undefined,
+  montagem: boolean,
+  due: string,
+): Pick<ItemDoCalendario, 'photoId' | 'photoToProduce' | 'template'> {
+  if (item.format !== 'reels' || !item.photoId || !foto || foto.video) return { photoId: item.photoId, photoToProduce: item.photoToProduce, template: null };
+  if (montagem) return { photoId: item.photoId, photoToProduce: null, template: MODELO_DA_MONTAGEM };
+  return { photoId: null, photoToProduce: { what: cortarNaPalavra(`Vídeo para o Reels: ${item.idea}`, TAMANHO.produzir), format: 'video', due }, template: null };
 }
 
 const ehDia = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T12:00:00Z`));
@@ -601,6 +641,19 @@ export function calendarioDaResposta(bruto: unknown, p: PedidoDoCalendario, base
       return;
     }
     const formato = x.formato as Formato;
+    // A R8: o Reels com foto vale como montagem (com a função) ou vira o pedido de vídeo (sem ela). O texto do pedido sai
+    // da ideia, que já passou pelo Compliance e pelos números acima.
+    const midia = midiaDoFormato(
+      {
+        format: formato,
+        idea: ideia,
+        photoId: foto?.id ?? null,
+        photoToProduce: produzir ? { what: produzir, format: formato === 'reels' ? 'video' : 'foto', due: prazoDaFoto(x.dia, p.hoje) } : null,
+      },
+      foto,
+      base.montagemDoReels ?? false,
+      prazoDaFoto(x.dia, p.hoje),
+    );
     candidatos.push({
       indice,
       item: {
@@ -609,8 +662,7 @@ export function calendarioDaResposta(bruto: unknown, p: PedidoDoCalendario, base
         format: formato,
         pillar: x.pilar as ItemDoCalendario['pillar'],
         metric: x.metrica as ItemDoCalendario['metric'],
-        photoId: foto?.id ?? null,
-        photoToProduce: produzir ? { what: produzir, format: formato === 'reels' ? 'video' : 'foto', due: prazoDaFoto(x.dia, p.hoje) } : null,
+        ...midia,
         idea: ideia,
         cta: chamada,
         productCode: produto,
@@ -619,7 +671,7 @@ export function calendarioDaResposta(bruto: unknown, p: PedidoDoCalendario, base
         // O Reels de teste só no Reels e só no objetivo de seguidores (D-PC-17); nos outros, a marca não vale.
         trialReel: x.reels_de_teste && formato === 'reels' && p.objetivo === 'seguidores',
       },
-      proposto: { day: x.dia, time: x.hora, format: formato, pillar: x.pilar as ItemProposto['pillar'], photoId: foto?.id ?? null, photoToProduce: !!produzir, productCode: produto, dateRef, hashtags: 0 },
+      proposto: { day: x.dia, time: x.hora, format: formato, pillar: x.pilar as ItemProposto['pillar'], photoId: midia.photoId, photoToProduce: !!midia.photoToProduce, productCode: produto, dateRef, hashtags: 0 },
     });
   });
 
@@ -976,7 +1028,11 @@ export function calendarioDasPartes(partes: readonly ParteMontada[], p: PedidoDo
   if (achadosDoResumo.length) return { ok: false, recusa: 'compliance', detalhe: achadosDoResumo.map((a) => `resumo: ${a.regra}`) };
 
   const fotos = new Map(p.fotos.map((f) => [f.id, f]));
-  const todos = partes.flatMap((x) => x.itens).sort((a, b) => (a.day === b.day ? a.time.localeCompare(b.time) : a.day.localeCompare(b.day)));
+  // A R8 de novo, com a função de agora: a parte gravada antes dela (sem a marca) ou com a função mudada no meio.
+  const todos = partes
+    .flatMap((x) => x.itens)
+    .map((item) => ({ ...item, ...midiaDoFormato(item, item.photoId ? fotos.get(item.photoId) : undefined, base.montagemDoReels ?? false, prazoDaFoto(item.day, p.hoje)) }))
+    .sort((a, b) => (a.day === b.day ? a.time.localeCompare(b.time) : a.day.localeCompare(b.day)));
   const tirados: Array<{ indice: number; motivos: string[] }> = [];
   const candidatos: Array<{ item: ItemDoCalendario; proposto: ItemProposto }> = [];
   todos.forEach((item, indice) => {

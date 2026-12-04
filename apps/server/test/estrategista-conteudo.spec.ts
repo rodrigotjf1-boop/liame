@@ -739,3 +739,71 @@ describe('O calendário por partes, semana a semana (correção de 02/12/2026)',
     expect(calendarioDasPartes([{ ...partes[0]!, resumo: 'Uma semana gourmet.' }, partes[1]!], p, base(p))).toMatchObject({ ok: false, recusa: 'compliance' });
   });
 });
+
+describe('A R8 · Mídia do formato (PC12, parte 1; plano-conteudo.md §18.5)', () => {
+  // A foto F5 (foto de produto, nunca saiu) no Reels do dia 10: o Estrategista pôs uma foto num Reels, que só publica vídeo
+  // (os 2 Reels do plano de 04/12 a 31/12 da Mister Burgers, medido em 02/12/2026).
+  const F5 = '019a0000-0000-7000-8000-0000000000f5';
+  const p = pedido({ fotos: [...pedido().fotos, { ref: 'F5', id: F5, video: false, produto: 'TRIO 08', descricao: 'Trio na mesa', ultimoUso: null }] });
+  const comFoto: RespostaDoCalendario = { ...BOA, itens: BOA.itens.map((i) => (i.formato === 'reels' ? { ...i, foto: 'F5' } : i)) };
+  const reelsDe = (r: ReturnType<typeof calendarioDaResposta>) => (r.ok ? r.itens.find((i) => i.format === 'reels') : undefined);
+  const PEDIDO_DE_VIDEO = 'Vídeo para o Reels: A chapa em ação no Dia do Hambúrguer de teste.';
+
+  it('com o vídeo montado ligado, o Reels com foto vale como montagem (a marca no item); o Reels com vídeo e os outros formatos ficam sem a marca', () => {
+    const r = calendarioDaResposta(comFoto, p, base(p, { montagemDoReels: true }));
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    if (!r.ok) return;
+    expect(reelsDe(r)).toMatchObject({ photoId: F5, photoToProduce: null, template: 'montagem' });
+    expect(reelsDe(r)!.checks.find((c) => c.rule === 'R5')).toMatchObject({ ok: true, note: 'Com foto de Fotos' });
+    expect(r.itens.filter((i) => i.format !== 'reels').map((i) => i.template)).toEqual([null, null, null, null]);
+    // O Reels com o vídeo (F2) não muda.
+    expect(reelsDe(calendarioDaResposta(BOA, pedido(), base(pedido(), { montagemDoReels: true })))).toMatchObject({ photoId: F2, photoToProduce: null, template: null });
+  });
+
+  it('sem ele, o Reels com foto vira "Foto a produzir" já no calendário, com o pedido de vídeo; o Reels sem mídia continua como hoje', () => {
+    for (const b of [base(p), base(p, { montagemDoReels: false })]) {
+      const r = calendarioDaResposta(comFoto, p, b);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      expect(reelsDe(r)).toMatchObject({ photoId: null, template: null, photoToProduce: { what: PEDIDO_DE_VIDEO, format: 'video', due: prazoDaFoto('2026-12-10', p.hoje) } });
+      expect(reelsDe(r)!.checks.filter((c) => c.rule === 'R4' || c.rule === 'R5').map((c) => c.note)).toEqual(['Sem foto escolhida (a produzir)', 'Foto a produzir']);
+    }
+    // O Reels sem mídia (o Estrategista pediu o vídeo a produzir): o mesmo de antes, com e sem a montagem.
+    const semMidia: RespostaDoCalendario = { ...BOA, itens: BOA.itens.map((i) => (i.formato === 'reels' ? { ...i, foto: null, foto_a_produzir: 'A chapa em ação, de perto' } : i)) };
+    for (const montagemDoReels of [true, false]) {
+      expect(reelsDe(calendarioDaResposta(semMidia, p, base(p, { montagemDoReels })))).toMatchObject({
+        photoId: null,
+        template: null,
+        photoToProduce: { what: 'A chapa em ação, de perto', format: 'video' },
+      });
+    }
+  });
+
+  it('o calendário inteiro confere de novo com a função de agora: a parte gravada antes da R8 ganha a marca, e a função desligada no meio vira o pedido de vídeo', () => {
+    const r = calendarioDaResposta(comFoto, p, base(p, { montagemDoReels: true }));
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    // A parte gravada antes da R8: o item sem a marca (o JSON antigo de `content_plan_part`).
+    const antiga = r.itens.map((i) => {
+      const c: ItemDoCalendario = { ...i };
+      delete c.template;
+      return c;
+    });
+    const ligada = calendarioDasPartes([{ de: p.de, ate: p.ate, resumo: r.resumo, itens: antiga }], p, base(p, { montagemDoReels: true }));
+    expect(reelsDe(ligada)).toMatchObject({ photoId: F5, template: 'montagem' });
+    const desligada = calendarioDasPartes([{ de: p.de, ate: p.ate, resumo: r.resumo, itens: r.itens }], p, base(p));
+    expect(desligada.ok, JSON.stringify(desligada)).toBe(true);
+    expect(reelsDe(desligada)).toMatchObject({ photoId: null, template: null, photoToProduce: { what: PEDIDO_DE_VIDEO, format: 'video' } });
+  });
+
+  it('a troca segue a mesma regra: a alternativa de Reels com foto vale como montagem com a função, e vira o pedido de vídeo sem ela', () => {
+    const alvoDoReels = { day: '2026-12-10', time: '17:00', format: 'reels' as const, idea: 'A chapa em ação no Dia do Hambúrguer de teste.' };
+    const pt = pedidoDaTroca(p, alvoDoReels, []);
+    const resposta: RespostaDoCalendario = {
+      resumo: 'O trio na mesa, num Reels.',
+      itens: [item({ dia: '2026-12-10', hora: '17:00', formato: 'reels', pilar: 'produto', metrica: 'alcance', foto: 'F5', ideia: 'O trio servido na mesa.', porque: 'Reels: alcance médio 1.540.' })],
+    };
+    const ligada = alternativasDaResposta(resposta, pt, alvoDoReels, base(pt, { montagemDoReels: true }));
+    expect(ligada.ok && ligada.alternativas[0]).toMatchObject({ photoId: F5, template: 'montagem' });
+    const desligada = alternativasDaResposta(resposta, pt, alvoDoReels, base(pt));
+    expect(desligada.ok && desligada.alternativas[0]).toMatchObject({ photoId: null, template: null, photoToProduce: { what: 'Vídeo para o Reels: O trio servido na mesa.', format: 'video' } });
+  });
+});

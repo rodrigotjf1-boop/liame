@@ -9,7 +9,7 @@ import {
   type VideoTextsRequest,
   type VideoTextsResponse,
 } from '@liame/contracts';
-import { type Database, uuidv7 } from '@liame/database';
+import { type Database, type Tx, uuidv7 } from '@liame/database';
 import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { baseDoPedido } from '../ai/criativo/contexto.js';
@@ -92,6 +92,22 @@ export function textoParaConferir(b: Pick<CreateVideoMontageRequest, 'title' | '
   return { titulo: b.title ?? '', texto: [b.price_line, b.cta].filter(Boolean).join(' · ') };
 }
 
+/**
+ * Os vídeos da marca de hoje que contam no limite do dia (o que não deu não conta; o da peça do plano conta, PC12) e
+ * quando o limite volta, no fuso da empresa (na transação de quem chama). `agora` é o relógio de quem chama (V34).
+ */
+export async function videosMontadosHoje(tx: Tx, tenantId: string, brandId: string, agora?: Date): Promise<{ used: number; resets_at: string }> {
+  const ref = agora ? sql`${agora.toISOString()}::timestamptz` : sql`now()`;
+  const r = await tx.execute<{ usados: number; volta: Date | string }>(sql`
+    with fuso as (select coalesce((select timezone from liame.organization where id = ${tenantId}), 'America/Sao_Paulo') as tz),
+    dia as (select (date_trunc('day', ${ref} at time zone fuso.tz) at time zone fuso.tz) as inicio from fuso)
+    select (select count(*)::int from liame.video_montage v, dia
+             where v.brand_id = ${brandId} and v.tenant_id = ${tenantId} and v.status <> 'nao_deu' and v.created_at >= dia.inicio) as usados,
+           (select (date_trunc('day', ${ref} at time zone fuso.tz) + interval '1 day') at time zone fuso.tz from fuso) as volta`);
+  const l = r.rows[0]!;
+  return { used: Number(l.usados), resets_at: iso(l.volta) };
+}
+
 /** Os segundos com uma casa, como a pessoa lê ("1,5 s"). */
 const segundos = (ms: number): string => `${(Math.round(ms / 100) / 10).toLocaleString('pt-BR')} s`;
 
@@ -171,15 +187,8 @@ export class VideoMontadoService {
   }
 
   /** Os vídeos de hoje que contam no limite (o que não deu não conta) e quando o limite volta, no fuso da empresa. */
-  private async hoje(quem: Quem, brandId: string): Promise<{ used: number; resets_at: string }> {
-    const r = await currentTx().execute<{ usados: number; volta: Date | string }>(sql`
-      with fuso as (select coalesce((select timezone from liame.organization where id = ${quem.tenantId}), 'America/Sao_Paulo') as tz),
-      dia as (select (date_trunc('day', now() at time zone fuso.tz) at time zone fuso.tz) as inicio from fuso)
-      select (select count(*)::int from liame.video_montage v, dia
-               where v.brand_id = ${brandId} and v.tenant_id = ${quem.tenantId} and v.status <> 'nao_deu' and v.created_at >= dia.inicio) as usados,
-             (select (date_trunc('day', now() at time zone fuso.tz) + interval '1 day') at time zone fuso.tz from fuso) as volta`);
-    const l = r.rows[0]!;
-    return { used: Number(l.usados), resets_at: iso(l.volta) };
+  private hoje(quem: Quem, brandId: string): Promise<{ used: number; resets_at: string }> {
+    return videosMontadosHoje(currentTx(), quem.tenantId, brandId);
   }
 
   /** Quantos estão na frente de cada pedido da fila, de todas as marcas (a fila é uma só no serviço de montagem). */

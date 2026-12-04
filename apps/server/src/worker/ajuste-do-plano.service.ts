@@ -5,7 +5,7 @@ import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
 import { HORA_DO_AJUSTE, hashDoAjuste, proporAjuste, SEMANAS_DA_HORA, segundaSeguinte } from '../conteudo/ajuste.js';
 import { FUSO_DO_PLANO, lerItensDoAjuste, lerPlanoParaOAjuste, medidasDaMarca } from '../conteudo/ajuste-leitura.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
-import { diaNoFuso, instanteLocal, segundaDaSemana, somarDias } from '../conteudo/pecas.js';
+import { diaNoFuso, FLAG_DO_VIDEO_MONTADO, instanteLocal, segundaDaSemana, somarDias } from '../conteudo/pecas.js';
 import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
@@ -118,7 +118,9 @@ export class AjusteDoPlanoRotina {
 
     const lido = await lerItensDoAjuste(plano);
     const medidas = await medidasDaMarca(plano.brandId, somarDias(semana, -7 * SEMANAS_DA_HORA), somarDias(semana, -1));
-    const proposta = proporAjuste({ semana, hoje, plano: { de: plano.de, ate: plano.ate, mix: plano.mix }, ...lido, medidas });
+    // A R8 (PC12): com o vídeo montado ligado, a foto serve ao Reels (a regra da peça e do calendário).
+    const montagem = await this.flags.isEnabled(FLAG_DO_VIDEO_MONTADO, this.flags.context({ tenantId: plano.tenantId, brandId: plano.brandId }));
+    const proposta = proporAjuste({ semana, hoje, plano: { de: plano.de, ate: plano.ate, mix: plano.mix }, ...lido, medidas, montagem });
     const situacao = proposta.mudancas.length ? 'proposto' : 'sem_mudanca';
     const quando = agora.toISOString();
     // O proposto anterior (de uma segunda que ficou para trás) vence antes do novo: um esperando a pessoa por plano.

@@ -1,7 +1,9 @@
-import type { CreatePostRequest } from '@liame/contracts';
+import { type CreatePostRequest, VIDEO_MONTAGE_LIMITS } from '@liame/contracts';
 import { type Database, type Tx, uuidv7, withSystem } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { type SQL, sql } from 'drizzle-orm';
+import { baseDoPedido } from '../ai/criativo/contexto.js';
+import { conferirPeca } from '../ai/criativo/peca.js';
 import { AiError, AiGateway } from '../ai/gateway.js';
 import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
 import { registrarRecusa } from '../ai/recusas.js';
@@ -17,16 +19,20 @@ import {
   aberturaDoLote,
   diaNoFuso,
   diasDaSemanaNoPlano,
+  FLAG_DO_VIDEO_MONTADO,
+  FOTOS_NA_MONTAGEM,
   FOTOS_NO_CARROSSEL_DA_PECA,
   type FormatoDaPeca,
   instanteLocal,
   itemParaOSocial,
+  MINUTOS_DE_ESPERA_DA_MONTAGEM,
   MINUTOS_DE_ESPERA_DA_PECA,
   mesmoProduto,
   midiaServe,
   nomeDaData,
   oQueDesligaAsPecas,
   PECAS_POR_VOLTA,
+  PEDIDO_DA_MONTAGEM,
   prazoDaFotoDaPeca,
   produtoCombina,
   RECORTE_DA_PECA,
@@ -35,6 +41,7 @@ import {
   somarDias,
   TENTATIVAS_DA_PECA,
   type TipoDaMidia,
+  textosDaMontagem,
   tipoQueOFormatoPede,
 } from '../conteudo/pecas.js';
 import { currentTx } from '../context/request-context.js';
@@ -48,6 +55,7 @@ import {
   fotosDoGrupo,
   grupoDaFoto,
   itemNaJanelaDaR4,
+  montagemDoPlanoNaJanela,
   origemNaJanelaDaR4,
   postDoGrupo,
   postNaJanelaDaR4,
@@ -59,6 +67,7 @@ import { type CanalDoPost, PROVEDOR_DO_CANAL } from '../posts/post-plano.js';
 import { PostsService } from '../posts/posts.service.js';
 import { achadosQueBarraramOPost, itensQueBarraramOPost } from '../posts/sugestoes-de-post.js';
 import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
+import { textoParaConferir, videosMontadosHoje } from '../video/video-montado.service.js';
 import { type JobScope, tenantFilter } from './outbox-publisher.js';
 import { diaParaOModelo } from './posts-sugeridos.service.js';
 
@@ -136,15 +145,33 @@ type SemanaLida = {
   link: boolean;
   /** Em nome de quem o funcionário pede: quem aprovou o calendário (ou, sem ele na empresa, o dono). */
   emNomeDe: string;
-  marca: { nome: string; dossie: string; fatos: string; proibidas: string[]; concorrentes: string[] };
-  ligadas: { stories: boolean; videos: boolean };
+  marca: { nome: string; dossie: string; fatos: string; proibidas: string[]; concorrentes: string[]; ofertas: string[] };
+  /** As funções da semana: os Stories, os vídeos e o vídeo montado (a R8: o Reels com foto vira o vídeo montado). */
+  ligadas: { stories: boolean; videos: boolean; montagem: boolean };
   devidos: string[];
 };
+
+/**
+ * O que a montagem do Reels com foto decidiu (a R8; PC12, parte 1): a peça espera ou saiu (`fim`), o vídeo montado está
+ * pronto em Fotos (`video`), a montagem não deu (`naoDeu`: o caminho do "sem vídeo que sirva") ou não é pedida
+ * (`semMontagem`, com o motivo: menos de 3 fotos que sirvam, ou nenhum texto que o Compliance deixa; o item segue como hoje).
+ */
+type Montagem = { fim: VezDaPeca } | { video: MidiaLida } | { naoDeu: true } | { semMontagem: string };
 
 type PecaLida =
   | { fim: VezDaPeca }
   | { story: true; midia: MidiaLida; publicarEm: string; notas: string[] }
-  | { story: false; formato: FormatoDaPeca; publicarEm: string; pedido: PedidoDePostDoSocial; base: BaseDoPost; fotoDa: Map<string, MidiaLida>; substituta: boolean };
+  | {
+      story: false;
+      formato: FormatoDaPeca;
+      publicarEm: string;
+      pedido: PedidoDePostDoSocial;
+      base: BaseDoPost;
+      fotoDa: Map<string, MidiaLida>;
+      substituta: boolean;
+      /** O Reels sai com o vídeo montado com fotos (a R8): a nota `video_montado` na peça. */
+      montada: boolean;
+    };
 
 /** O item saiu da espera enquanto a peça era montada (outra volta a tratou): o post não pode ficar. */
 class ForaDaFila extends Error {}
@@ -185,6 +212,7 @@ export async function fotosLivresDaPeca(
             where o.plan_id = ${alvo.planId} and o.id <> ${item.id} and o.status = 'aprovado' and o.piece_status is distinct from 'fora'
               and (o.photo_id in ${fotosDoGrupo(sql`f.id`)} or o.produced_photo_id in ${fotosDoGrupo(sql`f.id`)})
               and ${itemNaJanelaDaR4(sql`o`, item.day)})
+         and not ${montagemDoPlanoNaJanela(alvo.planId, item.id, sql`f.id`, item.day)}
          and not ${origemNaJanelaDaR4(sql`f.id`, item.day, alvo.fuso)}
        order by f.created_at desc, f.id desc
        limit ${limite}`)
@@ -417,8 +445,19 @@ export class PecasDaSemanaService {
       canais,
       link: destino.ok,
       emNomeDe: quem.user_id,
-      marca: { nome: daMarca.nome, dossie: daMarca.dossie, fatos: daMarca.fatos, proibidas: daMarca.proibidas, concorrentes: daMarca.concorrentes },
-      ligadas: { stories: await this.flags.isEnabled(FLAG_DOS_STORIES, contexto), videos: await this.flags.isEnabled(FLAG_VIDEOS, contexto) },
+      marca: {
+        nome: daMarca.nome,
+        dossie: daMarca.dossie,
+        fatos: daMarca.fatos,
+        proibidas: daMarca.proibidas,
+        concorrentes: daMarca.concorrentes,
+        ofertas: daMarca.conteudo.offers.items,
+      },
+      ligadas: {
+        stories: await this.flags.isEnabled(FLAG_DOS_STORIES, contexto),
+        videos: await this.flags.isEnabled(FLAG_VIDEOS, contexto),
+        montagem: await this.flags.isEnabled(FLAG_DO_VIDEO_MONTADO, contexto),
+      },
       devidos,
     };
   }
@@ -560,7 +599,14 @@ export class PecasDaSemanaService {
     return this.gravar(
       s,
       itemId,
-      { formato: lida.formato, midia, publicarEm: lida.publicarEm, textos: post.textos, notas: lida.substituta ? ['outra_foto'] : [], usageId: r.usageId },
+      {
+        formato: lida.formato,
+        midia,
+        publicarEm: lida.publicarEm,
+        textos: post.textos,
+        notas: [...(lida.substituta ? ['outra_foto'] : []), ...(lida.montada ? ['video_montado'] : [])],
+        usageId: r.usageId,
+      },
       agora,
     );
   }
@@ -591,18 +637,38 @@ export class PecasDaSemanaService {
              where id in ${ids} and tenant_id = ${s.alvo.tenantId} and brand_id = ${s.brandId} and status = 'pronta' and removed_at is null`)
         ).rows
       : [];
-    const serve = (m: MidiaLida | undefined): m is MidiaLida => !!m && midiaServe(item.format, m.kind) && !(m.kind === 'video' && !s.ligadas.videos);
-    const propria = [item.photo_id, item.produced_photo_id].map((id) => lidas.find((m) => m.id === id)).find(serve) ?? null;
+    // A R8: com o vídeo montado ligado, a foto serve ao Reels (a peça monta o vídeo com ela e as do mesmo produto).
+    const serve = (m: MidiaLida | undefined): m is MidiaLida => !!m && midiaServe(item.format, m.kind, s.ligadas.montagem) && !(m.kind === 'video' && !s.ligadas.videos);
+    let propria = [item.photo_id, item.produced_photo_id].map((id) => lidas.find((m) => m.id === id)).find(serve) ?? null;
+    const produto = item.product_code ? await this.nomeDoProduto(tx, s.brandId, item.product_code, agora) : null;
     let candidatas: MidiaLida[] = [];
+    let montada = false;
+    let semVideoMontado = false;
+    if (propria && item.format === 'reels' && propria.kind === 'foto_produto') {
+      // O Reels com foto: o vídeo montado com 3 a 8 fotos, pedido à fila do vídeo e esperado sem gastar tentativa.
+      const m = await this.montagem(tx, s, item, propria, produto, agora);
+      if ('fim' in m) return m;
+      if ('video' in m) {
+        propria = m.video;
+        montada = true;
+      } else {
+        // A montagem não deu: o caminho do "sem vídeo que sirva", sem esperar o prazo (ninguém foi pedido a produzir).
+        // Sem fotos que bastem (ou sem texto que passe), o item segue como hoje: o Reels espera o vídeo até o prazo.
+        if ('naoDeu' in m) semVideoMontado = true;
+        else this.logger.log(`peça ${itemId}: o vídeo montado não foi pedido (${m.semMontagem})`);
+        propria = null;
+      }
+    }
     if (!propria) {
       // A "Foto a produzir" (ou o Reels sem vídeo): espera até o prazo (D-PC-24).
       const prazo = prazoDaFotoDaPeca(item.day, s.semana, s.primeira, s.fuso);
-      if (agora.getTime() < prazo.getTime()) return { fim: await this.pecaEsperandoFoto(tx, s, itemId, item.format === 'reels' ? 'video_a_produzir' : 'foto_a_produzir', prazo, agora) };
+      if (!semVideoMontado && agora.getTime() < prazo.getTime()) {
+        return { fim: await this.pecaEsperandoFoto(tx, s, itemId, item.format === 'reels' ? 'video_a_produzir' : 'foto_a_produzir', prazo, agora) };
+      }
       // O prazo passou: outra mídia de Fotos que sirva e esteja livre pela R4; sem nenhuma, o item sai.
       candidatas = await this.livres(tx, s, item, tipoQueOFormatoPede(item.format), [], FOTOS_NO_PEDIDO);
-      if (!candidatas.length) return { fim: await this.pecaFora(tx, s, itemId, semMidiaQueSirva(item.format), agora) };
+      if (!candidatas.length) return { fim: await this.pecaFora(tx, s, itemId, semVideoMontado ? 'montagem_nao_deu' : semMidiaQueSirva(item.format), agora) };
     }
-    const produto = item.product_code ? await this.nomeDoProduto(tx, s.brandId, item.product_code, agora) : null;
 
     if (item.format === 'story') {
       // O Story sem texto: a mídia do item ou, trocada, a primeira livre com o produto do item (sem produto, não há como saber).
@@ -625,12 +691,90 @@ export class PecasDaSemanaService {
         return { ref: refDaFoto(i), produto: f.product, descricao: f.description.trim() || null };
       }),
     };
-    return { story: false, formato: item.format, publicarEm: publicarEm.toISOString(), pedido, base: baseDoPedidoDePost(pedido, s.marca), fotoDa, substituta: !propria };
+    return { story: false, formato: item.format, publicarEm: publicarEm.toISOString(), pedido, base: baseDoPedidoDePost(pedido, s.marca), fotoDa, substituta: !propria, montada };
   }
 
   /** As mídias livres para a peça (`fotosLivresDaPeca`), com o plano e a marca da semana. */
   private livres(tx: Tx, s: SemanaLida, item: Pick<ItemLido, 'id' | 'day'>, tipo: TipoDaMidia, fora: readonly string[], limite: number): Promise<Array<MidiaLida & { grupo: string | null }>> {
     return fotosLivresDaPeca(tx, { tenantId: s.alvo.tenantId, brandId: s.brandId, planId: s.planId, fuso: s.fuso }, item, tipo, fora, limite);
+  }
+
+  /**
+   * As fotos do mesmo produto para juntar à foto do item (o carrossel e o vídeo montado do Reels): a do item primeiro e as de
+   * Fotos com o mesmo produto escrito, livres pela R4 no dia do item, sem as que o plano deixa de lado, uma de cada grupo de
+   * quase iguais (nenhuma do grupo da do item; D-PC-37), até `max`. `semEditadas`: sem a foto editada pelo DMS Graph (o
+   * vídeo montado não a aceita, como a rota da montagem).
+   */
+  private async fotosDoMesmoProduto(tx: Tx, s: SemanaLida, item: Pick<ItemLido, 'id' | 'day'>, midia: MidiaLida, max: number, semEditadas = false): Promise<MidiaLida[]> {
+    const grupo = (await tx.execute<{ grupo: string | null }>(sql`select ${grupoDaFoto(sql`${midia.id}::uuid`)} as grupo`)).rows[0]?.grupo ?? null;
+    let livres = (await this.livres(tx, s, item, 'foto_produto', [midia.id], 100)).filter((f) => mesmoProduto(midia.product, f.product));
+    if (semEditadas && livres.length) {
+      const editadas = new Set(
+        (await tx.execute<{ id: string }>(sql`select id from liame.brand_photo where id in ${livres.map((f) => f.id)} and edited_at is not null`)).rows.map((l) => l.id),
+      );
+      livres = livres.filter((f) => !editadas.has(f.id));
+    }
+    return [midia, ...umaPorGrupo(livres, grupo ? [grupo] : []).slice(0, Math.max(0, max - 1))];
+  }
+
+  /**
+   * O Reels com foto (a R8; PC12, parte 1; `plano-conteudo.md` §18.3): o vídeo montado com fotos, pela fila do vídeo
+   * montado (Z15), na transação da peça (o item travado). Um pedido por item (o índice `video_montage_do_item`, 0190):
+   *   - sem pedido: de 3 a 8 fotos (a do item primeiro e as do mesmo produto, livres pela R4, uma por grupo de quase iguais,
+   *     sem a editada), o modelo "Combo" do Liame em pé, 15 s, com as cores da marca (lidas na hora de montar), o título e
+   *     a chamada por código (o primeiro par que passa pelo Compliance) e o pedido em nome de quem aprovou o calendário;
+   *     conta no limite do dia da marca (cheio, espera a virada do dia, sem gastar tentativa). Com menos de 3 fotos, não
+   *     pede;
+   *   - na fila ou montando: a peça espera, sem gastar tentativa;
+   *   - pronto, com o vídeo em Fotos: o vídeo é a mídia do Reels;
+   *   - não deu (ou o vídeo saiu de Fotos): o caminho do "sem vídeo que sirva", com o motivo.
+   */
+  private async montagem(tx: Tx, s: SemanaLida, item: ItemLido, foto: MidiaLida, produto: string | null, agora: Date): Promise<Montagem> {
+    const emCinco = new Date(agora.getTime() + MINUTOS_DE_ESPERA_DA_MONTAGEM * MINUTO_MS);
+    const pedido = (
+      await tx.execute<{ id: string; status: string; photo_id: string | null; video_em_fotos: boolean }>(sql`
+        select vm.id, vm.status, vm.photo_id,
+               exists (select 1 from liame.brand_photo f where f.id = vm.photo_id and f.kind = 'video' and f.status = 'pronta' and f.removed_at is null) as video_em_fotos
+          from liame.video_montage vm
+         where vm.plan_item_id = ${item.id} and vm.tenant_id = ${s.alvo.tenantId}`)
+    ).rows[0];
+    if (pedido) {
+      if (pedido.status === 'na_fila' || pedido.status === 'montando') return { fim: await this.pecaEsperando(tx, s, item.id, 'video_montando', emCinco, agora) };
+      if (pedido.status === 'pronto' && pedido.photo_id && pedido.video_em_fotos) {
+        // O vídeo vai ao Social media com o produto e a descrição da foto do item (o vídeo montado não tem os dele).
+        return { video: { id: pedido.photo_id, kind: 'video', product: foto.product, description: foto.description } };
+      }
+      return { naoDeu: true };
+    }
+    const editada = (await tx.execute<{ editada: boolean }>(sql`select edited_at is not null as editada from liame.brand_photo where id = ${foto.id}`)).rows[0]?.editada ?? true;
+    if (editada) return { semMontagem: 'foto_editada' };
+    const fotos = await this.fotosDoMesmoProduto(tx, s, item, foto, FOTOS_NA_MONTAGEM.max, true);
+    if (fotos.length < FOTOS_NA_MONTAGEM.min) return { semMontagem: 'poucas_fotos' };
+    // Os textos do vídeo pelo Compliance, como os do vídeo da pessoa: o preço só o de uma oferta em vigor, as regras do
+    // Liame e o que a marca não diz. Os números não são conferidos aqui: o título é o nome do produto (um dado) e a chamada
+    // é a do item, que o calendário já conferiu contra o contexto do Estrategista.
+    const base = baseDoPedido({ oferta: s.marca.ofertas.join('; '), instrucao: null }, s.marca);
+    const textos = textosDaMontagem({ produto: produto ?? foto.product, marca: s.marca.nome, chamada: item.cta }).find((t) =>
+      conferirPeca(textoParaConferir(t), base, 'pessoa').itens.every((i) => i.item === 'tamanho' || i.situacao !== 'barrou'),
+    );
+    if (!textos) return { semMontagem: 'texto_barrado' };
+    // O limite do dia da marca (o que não deu não conta): cheio, a peça espera a virada do dia, sem gastar tentativa.
+    const hoje = await videosMontadosHoje(tx, s.alvo.tenantId, s.brandId, agora);
+    if (hoje.used >= VIDEO_MONTAGE_LIMITS.perDay) return { fim: await this.pecaEsperando(tx, s, item.id, 'limite_de_videos', new Date(hoje.resets_at), agora) };
+    const id = uuidv7();
+    const r = await tx.execute<{ id: string }>(sql`
+      insert into liame.video_montage (id, tenant_id, brand_id, template, format, duration_s, media_ids, title, price_line, cta, with_logo, sound, requested_by, plan_item_id,
+                                       created_at, updated_at)
+      values (${id}, ${s.alvo.tenantId}, ${s.brandId}, ${PEDIDO_DA_MONTAGEM.template}, ${PEDIDO_DA_MONTAGEM.format}, ${PEDIDO_DA_MONTAGEM.duration_s},
+              ${`{${fotos.map((f) => f.id).join(',')}}`}::uuid[], ${textos.title}, null, ${textos.cta}, false, 'sem', ${s.emNomeDe}, ${item.id},
+              ${agora.toISOString()}::timestamptz, ${agora.toISOString()}::timestamptz)
+      on conflict (plan_item_id) where plan_item_id is not null do nothing
+      returning id`);
+    if (r.rows.length) {
+      // Só números e códigos: os textos ficam no pedido do vídeo.
+      await this.auditar(tx, s, item.id, 'plano_conteudo.video_montado_pedido', { montage_id: id, fotos: fotos.length, template: PEDIDO_DA_MONTAGEM.template });
+    }
+    return { fim: await this.pecaEsperando(tx, s, item.id, 'video_montando', emCinco, agora) };
   }
 
   /** O nome do produto pelo código do Regem (o mais recente nos pedidos da marca), para o Social media; nulo sem venda recente. */
@@ -672,17 +816,8 @@ export class PecasDaSemanaService {
         else if (g.formato === 'reels') body = { brand_id: s.brandId, photo_id: g.midia.id, publish_at: g.publicarEm, channels: canais };
         else {
           // O carrossel não leva duas quase iguais (PC3, parte 1; D-PC-37): nenhuma do grupo da foto do item, uma de cada grupo.
-          const grupoDaMidia =
-            g.formato === 'carrossel' ? ((await tx.execute<{ grupo: string | null }>(sql`select ${grupoDaFoto(sql`${g.midia.id}::uuid`)} as grupo`)).rows[0]?.grupo ?? null) : null;
-          const extras =
-            g.formato === 'carrossel'
-              ? umaPorGrupo(
-                  (await this.livres(tx, s, item, 'foto_produto', [g.midia.id], 100)).filter((f) => mesmoProduto(g.midia.product, f.product)),
-                  grupoDaMidia ? [grupoDaMidia] : [],
-                )
-              : [];
-          if (g.formato === 'carrossel' && extras.length + 1 >= FOTOS_NO_CARROSSEL_DA_PECA.min) {
-            const fotos = [g.midia, ...extras.slice(0, FOTOS_NO_CARROSSEL_DA_PECA.max - 1)];
+          const fotos = g.formato === 'carrossel' ? await this.fotosDoMesmoProduto(tx, s, item, g.midia, FOTOS_NO_CARROSSEL_DA_PECA.max) : [g.midia];
+          if (g.formato === 'carrossel' && fotos.length >= FOTOS_NO_CARROSSEL_DA_PECA.min) {
             body = { brand_id: s.brandId, items: fotos.map((f) => ({ photo_id: f.id })), publish_at: g.publicarEm, channels: canais };
           } else {
             // O carrossel sem outra foto do mesmo produto vira foto, com o motivo anotado.

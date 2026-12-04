@@ -19,6 +19,7 @@ import { fotosDoCalendario } from '../../src/worker/plano-de-conteudo.service.js
 import { TrazerDoInstagramRotina } from '../../src/worker/trazer-do-instagram.service.js';
 import { enableMfa, ownerQuery, PASSWORD, resetIpRateLimits, startApi, TERMOS, type TestApi, tokenFrom, uniqueEmail } from '../helpers/api.js';
 import { fotoGerada, reduzida } from '../helpers/fotos-geradas.js';
+import { videoDeMentira } from '../helpers/video-de-mentira.js';
 import { InstagramDeMentira, SEGREDO_DO_APP, TOKEN_DO_INSTAGRAM } from '../helpers/instagram-de-mentira.js';
 import { ligarFlagDaEmpresa } from '../helpers/meta-de-mentira.js';
 import { type EmpresaComCanais, empresaComCanais } from '../helpers/posts-semeados.js';
@@ -62,6 +63,9 @@ describe.skipIf(!hasDb)('trazer do Instagram para Fotos (PC3, parte 3)', () => {
   /** O endereço que falha uma vez (a falha passageira). */
   const falhaUmaVez = new Set<string>();
   const baixados: string[] = [];
+  /** Os vídeos que o "download" da Meta devolve (PC12, parte 1), pelo endereço. */
+  const videosDaMeta = new Map<string, Buffer>();
+  const baixadosDeVideo: string[] = [];
 
   beforeAll(async () => {
     api = await startApi();
@@ -85,6 +89,15 @@ describe.skipIf(!hasDb)('trazer do Instagram para Fotos (PC3, parte 3)', () => {
         if (!b) throw new FalhaDaImagem('nao_baixou', false, 'a Meta respondeu 404');
         return b;
       },
+      // O vídeo (PC12, parte 1): o download só do endereço da Meta, com o teto e o tipo pelos bytes, é o
+      // `baixadorDeVideoDaMeta` (provado em `conteudo-leitura-da-imagem.spec.ts`); aqui, os vídeos de mentira pelo endereço.
+      baixarVideo: async (u) => {
+        baixadosDeVideo.push(u);
+        if (falhaUmaVez.delete(u)) throw new FalhaDaImagem('nao_baixou', false, 'a Meta respondeu 503');
+        const b = videosDaMeta.get(u);
+        if (!b) throw new FalhaDaImagem('nao_baixou', false, 'a Meta respondeu 404');
+        return b;
+      },
     };
   }, 120_000);
   beforeEach(async () => {
@@ -92,6 +105,7 @@ describe.skipIf(!hasDb)('trazer do Instagram para Fotos (PC3, parte 3)', () => {
     ig.normalizar();
     armazem.falhar = {};
     baixados.length = 0;
+    baixadosDeVideo.length = 0;
   });
   afterAll(async () => {
     await ig.desligar();
@@ -152,7 +166,7 @@ describe.skipIf(!hasDb)('trazer do Instagram para Fotos (PC3, parte 3)', () => {
     );
   const naEmpresa = <T>(e: Empresa, fn: () => Promise<T>) => naTransacaoDaEmpresa(database, { tenantId: e.tenantId, userId: null }, fn);
 
-  it('o caminho inteiro: a aba, "Trazer todos os que dá", a foto e o carrossel item por item, a origem e a auditoria; o Reels com música e o vídeo não dá; quem só vê não traz', async () => {
+  it('o caminho inteiro: a aba, "Trazer todos os que dá", a foto e o carrossel item por item, a origem e a auditoria; o Reels com música (e o vídeo do carrossel sem o arquivo) não dá; quem só vê não traz', async () => {
     const e = await empresa('Casa Brasa Trazer');
     const foto = await postDeFoto(e, { horas: 200, alcance: 800 });
     const carrossel = ig.publicadoForaDoLiame(e.conta, {
@@ -161,24 +175,23 @@ describe.skipIf(!hasDb)('trazer do Instagram para Fotos (PC3, parte 3)', () => {
       horas: 150,
       filhos: [
         { id: '1790000000000101', media_type: 'IMAGE' },
-        { id: '1790000000000102', media_type: 'VIDEO' },
+        // O vídeo do carrossel sem o arquivo (o áudio protegido): a Meta não manda o `media_url` (V125).
+        { id: '1790000000000102', media_type: 'VIDEO', media_url: null },
         { id: '1790000000000103', media_type: 'IMAGE' },
       ],
     });
     arquivos.set(arquivoDe('1790000000000101'), await fotoGerada('escuro'));
     arquivos.set(arquivoDe('1790000000000103'), await fotoGerada('fachada'));
     const comMusica = ig.publicadoForaDoLiame(e.conta, { caption: 'Sexta é dia de combo', media_type: 'VIDEO', media_product_type: 'REELS', media_url: null, horas: 48 });
-    const reels = ig.publicadoForaDoLiame(e.conta, { caption: 'Smash saindo da chapa', media_type: 'VIDEO', media_product_type: 'REELS', horas: 30 });
     await ler(e);
 
     // Antes: o que dá, o que não dá e as contas; quem só vê não tem o botão.
     const antes = await aba(e);
-    expect(antes.bring).toEqual({ enabled: true, can_bring: true, available: 2, in_queue: 0, already: 0, not_possible: 2 });
+    expect(antes.bring).toEqual({ enabled: true, can_bring: true, available: 2, in_queue: 0, already: 0, not_possible: 1 });
     const situacao = (r: InstagramMediaResponse, id: string) => r.items.find((i) => i.id === id)!.bring;
     expect(situacao(antes, foto)).toEqual({ status: 'pode', reason: null, items: null, in_photos: 0, same_as: null });
     expect(situacao(antes, carrossel)).toMatchObject({ status: 'pode' });
     expect(situacao(antes, comMusica)).toMatchObject({ status: 'nao_da', reason: 'musica' });
-    expect(situacao(antes, reels)).toMatchObject({ status: 'nao_da', reason: 'video' });
     const aprovadora = await membro(e, 'aprovador');
     expect((await aba(e, aprovadora)).bring).toMatchObject({ enabled: true, can_bring: false });
     // Quem só vê não traz.
@@ -192,7 +205,7 @@ describe.skipIf(!hasDb)('trazer do Instagram para Fotos (PC3, parte 3)', () => {
     const r = await pedirTodos(e);
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const depois = InstagramMediaResponse.parse(r.body);
-    expect(depois.bring).toMatchObject({ available: 0, in_queue: 2, not_possible: 2 });
+    expect(depois.bring).toMatchObject({ available: 0, in_queue: 2, not_possible: 1 });
     expect(situacao(depois, foto)!.status).toBe('na_fila');
     expect((await pedidos(e)).map((p) => [p.media_id, p.status, p.priority, p.requested_by])).toEqual(
       expect.arrayContaining([
@@ -220,7 +233,7 @@ describe.skipIf(!hasDb)('trazer do Instagram para Fotos (PC3, parte 3)', () => {
     expect(baixados.sort()).toEqual([arquivoDe(foto), arquivoDe('1790000000000101'), arquivoDe('1790000000000103')].sort());
     expect((await itensDe((await pedidoDe(e, carrossel)).id)).map((i) => [i.item_id, i.position, i.status, i.reason, i.photo_id !== null])).toEqual([
       ['1790000000000101', 1, 'entrou', null, true],
-      ['1790000000000102', 2, 'nao_da', 'video', false],
+      ['1790000000000102', 2, 'nao_da', 'musica', false],
       ['1790000000000103', 3, 'entrou', null, true],
     ]);
 
@@ -228,7 +241,7 @@ describe.skipIf(!hasDb)('trazer do Instagram para Fotos (PC3, parte 3)', () => {
     const fim = await aba(e);
     expect(situacao(fim, foto)).toEqual({ status: 'em_fotos', reason: null, items: 1, in_photos: 1, same_as: null });
     expect(situacao(fim, carrossel)).toEqual({ status: 'em_fotos', reason: null, items: 3, in_photos: 2, same_as: null });
-    expect(fim.bring).toMatchObject({ available: 0, in_queue: 0, already: 2, not_possible: 2 });
+    expect(fim.bring).toMatchObject({ available: 0, in_queue: 0, already: 2, not_possible: 1 });
 
     // Fotos: as três, como a enviada (a cópia, a miniatura, quem pediu), com a origem e o post como o primeiro uso.
     const lista = await fotos(e);
@@ -263,6 +276,66 @@ describe.skipIf(!hasDb)('trazer do Instagram para Fotos (PC3, parte 3)', () => {
     ]);
     // "Trazer para Fotos" de novo no que já está: 409.
     expect((await pedirUm(e, foto)).body).toMatchObject({ code: 'ja-em-fotos' });
+  }, 120_000);
+
+  it('os vídeos e os Reels da própria conta (PC12, parte 1; D-PC-69): com o arquivo, entram pelo caminho do vídeo de Fotos (a capa da Meta, a duração, a análise); sem o arquivo, ficam de fora com o motivo; o longo demais sai com o motivo da conferência; o mesmo vídeo não entra duas vezes', async () => {
+    const e = await empresa('Casa Brasa Vídeos');
+    const capaDe = (id: string) => `https://scontent.cdninstagram.com/v/${id}-capa.jpg?oe=teste`;
+    const reels = ig.publicadoForaDoLiame(e.conta, { caption: 'Smash saindo da chapa', media_type: 'VIDEO', media_product_type: 'REELS', horas: 30 });
+    videosDaMeta.set(arquivoDe(reels), videoDeMentira({ segundos: 15 }));
+    arquivos.set(capaDe(reels), await fotoGerada('claro'));
+    // Sem o arquivo (o áudio protegido ou licenciado, ou o direito autoral): a Meta não manda o `media_url` (base §20.6, A4).
+    const comMusica = ig.publicadoForaDoLiame(e.conta, { caption: 'Sexta é dia de combo', media_type: 'VIDEO', media_product_type: 'REELS', media_url: null, horas: 48 });
+    // O vídeo do feed de 2 minutos: passa dos 90 s de Fotos.
+    const longo = ig.publicadoForaDoLiame(e.conta, { caption: 'A noite inteira na chapa', media_type: 'VIDEO', horas: 60 });
+    videosDaMeta.set(arquivoDe(longo), videoDeMentira({ segundos: 120 }));
+    // O mesmo arquivo do Reels, postado de novo: não entra duas vezes.
+    const repetido = ig.publicadoForaDoLiame(e.conta, { caption: 'O smash de novo', media_type: 'VIDEO', media_product_type: 'REELS', horas: 20, thumbnail_url: null });
+    videosDaMeta.set(arquivoDe(repetido), videoDeMentira({ segundos: 15 }));
+    await ler(e);
+
+    const situacao = (r: InstagramMediaResponse, id: string) => r.items.find((i) => i.id === id)!.bring;
+    const antes = await aba(e);
+    expect(situacao(antes, reels)).toMatchObject({ status: 'pode', reason: null });
+    expect(situacao(antes, longo)).toMatchObject({ status: 'pode', reason: null });
+    expect(situacao(antes, comMusica)).toMatchObject({ status: 'nao_da', reason: 'musica' });
+    expect((await pedirUm(e, comMusica)).body).toMatchObject({ code: 'nao-da-para-trazer' });
+
+    // "Trazer para Fotos" do Reels primeiro (a vez de "um"); depois os outros, por "Trazer todos os que dá".
+    expect((await pedirUm(e, reels)).status).toBe(200);
+    const [vez] = await trazer(e);
+    expect(vez).toMatchObject({ situacao: 'trazido', entraram: 1, naoDa: 0 });
+    expect(baixadosDeVideo).toEqual([arquivoDe(reels)]);
+    // A capa é a da Meta, baixada pelo download das imagens (o teto da foto).
+    expect(baixados).toEqual([capaDe(reels)]);
+    expect(ig.chamadas.filter((c) => c.params.fields === CAMPOS_DO_POST).map((c) => c.caminho.split('/').at(-1))).toEqual([reels]);
+
+    const lista = await fotos(e);
+    expect(lista.items).toHaveLength(1);
+    const video = lista.items[0]!;
+    expect(video).toMatchObject({ kind: 'video', origin: { source: 'instagram', media_id: reels, kind: 'reels' }, uploaded_by: { id: e.userId } });
+    expect(video.video).toMatchObject({ width: 1080, height: 1920, duration_ms: 15_000, media_type: 'video/mp4', has_audio: true, has_cover: true });
+    const chave = `t/${e.tenantId}/b/${e.brandId}/video/${video.id}.mp4`;
+    expect(armazem.objetos.has(chave)).toBe(true);
+    expect([...armazem.objetos.keys()].filter((k) => k.includes(video.id))).toHaveLength(2);
+    // A fila da análise da PC3 (a vez de "um": o do envio), a auditoria com o tipo e a duração.
+    expect(await ownerQuery<{ photo_id: string; priority: number; status: string }>(`select photo_id, priority, status from liame.brand_photo_analysis where tenant_id = $1`, [e.tenantId])).toEqual([
+      { photo_id: video.id, priority: 0, status: 'na_fila' },
+    ]);
+    const auditoria = await ownerQuery<{ after: Record<string, unknown> }>(`select after from liame.audit_event where tenant_id = $1 and action = 'fotos.trazida_do_instagram'`, [e.tenantId]);
+    expect(auditoria.map((a) => a.after)).toEqual([expect.objectContaining({ kind: 'video', duration_ms: 15_000, has_cover: true, media_id: reels })]);
+
+    // Os outros: o longo sai com o motivo da conferência de Fotos; o repetido fica "já está", com o vídeo que entrou.
+    expect(InstagramMediaResponse.parse((await pedirTodos(e)).body).bring).toMatchObject({ in_queue: 2 });
+    const vezes = await trazer(e);
+    expect(vezes.map((v) => [v.situacao, v.motivo ?? null]).sort()).toEqual([
+      ['nao_da', 'video_longo'],
+      ['trazido', null],
+    ]);
+    expect((await itensDe((await pedidoDe(e, longo)).id)).map((i) => [i.status, i.reason])).toEqual([['nao_da', 'video_longo']]);
+    expect((await itensDe((await pedidoDe(e, repetido)).id)).map((i) => [i.status, i.photo_id])).toEqual([['ja_esta', video.id]]);
+    expect((await fotos(e)).items).toHaveLength(1);
+    expect(situacao(await aba(e), longo)).toMatchObject({ status: 'nao_da', reason: 'video_longo' });
   }, 120_000);
 
   it('o mesmo arquivo não entra de novo (o item fica "já está", com a foto); o mesmo post não é trazido duas vezes; o post do Liame já está em Fotos', async () => {
