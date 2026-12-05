@@ -1,4 +1,6 @@
 import {
+  ApproveAndScheduleContentPlanRequest,
+  ApproveAndScheduleContentPlanResponse,
   ApproveContentPlanAdjustmentRequest,
   ApproveContentPlanRequest,
   ContentPlan,
@@ -171,6 +173,28 @@ export class PlanoDeConteudoController {
     return this.planos.aprovar(auth, id, body);
   }
 
+  @Post('content/plans/:id/approve-and-schedule')
+  @HttpCode(200)
+  @Permissao('acoes.aprovar')
+  @Auditar('plano_conteudo.aprovar_e_agendar', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Aprovar e agendar os itens prontos do plano',
+    description:
+      'A aprovação única do plano (PC13; D-PC-76), com a função `criacao_ia` (desligada: 409 `funcao-desligada`): com a chave de acesso ou o código do app (a mesma confirmação do `approve-batch`), agenda de uma vez as peças prontas dos itens mandados e, no calendário que espera a aprovação (`proposto`), aprova o calendário (os itens que valem passam a `aprovado`). Cada item vai com o `plan_hash` do pedido da peça que a tela mostrou (`request.plan_hash` de `GET /v1/content/plans/{id}/pieces`); tudo é conferido numa transação, antes da confirmação: o item que mudou, que espera o material ou que saiu volta 409 `itens-recusados`, com o motivo de cada um em `errors` (pelo caminho `items.<posição>`), e nada é agendado. O item que espera o material se aprova depois, pela mesma rota. A repetição com os mesmos itens não agenda de novo e não pede a confirmação (`already_scheduled`). A resposta conta o que ficou de fora, por motivo (`left_out`: esperando o material, sendo feita, pronta e não mandada, que não ficou pronta, tirada). Antes de publicar, cada post agendado assim passa de novo pela conferência do produto à venda, da mídia em Fotos, da conta conectada e da versão das regras de texto; o resultado fica na peça (`pre_publish_check` de `GET /v1/content/plans/{id}/pieces`). Uma linha na auditoria, com a contagem e os ids.',
+  })
+  @ApiOkResponse({ standardSchema: ApproveAndScheduleContentPlanResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  aprovarEAgendar(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body({ schema: ApproveAndScheduleContentPlanRequest }) body: ApproveAndScheduleContentPlanRequest,
+  ): Promise<ApproveAndScheduleContentPlanResponse> {
+    return this.planos.aprovarEAgendar(auth, id, body);
+  }
+
   @Post('content/plans/:id/reject')
   @HttpCode(200)
   @Permissao('acoes.aprovar')
@@ -324,7 +348,7 @@ export class PlanoDeConteudoController {
   @ApiOperation({
     summary: 'Aprovar o ajuste da semana',
     description:
-      'Aprova o ajuste com um clique (D-PC-28, como o calendário, D-PC-22): não publica nada nem gasta verba. A tela manda o `content_hash` do ajuste que a pessoa viu (409 `ajuste-mudou` se for outro). As mudanças entram nos itens das semanas cujo lote ainda não abriu; a que não vale mais fica de fora, com o motivo em `skipped_reason` (`item_mudou`, `semana_abriu` ou `regras`). As trocas de formato mudam o mix do plano, e o hash do calendário aprovado é recalculado e registrado (`plan_hash_after`). Só o ajuste `proposto` (409 `ajuste-nao-aprovavel`) e dentro do prazo (409 `ajuste-expirado`: depois da segunda seguinte às 9h, o plano segue como estava); o calendário fora de `aprovado`, 409 `plano-nao-aprovado`; o calendário que mudou depois do ajuste, 409 `plano-mudou`. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`.',
+      'Aprova o ajuste com um clique (D-PC-28, como o calendário, D-PC-22): não publica nada nem gasta verba. A tela manda o `content_hash` do ajuste que a pessoa viu (409 `ajuste-mudou` se for outro). As mudanças entram nos itens das semanas cujo lote ainda não abriu; a que não vale mais fica de fora, com o motivo em `skipped_reason` (`item_mudou`, `semana_abriu` ou `regras`). Com a função `criacao_ia` (PC13), as mudanças entram também nas semanas com o lote aberto, nos itens cuja peça ainda não foi aprovada (só a peça do item que mudou é refeita, e o pedido dela sai de Aprovações); o item com a peça aprovada fica de fora com `peca_aprovada`. As trocas de formato mudam o mix do plano, e o hash do calendário aprovado é recalculado e registrado (`plan_hash_after`). Só o ajuste `proposto` (409 `ajuste-nao-aprovavel`) e dentro do prazo (409 `ajuste-expirado`: depois da segunda seguinte às 9h, o plano segue como estava); o calendário fora de `aprovado`, 409 `plano-nao-aprovado`; o calendário que mudou depois do ajuste, 409 `plano-mudou`. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`.',
   })
   @ApiOkResponse({ standardSchema: ContentPlanAdjustment })
   @ApiBadRequestResponse({ standardSchema: ProblemDetails })

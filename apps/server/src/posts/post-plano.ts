@@ -356,11 +356,19 @@ export function situacaoDoApagar(pedido: string, canais: readonly string[]): Sit
  * não conta: a tentativa seguinte completa o resto. Nulo: pode sair. Função pura.
  */
 export function recusaNaHoraDeSair(e: EstadoDoPost): string | null {
-  const faltam = e.canais.filter((c) => c.situacao === 'aguardando' || c.situacao === 'publicando');
-  if (faltam.length === 0) return JA_SAIU;
-  const semMidia = midiaFora(e);
-  if (semMidia) return semMidia;
-  for (const c of faltam) if (!c.conta) return contaFora(c.canal);
+  if (canaisQueFaltam(e).length === 0) return JA_SAIU;
+  return midiaFora(e) ?? contaQueFalta(e);
+}
+
+/** Os canais que ainda não saíram: esperando, ou com a publicação começada numa tentativa anterior. */
+const canaisQueFaltam = (e: EstadoDoPost): EstadoDoPost['canais'] => e.canais.filter((c) => c.situacao === 'aguardando' || c.situacao === 'publicando');
+
+/**
+ * O primeiro canal que ainda não saiu e não tem mais a conta conectada à marca: a frase de por que o post não sai, ou nula.
+ * A mesma regra de `recusaNaHoraDeSair`, sozinha (PC13: a conferência antes de publicar mostra cada item dela). Função pura.
+ */
+export function contaQueFalta(e: EstadoDoPost): string | null {
+  for (const c of canaisQueFaltam(e)) if (!c.conta) return contaFora(c.canal);
   return null;
 }
 

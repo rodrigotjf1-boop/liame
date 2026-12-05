@@ -15,6 +15,7 @@ import { FlagService } from '../flags/flag.service.js';
 import { type BaseDoAjuste, type MudancaDoAjuste, type Mix, mixDepois, mudancasQueValem, type NotaDaRegra } from './ajuste.js';
 import { lerItensDoAjuste, lerPlanoParaOAjuste } from './ajuste-leitura.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from './conteudo.service.js';
+import { criacaoLigada, pecaAprovadaNoBanco } from './criacao-ia.js';
 import { baseVemDoRaioX, DIFERENCA_DO_SELO, fraseDaMedida, HORAS_DA_JANELA, type Janela, janelaEmPalavras, janelasDoFormato, medidaFinal, type Resultado } from './medida.js';
 import { diaNoFuso, modeloDoItemNoBanco, semanasDoPlano, somarDias } from './pecas.js';
 import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
@@ -246,21 +247,39 @@ export class AjusteDoPlanoService {
     // nosemgrep: ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack
     if (plano.contentHash !== a.plan_hash_before) throw problema(409, 'plano-mudou', 'O calendário mudou', 'O calendário mudou depois deste ajuste. Confira o calendário de novo.');
 
-    const lido = await lerItensDoAjuste(plano);
+    // A função `criacao_ia` (PC13): o ajuste muda também o item com a peça feita e ainda não aprovada, e a peça é refeita.
+    const refazerPecas = await criacaoLigada(this.flags, auth, plano.brandId);
+    const lido = await lerItensDoAjuste(plano, { refazerPecas });
     const hoje = diaNoFuso(agora, plano.fuso);
-    const { aplicadas, puladas, conferencias } = mudancasQueValem(a.changes, { semana: a.week_start, hoje, plano: { de: plano.de, ate: plano.ate, mix: plano.mix }, ...lido });
+    const { aplicadas, puladas, conferencias } = mudancasQueValem(a.changes, {
+      semana: a.week_start,
+      hoje,
+      plano: { de: plano.de, ate: plano.ate, mix: plano.mix },
+      ...lido,
+      refazerPecas,
+    });
     const quando = agora.toISOString();
     const efetivas: MudancaDoAjuste[] = [];
     const fora = new Map(puladas.map((p) => [p.mudanca, p.motivo]));
     for (const m of aplicadas) {
       const sets = camposParaGravar(m, conferencias.get(m.item_id) ?? null);
-      // Gravação condicional: a semana que abre ao mesmo tempo marca a peça e tira o item do ajuste (V24).
+      // Gravação condicional: a semana que abre ao mesmo tempo marca a peça e tira o item do ajuste (V24). Com a função,
+      // a peça aprovada ao mesmo tempo tira o item do ajuste (`peca_aprovada`).
       const r = await tx.execute<{ id: string }>(sql`
         update liame.content_plan_item set ${sql.join([...sets, sql`updated_at = ${quando}::timestamptz`], sql`, `)}
-         where id = ${m.item_id} and plan_id = ${planId} and status = 'aprovado' and piece_status is null
+         where id = ${m.item_id} and plan_id = ${planId} and status = 'aprovado'
+           and ${refazerPecas ? sql`not ${pecaAprovadaNoBanco(sql`content_plan_item`)}` : sql`piece_status is null`}
         returning id`);
-      if (r.rows.length) efetivas.push(m);
-      else fora.set(m, 'semana_abriu');
+      if (!r.rows.length) {
+        fora.set(m, refazerPecas ? 'peca_aprovada' : 'semana_abriu');
+        continue;
+      }
+      efetivas.push(m);
+      // Só a peça do item que mudou volta a ser feita (D-PC-74): o pedido dela sai de Aprovações e a vez da semana volta.
+      if (refazerPecas) {
+        await this.planos.retirarPecas(auth, planId, m.item_id, 'item_ajustado');
+        await this.planos.refazerPecaDoItem(auth, planId, m.item_id, agora);
+      }
     }
     const mix = mixDepois(plano.mix, efetivas);
     if (efetivas.some((m) => m.kind === 'formato')) {

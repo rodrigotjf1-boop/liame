@@ -5,6 +5,7 @@ import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
 import { HORA_DO_AJUSTE, hashDoAjuste, proporAjuste, SEMANAS_DA_HORA, segundaSeguinte } from '../conteudo/ajuste.js';
 import { FUSO_DO_PLANO, lerItensDoAjuste, lerPlanoParaOAjuste, medidasDaMarca } from '../conteudo/ajuste-leitura.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
+import { criacaoLigada } from '../conteudo/criacao-ia.js';
 import { diaNoFuso, FLAG_DO_VIDEO_MONTADO, instanteLocal, segundaDaSemana, somarDias } from '../conteudo/pecas.js';
 import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
@@ -116,11 +117,14 @@ export class AjusteDoPlanoRotina {
     const ja = await tx.execute<{ id: string }>(sql`select id from liame.content_plan_adjustment where plan_id = ${planId} and week_start = ${semana}::date`);
     if (ja.rows.length) return { planId, situacao: 'nada' };
 
-    const lido = await lerItensDoAjuste(plano);
+    // A função `criacao_ia` (PC13): as peças nasceram com o calendário, então o ajuste muda também o item com a peça feita e
+    // ainda não aprovada (refeita na aprovação do ajuste); o item com a peça aprovada fica como está.
+    const refazerPecas = await criacaoLigada(this.flags, { tenantId: plano.tenantId }, plano.brandId);
+    const lido = await lerItensDoAjuste(plano, { refazerPecas });
     const medidas = await medidasDaMarca(plano.brandId, somarDias(semana, -7 * SEMANAS_DA_HORA), somarDias(semana, -1));
     // A R8 (PC12): com o vídeo montado ligado, a foto serve ao Reels (a regra da peça e do calendário).
     const montagem = await this.flags.isEnabled(FLAG_DO_VIDEO_MONTADO, this.flags.context({ tenantId: plano.tenantId, brandId: plano.brandId }));
-    const proposta = proporAjuste({ semana, hoje, plano: { de: plano.de, ate: plano.ate, mix: plano.mix }, ...lido, medidas, montagem });
+    const proposta = proporAjuste({ semana, hoje, plano: { de: plano.de, ate: plano.ate, mix: plano.mix }, ...lido, medidas, montagem, refazerPecas });
     const situacao = proposta.mudancas.length ? 'proposto' : 'sem_mudanca';
     const quando = agora.toISOString();
     // O proposto anterior (de uma segunda que ficou para trás) vence antes do novo: um esperando a pessoa por plano.

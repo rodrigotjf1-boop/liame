@@ -278,6 +278,44 @@ describe('o hash, o mix e a aprovação', () => {
   });
 });
 
+describe('o ajuste com a função `criacao_ia` (PC13; D-PC-74): o que segura é a peça aprovada, não o lote aberto', () => {
+  it('as semanas com o lote aberto entram; o item com a peça feita e não aprovada muda; o aprovado não; sem a função, tudo como hoje', () => {
+    // Sem a função (o padrão): as semanas abertas ficam de fora, como no primeiro teste.
+    expect(semanasQueMudam(entrada())).toEqual(['2026-12-28', '2027-01-04']);
+    expect(semanasQueMudam(entrada({ refazerPecas: false }))).toEqual(['2026-12-28', '2027-01-04']);
+    // Com ela, todas a partir da segunda do ajuste.
+    expect(semanasQueMudam(entrada({ refazerPecas: true }))).toEqual(['2026-12-21', '2026-12-28', '2027-01-04']);
+    // O i1 (Reels das 18h, peça pronta, 22/12) e o i2 (Reels das 20h, peça esperando, 23/12) passam a poder mudar; o i3,
+    // com a peça aprovada (o post agendado), fica como está mesmo sendo o primeiro do tema.
+    const itens = ITENS.map((i) => (i.id === 'i3' ? { ...i, pieceStatus: 'pronta', pecaAprovada: true } : i));
+    const p = proporAjuste(entrada({ itens, refazerPecas: true }));
+    expect(p.semanas).toEqual(['2026-12-21', '2026-12-28', '2027-01-04']);
+    const mudam = p.mudancas.map((m) => m.item_id);
+    expect(mudam).toContain('i2');
+    expect(mudam).not.toContain('i3');
+    // A mesma entrada sem a função: o i1 e o i2 (semana aberta) e o i3 (peça começada) não mudam.
+    const hoje = proporAjuste(entrada({ itens }));
+    expect(hoje.mudancas.some((m) => ['i1', 'i2', 'i3'].includes(m.item_id))).toBe(false);
+    // O dia de hoje e os que já passaram continuam fora, com ou sem a função.
+    const noDia = proporAjuste(entrada({ itens, refazerPecas: true, hoje: '2026-12-23' }));
+    expect(noDia.mudancas.some((m) => m.item_id === 'i1' || m.item_id === 'i2')).toBe(false);
+  });
+
+  it('na aprovação: a peça aprovada depois da proposta tira o item com `peca_aprovada`; a peça feita depois, não', () => {
+    const p = proporAjuste(entrada({ refazerPecas: true }));
+    const alvo = p.mudancas[0]!.item_id;
+    const aprovada = ITENS.map((i) => (i.id === alvo ? { ...i, pieceStatus: 'pronta', pecaAprovada: true } : i));
+    const r = mudancasQueValem(p.mudancas, { ...entrada({ refazerPecas: true }), itens: aprovada });
+    expect(r.puladas.map((x) => [x.mudanca.item_id, x.motivo])).toEqual([[alvo, 'peca_aprovada']]);
+    // A peça só feita (não aprovada) depois da proposta não segura o item: a mudança vale, e a peça é refeita.
+    const feita = ITENS.map((i) => (i.id === alvo ? { ...i, pieceStatus: 'pronta' } : i));
+    expect(mudancasQueValem(p.mudancas, { ...entrada({ refazerPecas: true }), itens: feita }).puladas).toEqual([]);
+    // Sem a função, a mesma peça feita tira o item com `semana_abriu`, como hoje.
+    const semFuncao = mudancasQueValem(p.mudancas, { ...entrada(), itens: feita });
+    expect(semFuncao.puladas.find((x) => x.mudanca.item_id === alvo)?.motivo).toBe('semana_abriu');
+  });
+});
+
 describe('o aviso do fim do plano (D-PC-28)', () => {
   it('sai de 5 dias antes até o último dia, com o dia em palavras; antes e depois, nada', () => {
     expect(avisoDoFimDoPlano({ ate: '2026-12-27', hoje: '2026-12-21' })).toBeNull();

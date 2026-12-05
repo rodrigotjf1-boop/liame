@@ -15,6 +15,7 @@ import { codigoDoMotivo, esperaDaIa, minutosAteATentativa } from '../avaliacoes/
 import { contaConectada } from '../connections/conectada.js';
 import { FLAG_DOS_STORIES } from '../connectors/meta/publicacao.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
+import { criacaoLigada, ITENS_NO_CALENDARIO } from '../conteudo/criacao-ia.js';
 import {
   aberturaDoLote,
   diaNoFuso,
@@ -78,7 +79,10 @@ import { diaParaOModelo } from './posts-sugeridos.service.js';
 // worker: quem chama é o laço (`pecas-da-semana-loop.ts`). Duas partes:
 //   - abrir as semanas: para cada plano aprovado com a função `plano_conteudo` ligada, a semana cujo lote chegou a hora
 //     (5 dias antes da segunda; a semana que começa em menos de 5 dias, na aprovação) ganha a vez dela, uma vez só (o
-//     índice único da semana), e os itens aprovados dela passam a esperar a peça;
+//     índice único da semana), e os itens aprovados dela passam a esperar a peça. Com a função `criacao_ia` (PC13,
+//     D-PC-74), o plano ainda PROPOSTO também abre: todas as semanas que não passaram, de uma vez, como a semana da
+//     aprovação (a "Foto a produzir" até a véspera do item, às 14h), e os itens do calendário (proposto e trocado) passam
+//     a esperar a peça, pela mesma vez, na mesma ordem e com as mesmas esperas;
 //   - a vez de cada semana: as peças devidas, uma por vez, em três tempos, como os posts do Social media, para não segurar
 //     uma transação enquanto o modelo responde: 1) banco (transação curta da empresa): o item, a mídia, o prazo da "Foto a
 //     produzir" e as Fotos que servem; 2) o modelo, pelo gateway (sem transação), com o mesmo prompt, o mesmo contexto e a
@@ -87,7 +91,8 @@ import { diaParaOModelo } from './posts-sugeridos.service.js';
 //     funcionário em nome de quem aprovou o calendário) e o item ligado ao post, juntos.
 // O Story não leva texto (a Meta não leva legenda no Story): a peça dele é a mídia na hora do item, montada pelo código,
 // sem chamar o modelo. O custo de cada chamada vai ao plano (D-PC-29). Nada é publicado daqui: o post só sai com a
-// aprovação de uma pessoa, com a chave de acesso ou o código do app, no lote da semana ou sozinho.
+// aprovação de uma pessoa, com a chave de acesso ou o código do app, no lote da semana ou sozinho (com `criacao_ia`, também
+// no "Aprovar e agendar" do plano inteiro: `PlanoDeConteudoService.aprovarEAgendar`).
 
 const MINUTO_MS = 60_000;
 /** O canal do plano (`content_plan.channels`) como o post o chama: a Página do plano é o canal `facebook` do post. */
@@ -133,6 +138,8 @@ type ItemLido = {
   piece_status: string | null;
   photo_id: string | null;
   produced_photo_id: string | null;
+  /** A versão do item (o `updated_at`, em texto) lida no primeiro tempo: com `criacao_ia`, a gravação confere (PC13). */
+  versao: string;
 };
 
 /** O que vale para todas as peças da semana, lido no primeiro tempo. */
@@ -148,6 +155,11 @@ type SemanaLida = {
   link: boolean;
   /** Em nome de quem o funcionário pede: quem aprovou o calendário (ou, sem ele na empresa, o dono). */
   emNomeDe: string;
+  /**
+   * A função `criacao_ia` ligada (PC13): a peça guarda a versão das regras de texto com que foi conferida, e o pedido
+   * dela espera a aprovação até a hora do item (a aprovação única vem depois do calendário inteiro, não em 72 horas).
+   */
+  criacao: boolean;
   marca: { nome: string; dossie: string; fatos: string; proibidas: string[]; concorrentes: string[]; ofertas: string[] };
   /**
    * As funções da semana: os Stories, os vídeos, o vídeo montado (a R8: o Reels com foto vira o vídeo montado) e os
@@ -180,11 +192,13 @@ type PedidoDaMontagem = {
 
 type PecaLida =
   | { fim: VezDaPeca }
-  | { story: true; midia: MidiaLida; publicarEm: string; notas: string[] }
+  | { story: true; midia: MidiaLida; publicarEm: string; notas: string[]; versao: string }
   | {
       story: false;
       formato: FormatoDaPeca;
       publicarEm: string;
+      /** A versão do item lida no primeiro tempo (`ItemLido.versao`). */
+      versao: string;
       pedido: PedidoDePostDoSocial;
       base: BaseDoPost;
       fotoDa: Map<string, MidiaLida>;
@@ -231,7 +245,7 @@ export async function fotosLivresDaPeca(
               and exists (select 1 from liame.social_post_channel c where c.post_id = sp.id and c.status in ${CANAL_QUE_CONTA}))
          and not exists (
            select 1 from liame.content_plan_item o
-            where o.plan_id = ${alvo.planId} and o.id <> ${item.id} and o.status = 'aprovado' and o.piece_status is distinct from 'fora'
+            where o.plan_id = ${alvo.planId} and o.id <> ${item.id} and ${NO_CALENDARIO(sql`o`)} and o.piece_status is distinct from 'fora'
               and (o.photo_id in ${fotosDoGrupo(sql`f.id`)} or o.produced_photo_id in ${fotosDoGrupo(sql`f.id`)})
               and ${itemNaJanelaDaR4(sql`o`, item.day)})
          and not ${montagemDoPlanoNaJanela(alvo.planId, item.id, sql`f.id`, item.day)}
@@ -240,6 +254,13 @@ export async function fotosLivresDaPeca(
        limit ${limite}`)
   ).rows;
 }
+
+/**
+ * O item no calendário: o aprovado e, com a função `criacao_ia` (PC13: as peças com o calendário proposto), o proposto e o
+ * trocado. No calendário aprovado só há item aprovado ou tirado (a aprovação passa todos os que valem a `aprovado`): para
+ * ele, é o mesmo que `status = 'aprovado'`.
+ */
+const NO_CALENDARIO = (i: SQL): SQL => sql`${i}.status in ${[...ITENS_NO_CALENDARIO]}`;
 
 /** O fuso da loja do plano (a do plano, ou a primeira da marca), como o resto do plano de conteúdo lê. */
 const fusoDoPlano = (p: SQL): SQL => sql`coalesce(
@@ -277,7 +298,7 @@ export class PecasDaSemanaService {
           await tx.execute<Plano>(sql`
             select p.tenant_id, p.id as plan_id, p.brand_id
               from liame.content_plan p
-             where p.status = 'aprovado' and p.approved_at is not null
+             where ((p.status = 'aprovado' and p.approved_at is not null) or p.status = 'proposto')
                ${cursor ? sql`and (p.tenant_id, p.id) > (${cursor.tenant_id}::uuid, ${cursor.plan_id}::uuid)` : sql``}
                ${tenantFilter(scope, sql`p.tenant_id`)}
                and (select count(*) from liame.content_plan_week w where w.plan_id = p.id) < ((p.to_day - date_trunc('week', p.from_day)::date) / 7 + 1)
@@ -306,15 +327,22 @@ export class PecasDaSemanaService {
         select p.status, to_char(p.from_day, 'YYYY-MM-DD') as from_day, to_char(p.to_day, 'YYYY-MM-DD') as to_day, p.approved_at, ${fusoDoPlano(sql`p`)} as fuso
           from liame.content_plan p where p.id = ${alvo.planId} and p.tenant_id = ${alvo.tenantId}`)
     ).rows[0];
-    if (!p || p.status !== 'aprovado' || !p.approved_at) return 0;
-    const aprovadoEm = new Date(p.approved_at);
+    if (!p) return 0;
+    // O calendário proposto (PC13, D-PC-74): só com a função `criacao_ia`, as peças de TODAS as semanas nascem com ele.
+    const doProposto = p.status === 'proposto';
+    if (doProposto) {
+      if (!(await criacaoLigada(this.flags, { tenantId: alvo.tenantId }, alvo.brandId))) return 0;
+    } else if (p.status !== 'aprovado' || !p.approved_at) return 0;
+    const aprovadoEm = p.approved_at ? new Date(p.approved_at) : agora;
     const hoje = diaNoFuso(agora, p.fuso);
     const quando = agora.toISOString();
     let abertas = 0;
     for (const semana of semanasDoPlano(p.from_day, p.to_day)) {
       // A semana que já acabou não abre (a função ligada tarde, a rotina parada): nada dela sairia a tempo.
       if (somarDias(semana, 6) < hoje) continue;
-      const { primeira, abre } = aberturaDoLote(semana, aprovadoEm, p.fuso);
+      // No proposto, toda semana abre agora e como a da aprovação: a "Foto a produzir" de cada item vai até a véspera
+      // dele, às 14h (D-PC-24 revista), e não até a véspera de um lote que não existe mais.
+      const { primeira, abre } = doProposto ? { primeira: true, abre: agora } : aberturaDoLote(semana, aprovadoEm, p.fuso);
       if (abre.getTime() > agora.getTime()) continue;
       const r = await tx.execute<{ id: string }>(sql`
         insert into liame.content_plan_week (id, tenant_id, plan_id, week_start, first_week, status, next_attempt_at, created_at, updated_at)
@@ -326,7 +354,7 @@ export class PecasDaSemanaService {
       await tx.execute(sql`
         update liame.content_plan_item
            set piece_status = 'esperando', piece_next_at = ${quando}::timestamptz, updated_at = ${quando}::timestamptz
-         where plan_id = ${alvo.planId} and tenant_id = ${alvo.tenantId} and status = 'aprovado' and piece_status is null
+         where plan_id = ${alvo.planId} and tenant_id = ${alvo.tenantId} and ${NO_CALENDARIO(sql`content_plan_item`)} and piece_status is null
            and day between ${dias.de}::date and ${dias.ate}::date`);
       abertas += 1;
     }
@@ -406,19 +434,24 @@ export class PecasDaSemanaService {
     ).rows[0];
     if (!p) return { status: 'fora' };
     const dias = diasDaSemanaNoPlano(w.week_start, { de: p.from_day, ate: p.to_day });
+    const emUmaHora = new Date(agora.getTime() + MINUTOS_DE_ESPERA_DA_PECA * MINUTO_MS);
+    // A função `criacao_ia` (PC13): com ela, a semana do calendário ainda proposto prepara como a do aprovado.
+    const criacao = await criacaoLigada(this.flags, { tenantId: alvo.tenantId }, p.brand_id);
+    // O calendário proposto com a função desligada depois de a semana abrir: a semana espera (nada se perde); a função
+    // ligada de novo, ela continua. O plano recusado ou cancelado tira as peças na hora (`PlanoDeConteudoService.recusar`).
+    if (p.status === 'proposto' && !criacao) return this.esperarASemana(tx, alvo, 'criacao_ia_desligada', emUmaHora, agora);
     // O plano saiu de `aprovado` (o último dia passou) ou a marca foi arquivada: a semana acaba, e o que esperava sai.
-    if (p.status !== 'aprovado') return this.descartarASemana(tx, alvo, w.plan_id, dias, `plano_${codigoDoMotivo(p.status)}`.slice(0, 40), agora);
+    if (p.status !== 'aprovado' && p.status !== 'proposto') return this.descartarASemana(tx, alvo, w.plan_id, dias, `plano_${codigoDoMotivo(p.status)}`.slice(0, 40), agora);
     if (!p.viva) return this.descartarASemana(tx, alvo, w.plan_id, dias, 'marca_arquivada', agora);
 
     // A peça cuja hora chegou sem ela (a vez parada, as chaves desligadas): sai, com o motivo.
     await tx.execute(sql`
       update liame.content_plan_item
          set piece_status = 'fora', piece_reason = 'hora_passou', piece_next_at = null, piece_done_at = ${quando}::timestamptz, updated_at = ${quando}::timestamptz
-       where plan_id = ${w.plan_id} and tenant_id = ${alvo.tenantId} and status = 'aprovado' and piece_status in ('esperando', 'esperando_foto')
+       where plan_id = ${w.plan_id} and tenant_id = ${alvo.tenantId} and ${NO_CALENDARIO(sql`content_plan_item`)} and piece_status in ('esperando', 'esperando_foto')
          and day between ${dias.de}::date and ${dias.ate}::date
          and ((day + time_local)::timestamp at time zone ${p.fuso}) <= ${quando}::timestamptz`);
 
-    const emUmaHora = new Date(agora.getTime() + MINUTOS_DE_ESPERA_DA_PECA * MINUTO_MS);
     const marca = { tenantId: alvo.tenantId, brandId: p.brand_id };
     const desligado = await oQueDesligaAsPecas(tx, this.flags, marca);
     if (desligado) return this.esperarASemana(tx, alvo, desligado, emUmaHora, agora);
@@ -451,7 +484,7 @@ export class PecasDaSemanaService {
     const devidos = (
       await tx.execute<{ id: string }>(sql`
         select id from liame.content_plan_item
-         where plan_id = ${w.plan_id} and tenant_id = ${alvo.tenantId} and status = 'aprovado' and day between ${dias.de}::date and ${dias.ate}::date
+         where plan_id = ${w.plan_id} and tenant_id = ${alvo.tenantId} and ${NO_CALENDARIO(sql`content_plan_item`)} and day between ${dias.de}::date and ${dias.ate}::date
            and ((piece_status = 'esperando' and (piece_next_at is null or piece_next_at <= ${quando}::timestamptz))
                 or (piece_status = 'esperando_foto' and (produced_photo_id is not null or piece_next_at <= ${quando}::timestamptz)))
          order by day, time_local, position, id
@@ -468,6 +501,7 @@ export class PecasDaSemanaService {
       canais,
       link: destino.ok,
       emNomeDe: quem.user_id,
+      criacao,
       marca: {
         nome: daMarca.nome,
         dossie: daMarca.dossie,
@@ -502,7 +536,7 @@ export class PecasDaSemanaService {
                count(*) filter (where piece_status = 'barrada')::int as barradas,
                count(*) filter (where piece_status = 'falhou')::int as falharam
           from liame.content_plan_item
-         where plan_id = ${s.planId} and tenant_id = ${s.alvo.tenantId} and status = 'aprovado' and day between ${s.dias.de}::date and ${s.dias.ate}::date`)
+         where plan_id = ${s.planId} and tenant_id = ${s.alvo.tenantId} and ${NO_CALENDARIO(sql`content_plan_item`)} and day between ${s.dias.de}::date and ${s.dias.ate}::date`)
     ).rows[0]!;
     const chegou = c.esperando === 0;
     const acabou = chegou && c.foto === 0;
@@ -563,7 +597,7 @@ export class PecasDaSemanaService {
     // ---- 1. O banco: o item, a mídia, o prazo da foto e as Fotos que servem.
     const lida = await naTransacaoDaEmpresa<PecaLida>(this.banco(), quem, () => this.lerPeca(s, itemId, agora));
     if ('fim' in lida) return lida.fim;
-    if (lida.story) return this.gravar(s, itemId, { formato: 'story', midia: lida.midia, publicarEm: lida.publicarEm, textos: null, notas: lida.notas, usageId: null }, agora);
+    if (lida.story) return this.gravar(s, itemId, { formato: 'story', midia: lida.midia, publicarEm: lida.publicarEm, textos: null, notas: lida.notas, usageId: null, versao: lida.versao }, agora);
 
     // ---- 2. O Social media: o mesmo prompt, o mesmo contexto e a mesma conferência dos posts dele.
     let r: Awaited<ReturnType<AiGateway['structured']>>;
@@ -625,6 +659,7 @@ export class PecasDaSemanaService {
       itemId,
       {
         formato: lida.formato,
+        versao: lida.versao,
         midia,
         publicarEm: lida.publicarEm,
         textos: post.textos,
@@ -641,12 +676,13 @@ export class PecasDaSemanaService {
     const item = (
       await tx.execute<ItemLido>(sql`
         select id, to_char(day, 'YYYY-MM-DD') as day, to_char(time_local, 'HH24:MI') as time, format, pillar, idea, cta, product_code, date_ref,
-               status, piece_status, photo_id, produced_photo_id
+               status, piece_status, photo_id, produced_photo_id, updated_at::text as versao
           from liame.content_plan_item
          where id = ${itemId} and tenant_id = ${s.alvo.tenantId} and plan_id = ${s.planId}
          for update`)
     ).rows[0];
-    if (!item || item.status !== 'aprovado' || (item.piece_status !== 'esperando' && item.piece_status !== 'esperando_foto')) return { fim: { status: 'ocupada' } };
+    const noCalendario = (ITENS_NO_CALENDARIO as readonly string[]).includes(item?.status ?? '');
+    if (!item || !noCalendario || (item.piece_status !== 'esperando' && item.piece_status !== 'esperando_foto')) return { fim: { status: 'ocupada' } };
     const publicarEm = instanteLocal(item.day, item.time, s.fuso);
     if (publicarEm.getTime() <= agora.getTime()) return { fim: await this.pecaFora(tx, s, itemId, 'hora_passou', agora) };
     if (item.format === 'story' && !s.ligadas.stories) return { fim: await this.pecaFora(tx, s, itemId, 'stories_desligados', agora) };
@@ -727,7 +763,7 @@ export class PecasDaSemanaService {
       // O Story sem texto: a mídia do item ou, trocada, a primeira livre com o produto do item (sem produto, não há como saber).
       const midia = propria ?? candidatas.find((c) => produtoCombina(produto, c.product));
       if (!midia) return { fim: await this.pecaFora(tx, s, itemId, 'sem_foto_que_sirva', agora) };
-      return { story: true, midia, publicarEm: publicarEm.toISOString(), notas: propria ? [] : ['outra_foto'] };
+      return { story: true, midia, publicarEm: publicarEm.toISOString(), notas: propria ? [] : ['outra_foto'], versao: item.versao };
     }
     // A lista vai ao Social media com as do mesmo produto primeiro (ele escolhe pelo produto e pela descrição).
     const fotos = propria ? [propria] : [...candidatas.filter((c) => produtoCombina(produto, c.product)), ...candidatas.filter((c) => !produtoCombina(produto, c.product))];
@@ -744,7 +780,7 @@ export class PecasDaSemanaService {
         return { ref: refDaFoto(i), produto: f.product, descricao: f.description.trim() || null };
       }),
     };
-    return { story: false, formato: item.format, publicarEm: publicarEm.toISOString(), pedido, base: baseDoPedidoDePost(pedido, s.marca), fotoDa, substituta, montada, trechos };
+    return { story: false, formato: item.format, publicarEm: publicarEm.toISOString(), versao: item.versao, pedido, base: baseDoPedidoDePost(pedido, s.marca), fotoDa, substituta, montada, trechos };
   }
 
   /** As mídias livres para a peça (`fotosLivresDaPeca`), com o plano e a marca da semana. */
@@ -940,7 +976,7 @@ export class PecasDaSemanaService {
   private async gravar(
     s: SemanaLida,
     itemId: string,
-    g: { formato: FormatoDaPeca; midia: MidiaLida; publicarEm: string; textos: PostConferido['textos'] | null; notas: string[]; usageId: string | null },
+    g: { formato: FormatoDaPeca; midia: MidiaLida; publicarEm: string; textos: PostConferido['textos'] | null; notas: string[]; usageId: string | null; versao: string },
     agora: Date,
   ): Promise<VezDaPeca> {
     const funcionario = { tenantId: s.alvo.tenantId, agentKey: SOCIAL.key, agentLabel: SOCIAL.name, emNomeDe: s.emNomeDe };
@@ -948,11 +984,15 @@ export class PecasDaSemanaService {
       return await naTransacaoDaEmpresa<VezDaPeca>(this.banco(), { tenantId: s.alvo.tenantId, userId: null }, async () => {
         const tx = currentTx();
         const item = (
-          await tx.execute<{ id: string; day: string; piece_status: string | null }>(sql`
-            select id, to_char(day, 'YYYY-MM-DD') as day, piece_status from liame.content_plan_item
-             where id = ${itemId} and tenant_id = ${s.alvo.tenantId} and status = 'aprovado' for update`)
+          await tx.execute<{ id: string; day: string; piece_status: string | null; mudou: boolean }>(sql`
+            select id, to_char(day, 'YYYY-MM-DD') as day, piece_status, updated_at is distinct from ${g.versao}::timestamptz as mudou from liame.content_plan_item
+             where id = ${itemId} and tenant_id = ${s.alvo.tenantId} and ${NO_CALENDARIO(sql`content_plan_item`)} for update`)
         ).rows[0];
         if (!item || (item.piece_status !== 'esperando' && item.piece_status !== 'esperando_foto')) return { status: 'ocupada' };
+        // Com a função `criacao_ia` (PC13), o item pode mudar enquanto o modelo escreve (trocado, voltado, mudado pelo ajuste:
+        // `refazerPecaDoItem` põe a peça de novo em `esperando`): a peça do conteúdo de antes não fica; a próxima volta a faz
+        // com o de agora. Sem a função, como hoje.
+        if (s.criacao && item.mudou) return { status: 'ocupada' };
         const notas = [...g.notas];
         const canais = g.textos ? g.textos.map((t) => ({ channel: t.canal, text: t.texto })) : s.canais.map((c) => ({ channel: c }));
         let body: CreatePostRequest;
@@ -971,13 +1011,23 @@ export class PecasDaSemanaService {
         }
         const feito = await this.posts.criarPeloFuncionario(funcionario, body, agora);
         const quando = agora.toISOString();
+        // Com a função `criacao_ia` (PC13): a peça guarda a versão das regras de texto com que foi conferida (o Story, sem
+        // texto, não tem), para a aprovação única e a conferência antes de publicar saberem se as regras mudaram depois.
+        const versaoDasRegras = s.criacao && g.textos ? REGRAS_DE_TEXTO_VERSAO : null;
         const r = await tx.execute(sql`
           update liame.content_plan_item
              set piece_status = 'pronta', piece_reason = null, piece_notes = ${notas.length ? `{${notas.join(',')}}` : null}::text[], post_id = ${feito.post},
-                 piece_next_at = null, piece_done_at = ${quando}::timestamptz, updated_at = ${quando}::timestamptz
+                 piece_next_at = null, piece_done_at = ${quando}::timestamptz, piece_rules_version = ${versaoDasRegras}, updated_at = ${quando}::timestamptz
            where id = ${itemId} and tenant_id = ${s.alvo.tenantId} and piece_status in ('esperando', 'esperando_foto')
           returning id`);
         if (!r.rows.length) throw new ForaDaFila();
+        // Com a função, o pedido da peça espera a aprovação até a hora do item, e não só as 72 horas de todo pedido: as
+        // peças do calendário inteiro nascem com ele, e a aprovação única vem depois (D-PC-76). Nunca encurta o prazo.
+        if (s.criacao) {
+          await tx.execute(sql`
+            update liame.action_request set expires_at = greatest(expires_at, ${g.publicarEm}::timestamptz), updated_at = ${quando}::timestamptz
+             where id = ${feito.pedido} and tenant_id = ${s.alvo.tenantId} and status = 'aguardando_aprovacao'`);
+        }
         // Só números e códigos: o texto da peça fica no post, não na trilha.
         await this.auditar(tx, s, itemId, 'plano_conteudo.peca_pronta', {
           post_id: feito.post,

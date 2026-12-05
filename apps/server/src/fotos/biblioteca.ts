@@ -85,13 +85,16 @@ export function origemNaJanelaDaR4(foto: SQL, dia: string, fuso: string): SQL {
  * O último dia (no fuso da loja, `AAAA-MM-DD`) em que a foto `foto` ou uma do grupo dela foi usada, como a R4 conta: o
  * post da marca que saiu ou está para sair (a foto do post ou um item do carrossel) e o post do Instagram de onde ela foi
  * trazida (o primeiro uso, D-PC-38). Nulo quando nunca. A consulta única do Estrategista do calendário e do ajuste do plano
- * (ERR-264: uma régua só para todos os que contam o uso).
+ * (ERR-264: uma régua só para todos os que contam o uso). `contaOPost` (opcional) é a condição sobre o post `p` para ele
+ * contar: o ajuste com a função `criacao_ia` (PC13) deixa de fora a peça ainda não aprovada do próprio plano, que é o uso
+ * do item (contado pelo item, como o `scheduled`), e não um uso de antes.
  */
-export function ultimoUsoDaR4(foto: SQL, fuso: string): SQL {
+export function ultimoUsoDaR4(foto: SQL, fuso: string, contaOPost?: (p: SQL) => SQL): SQL {
   return sql`(select to_char(max(u.quando at time zone ${fuso}), 'YYYY-MM-DD') from (
       select p.publish_at as quando from liame.social_post p
        where ${postDoGrupo(sql`p`, foto)}
          and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ${CANAL_QUE_CONTA})
+         ${contaOPost ? sql`and ${contaOPost(sql`p`)}` : sql``}
       union all
       select i.published_at from liame.brand_photo_import_item it join liame.brand_photo_import i on i.id = it.import_id
        where it.status = 'entrou' and it.photo_id in ${fotosDoGrupo(foto)}) u)`;
@@ -164,7 +167,7 @@ export async function usoQuePrendeAFoto(
       select 'item' as onde, to_char(o.day, 'YYYY-MM-DD') as dia,
              case when o.photo_id in ${fotosDoGrupo(foto)} then o.photo_id else o.produced_photo_id end as foto
         from liame.content_plan_item o
-       where o.plan_id = ${alvo.planId} and o.id <> ${alvo.itemId} and o.status = 'aprovado' and o.piece_status is distinct from 'fora'
+       where o.plan_id = ${alvo.planId} and o.id <> ${alvo.itemId} and o.status in ('proposto', 'trocado', 'aprovado') and o.piece_status is distinct from 'fora'
          and (o.photo_id in ${fotosDoGrupo(foto)} or o.produced_photo_id in ${fotosDoGrupo(foto)})
          and ${itemNaJanelaDaR4(sql`o`, alvo.dia)}
       union all

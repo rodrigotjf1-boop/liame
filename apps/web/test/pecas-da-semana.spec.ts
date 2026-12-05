@@ -121,6 +121,8 @@ function peca(n: number, day: string, time: string, format: string, extra: Parti
     produced_photo_id: null,
     post: null,
     request: null,
+    scheduled_at: null,
+    pre_publish_check: null,
     ...extra,
   };
 }

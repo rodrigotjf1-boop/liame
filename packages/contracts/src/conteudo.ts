@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ChaveNoLugarDoCodigo } from './passkeys.js';
 
 // O plano de conteúdo (`docs/plano-conteudo.md`, aprovado pelo dono em 28/11/2026; base de conhecimento §20). PC4, parte
 // 1: o ranking dos produtos do cardápio do Regem, que o plano e as campanhas usam (seção 6.2). Agrupa pelo CÓDIGO do
@@ -800,6 +801,16 @@ export const ContentPlanPiece = z.strictObject({
    * `executando`, `concluida`, `cancelada` (a peça tirada: o pedido recusado) e as outras situações do trilho.
    */
   request: z.strictObject({ id: z.uuid(), status: Slug, plan_hash: ResumoDoPlano.nullable() }).nullable(),
+  /** Quando o "Aprovar e agendar" agendou a peça (PC13, função `criacao_ia`); nulo na peça aprovada por Aprovações ou no lote. */
+  scheduled_at: Instante.nullable(),
+  /**
+   * A última conferência antes de publicar a peça agendada pelo "Aprovar e agendar" (PC13, §18.7): a hora e os itens que
+   * falharam, em código e na ordem (`produto_fora_de_venda`: o produto pausado ou fora do cardápio no Regem, a R7;
+   * `midia_fora_de_fotos`; `conta_desconectada`; `regras_mudaram`: a versão das regras de texto mudou depois da peça).
+   * Vazio: passou nos quatro. Com falha, o post não sai (o pedido falha com a frase, como todo post que não sai) e nada
+   * muda sozinho. Nulo antes da primeira conferência ou fora dessa aprovação.
+   */
+  pre_publish_check: z.strictObject({ checked_at: Instante, failed: z.array(Slug).max(4) }).nullable(),
 });
 export type ContentPlanPiece = z.infer<typeof ContentPlanPiece>;
 
@@ -825,7 +836,7 @@ export type ContentPlanWeek = z.infer<typeof ContentPlanWeek>;
 
 export const ContentPlanPiecesResponse = z.strictObject({
   plan_id: z.uuid(),
-  /** A situação do plano (as peças só existem no `aprovado`). */
+  /** A situação do plano (as peças só existem no `aprovado` e, com a função `criacao_ia`, também no `proposto`: PC13). */
   plan_status: Slug,
   weeks: z.array(ContentPlanWeek).max(6),
   generated_at: z.string(),
@@ -835,6 +846,53 @@ export type ContentPlanPiecesResponse = z.infer<typeof ContentPlanPiecesResponse
 /** A foto de Fotos que chegou para a "Foto a produzir" de um item (a PC3 ligará sozinha). */
 export const MarkContentPlanItemPhotoRequest = z.strictObject({ photo_id: z.uuid() });
 export type MarkContentPlanItemPhotoRequest = z.infer<typeof MarkContentPlanItemPhotoRequest>;
+
+// PC13: o plano completo (seção 18.7; D-PC-74 e D-PC-76). Com a função `criacao_ia`, as peças de todas as semanas são
+// feitas com o calendário proposto, e uma aprovação só, com a chave de acesso ou o código do app, aprova o calendário e
+// agenda as peças prontas ("Aprovar e agendar N itens"). Os itens que esperam material ficam de fora e se aprovam depois,
+// pela mesma rota.
+
+/** Quantos itens cabem numa aprovação: o calendário inteiro (até 31 dias, com o teto de cada dia). */
+export const CONTENT_PLAN_SCHEDULE_LIMIT = 200;
+
+/**
+ * "Aprovar e agendar N itens": cada item com o `plan_hash` do pedido da peça que a tela mostrou (`request.plan_hash` de
+ * `GET /v1/content/plans/{id}/pieces`), e a chave de acesso ou o código do app.
+ */
+export const ApproveAndScheduleContentPlanRequest = z.strictObject({
+  items: z
+    .array(z.strictObject({ item_id: z.uuid(), plan_hash: ResumoDoPlano }))
+    .min(1)
+    .max(CONTENT_PLAN_SCHEDULE_LIMIT),
+  code: z.string().regex(/^\d{6}$/, { error: 'Digite os 6 números do app' }).optional(),
+  passkey: ChaveNoLugarDoCodigo,
+});
+export type ApproveAndScheduleContentPlanRequest = z.infer<typeof ApproveAndScheduleContentPlanRequest>;
+
+export const ApproveAndScheduleContentPlanResponse = z.strictObject({
+  plan_id: z.uuid(),
+  /** A situação do plano depois da aprovação (`aprovado`). */
+  plan_status: Slug,
+  /** Os itens que esta aprovação agendou. */
+  scheduled: z.array(z.uuid()).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+  /** Os itens que uma aprovação anterior já tinha agendado com o mesmo hash: a repetição não agenda de novo. */
+  already_scheduled: z.array(z.uuid()).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+  /**
+   * O que ficou de fora do plano depois desta aprovação, contado por motivo (o "Ainda esperam" do P51; cada um se aprova
+   * depois, pela mesma rota, quando a peça ficar pronta): `waiting_material` (a peça espera a "Foto a produzir"),
+   * `in_production` (a peça ainda está sendo feita, ou a semana dela não abriu), `ready_not_sent` (pronta, esperando a
+   * aprovação, mas não veio nesta: nova desde que a tela abriu), `not_ready` (a peça não ficou pronta: barrada, fora ou
+   * falhou; não sai sem mudar o item) e `removed` (o item tirado do calendário: não sai).
+   */
+  left_out: z.strictObject({
+    waiting_material: z.int().min(0).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+    in_production: z.int().min(0).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+    ready_not_sent: z.int().min(0).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+    not_ready: z.int().min(0).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+    removed: z.int().min(0).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+  }),
+});
+export type ApproveAndScheduleContentPlanResponse = z.infer<typeof ApproveAndScheduleContentPlanResponse>;
 
 // PC8, parte 1: medir e ajustar (seção 7.5; D-PC-27 e D-PC-28). Cada item publicado é medido pelo código, sem IA, em 48
 // horas e em 7 dias (o Story antes de 24 horas), contra a conta no mesmo formato; toda segunda às 9h, no fuso da loja, o
@@ -974,7 +1032,7 @@ export const ContentPlanAdjustmentChange = z.strictObject({
   reason: z.string().max(600),
   /** Depois da aprovação: `aplicada` ou `pulada`; nulo enquanto espera. */
   outcome: Slug.nullable(),
-  /** Por que a mudança ficou de fora: `item_mudou`, `semana_abriu` ou `regras` (não cabe mais nas regras R1 a R7). */
+  /** Por que a mudança ficou de fora: `item_mudou`, `semana_abriu`, `regras` (não cabe mais nas regras R1 a R7) ou, com a função `criacao_ia` (PC13), `peca_aprovada`. */
   skipped_reason: Slug.nullable(),
 });
 export type ContentPlanAdjustmentChange = z.infer<typeof ContentPlanAdjustmentChange>;
