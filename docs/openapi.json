@@ -154483,6 +154483,439 @@
         ]
       }
     },
+    "/v1/content/plans/{id}/approve-and-schedule": {
+      "post": {
+        "description": "A aprovação única do plano (PC13; D-PC-76), com a função `criacao_ia` (desligada: 409 `funcao-desligada`): com a chave de acesso ou o código do app (a mesma confirmação do `approve-batch`), agenda de uma vez as peças prontas dos itens mandados e, no calendário que espera a aprovação (`proposto`), aprova o calendário (os itens que valem passam a `aprovado`). Cada item vai com o `plan_hash` do pedido da peça que a tela mostrou (`request.plan_hash` de `GET /v1/content/plans/{id}/pieces`); tudo é conferido numa transação, antes da confirmação: o item que mudou, que espera o material ou que saiu volta 409 `itens-recusados`, com o motivo de cada um em `errors` (pelo caminho `items.<posição>`), e nada é agendado. O item que espera o material se aprova depois, pela mesma rota. A repetição com os mesmos itens não agenda de novo e não pede a confirmação (`already_scheduled`). A resposta conta o que ficou de fora, por motivo (`left_out`: esperando o material, sendo feita, pronta e não mandada, que não ficou pronta, tirada). Antes de publicar, cada post agendado assim passa de novo pela conferência do produto à venda, da mídia em Fotos, da conta conectada e da versão das regras de texto; o resultado fica na peça (`pre_publish_check` de `GET /v1/content/plans/{id}/pieces`). Uma linha na auditoria, com a contagem e os ids.",
+        "operationId": "PlanoDeConteudoController_aprovarEAgendar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "item_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "plan_hash": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        }
+                      },
+                      "required": [
+                        "item_id",
+                        "plan_hash"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  },
+                  "passkey": {
+                    "description": "A chave de acesso no lugar do código do app: o que o aparelho assinou, com o desafio de `/v1/me/passkeys/confirmation-options`. Com ela, o `code` não precisa vir; sem nenhum dos dois, 400 `confirme-que-e-voce`.",
+                    "type": "object",
+                    "properties": {
+                      "challenge_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "response": {
+                        "type": "object",
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "challenge_id",
+                      "response"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "items"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "plan_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "plan_status": {
+                      "type": "string",
+                      "maxLength": 60,
+                      "pattern": "^[a-z0-9_]+$"
+                    },
+                    "scheduled": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "already_scheduled": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "left_out": {
+                      "type": "object",
+                      "properties": {
+                        "waiting_material": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 200
+                        },
+                        "in_production": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 200
+                        },
+                        "ready_not_sent": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 200
+                        },
+                        "not_ready": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 200
+                        },
+                        "removed": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 200
+                        }
+                      },
+                      "required": [
+                        "waiting_material",
+                        "in_production",
+                        "ready_not_sent",
+                        "not_ready",
+                        "removed"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "plan_id",
+                    "plan_status",
+                    "scheduled",
+                    "already_scheduled",
+                    "left_out"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "liame_sessao": []
+          }
+        ],
+        "summary": "Aprovar e agendar os itens prontos do plano",
+        "tags": [
+          "conteudo"
+        ]
+      }
+    },
     "/v1/content/plans/{id}/reject": {
       "post": {
         "description": "A pessoa não quer este calendário: o plano passa a `recusado` e outro pode ser pedido. Só o calendário `proposto`; nas outras situações, 409 `plano-nao-recusavel`.",
@@ -158789,6 +159222,39 @@
                                     "plan_hash"
                                   ],
                                   "additionalProperties": false
+                                },
+                                "scheduled_at": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "maxLength": 40
+                                },
+                                "pre_publish_check": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "checked_at": {
+                                      "type": "string",
+                                      "maxLength": 40
+                                    },
+                                    "failed": {
+                                      "maxItems": 4,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "maxLength": 60,
+                                        "pattern": "^[a-z0-9_]+$"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "checked_at",
+                                    "failed"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -158803,7 +159269,9 @@
                                 "photo_due_at",
                                 "produced_photo_id",
                                 "post",
-                                "request"
+                                "request",
+                                "scheduled_at",
+                                "pre_publish_check"
                               ],
                               "additionalProperties": false
                             }
@@ -159275,6 +159743,39 @@
                                     "plan_hash"
                                   ],
                                   "additionalProperties": false
+                                },
+                                "scheduled_at": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "maxLength": 40
+                                },
+                                "pre_publish_check": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "checked_at": {
+                                      "type": "string",
+                                      "maxLength": 40
+                                    },
+                                    "failed": {
+                                      "maxItems": 4,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "maxLength": 60,
+                                        "pattern": "^[a-z0-9_]+$"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "checked_at",
+                                    "failed"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -159289,7 +159790,9 @@
                                 "photo_due_at",
                                 "produced_photo_id",
                                 "post",
-                                "request"
+                                "request",
+                                "scheduled_at",
+                                "pre_publish_check"
                               ],
                               "additionalProperties": false
                             }
@@ -162004,7 +162507,7 @@
     },
     "/v1/content/plans/{id}/adjustments/{adjustmentId}/approve": {
       "post": {
-        "description": "Aprova o ajuste com um clique (D-PC-28, como o calendário, D-PC-22): não publica nada nem gasta verba. A tela manda o `content_hash` do ajuste que a pessoa viu (409 `ajuste-mudou` se for outro). As mudanças entram nos itens das semanas cujo lote ainda não abriu; a que não vale mais fica de fora, com o motivo em `skipped_reason` (`item_mudou`, `semana_abriu` ou `regras`). As trocas de formato mudam o mix do plano, e o hash do calendário aprovado é recalculado e registrado (`plan_hash_after`). Só o ajuste `proposto` (409 `ajuste-nao-aprovavel`) e dentro do prazo (409 `ajuste-expirado`: depois da segunda seguinte às 9h, o plano segue como estava); o calendário fora de `aprovado`, 409 `plano-nao-aprovado`; o calendário que mudou depois do ajuste, 409 `plano-mudou`. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`.",
+        "description": "Aprova o ajuste com um clique (D-PC-28, como o calendário, D-PC-22): não publica nada nem gasta verba. A tela manda o `content_hash` do ajuste que a pessoa viu (409 `ajuste-mudou` se for outro). As mudanças entram nos itens das semanas cujo lote ainda não abriu; a que não vale mais fica de fora, com o motivo em `skipped_reason` (`item_mudou`, `semana_abriu` ou `regras`). Com a função `criacao_ia` (PC13), as mudanças entram também nas semanas com o lote aberto, nos itens cuja peça ainda não foi aprovada (só a peça do item que mudou é refeita, e o pedido dela sai de Aprovações); o item com a peça aprovada fica de fora com `peca_aprovada`. As trocas de formato mudam o mix do plano, e o hash do calendário aprovado é recalculado e registrado (`plan_hash_after`). Só o ajuste `proposto` (409 `ajuste-nao-aprovavel`) e dentro do prazo (409 `ajuste-expirado`: depois da segunda seguinte às 9h, o plano segue como estava); o calendário fora de `aprovado`, 409 `plano-nao-aprovado`; o calendário que mudou depois do ajuste, 409 `plano-mudou`. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`.",
         "operationId": "PlanoDeConteudoController_aprovarAjuste",
         "parameters": [
           {
