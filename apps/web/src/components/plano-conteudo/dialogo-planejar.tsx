@@ -31,12 +31,21 @@ import {
   textoDoMix,
 } from './textos';
 import { somaDias } from '@/components/agenda/textos';
+import { type CargaDaConferencia, ConferenciaDoMaterial } from './conferencia-do-material';
+import { chaveDaConferencia, enderecoDoEnvio, escolhaDoMaterial, faltaMaterial, pedidoDaConferencia, type SaidaDoMaterial } from './material-textos';
 
 // A gaveta "Planejar conteúdo" (P47, estados 5 a 7; D-PC-4, D-PC-20 e D-PC-21): o período (de hoje em diante, até 31 dias,
 // pelo seletor nativo), o objetivo, o destaque opcional (um produto do ranking do Regem, uma oferta de Minha marca ou um
 // evento), quantos de cada formato por semana com − e +, o teto por dia e onde sai. "Pedir o plano" cria o pedido
 // (`POST /v1/content/plans`): o Estrategista monta o calendário depois, e nada sai sem aprovação. A conferência adianta o
 // que o servidor recusaria; cada recusa dele volta ao campo certo.
+//
+// A conferência do material (P51; PC12, parte 2; D-PC-70): com o período e o mix fechados, a gaveta pede
+// `POST /v1/content/plans/material-check` depois de uma espera (nada a cada clique do − e do +), e só a resposta da leitura
+// mais nova vale (V64). Faltando material, "Como seguir" dá as três saídas; o erro da conferência não impede pedir o plano.
+
+/** A espera antes de pedir a conferência de novo (a mesma dos campos que leem enquanto a pessoa mexe). */
+const ESPERA_DA_CONFERENCIA_MS = 350;
 
 type Props = {
   brandId: string;
@@ -68,6 +77,21 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, re
   const [lidas, setLidas] = useState(!podeVerMarca);
   /** O pedido foi criado: o foco vai ao cartão do plano (quem chama), e não volta ao botão que abriu, que sumiu. */
   const pediu = useRef(false);
+  // A conferência do material: a saída escolhida (o padrão é montar e pedir), a última resposta com a chave do pedido que
+  // a gerou, "Tentar de novo" e a volta do envio de Fotos (lê de novo), e a recusa por falta de material.
+  const [saida, setSaida] = useState<SaidaDoMaterial>('montar_e_pedir');
+  const [conferida, setConferida] = useState<{ chave: string; carga: CargaDaConferencia } | null>(null);
+  const [tentativa, setTentativa] = useState(0);
+  const [abriuFotos, setAbriuFotos] = useState(false);
+  const [semMaterial, setSemMaterial] = useState(false);
+  const foiAFotos = useRef(false);
+  const leitura = useRef(0);
+  const pedidoDoMaterial = pedidoDaConferencia(campos, brandId, { hoje, vigente });
+  const chaveDoMaterial = pedidoDoMaterial ? `${chaveDaConferencia(pedidoDoMaterial)}#${tentativa}` : null;
+  const carga: CargaDaConferencia = !chaveDoMaterial ? { tipo: 'parado' } : conferida?.chave === chaveDoMaterial ? conferida.carga : { tipo: 'lendo' };
+  /** Falta material na conferência de agora: só então "Como seguir" aparece e a saída escolhida vale. */
+  const comFalta = carga.tipo === 'ok' && carga.c.totals.missing > 0;
+  const saidaNaTela: SaidaDoMaterial = comFalta ? saida : 'montar_e_pedir';
 
   // Os produtos do ranking e as ofertas de Minha marca, para o destaque. Sem elas (sem a permissão, sem o Regem, sem
   // oferta), a opção fica desligada e diz por quê; o resto do pedido segue.
@@ -92,6 +116,47 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, re
     };
   }, [brandId, podeVerMarca]);
 
+  // A conferência do material, depois da espera: a leitura que perdeu a vez (o período ou o mix mudou, a gaveta fechou)
+  // não muda nada (V64). A chave leva o período, o mix e a tentativa: o mesmo pedido não lê de novo.
+  useEffect(() => {
+    if (!chaveDoMaterial || !pedidoDoMaterial) return;
+    const minha = ++leitura.current;
+    const corpo = pedidoDoMaterial;
+    const espera = setTimeout(() => {
+      disparar(
+        chamar(() => api.POST('/v1/content/plans/material-check', { body: corpo })).then((r) => {
+          if (minha !== leitura.current) return;
+          setConferida({ chave: chaveDoMaterial, carga: r.ok ? { tipo: 'ok', c: r.data } : { tipo: 'erro', problema: r.problema } });
+        }),
+      );
+    }, ESPERA_DA_CONFERENCIA_MS);
+    return () => {
+      clearTimeout(espera);
+      leitura.current += 1;
+    };
+    // O pedido sai da chave (o mesmo período e o mesmo mix dão a mesma chave).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaveDoMaterial]);
+
+  // A volta do envio de Fotos (outra aba): a conferência lê de novo e a saída volta ao padrão.
+  useEffect(() => {
+    function voltou() {
+      if (!foiAFotos.current || document.visibilityState !== 'visible') return;
+      foiAFotos.current = false;
+      setAbriuFotos(false);
+      setSemMaterial(false);
+      setErroGeral(null);
+      setSaida('montar_e_pedir');
+      setTentativa((t) => t + 1);
+    }
+    document.addEventListener('visibilitychange', voltou);
+    window.addEventListener('focus', voltou);
+    return () => {
+      document.removeEventListener('visibilitychange', voltou);
+      window.removeEventListener('focus', voltou);
+    };
+  }, []);
+
   // O campo com problema recebe o foco depois do desenho (V86): o primeiro na ordem da gaveta, ou o aviso do topo.
   useEffect(() => {
     if (!focoEm || enviando) return;
@@ -109,6 +174,7 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, re
   function mudar(parcial: Partial<CamposDoPedido>, limpar: CampoDoPedido[] = []) {
     setCampos((c) => ({ ...c, ...parcial }));
     setErroGeral(null);
+    setSemMaterial(false);
     if (limpar.length) setErros((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !limpar.includes(k as CampoDoPedido))));
   }
 
@@ -128,6 +194,13 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, re
     mudar({ mix: { ...campos.mix, [f]: n } }, ['mix']);
   }
 
+  /** "Mandar o material agora": o envio de Fotos da marca em outra aba; na volta, a conferência lê de novo. */
+  function mandarMaterial() {
+    foiAFotos.current = true;
+    setAbriuFotos(true);
+    window.open(enderecoDoEnvio(brandId), '_blank', 'noopener');
+  }
+
   async function pedir(e: FormEvent) {
     e.preventDefault();
     if (enviando) return;
@@ -140,8 +213,16 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, re
     }
     setErros({});
     setErroGeral(null);
+    setSemMaterial(false);
+    if (saidaNaTela === 'mandar') return mandarMaterial();
+    // A saída que depende da conferência espera a resposta dela: a escolha não some calada (V86).
+    if (saida !== 'montar_e_pedir' && carga.tipo === 'lendo') {
+      setErroGeral('A conferência do material ainda está lendo. Espere a resposta para seguir com a saída escolhida.');
+      setFocoEm('geral');
+      return;
+    }
     setEnviando(true);
-    const corpo = corpoDoPedido(campos, brandId, opcoes.produtos ?? []);
+    const corpo = { ...corpoDoPedido(campos, brandId, opcoes.produtos ?? []), material_choice: escolhaDoMaterial(saida, comFalta) };
     const r = await chamar(() => api.POST('/v1/content/plans', { body: corpo }));
     setEnviando(false);
     if (r.ok) {
@@ -149,6 +230,13 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, re
       pediu.current = true;
       fechar();
       aoPedir(r.data);
+      return;
+    }
+    // Sem material para nenhum post, com "Montar com o que tem": a frase do servidor e a saída "Mandar o material agora".
+    if (faltaMaterial(r.problema)) {
+      setSemMaterial(true);
+      setErroGeral(r.problema.detail ?? r.problema.title);
+      setFocoEm('geral');
       return;
     }
     const recusa = erroDoPedido(r.problema, corpo, vigente);
@@ -205,6 +293,14 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, re
               <Icone nome="alert-circle" />
               <span>{erroGeral ?? `Falta corrigir ${nErros === 1 ? '1 ponto' : `${nErros} pontos`} antes de pedir.`}</span>
             </p>
+          )}
+          {semMaterial && (
+            <div>
+              <button className="btn btn--sm btn--primary" type="button" onClick={mandarMaterial} disabled={enviando}>
+                <Icone nome="upload" pequeno />
+                Mandar o material agora
+              </button>
+            </div>
           )}
           {vigente && (
             <div className="faixa faixa--acao">
@@ -461,6 +557,24 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, re
             </div>
           </fieldset>
 
+          <ConferenciaDoMaterial
+            ids={ids}
+            carga={carga}
+            saida={saidaNaTela}
+            enviando={enviando}
+            aoEscolher={(s) => {
+              setSaida(s);
+              setErroGeral(null);
+              setSemMaterial(false);
+            }}
+            aoTentar={() => setTentativa((t) => t + 1)}
+          />
+          {abriuFotos && (
+            <p className="campo-dica" role="status">
+              O envio de Fotos abriu em outra aba. Quando você voltar, a conferência do material roda de novo.
+            </p>
+          )}
+
           <fieldset className="p47-g-bloco">
             <legend>O teto por dia</legend>
             <div className="p47-duas" data-campo="teto" tabIndex={-1}>
@@ -523,8 +637,8 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, re
             Cancelar
           </button>
           <button className="btn btn--primary" type="submit" disabled={enviando} aria-busy={enviando || undefined}>
-            <Icone nome="sparkles" />
-            {enviando ? 'Pedindo…' : 'Pedir o plano'}
+            <Icone nome={saidaNaTela === 'mandar' ? 'upload' : 'sparkles'} />
+            {enviando ? 'Pedindo…' : saidaNaTela === 'mandar' ? 'Abrir o envio de Fotos' : 'Pedir o plano'}
           </button>
         </div>
       </form>

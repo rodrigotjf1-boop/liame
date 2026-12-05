@@ -15,6 +15,7 @@ import { CartaoCampanhasDoPlano } from './campanhas-do-plano';
 import { linhaDoPlano } from './campanhas-do-plano-textos';
 import { ItemDoCalendario } from './item-do-calendario';
 import { type CargaDasPecas, LotesDoPlano } from './lotes-do-plano';
+import { escolhaEmPalavras, linhaDoMixAjustado } from './material-textos';
 import { type FotoDoItem, fotoDoItem, pecasPorItem } from './pecas-textos';
 import {
   canaisEmPalavras,
@@ -535,7 +536,10 @@ function ResumoDoPlano({
     ['Onde sai', canaisEmPalavras(p.channels)],
     ['Quantos de cada formato', mixEmPalavras(p.mix)],
     ['Teto por dia', tetoEmPalavras(p.daily_cap)],
+    ['O material que falta', escolhaEmPalavras(p.material_choice)],
   ];
+  // "O que o plano cobre" (P51; PC12, parte 2): o "de → para" do mix ajustado ao material.
+  const mixAjustado = linhaDoMixAjustado(p.mix_changes);
   return (
     <section className="card p47-card" aria-labelledby="p47-resumo-t">
       <div className="p47-card-cab">
@@ -583,6 +587,12 @@ function ResumoDoPlano({
             </li>
           )}
         </ul>
+      )}
+      {mixAjustado && (
+        <p className="p47-porque">
+          <Icone nome="swap" pequeno />
+          <span>{mixAjustado}</span>
+        </p>
       )}
       {p.summary && (
         <p className="p47-ia">
