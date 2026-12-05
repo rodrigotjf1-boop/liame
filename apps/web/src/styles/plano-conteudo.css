@@ -434,4 +434,4 @@
 .p51-checks li.mal > .ic { color: var(--danger); }
 .p51-checks li > span { min-width: 0; overflow-wrap: anywhere; }
 .p51-checks small { display: block; font-size: var(--text-xs); color: var(--text-muted); }
-.p51-parado { border-color: color-mix(in srgb, var(--danger) 50%, var(--border)); background: var(--danger-soft); }
+.p51-parado { border-color: color-mix(in srgb, var(--danger) 50%, var(--border)); box-shadow: inset 3px 0 0 var(--danger); }

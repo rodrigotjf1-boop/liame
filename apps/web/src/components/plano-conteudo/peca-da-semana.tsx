@@ -5,14 +5,15 @@ import Link from 'next/link';
 import { PreviasDoPost } from '@/components/agenda/previas-do-post';
 import { ConfirmaNaLinha } from '@/components/ui/confirma-na-linha';
 import { Icone, type NomeIcone } from '@/components/ui/icone';
-import { formatoDaPeca, fotoDoItem, notasDaPeca, pecaAprovavel, situacaoDaPeca } from './pecas-textos';
+import { ParadoNaConferencia } from './parado-na-conferencia';
+import { formatoDaPeca, fotoDoItem, notasDaPeca, paradaNaConferencia, pecaAprovavel, situacaoDaPeca } from './pecas-textos';
 import { diaCurto } from './textos';
 
 // Uma peça do lote da semana (P47, estado 18): a hora, o formato, a situação, a ideia do item e, na peça pronta, a prévia
 // de cada canal como sai (a mesma do post da Agenda e de Aprovações: o texto de cada canal, a foto, o vídeo, o Story e o
 // carrossel com a contagem). Quem aprova post marca a peça no lote e a tira (recusa o pedido dela, com a confirmação na
 // linha); quem cria post marca a foto que chegou para a "Foto a produzir". A peça que acabou sem sair fica tracejada, sem a
-// prévia, com o motivo.
+// prévia, com o motivo. A peça agendada que parou na conferência antes de publicar (PC13) mostra o aviso e cada item dela.
 
 type Props = {
   peca: ContentPlanPiece;
@@ -40,6 +41,8 @@ type Props = {
   aoDesistirTirar: () => void;
   aoMarcarFoto: () => void;
   aoFalharImagem: () => void;
+  /** O calendário proposto com a aprovação única (PC13): a peça se aprova em "Aprovar e agendar", não em Aprovações. */
+  semAprovacoes?: boolean;
 };
 
 const ICONE_DO_AVISO: Record<string, NomeIcone> = { no_plano: 'calendar', esperando: 'clock', esperando_foto: 'camera', barrada: 'alert', fora: 'alert', falhou: 'alert-circle' };
@@ -57,6 +60,8 @@ export function PecaDaSemana(props: Props) {
   const foto = item?.photo_to_produce ? fotoDoItem(peca) : null;
   const marcaFoto = podeOperar && foto?.estado === 'falta';
   const video = peca.format === 'reels';
+  const parada = paradaNaConferencia(peca);
+  const verEmAprovacoes = aprovavel && !!peca.request && !props.semAprovacoes;
   // Os botões de cada peça têm o mesmo rótulo visível: o leitor de tela ouve de qual peça é.
   const daPeca = <span className="sr-only"> a peça de {quando}</span>;
 
@@ -92,7 +97,7 @@ export function PecaDaSemana(props: Props) {
   }
 
   return (
-    <li className={`p47-peca${s.fim ? ' p47-peca--fim' : ''}`} id={`p47-peca-${id}`}>
+    <li className={`p47-peca${s.fim ? ' p47-peca--fim' : ''}${parada ? ' p51-parado' : ''}`} id={`p47-peca-${id}`}>
       <div className="p47-peca-cab">
         <span className="p47-hora">{quando}</span>
         <span className={`p47-fmt${f.teste ? ' p47-fmt--teste' : ''}`}>
@@ -110,6 +115,7 @@ export function PecaDaSemana(props: Props) {
           <span>{s.texto}</span>
         </p>
       )}
+      {parada && <ParadoNaConferencia peca={peca} produto={null} agora={agora} idTitulo={`p51-conf-${id}`} />}
       {foto && foto.estado === 'chegou' && (
         <p className="p47-nota">
           <Icone nome="check" pequeno />
@@ -128,7 +134,7 @@ export function PecaDaSemana(props: Props) {
           {erro}
         </p>
       )}
-      {(marcaFoto || aprovavel) && (
+      {(marcaFoto || (aprovavel && (podeAprovar || verEmAprovacoes))) && (
         <div className="p47-item-acoes">
           {aprovavel && podeAprovar && post && (
             <label className="p47-peca-marca" htmlFor={`p47-marca-${id}`}>
@@ -146,7 +152,7 @@ export function PecaDaSemana(props: Props) {
               {daPeca}
             </button>
           )}
-          {aprovavel && peca.request && (
+          {verEmAprovacoes && peca.request && (
             <Link className="btn btn--sm btn--ghost" href={`/aprovacoes?pedido=${peca.request.id}`}>
               Ver em Aprovações
               {daPeca}

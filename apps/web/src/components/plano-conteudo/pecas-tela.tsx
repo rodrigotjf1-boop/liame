@@ -114,7 +114,8 @@ export function PecasTela() {
 
   const ok = carga.tipo === 'ok' && carga.chave === chave ? carga : null;
   const marca = ok?.d.plan.brand_id ?? null;
-  const preparando = !!ok && ok.situacao === 'aprovado' && semanaPreparando(ok.w);
+  // No calendário proposto com a aprovação única (PC13), as peças já se fazem antes da aprovação: a página também lê de novo.
+  const preparando = !!ok && (ok.situacao === 'aprovado' || (ok.situacao === 'proposto' && ok.w.pieces.length > 0)) && semanaPreparando(ok.w);
   const chaveDosPosts = ok ? ok.w.pieces.map((p) => p.post?.id ?? '').join(',') : '';
 
   useEffect(() => {

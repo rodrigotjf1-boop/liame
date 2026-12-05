@@ -1,6 +1,7 @@
 'use client';
 
 import type { BrandPhoto, ContentPlan, ContentPlanItem, ContentPlanWeek, PostResponse } from '@liame/contracts';
+import Link from 'next/link';
 import type { ReactNode, RefObject } from 'react';
 import type { Decisao } from '@/components/aprovacoes/barra-da-decisao';
 import { Faixa } from '@/components/ui/faixa';
@@ -10,7 +11,7 @@ import { mensagemDe } from '@/lib/api';
 import type { Prova } from '@/lib/chave-de-acesso';
 import { AprovarOLote } from './aprovar-o-lote';
 import { PecaDaSemana } from './peca-da-semana';
-import { diasDaSemana, fraseDaSemana, LIMITE_DO_LOTE, pecaAprovavel, pecasDoLote, semanaPreparando, situacaoDoLote } from './pecas-textos';
+import { diasDaSemana, fraseDaSemana, fraseDaSemanaProposta, LIMITE_DO_LOTE, pecaAprovavel, pecasDoLote, semanaPreparando, situacaoDoLote } from './pecas-textos';
 
 // O corpo da página Agenda › Peças da semana (P47, estados 18 e 19; plano de conteúdo, PC6, parte 2; D-PC-3, D-PC-22,
 // D-PC-24 e D-PC-25), já com o plano, a semana e os posts: o cabeçalho com a situação do lote, as faixas (o plano que não
@@ -70,11 +71,28 @@ export function PecasDaSemana(props: Props) {
   const noLote = pecasDoLote(w, desmarcadas, comPrevia);
   const esperandoFoto = w.pieces.filter((p) => p.status === 'esperando_foto').length;
   const todasMarcadas = aprovaveis.length > 0 && noLote.length === aprovaveis.length;
-  const preparando = aprovado && semanaPreparando(w);
+  // O calendário proposto com peças: a aprovação única (PC13, função `criacao_ia`); sem a função, o proposto não tem peças.
+  const unica = situacaoDoPlano === 'proposto' && w.pieces.length > 0;
+  const preparando = (aprovado || unica) && semanaPreparando(w);
   const esperamTodas = w.pieces.filter(pecaAprovavel).length;
 
   const faixas: ReactNode[] = [];
-  if (!aprovado) {
+  if (unica) {
+    faixas.push(
+      <Faixa
+        key="plano"
+        tipo="acao"
+        icone={<Icone nome="info" />}
+        titulo="O calendário espera a aprovação"
+        texto='As peças são aprovadas de uma vez em "Aprovar e agendar", no calendário de conteúdo, com a chave de acesso ou o código do app. Nenhuma é aprovada nem tirada por aqui.'
+        acao={
+          <Link className="btn btn--sm" href={`/agenda/plano?plano=${plano.id}#p51-aprovar`}>
+            Ir para &ldquo;Aprovar e agendar&rdquo;
+          </Link>
+        }
+      />,
+    );
+  } else if (!aprovado) {
     faixas.push(<Faixa key="plano" icone={<Icone nome="info" />} titulo={FIM_DO_PLANO[situacaoDoPlano] ?? 'O calendário não está aprovado'} texto="As peças ficam aqui para consulta. Nenhuma é aprovada nem tirada por aqui." />);
   }
   if (preparando) {
@@ -84,7 +102,11 @@ export function PecasDaSemana(props: Props) {
         tipo="acao"
         icone={<span className="girando" />}
         titulo="O Social media está preparando as peças"
-        texto="Leva alguns minutos por peça. Esta página lê de novo sozinha; as prontas já podem ser aprovadas."
+        texto={
+          unica
+            ? 'Leva alguns minutos por peça. Esta página lê de novo sozinha; as prontas entram em "Aprovar e agendar", no calendário de conteúdo.'
+            : 'Leva alguns minutos por peça. Esta página lê de novo sozinha; as prontas já podem ser aprovadas.'
+        }
       />,
     );
   }
@@ -124,7 +146,7 @@ export function PecasDaSemana(props: Props) {
           <h1 id="h-pecas" ref={titulo} tabIndex={-1}>
             Peças da semana {numero} · {dias.texto}
           </h1>
-          <p>{fraseDaSemana(w, agora)}</p>
+          <p>{unica ? fraseDaSemanaProposta(w) : fraseDaSemana(w, agora)}</p>
         </div>
         <div className="p47-acoes">
           <span className={`st ${lote.classe}`}>
@@ -181,6 +203,7 @@ export function PecasDaSemana(props: Props) {
                   aoDesistirTirar={props.aoDesistirTirar}
                   aoMarcarFoto={() => props.aoMarcarFoto(p.item_id)}
                   aoFalharImagem={props.aoFalharImagem}
+                  semAprovacoes={unica}
                 />
               ))}
             </ul>

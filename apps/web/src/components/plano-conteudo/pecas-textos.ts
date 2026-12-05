@@ -1,4 +1,16 @@
-import { ACTIONS_BATCH_APPROVE_LIMIT, type ApproveActionsBatchRequest, type BrandPhoto, type ContentPlan, type ContentPlanItem, type ContentPlanPiece, type ContentPlanWeek } from '@liame/contracts';
+import {
+  ACTIONS_BATCH_APPROVE_LIMIT,
+  type ApproveActionsBatchRequest,
+  type ApproveAndScheduleContentPlanRequest,
+  type ApproveAndScheduleContentPlanResponse,
+  type BrandPhoto,
+  CONTENT_PLAN_SCHEDULE_LIMIT,
+  type ContentPlan,
+  type ContentPlanItem,
+  type ContentPlanPiece,
+  type ContentPlanPiecesResponse,
+  type ContentPlanWeek,
+} from '@liame/contracts';
 import { ddmm, quando, somaDias } from '@/components/agenda/textos';
 import { erroDaDecisao } from '@/components/aprovacoes/textos';
 import type { Prova } from '@/lib/chave-de-acesso';
@@ -120,12 +132,17 @@ export function barradaPor(notas: readonly string[]): string {
   return frases.length ? `A conferência barrou o texto: ${emFrase(frases)}. A peça não sai.` : 'A conferência barrou o texto. A peça não sai.';
 }
 
-/** O que mudou na peça (as notas `outra_foto` e `virou_foto`), em frases. */
+/**
+ * O que mudou na peça, em frases: `outra_foto`, `virou_foto` e o vídeo do Reels montado pelo Liame (PC12): com os melhores
+ * trechos dos vídeos do produto (`video_trechos`, parte 2) ou, sem os trechos, com as fotos (`video_montado`, parte 1).
+ */
 export function notasDaPeca(p: Pick<ContentPlanPiece, 'status' | 'notes'>): string[] {
   if (p.status === 'barrada') return [];
   const n: string[] = [];
   if (p.notes.includes('outra_foto')) n.push('A foto a produzir não chegou no prazo: a peça usa outra de Fotos.');
   if (p.notes.includes('virou_foto')) n.push('Faltaram fotos do mesmo produto em Fotos: o carrossel saiu como foto.');
+  if (p.notes.includes('video_trechos')) n.push('Vídeo montado com os melhores trechos dos vídeos do produto.');
+  else if (p.notes.includes('video_montado')) n.push('Vídeo montado com as fotos do produto.');
   return n;
 }
 
@@ -143,6 +160,8 @@ export type SituacaoDaPeca = {
  * Aprovações), barrada, fora ou falhou. `oQue`: a "Foto a produzir" do item, quando ele tem. `abre`: quando o lote abre.
  */
 export function situacaoDaPeca(p: ContentPlanPiece, ctx: { podeAprovar: boolean; abre: string | null; agora: Date; oQue: string | null }): SituacaoDaPeca {
+  // A peça agendada pela aprovação única que parou na conferência antes de publicar (PC13): o aviso vem à parte, com cada item.
+  if (paradaNaConferencia(p)) return { rotulo: 'Parado na conferência', classe: 'st--perigo', texto: null, fim: false };
   const motivo = motivoDaPeca(p.reason);
   switch (p.status) {
     case 'no_plano':
@@ -174,7 +193,10 @@ function situacaoDoPedido(p: ContentPlanPiece, podeAprovar: boolean): SituacaoDa
     case 'aguardando_aprovacao':
       return { rotulo: podeAprovar ? 'Espera a sua aprovação' : 'Espera a aprovação', classe: 'st--aguardando', texto: `Sai ${sai}, uma vez só, depois de aprovada.`, fim: false };
     case 'aprovada':
-      return { rotulo: 'Aprovada', classe: 'st--concluido', texto: `Sai ${sai}.`, fim: false };
+      // A agendada pelo "Aprovar e agendar" (PC13) passa de novo pela conferência antes de sair.
+      return p.scheduled_at
+        ? { rotulo: 'Agendada', classe: 'st--concluido', texto: `Sai ${sai}, depois da conferência de antes de publicar.`, fim: false }
+        : { rotulo: 'Aprovada', classe: 'st--concluido', texto: `Sai ${sai}.`, fim: false };
     case 'executando':
       return { rotulo: 'Publicando', classe: 'st--info', texto: null, fim: false };
     case 'executada':
@@ -254,6 +276,13 @@ export function fraseDaSemana(w: ContentPlanWeek, agora: Date): string {
 
 /** A semana ainda tem peça sendo preparada: a página lê de novo (a fila das peças roda a cada minuto). */
 export const semanaPreparando = (w: ContentPlanWeek): boolean => w.status !== 'descartada' && (w.pieces.some((p) => p.status === 'esperando') || (w.status === 'preparando' && !w.arrived_at));
+
+/** A frase da semana no calendário proposto com a aprovação única (PC13): as peças se fazem junto com o calendário. */
+export function fraseDaSemanaProposta(w: ContentPlanWeek): string {
+  return semanaPreparando(w)
+    ? 'O Social media está fazendo as peças junto com o calendário proposto. Esta página lê de novo sozinha.'
+    : 'Feitas pelo Social media junto com o calendário proposto. Nada sai antes da aprovação.';
+}
 
 /** As peças que vão no lote: as que entram e que a pessoa não desmarcou, na ordem da semana. */
 export function pecasDoLote(w: Pick<ContentPlanWeek, 'pieces'>, desmarcadas: ReadonlySet<string>, comPrevia: (p: ContentPlanPiece) => boolean = () => true): ContentPlanPiece[] {
@@ -349,4 +378,163 @@ export function pecasPorItem(weeks: readonly ContentPlanWeek[]): Map<string, Con
 export function juntarSemanas(antes: readonly ContentPlanWeek[], novas: readonly ContentPlanWeek[]): ContentPlanWeek[] {
   const porInicio = new Map(novas.map((w) => [w.start, w]));
   return antes.map((w) => porInicio.get(w.start) ?? w);
+}
+
+// ------------------------------------------------------------------ a aprovação única (PC13; P51; só com `criacao_ia`)
+
+/**
+ * O plano usa a aprovação única (a função `criacao_ia` ligada para a marca). Nenhuma rota diz a função; a leitura das peças
+ * diz por ela: no calendário proposto, o servidor só devolve peças com a função; no aprovado, a peça agendada pelo
+ * "Aprovar e agendar" (`scheduled_at`) só existe com ela. Sem isso, a tela segue como antes (o lote de cada semana).
+ */
+export function comAprovacaoUnica(r: Pick<ContentPlanPiecesResponse, 'plan_status' | 'weeks'>): boolean {
+  if (r.plan_status === 'proposto') return r.weeks.some((w) => w.pieces.length > 0);
+  if (r.plan_status === 'aprovado') return r.weeks.some((w) => w.pieces.some((p) => p.scheduled_at !== null));
+  return false;
+}
+
+/** Os itens que vão no "Aprovar e agendar": a peça pronta, com o pedido esperando a aprovação e o hash que a tela mostrou, na ordem do plano. */
+export function pecasParaAgendar(weeks: readonly ContentPlanWeek[]): ContentPlanPiece[] {
+  return weeks.filter((w) => w.status !== 'descartada').flatMap((w) => w.pieces.filter((p) => pecaAprovavel(p) && p.scheduled_at === null));
+}
+
+/** O corpo de `POST /v1/content/plans/{id}/approve-and-schedule`: cada item com o `plan_hash` do pedido da peça que a tela mostrou, e a prova. */
+export function corpoDeAgendar(pecas: readonly ContentPlanPiece[], prova: Prova): ApproveAndScheduleContentPlanRequest {
+  return { items: pecas.map((p) => ({ item_id: p.item_id, plan_hash: p.request!.plan_hash! })), ...prova };
+}
+
+/** Quantos itens cabem numa aprovação (o teto do servidor; um calendário cabe inteiro). */
+export const LIMITE_DE_AGENDAR = CONTENT_PLAN_SCHEDULE_LIMIT;
+
+const ainda = (p: Pick<ContentPlanPiece, 'day' | 'time'>, agora: Date): boolean => new Date(`${p.day}T${p.time}:00`) > agora;
+
+/**
+ * O que fica de fora antes de aprovar e se aprova depois (P51: "Ficam de fora e são aprovados depois, sozinhos ou juntos"):
+ * a peça esperando o material e a que ainda está sendo feita, só nos itens cuja hora não passou (como o `left_out`).
+ */
+export function deForaAntes(weeks: readonly ContentPlanWeek[], agora: Date): string[] {
+  const pecas = weeks.filter((w) => w.status !== 'descartada').flatMap((w) => w.pieces.filter((p) => ainda(p, agora)));
+  const material = pecas.filter((p) => p.status === 'esperando_foto').length;
+  const fazendo = pecas.filter((p) => p.status === 'esperando' || p.status === 'no_plano').length;
+  const fora: string[] = [];
+  if (material) fora.push(`${material} esperando material`);
+  if (fazendo) fora.push(`${fazendo} com a peça sendo feita`);
+  return fora;
+}
+
+/** O que ficou de fora depois da aprovação e ainda pode entrar (o "Ainda esperam" do P51), pelo `left_out` do servidor. */
+export function aindaEsperam(l: ApproveAndScheduleContentPlanResponse['left_out']): string[] {
+  const e: string[] = [];
+  if (l.waiting_material) e.push(`${l.waiting_material} esperando material`);
+  if (l.in_production) e.push(`${l.in_production} com a peça sendo feita`);
+  if (l.ready_not_sent) e.push(`${l.ready_not_sent} ${l.ready_not_sent === 1 ? 'que ficou pronta' : 'que ficaram prontas'} depois que você abriu a página`);
+  return e;
+}
+
+/** O que ficou de fora e não sai sem mudar o item (a peça que não ficou pronta, o item tirado). */
+export function naoSaem(l: ApproveAndScheduleContentPlanResponse['left_out']): string[] {
+  const e: string[] = [];
+  if (l.not_ready) e.push(`${l.not_ready} que não ${l.not_ready === 1 ? 'ficou pronta' : 'ficaram prontas'}`);
+  if (l.removed) e.push(`${l.removed} ${l.removed === 1 ? 'tirado' : 'tirados'} do calendário`);
+  return e;
+}
+
+/**
+ * A faixa depois do "Aprovar e agendar" (P51): quantos foram agendados, o que já estava agendado (a repetição não é erro: o
+ * servidor não agenda de novo nem gasta o código) e o que ficou de fora, por motivo.
+ */
+export function resultadoDeAgendar(r: Pick<ApproveAndScheduleContentPlanResponse, 'scheduled' | 'already_scheduled' | 'left_out'>): { titulo: string; texto: string } {
+  const n = r.scheduled.length;
+  const k = r.already_scheduled.length;
+  const partes: string[] = [];
+  if (n) partes.push('Cada um sai na hora marcada, depois da conferência de antes de publicar.');
+  if (k && n) partes.push(k === 1 ? 'Um já estava agendado por uma aprovação anterior.' : `${k} já estavam agendados por uma aprovação anterior.`);
+  if (k && !n) partes.push(`${k === 1 ? 'O item já estava agendado' : `Os ${k} itens já estavam agendados`} por uma aprovação anterior: nada foi agendado de novo, e o código não foi usado.`);
+  const esperam = aindaEsperam(r.left_out);
+  if (esperam.length) partes.push(`Ainda esperam: ${esperam.join(' · ')}; quando ficarem prontos, aparecem em "Aprovar e agendar".`);
+  const saem = naoSaem(r.left_out);
+  if (saem.length) partes.push(`Não saem: ${saem.join(' · ')}.`);
+  const titulo = n ? `${n} ${n === 1 ? 'item agendado' : 'itens agendados'}` : k ? 'Nada novo para agendar' : 'Nada foi agendado';
+  return { titulo, texto: partes.join(' ') };
+}
+
+/** Um item recusado pelo servidor, na lista do bloco: "Reels de ter 01/12, 18:00: a peça mudou depois que você abriu." */
+export type ItemRecusado = { itemId: string; texto: string };
+
+/**
+ * A recusa do "Aprovar e agendar": 409 `itens-recusados` traz o motivo de cada item em `items.<posição>` (a posição no corpo
+ * enviado), nada foi agendado e o código não foi gasto; a página lê as peças de novo. O código errado vai ao campo; a função
+ * desligada e o plano que mudou de situação pedem ler de novo.
+ */
+export function erroDeAgendar(p: Problema, enviadas: readonly ContentPlanPiece[]): { texto: string; noCodigo: boolean; reler: boolean; recusados: ItemRecusado[] } {
+  if (p.code === 'itens-recusados') {
+    const recusados: ItemRecusado[] = [];
+    for (const e of p.errors ?? []) {
+      const m = /^items\.(\d+)$/.exec(e.path);
+      const alvo = m ? enviadas[Number(m[1])] : undefined;
+      if (alvo) recusados.push({ itemId: alvo.item_id, texto: `${formatoDaPeca(alvo, undefined).nome} de ${diaCurto(alvo.day)}, ${alvo.time}: ${e.message.replace(/\.$/, '')}.` });
+    }
+    const n = recusados.length || (p.errors?.length ?? 1);
+    const quantos = n === 1 ? 'um item não pode ser aprovado assim' : `${n} itens não podem ser aprovados assim`;
+    return { texto: `Nada foi agendado, e o código não foi usado: ${quantos}. O motivo de cada um está na lista, e a página leu as peças de novo: confira e aprove de novo.`, noCodigo: false, reler: true, recusados };
+  }
+  const d = erroDaDecisao(p);
+  const texto = p.status >= 500 && p.trace_id ? `${p.detail ?? p.title} Código de rastreio: ${p.trace_id}` : d.texto;
+  const reler = d.recarregar || ['funcao-desligada', 'plano-nao-aprovavel', 'plano-vazio'].includes(p.code);
+  return { texto: comMaiuscula(texto), noCodigo: d.noCodigo, reler, recusados: [] };
+}
+
+// ------------------------------------------------------------------ a conferência antes de publicar (PC13; §18.7)
+
+/** A peça agendada parou na conferência antes de publicar: algum dos quatro itens falhou, e o post não sai. */
+export const paradaNaConferencia = (p: Pick<ContentPlanPiece, 'pre_publish_check'>): boolean => !!p.pre_publish_check?.failed.length;
+
+/** As peças de hoje que pararam na conferência (a faixa do calendário; as de outros dias ficam com a etiqueta no item). */
+export function paradasDeHoje(weeks: readonly ContentPlanWeek[], hoje: string): ContentPlanPiece[] {
+  return weeks.flatMap((w) => w.pieces.filter((p) => p.day === hoje && paradaNaConferencia(p)));
+}
+
+/** O título da faixa do item parado (P51): "O Reels de hoje, 18:00, parou antes de publicar" ("A Foto", no feminino). */
+export function tituloDoParado(p: Pick<ContentPlanPiece, 'format' | 'day' | 'time'>, item: Pick<ContentPlanItem, 'format' | 'trial_reel'> | undefined, hoje: string): string {
+  const nome = formatoDaPeca(p, item).nome;
+  return `${nome === 'Foto' ? 'A' : 'O'} ${nome} ${p.day === hoje ? 'de hoje' : `de ${diaCurto(p.day)}`}, ${p.time}, parou antes de publicar`;
+}
+
+/**
+ * Os quatro itens da conferência, na ordem do servidor (`MOTIVOS_DA_CONFERENCIA`), com o que cada falha quer dizer e o que
+ * conferir (as regras que mudaram não têm o que conferir: o texto passa de novo pela conferência no post novo).
+ */
+const ITENS_DA_CONFERENCIA: ReadonlyArray<{ codigo: string; rotulo: string; falhou: (produto: string | null) => string; fazer: string | null }> = [
+  {
+    codigo: 'produto_fora_de_venda',
+    rotulo: 'O produto está à venda (R7)',
+    falhou: (produto) => (produto ? `o produto ${produto} está pausado ou saiu do cardápio no Regem (R7)` : 'o produto do post está pausado ou saiu do cardápio no Regem (R7)'),
+    fazer: 'confira o produto no Regem',
+  },
+  { codigo: 'midia_fora_de_fotos', rotulo: 'A mídia continua em Fotos', falhou: () => 'a foto ou o vídeo do post saiu de Fotos', fazer: 'confira a mídia em Fotos' },
+  { codigo: 'conta_desconectada', rotulo: 'A conta continua conectada', falhou: () => 'a conta de um canal do post não está conectada à marca', fazer: 'confira em Contas conectadas' },
+  { codigo: 'regras_mudaram', rotulo: 'A versão das regras é a mesma da aprovação', falhou: () => 'as regras de texto do Liame mudaram depois que a peça foi feita, e o texto precisa passar pela conferência de novo', fazer: null },
+];
+
+/** Cada item da conferência antes de publicar, com passou ou falhou e, no que falhou, o porquê (P51: a lista com ✓ e ✗). */
+export function conferenciaAntesDePublicar(p: Pick<ContentPlanPiece, 'pre_publish_check'>, produto: string | null = null): Array<{ codigo: string; rotulo: string; ok: boolean; nota: string | null }> {
+  const falhas = new Set(p.pre_publish_check?.failed ?? []);
+  return ITENS_DA_CONFERENCIA.map((i) => {
+    const ok = !falhas.has(i.codigo);
+    const nota = ok ? null : i.falhou(produto);
+    return { codigo: i.codigo, rotulo: i.rotulo, ok, nota: nota ? `${nota.charAt(0).toUpperCase()}${nota.slice(1)}.` : null };
+  });
+}
+
+/**
+ * O aviso do item parado (P51): o que falhou, que o post não sai e que nada muda sozinho, com o que a pessoa pode fazer
+ * agora. Um código que a tela não conhece conta como "um item da conferência" (a lista de cima não o mostra).
+ */
+export function avisoDoParado(p: Pick<ContentPlanPiece, 'pre_publish_check'>, produto: string | null = null): string {
+  const falhas = p.pre_publish_check?.failed ?? [];
+  const conhecidas = ITENS_DA_CONFERENCIA.filter((i) => falhas.includes(i.codigo));
+  const motivos = conhecidas.map((i) => i.falhou(produto));
+  if (falhas.length > conhecidas.length) motivos.push('outro item da conferência falhou');
+  const fazer = [...conhecidas.flatMap((i) => (i.fazer ? [i.fazer] : [])), 'faça um post novo na Agenda, se ainda quiser este conteúdo'];
+  return `Parou na conferência de antes de publicar: ${emFrase(motivos)}. O post não sai, e nada muda sozinho: ${emFrase(fazer)}.`;
 }

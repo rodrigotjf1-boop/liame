@@ -1,16 +1,19 @@
 'use client';
 
-import type { ContentPlan, ContentPlanItem, ContentPlanReportEntry } from '@liame/contracts';
+import type { ContentPlan, ContentPlanItem, ContentPlanPiece, ContentPlanReportEntry } from '@liame/contracts';
 import { type RefObject, useId, useRef } from 'react';
 import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
+import { ParadoNaConferencia } from './parado-na-conferencia';
+import { paradaNaConferencia } from './pecas-textos';
 import { ResultadoDoItem } from './resultado-do-item';
 import { dataEmPalavras, diaCurto, diaLongo, formatoDoItem, midiaEmPalavras, nomeDaMetrica, nomeDaRegra, nomeDoModelo, nomeDoPilar, ondeSai, produtoEmPalavras } from './textos';
 
 // Um item do calendário na gaveta (P47, estado 13): a mídia, a ideia, a chamada, o porquê, o resto do item e as regras
 // conferidas, cada uma com a nota do sistema. Trocar e tirar, para quem cria post, enquanto o calendário espera a aprovação.
 // O item que já saiu ganha "O resultado" (P47, estado 24; PC8, parte 2): a tabela da medida em 48 horas e 7 dias (o Story,
-// antes de 24 horas) contra a conta, com a régua do selo.
+// antes de 24 horas) contra a conta, com a régua do selo. O item agendado que parou na conferência antes de publicar (PC13)
+// abre com o aviso e cada item da conferência.
 
 type Props = {
   item: ContentPlanItem;
@@ -26,6 +29,9 @@ type Props = {
   aoVoltar: (id: string) => void;
   /** O resultado do item que já saiu (o relatório) e a régua do selo, em %; nulo antes de sair. */
   resultado?: { entrada: ContentPlanReportEntry; limite: number; agora: Date } | null;
+  /** A peça do item (aprovação única, PC13): a parada na conferência antes de publicar aparece aqui. */
+  peca?: ContentPlanPiece | null;
+  agora?: Date;
 };
 
 /** O que o item é agora, na frase do topo da gaveta. */
@@ -37,7 +43,7 @@ function situacaoDoItem(item: ContentPlanItem, plano: Pick<ContentPlan, 'status'
   return item.status === 'trocado' ? `Trocado por você · o calendário ${espera}.` : `No calendário proposto: ${espera}.`;
 }
 
-export function GavetaDoItem({ item, plano, hoje, nomesDosProdutos, podeMexer, podeAprovar, reserva, aoFechar, aoTrocar, aoTirar, aoVoltar, resultado = null }: Props) {
+export function GavetaDoItem({ item, plano, hoje, nomesDosProdutos, podeMexer, podeAprovar, reserva, aoFechar, aoTrocar, aoTirar, aoVoltar, resultado = null, peca = null, agora }: Props) {
   const ids = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
   const { ref, fechar, devolverFoco } = useDialogo({ focoInicial: titulo, reserva });
@@ -93,6 +99,7 @@ export function GavetaDoItem({ item, plano, hoje, nomesDosProdutos, podeMexer, p
             </span>
           </div>
           <h3 className="p47-g-ideia">{item.idea}</h3>
+          {peca && paradaNaConferencia(peca) && <ParadoNaConferencia peca={peca} produto={produto} agora={agora ?? new Date()} idTitulo={`${ids}-conf`} anunciar />}
           {resultado && <ResultadoDoItem resultado={resultado.entrada} limite={resultado.limite} agora={resultado.agora} />}
           {item.trial_reel && (
             <p className="p47-nota">

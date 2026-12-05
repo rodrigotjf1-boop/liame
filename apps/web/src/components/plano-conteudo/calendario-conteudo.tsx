@@ -4,19 +4,34 @@ import type { ContentPlanAdjustment, ContentPlanCampaignsResponse, ContentPlanCa
 import Link from 'next/link';
 import type { ReactNode, RefObject } from 'react';
 import { ddmm } from '@/components/agenda/textos';
+import type { Decisao } from '@/components/aprovacoes/barra-da-decisao';
 import { Faixa } from '@/components/ui/faixa';
 import { ConfirmaNaLinha } from '@/components/ui/confirma-na-linha';
 import { Icone } from '@/components/ui/icone';
+import type { Prova } from '@/lib/chave-de-acesso';
 import { quandoComHora } from '@/lib/formato';
 import { useDetalhes } from '@/lib/modo';
 import { enderecoDoAjuste, linhaDoAnterior, mudancas, prazoDoAjuste, semanasEmPalavras } from './ajuste-textos';
+import { AprovarEAgendar } from './aprovar-e-agendar';
 import { BlocoDaCampanhaDoDestaque } from './campanha-do-destaque';
 import { CartaoCampanhasDoPlano } from './campanhas-do-plano';
 import { linhaDoPlano } from './campanhas-do-plano-textos';
 import { ItemDoCalendario } from './item-do-calendario';
 import { type CargaDasPecas, LotesDoPlano } from './lotes-do-plano';
 import { escolhaEmPalavras, linhaDoMixAjustado } from './material-textos';
-import { type FotoDoItem, fotoDoItem, pecasPorItem } from './pecas-textos';
+import {
+  avisoDoParado,
+  deForaAntes,
+  type FotoDoItem,
+  fotoDoItem,
+  type ItemRecusado,
+  LIMITE_DE_AGENDAR,
+  paradaNaConferencia,
+  paradasDeHoje,
+  pecasParaAgendar,
+  pecasPorItem,
+  tituloDoParado,
+} from './pecas-textos';
 import {
   canaisEmPalavras,
   contagemDosFormatos,
@@ -30,6 +45,7 @@ import {
   mixEmPalavras,
   nomeDoObjetivo,
   periodoEmPalavras,
+  produtoEmPalavras,
   resumoDasRegras,
   semanaDoDia,
   semanasDoPlano,
@@ -47,7 +63,9 @@ import {
 // foto pela peça e "Marcar a foto que chegou" para quem cria post. Medir e ajustar (PC8, parte 2; P47, estados 23, 25 e
 // 26): o selo do resultado em cada item que já saiu, a faixa "O ajuste da semana espera a sua decisão" com o caminho para a
 // página do ajuste (sem ele, a linha do último ajuste) e a faixa do fim do plano, que o detalhe do plano traz pronta (a
-// mesma regra da Atenção), com "Planejar as próximas semanas" para quem cria post.
+// mesma regra da Atenção), com "Planejar as próximas semanas" para quem cria post. A aprovação única (PC13; P51; só com a
+// função `criacao_ia`): "Aprovar e agendar N itens" com a chave de acesso ou o código do app, a faixa do que foi agendado,
+// a faixa do item de hoje que parou na conferência antes de publicar e a etiqueta no item.
 
 export type AcaoDoCalendario = 'aprovar' | 'recusar' | 'cancelar';
 
@@ -103,6 +121,19 @@ type Props = {
   /** Abre a gaveta "Como o melhor post foi escolhido" de uma escolha; e se ela está aberta. */
   aoComoFoiEscolhido?: (e: HighlightChoice) => void;
   comoAberto?: boolean;
+  /**
+   * A aprovação única (PC13; P51; função `criacao_ia`): as peças vêm com o calendário proposto, e "Aprovar e agendar N
+   * itens" aprova e agenda as prontas de uma vez. Sem ela, a página segue como antes (o lote de cada semana).
+   */
+  aprovacaoUnica?: boolean;
+  /** A faixa depois do "Aprovar e agendar": o que foi agendado e o que ficou de fora. */
+  agendou?: { titulo: string; texto: string } | null;
+  /** Os itens recusados na última tentativa do "Aprovar e agendar", com o motivo. */
+  recusados?: readonly ItemRecusado[];
+  temApp?: boolean;
+  temChave?: boolean;
+  campoCodigo?: RefObject<HTMLInputElement | null>;
+  aoAgendar?: (prova: Prova) => Promise<Decisao>;
 };
 
 export function CalendarioConteudo(props: Props) {
@@ -132,8 +163,40 @@ export function CalendarioConteudo(props: Props) {
   const segundaDoBloco = segundasDoDestaque.find((s) => semanaDe(s) === semana && s <= p.to) ?? null;
   // A foto que chegou só se marca no calendário aprovado (o servidor recusa fora dele, `plano-nao-aprovado`).
   const podeMarcarFoto = podeOperar && p.status === 'aprovado' && !!props.aoMarcarFoto;
+  // A aprovação única (PC13): só com as peças lidas; o servidor decide o que entra e recusa o resto, item por item.
+  const unica = !!props.aprovacaoUnica;
+  const semanasDasPecas = pecas?.tipo === 'ok' ? pecas.r.weeks : null;
+  const mostraAgendar = unica && podeAprovar && (proposto || p.status === 'aprovado') && !!semanasDasPecas && !!props.aoAgendar && !!props.campoCodigo;
+  const parados = unica && semanasDasPecas ? paradasDeHoje(semanasDasPecas, hoje) : [];
+  const itemPorId = new Map(d.items.map((i) => [i.id, i]));
 
   const faixas: ReactNode[] = [];
+  if (props.agendou) {
+    faixas.push(<Faixa key="agendou" tipo="acao" icone={<Icone nome="check-circle" />} titulo={props.agendou.titulo} texto={props.agendou.texto} />);
+  }
+  for (const pc of parados) {
+    const it = itemPorId.get(pc.item_id);
+    faixas.push(
+      <Faixa
+        key={`parado-${pc.item_id}`}
+        tipo="perigo"
+        icone={<Icone nome="alert-circle" />}
+        titulo={tituloDoParado(pc, it, hoje)}
+        texto={avisoDoParado(pc, it ? produtoEmPalavras(it.product_code, nomesDosProdutos) : null)}
+        acao={
+          it ? (
+            <button className="btn btn--sm" type="button" aria-haspopup="dialog" aria-expanded={aberto === it.id} data-p51-ver-parado={it.id} onClick={() => props.aoAbrir(it.id)}>
+              Ver o item
+              <span className="sr-only">
+                {' '}
+                de {diaCurto(it.day)}, {it.time}
+              </span>
+            </button>
+          ) : undefined
+        }
+      />,
+    );
+  }
   if (mudou) {
     faixas.push(
       <Faixa key="mudou" tipo="atencao" icone={<Icone nome="alert" />} titulo="O calendário mudou desde que você abriu" texto="Alguém tirou, voltou ou trocou um item. A página já mostra o calendário de agora: confira de novo e aprove." />,
@@ -284,7 +347,7 @@ export function CalendarioConteudo(props: Props) {
         <ResumoDoPlano d={d} valem={valem.length} contagem={contagemDosFormatos(valem)} produzir={produzir.length} custo={custo} campanhas={campanhas?.campaigns ?? null} />
         {campanhas && (campanhas.campaigns.count > 0 || hoje >= p.from) && <CartaoCampanhasDoPlano s={campanhas.campaigns} fuso={campanhas.timezone} de={p.from} />}
         {props.sugestoes}
-        {pecas &&<LotesDoPlano plano={p} carga={pecas} podeAprovar={podeAprovar} agora={agora} aoTentar={props.aoTentarPecas ?? (() => {})} />}
+        {pecas && <LotesDoPlano plano={p} carga={pecas} podeAprovar={podeAprovar} agora={agora} aoTentar={props.aoTentarPecas ?? (() => {})} aprovacaoUnica={unica} />}
         {d.items.length > 0 && <RegrasConferidas d={d} />}
         {d.items.length > 0 && (
           <section className="card p47-card" aria-labelledby="p47-cal-t">
@@ -349,6 +412,7 @@ export function CalendarioConteudo(props: Props) {
                             aoVoltar={props.aoVoltar}
                             resultado={props.resultados?.get(i.id) ?? null}
                             destaque={itensDoDestaque.has(i.id)}
+                            parado={unica && !!pecaDoItem?.get(i.id) && paradaNaConferencia(pecaDoItem.get(i.id)!)}
                           />
                         ))}
                     </ul>
@@ -458,12 +522,24 @@ export function CalendarioConteudo(props: Props) {
             </ul>
           </section>
         )}
+        {mostraAgendar && semanasDasPecas && props.aoAgendar && props.campoCodigo && (
+          <AprovarEAgendar
+            prontos={Math.min(pecasParaAgendar(semanasDasPecas).length, LIMITE_DE_AGENDAR)}
+            fora={deForaAntes(semanasDasPecas, agora)}
+            recusados={props.recusados ?? []}
+            temApp={!!props.temApp}
+            temChave={!!props.temChave}
+            campoCodigo={props.campoCodigo}
+            aoAprovar={props.aoAgendar}
+          />
+        )}
         {proposto && podeAprovar && (
           <section className="p47-aprovar" aria-labelledby="p47-apr-t">
             <h3 id="p47-apr-t">Aprovar o calendário</h3>
             <p>
               {valem.length} {valem.length === 1 ? 'item' : 'itens'}
               {tirados ? ` (${tirados} ${tirados === 1 ? 'tirado' : 'tirados'})` : ''}. Aprovar não publica nada nem gasta verba: aprova o que está nesta página. Cada peça só sai depois de aprovada.
+              {mostraAgendar ? ' Para aprovar também as peças prontas e agendá-las de uma vez, use "Aprovar e agendar", logo acima.' : ''}
             </p>
             <div className="p47-acoes">
               <button className="btn btn--primary" type="button" data-p47-aprovar onClick={props.aoAprovar} disabled={ocupado !== null || valem.length === 0} aria-busy={ocupado === 'aprovar' || undefined} aria-describedby={valem.length === 0 ? 'p47-apr-vazio' : undefined}>

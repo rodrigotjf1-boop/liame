@@ -1,9 +1,29 @@
-import type { ContentPlan, ContentPlanDetailResponse, ContentPlanMaterialCheck, ContentPlanMaterialFormat } from '@liame/contracts';
-import { createElement } from 'react';
+import type { ContentPlan, ContentPlanDetailResponse, ContentPlanItem, ContentPlanMaterialCheck, ContentPlanMaterialFormat, ContentPlanPiece, ContentPlanWeek } from '@liame/contracts';
+import { createElement, createRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { AprovarEAgendar } from '@/components/plano-conteudo/aprovar-e-agendar';
 import { CalendarioConteudo } from '@/components/plano-conteudo/calendario-conteudo';
 import { type CargaDaConferencia, ConferenciaDoMaterial } from '@/components/plano-conteudo/conferencia-do-material';
+import { GavetaDoItem } from '@/components/plano-conteudo/gaveta-do-item';
+import { LotesDoPlano } from '@/components/plano-conteudo/lotes-do-plano';
+import { PecasDaSemana } from '@/components/plano-conteudo/pecas-da-semana';
+import {
+  avisoDoParado,
+  comAprovacaoUnica,
+  conferenciaAntesDePublicar,
+  corpoDeAgendar,
+  deForaAntes,
+  erroDeAgendar,
+  fraseDaSemanaProposta,
+  notasDaPeca,
+  paradaNaConferencia,
+  paradasDeHoje,
+  pecasParaAgendar,
+  resultadoDeAgendar,
+  situacaoDaPeca,
+  tituloDoParado,
+} from '@/components/plano-conteudo/pecas-textos';
 import {
   chaveDaConferencia,
   enderecoDoEnvio,
@@ -296,5 +316,462 @@ describe('"O que o plano cobre": o mix ajustado ao material', () => {
     const comoSempre = tela({});
     expect(comoSempre).not.toContain('O plano mudou o mix');
     expect(comoSempre).toContain('<dt>O material que falta</dt><dd>Montar e pedir o material</dd>');
+  });
+});
+
+// ------------------------------------------------------------------ a aprovação única e a conferência antes de publicar (PC13)
+
+const id = (n: number) => `0190d2b0-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const HASH = (c: string) => c.repeat(64);
+/** Terça, 01/12/2026, 10:00 (horário local: o arquivo passa também com `TZ=UTC`). */
+const AGORA13 = new Date(2026, 11, 1, 10, 0);
+const HOJE13 = '2026-12-01';
+const PRODUTO = 'TRIO 08 (código 108 no Regem)';
+
+function item(n: number, day: string, time: string, format: string, extra: Partial<ContentPlanItem> = {}): ContentPlanItem {
+  return {
+    id: id(100 + n),
+    position: n,
+    day,
+    time,
+    format,
+    pillar: 'produto',
+    metric: 'envios',
+    photo_id: id(900),
+    photo_to_produce: null,
+    template: null,
+    idea: `Ideia ${n}`,
+    cta: null,
+    link_url: null,
+    product_code: null,
+    date_ref: null,
+    why: `Porque ${n}`,
+    trial_reel: false,
+    collaborators: null,
+    status: 'proposto',
+    checks: [],
+    alternatives_status: null,
+    alternatives: null,
+    alternatives_error: null,
+    ...extra,
+  };
+}
+
+function peca(n: number, day: string, time: string, format: string, extra: Partial<ContentPlanPiece> = {}): ContentPlanPiece {
+  return {
+    item_id: id(100 + n),
+    day,
+    time,
+    format,
+    idea: `Ideia ${n}`,
+    status: 'no_plano',
+    reason: null,
+    notes: [],
+    photo_due_at: null,
+    produced_photo_id: null,
+    post: null,
+    request: null,
+    scheduled_at: null,
+    pre_publish_check: null,
+    ...extra,
+  };
+}
+const pronta = (n: number, day: string, time: string, format: string, status = 'aguardando_aprovacao', extra: Partial<ContentPlanPiece> = {}) =>
+  peca(n, day, time, format, {
+    status: 'pronta',
+    post: { id: id(200 + n), media: format === 'carrossel' ? 'carrossel' : 'foto', format: format === 'story' ? 'story' : 'post', photo_id: id(901), publish_at: local(2026, 12, Number(day.slice(8)), Number(time.slice(0, 2))) },
+    request: { id: id(300 + n), status, plan_hash: HASH(String(n % 10)) },
+    ...extra,
+  });
+const parada = (n: number, day: string, time: string, format: string, failed: string[]) =>
+  pronta(n, day, time, format, 'aprovada', { scheduled_at: local(2026, 11, 30, 11), pre_publish_check: { checked_at: local(2026, 12, 1, 9, 55), failed } });
+
+/** A semana 1 do P51: 2 prontas, 1 esperando material, 2 sendo feitas, 1 que já passou e 1 já agendada. */
+const PECAS13 = [
+  pronta(1, '2026-12-01', '18:00', 'reels'),
+  pronta(2, '2026-12-02', '12:00', 'carrossel'),
+  peca(3, '2026-12-03', '19:00', 'foto', { status: 'esperando_foto' }),
+  peca(4, '2026-12-04', '18:00', 'story', { status: 'esperando' }),
+  peca(5, '2026-12-05', '12:00', 'reels'),
+  peca(6, '2026-11-30', '18:00', 'foto', { status: 'esperando_foto' }),
+  pronta(7, '2026-12-01', '09:00', 'foto', 'aprovada', { scheduled_at: local(2026, 11, 30, 11) }),
+];
+const ITENS13 = PECAS13.map((p, i) => item(i + 1, p.day, p.time, p.format));
+
+function semana13(extra: Partial<ContentPlanWeek> = {}, pieces = PECAS13): ContentPlanWeek {
+  return { start: '2026-11-30', end: '2026-12-06', status: 'preparando', first: true, opens_at: null, arrived_at: null, pieces, ...extra };
+}
+const respostaDasPecas = (plan_status: string, weeks: ContentPlanWeek[]) => ({ plan_id: PLANO, plan_status, weeks, generated_at: AGORA13.toISOString() });
+
+function alvosQueFaltam(html: string): string[] {
+  const ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]!));
+  const alvos = [...html.matchAll(/ (?:for|aria-describedby|aria-labelledby|aria-controls)="([^"]+)"/g)].flatMap((m) => m[1]!.split(' '));
+  return alvos.filter((a) => !ids.has(a));
+}
+
+describe('a aprovação única: quando vale, o que vai e o corpo (PC13)', () => {
+  it('a função se lê pelas peças: no proposto, só com peças; no aprovado, só com algo agendado pelo "Aprovar e agendar"', () => {
+    expect(comAprovacaoUnica(respostaDasPecas('proposto', [semana13()]))).toBe(true);
+    expect(comAprovacaoUnica(respostaDasPecas('proposto', [semana13({}, [])]))).toBe(false);
+    expect(comAprovacaoUnica(respostaDasPecas('proposto', []))).toBe(false);
+    expect(comAprovacaoUnica(respostaDasPecas('aprovado', [semana13()]))).toBe(true);
+    expect(comAprovacaoUnica(respostaDasPecas('aprovado', [semana13({}, PECAS13.slice(0, 6))]))).toBe(false);
+    expect(comAprovacaoUnica(respostaDasPecas('encerrado', [semana13()]))).toBe(false);
+  });
+
+  it('vão as peças prontas que esperam a aprovação, na ordem, cada uma com o plan_hash dela; a agendada e a semana descartada ficam de fora', () => {
+    const descartada = semana13({ start: '2026-12-07', end: '2026-12-13', status: 'descartada' }, [pronta(8, '2026-12-08', '18:00', 'foto')]);
+    const vao = pecasParaAgendar([semana13(), descartada]);
+    expect(vao.map((p) => p.item_id)).toEqual([id(101), id(102)]);
+    expect(corpoDeAgendar(vao, { code: '123456' })).toEqual({
+      items: [
+        { item_id: id(101), plan_hash: HASH('1') },
+        { item_id: id(102), plan_hash: HASH('2') },
+      ],
+      code: '123456',
+    });
+    expect(pecasParaAgendar([semana13({}, [peca(4, '2026-12-04', '18:00', 'story', { status: 'esperando' })])])).toEqual([]);
+  });
+
+  it('antes de aprovar, o que fica de fora: esperando material e a peça sendo feita, só no que ainda vai sair', () => {
+    expect(deForaAntes([semana13()], AGORA13)).toEqual(['1 esperando material', '2 com a peça sendo feita']);
+    expect(deForaAntes([semana13({}, PECAS13.slice(0, 2))], AGORA13)).toEqual([]);
+    expect(deForaAntes([semana13({ status: 'descartada' })], AGORA13)).toEqual([]);
+  });
+
+  it('depois de aprovar: quantos foram agendados e o que ficou de fora por motivo, com as frases do P51', () => {
+    const vazio = { waiting_material: 0, in_production: 0, ready_not_sent: 0, not_ready: 0, removed: 0 };
+    expect(resultadoDeAgendar({ scheduled: [id(101), id(102)], already_scheduled: [], left_out: { ...vazio, waiting_material: 1, in_production: 2, ready_not_sent: 1 } })).toEqual({
+      titulo: '2 itens agendados',
+      texto:
+        'Cada um sai na hora marcada, depois da conferência de antes de publicar. Ainda esperam: 1 esperando material · 2 com a peça sendo feita · 1 que ficou pronta depois que você abriu a página; quando ficarem prontos, aparecem em "Aprovar e agendar".',
+    });
+    expect(resultadoDeAgendar({ scheduled: [id(101)], already_scheduled: [id(107)], left_out: { ...vazio, not_ready: 1, removed: 2 } })).toEqual({
+      titulo: '1 item agendado',
+      texto: 'Cada um sai na hora marcada, depois da conferência de antes de publicar. Um já estava agendado por uma aprovação anterior. Não saem: 1 que não ficou pronta · 2 tirados do calendário.',
+    });
+  });
+
+  it('o que já estava agendado não é erro: nada é agendado de novo e o código não foi usado', () => {
+    const vazio = { waiting_material: 0, in_production: 0, ready_not_sent: 0, not_ready: 0, removed: 0 };
+    expect(resultadoDeAgendar({ scheduled: [], already_scheduled: [id(101), id(102)], left_out: vazio })).toEqual({
+      titulo: 'Nada novo para agendar',
+      texto: 'Os 2 itens já estavam agendados por uma aprovação anterior: nada foi agendado de novo, e o código não foi usado.',
+    });
+    expect(resultadoDeAgendar({ scheduled: [], already_scheduled: [id(101)], left_out: vazio }).texto).toBe('O item já estava agendado por uma aprovação anterior: nada foi agendado de novo, e o código não foi usado.');
+  });
+
+  it('409 itens-recusados: cada motivo no item certo (pela posição no corpo), nada agendado e a página lê de novo', () => {
+    const enviadas = [PECAS13[0]!, PECAS13[1]!];
+    const e = erroDeAgendar(
+      problema(409, 'itens-recusados', '1 item não pode ser aprovado assim: nenhum foi agendado.', { errors: [{ path: 'items.1', message: 'a peça mudou depois que você abriu: confira de novo' }] }),
+      enviadas,
+    );
+    expect(e.recusados).toEqual([{ itemId: id(102), texto: 'Carrossel de qua 02/12, 12:00: a peça mudou depois que você abriu: confira de novo.' }]);
+    expect(e.texto).toBe('Nada foi agendado, e o código não foi usado: um item não pode ser aprovado assim. O motivo de cada um está na lista, e a página leu as peças de novo: confira e aprove de novo.');
+    expect(e.reler).toBe(true);
+    expect(e.noCodigo).toBe(false);
+    const dois = erroDeAgendar(
+      problema(409, 'itens-recusados', '2 itens…', {
+        errors: [
+          { path: 'items.0', message: 'a peça ainda espera o material ou está sendo feita: aprove depois.' },
+          { path: 'items.1', message: 'as regras de texto mudaram' },
+        ],
+      }),
+      enviadas,
+    );
+    expect(dois.recusados.map((r) => r.texto)).toEqual(['Reels de ter 01/12, 18:00: a peça ainda espera o material ou está sendo feita: aprove depois.', 'Carrossel de qua 02/12, 12:00: as regras de texto mudaram.']);
+    expect(dois.texto).toContain('2 itens não podem ser aprovados assim');
+  });
+
+  it('o código errado volta ao campo; a função desligada e o plano que mudou de situação pedem ler de novo; o 500 traz o rastreio', () => {
+    const codigo = erroDeAgendar(problema(403, 'codigo-invalido', 'Código inválido.'), []);
+    expect(codigo).toEqual({ texto: 'Código incorreto ou já usado. Espere o próximo código do app e tente de novo.', noCodigo: true, reler: false, recusados: [] });
+    const desligada = erroDeAgendar(problema(409, 'funcao-desligada', 'A criação com IA não está ligada para esta marca.'), []);
+    expect(desligada.reler).toBe(true);
+    expect(desligada.texto).toBe('A criação com IA não está ligada para esta marca.');
+    expect(erroDeAgendar(problema(409, 'plano-nao-aprovavel', 'O plano não espera aprovação.'), []).reler).toBe(true);
+    expect(erroDeAgendar(problema(500, 'erro-interno', 'Erro interno.', { trace_id: 'abc123' }), []).texto).toBe('Erro interno. Código de rastreio: abc123');
+  });
+});
+
+describe('a conferência antes de publicar e as notas da peça (PC13)', () => {
+  it('a peça parada: cada item da conferência, passou ou falhou, com o porquê', () => {
+    const p = parada(1, HOJE13, '18:00', 'reels', ['produto_fora_de_venda', 'regras_mudaram']);
+    expect(paradaNaConferencia(p)).toBe(true);
+    expect(paradaNaConferencia(pronta(1, HOJE13, '18:00', 'reels', 'aprovada', { pre_publish_check: { checked_at: AGORA13.toISOString(), failed: [] } }))).toBe(false);
+    expect(paradaNaConferencia(PECAS13[0]!)).toBe(false);
+    expect(conferenciaAntesDePublicar(p, PRODUTO)).toEqual([
+      { codigo: 'produto_fora_de_venda', rotulo: 'O produto está à venda (R7)', ok: false, nota: `O produto ${PRODUTO} está pausado ou saiu do cardápio no Regem (R7).` },
+      { codigo: 'midia_fora_de_fotos', rotulo: 'A mídia continua em Fotos', ok: true, nota: null },
+      { codigo: 'conta_desconectada', rotulo: 'A conta continua conectada', ok: true, nota: null },
+      { codigo: 'regras_mudaram', rotulo: 'A versão das regras é a mesma da aprovação', ok: false, nota: 'As regras de texto do Liame mudaram depois que a peça foi feita, e o texto precisa passar pela conferência de novo.' },
+    ]);
+  });
+
+  it('o aviso diz o que falhou, que o post não sai, que nada muda sozinho e o que fazer', () => {
+    expect(avisoDoParado(parada(1, HOJE13, '18:00', 'reels', ['produto_fora_de_venda']), PRODUTO)).toBe(
+      `Parou na conferência de antes de publicar: o produto ${PRODUTO} está pausado ou saiu do cardápio no Regem (R7). O post não sai, e nada muda sozinho: confira o produto no Regem e faça um post novo na Agenda, se ainda quiser este conteúdo.`,
+    );
+    expect(avisoDoParado(parada(1, HOJE13, '18:00', 'reels', ['midia_fora_de_fotos', 'conta_desconectada']))).toBe(
+      'Parou na conferência de antes de publicar: a foto ou o vídeo do post saiu de Fotos e a conta de um canal do post não está conectada à marca. O post não sai, e nada muda sozinho: confira a mídia em Fotos, confira em Contas conectadas e faça um post novo na Agenda, se ainda quiser este conteúdo.',
+    );
+    expect(avisoDoParado(parada(1, HOJE13, '18:00', 'reels', ['codigo_novo']))).toBe(
+      'Parou na conferência de antes de publicar: outro item da conferência falhou. O post não sai, e nada muda sozinho: faça um post novo na Agenda, se ainda quiser este conteúdo.',
+    );
+  });
+
+  it('o título da faixa e as paradas de hoje', () => {
+    expect(tituloDoParado(parada(1, HOJE13, '18:00', 'reels', ['regras_mudaram']), undefined, HOJE13)).toBe('O Reels de hoje, 18:00, parou antes de publicar');
+    expect(tituloDoParado(parada(2, '2026-12-02', '12:00', 'foto', ['regras_mudaram']), undefined, HOJE13)).toBe('A Foto de qua 02/12, 12:00, parou antes de publicar');
+    const hoje = parada(1, HOJE13, '18:00', 'reels', ['regras_mudaram']);
+    const ontem = parada(6, '2026-11-30', '18:00', 'foto', ['regras_mudaram']);
+    expect(paradasDeHoje([semana13({}, [hoje, ontem, PECAS13[1]!])], HOJE13)).toEqual([hoje]);
+  });
+
+  it('a nota do vídeo montado: com os trechos dos vídeos do produto ou, sem eles, com as fotos', () => {
+    expect(notasDaPeca({ status: 'pronta', notes: ['video_trechos', 'video_montado'] })).toEqual(['Vídeo montado com os melhores trechos dos vídeos do produto.']);
+    expect(notasDaPeca({ status: 'pronta', notes: ['video_montado'] })).toEqual(['Vídeo montado com as fotos do produto.']);
+    expect(notasDaPeca({ status: 'barrada', notes: ['video_montado'] })).toEqual([]);
+  });
+
+  it('a situação da peça agendada e da parada', () => {
+    const ctx = { podeAprovar: true, abre: null, agora: AGORA13, oQue: null };
+    expect(situacaoDaPeca(PECAS13[6]!, ctx)).toEqual({ rotulo: 'Agendada', classe: 'st--concluido', texto: 'Sai ter 01/12, às 09:00, depois da conferência de antes de publicar.', fim: false });
+    expect(situacaoDaPeca(pronta(9, HOJE13, '20:00', 'foto', 'aprovada'), ctx).rotulo).toBe('Aprovada');
+    expect(situacaoDaPeca(parada(1, HOJE13, '18:00', 'reels', ['conta_desconectada']), ctx)).toEqual({ rotulo: 'Parado na conferência', classe: 'st--perigo', texto: null, fim: false });
+  });
+});
+
+describe('as telas da aprovação única (PC13)', () => {
+  const bloco = (extra: Partial<Parameters<typeof AprovarEAgendar>[0]> = {}) =>
+    sem(
+      renderToStaticMarkup(
+        createElement(AprovarEAgendar, {
+          prontos: 2,
+          fora: ['1 esperando material', '2 com a peça sendo feita'],
+          recusados: [],
+          temApp: true,
+          temChave: false,
+          campoCodigo: createRef<HTMLInputElement>(),
+          aoAprovar: async () => ({ ok: true as const }),
+          ...extra,
+        }),
+      ),
+    );
+
+  it('"Aprovar e agendar N itens": o texto do P51, o que fica de fora e a mesma confirmação do lote', () => {
+    const html = bloco();
+    expect(html).toContain('<h3 id="p51-apr-t" tabindex="-1">Aprovar e agendar 2 itens</h3>');
+    expect(html).toContain('Antes de cada publicação, o código confere de novo: o produto à venda no Regem, a mídia em Fotos, a conta conectada e a versão das regras. Se algo falhar, o item para e avisa; nada muda sozinho.');
+    expect(html).toContain('Ficam de fora e são aprovados depois, sozinhos ou juntos: 1 esperando material · 2 com a peça sendo feita.');
+    expect(html).toContain('<label for="p51-apr-cod">Código do app</label>');
+    expect(html).toContain('Os 6 números que o app autenticador mostra agora. Um código vale para todos os itens.');
+    expect(html).toContain('Aprovar com o código');
+    expect(html).not.toContain('Aprovar com a chave de acesso');
+    expect(alvosQueFaltam(html)).toEqual([]);
+    const comChave = bloco({ temChave: true, prontos: 1, fora: [] });
+    expect(comChave).toContain('Aprovar e agendar 1 item</h3>');
+    expect(comChave).toContain('Aprovar com a chave de acesso');
+    expect(comChave).toContain('<label for="p51-apr-cod">Ou o código do app</label>');
+    expect(comChave).not.toContain('Ficam de fora');
+    const semNada = bloco({ temApp: false, temChave: false });
+    expect(semNada).toContain('Para aprovar, ative o app autenticador ou crie uma chave de acesso em <a href="/seguranca">Segurança da conta</a>.');
+  });
+
+  it('os itens recusados na lista, com o motivo; sem nada pronto, o que espera e nenhuma confirmação', () => {
+    const recusado = bloco({ recusados: [{ itemId: id(102), texto: 'Carrossel de qua 02/12, 12:00: a peça mudou depois que você abriu: confira de novo.' }] });
+    expect(recusado).toContain('<ul class="p51-lista campo-erro" aria-label="Os itens que não foram agendados"><li>Carrossel de qua 02/12, 12:00: a peça mudou depois que você abriu: confira de novo.</li></ul>');
+    const nada0 = bloco({ prontos: 0 });
+    expect(nada0).toContain('<h3 id="p51-apr-t" tabindex="-1">Nada pronto para agendar agora</h3>');
+    expect(nada0).toContain('Esperam: 1 esperando material · 2 com a peça sendo feita. Quando uma peça ficar pronta, o item aparece aqui.');
+    expect(nada0).not.toContain('p51-apr-cod');
+    expect(bloco({ prontos: 0, fora: [] })).toContain('Tudo o que ficou pronto já está agendado.');
+  });
+
+  const dDoPlano = (status: string, itens = ITENS13): ContentPlanDetailResponse => ({
+    plan: plano({ status, approved_at: status === 'aprovado' ? local(2026, 11, 30, 11) : null }),
+    items: status === 'aprovado' ? itens.map((i) => ({ ...i, status: 'aprovado' })) : itens,
+    content_hash: 'a'.repeat(64),
+  });
+  const calendario = (d: ContentPlanDetailResponse, extra: Partial<Parameters<typeof CalendarioConteudo>[0]> = {}) =>
+    sem(
+      renderToStaticMarkup(
+        createElement(ModoProvider, {
+          inicial: 'pro',
+          children: createElement(CalendarioConteudo, {
+            d,
+            hoje: HOJE13,
+            agora: AGORA13,
+            podeOperar: true,
+            podeAprovar: true,
+            nomesDosProdutos: new Map(),
+            semana: 1,
+            ocupado: null,
+            mudou: false,
+            erroDoPlano: null,
+            confirmando: null,
+            aberto: null,
+            trocando: null,
+            aoSemana: nada,
+            aoAbrir: nada,
+            aoTrocar: nada,
+            aoTirar: nada,
+            aoVoltar: nada,
+            aoAprovar: nada,
+            aoPerguntar: nada,
+            aoConfirmar: nada,
+            aoDesistir: nada,
+            ...extra,
+          }),
+        }),
+      ),
+    );
+  const comUnica = (status: string, weeks: ContentPlanWeek[]) => ({
+    pecas: { tipo: 'ok' as const, r: respostaDasPecas(status, weeks) },
+    aprovacaoUnica: true,
+    temApp: true,
+    temChave: false,
+    campoCodigo: createRef<HTMLInputElement>(),
+    aoAgendar: async () => ({ ok: true as const }),
+  });
+
+  it('no calendário proposto com a função: "Aprovar e agendar" antes do "Aprovar o calendário", e as peças semana a semana', () => {
+    const html = calendario(dDoPlano('proposto'), comUnica('proposto', [semana13()]));
+    expect(html).toContain('Aprovar e agendar 2 itens</h3>');
+    expect(html).toContain('Ficam de fora e são aprovados depois, sozinhos ou juntos: 1 esperando material · 2 com a peça sendo feita.');
+    expect(html.indexOf('id="p51-aprovar"')).toBeLessThan(html.indexOf('<h3 id="p47-apr-t">Aprovar o calendário</h3>'));
+    expect(html).toContain('Para aprovar também as peças prontas e agendá-las de uma vez, use &quot;Aprovar e agendar&quot;, logo acima.');
+    expect(html).toContain('O Social media faz as peças de todas as semanas junto com o calendário.');
+    expect(alvosQueFaltam(html)).toEqual([]);
+    expect(html).not.toMatch(/undefined|NaN|\[object Object\]/);
+    // Quem não aprova não vê o bloco.
+    expect(calendario(dDoPlano('proposto'), { ...comUnica('proposto', [semana13()]), podeAprovar: false })).not.toContain('p51-aprovar');
+  });
+
+  it('depois de aprovar, a faixa do que foi agendado; a peça de hoje parada vira faixa com "Ver o item" e etiqueta no item', () => {
+    const agendou = { titulo: '2 itens agendados', texto: 'Cada um sai na hora marcada, depois da conferência de antes de publicar.' };
+    const parou = parada(1, HOJE13, '18:00', 'reels', ['produto_fora_de_venda']);
+    const pecas = [parou, ...PECAS13.slice(1)];
+    const itens = ITENS13.map((i, n) => (n === 0 ? { ...i, product_code: '108' } : i));
+    const html = calendario(dDoPlano('aprovado', itens), { ...comUnica('aprovado', [semana13({}, pecas)]), agendou, nomesDosProdutos: new Map([['108', 'TRIO 08']]) });
+    expect(html).toContain('2 itens agendados');
+    expect(html).toContain('O Reels de hoje, 18:00, parou antes de publicar');
+    expect(html).toContain(`Parou na conferência de antes de publicar: o produto ${PRODUTO} está pausado ou saiu do cardápio no Regem (R7).`);
+    expect(html).toContain(`data-p51-ver-parado="${id(101)}"`);
+    expect(html).toContain('Ver o item<span class="sr-only"> de ter 01/12, 18:00</span>');
+    expect(html).toContain('<span class="st st--perigo">Parado na conferência</span>');
+    expect(html).toContain(`class="p47-item p51-parado" id="p47-it-${id(101)}"`);
+    expect(html).toContain('Aprovar e agendar 1 item</h3>');
+  });
+
+  it('sem a função criacao_ia, o calendário fica exatamente como hoje (proposto e aprovado, mesmo com as peças agendadas e paradas)', () => {
+    const inertes = { aprovacaoUnica: false, agendou: null, recusados: [], temApp: true, temChave: true, campoCodigo: createRef<HTMLInputElement>(), aoAgendar: async () => ({ ok: true as const }) };
+    const proposto = calendario(dDoPlano('proposto'));
+    expect(calendario(dDoPlano('proposto'), inertes)).toBe(proposto);
+    expect(proposto).not.toContain('p51-');
+    expect(proposto).not.toContain('Aprovar e agendar');
+    expect(proposto).not.toContain('As peças, semana a semana');
+    const pecas = { tipo: 'ok' as const, r: respostaDasPecas('aprovado', [semana13({}, [parada(1, HOJE13, '18:00', 'reels', ['regras_mudaram']), ...PECAS13.slice(1)])]) };
+    const aprovado = calendario(dDoPlano('aprovado'), { pecas });
+    expect(calendario(dDoPlano('aprovado'), { pecas, ...inertes })).toBe(aprovado);
+    expect(aprovado).not.toContain('p51-');
+    expect(aprovado).not.toContain('parou antes de publicar');
+    expect(aprovado).toContain('O Social media prepara as peças de cada semana, e o lote chega 5 dias antes dela');
+    // O cartão dos lotes, sozinho, também.
+    const lotes = (unica?: boolean) => sem(renderToStaticMarkup(createElement(LotesDoPlano, { plano: plano(), carga: pecas, podeAprovar: true, agora: AGORA13, aoTentar: nada, ...(unica === undefined ? {} : { aprovacaoUnica: unica }) })));
+    expect(lotes(false)).toBe(lotes());
+  });
+
+  const paginaDasPecas = (situacaoDoPlano: string, pieces: ContentPlanPiece[]) =>
+    sem(
+      renderToStaticMarkup(
+        createElement(PecasDaSemana, {
+          plano: plano(),
+          situacaoDoPlano,
+          itens: new Map(ITENS13.map((i) => [i.id, i])),
+          semana: semana13({}, pieces),
+          numero: 1,
+          posts: { tipo: 'ok', mapa: new Map() },
+          fotos: new Map(),
+          agora: AGORA13,
+          podeAprovar: true,
+          podeOperar: true,
+          temApp: true,
+          temChave: false,
+          desmarcadas: new Set<string>(),
+          ocupado: null,
+          confirmandoTirar: null,
+          errosDasPecas: {},
+          campoCodigo: createRef<HTMLInputElement>(),
+          aoMarcar: nada,
+          aoMarcarTodas: nada,
+          aoAprovar: async () => ({ ok: true as const }),
+          aoPerguntarTirar: nada,
+          aoTirar: nada,
+          aoDesistirTirar: nada,
+          aoMarcarFoto: nada,
+          aoTentarPosts: nada,
+          aoFalharImagem: nada,
+        }),
+      ),
+    );
+
+  it('as peças da semana no proposto com a função: o caminho para "Aprovar e agendar", sem Aprovações e sem o lote', () => {
+    const html = paginaDasPecas('proposto', PECAS13);
+    expect(html).toContain('O calendário espera a aprovação');
+    expect(html).toContain('As peças são aprovadas de uma vez em &quot;Aprovar e agendar&quot;, no calendário de conteúdo');
+    expect(html).toContain(`href="/agenda/plano?plano=${PLANO}#p51-aprovar"`);
+    expect(html).toContain('as prontas entram em &quot;Aprovar e agendar&quot;, no calendário de conteúdo.');
+    expect(html).toContain('O Social media está fazendo as peças junto com o calendário proposto. Esta página lê de novo sozinha.');
+    expect(html).not.toContain('a partir do calendário aprovado');
+    expect(fraseDaSemanaProposta(semana13({ status: 'pronta', arrived_at: local(2026, 11, 30, 9) }, PECAS13.slice(0, 2)))).toBe('Feitas pelo Social media junto com o calendário proposto. Nada sai antes da aprovação.');
+    expect(html).not.toContain('/aprovacoes?pedido=');
+    expect(html).not.toContain('p47-lote-aprovar');
+    expect(html).not.toContain('O calendário não está aprovado');
+    // Sem peças no proposto (sem a função), a faixa de antes.
+    expect(paginaDasPecas('proposto', [])).toContain('O calendário não está aprovado');
+  });
+
+  it('a peça parada na página das peças e na gaveta do item: o aviso e os quatro itens da conferência', () => {
+    const parou = parada(1, HOJE13, '18:00', 'reels', ['midia_fora_de_fotos']);
+    const html = paginaDasPecas('aprovado', [parou, ...PECAS13.slice(1)]);
+    expect(html).toContain(`class="p47-peca p51-parado" id="p47-peca-${id(101)}"`);
+    expect(html).toContain('Parado na conferência');
+    expect(html).toContain('Parou na conferência de antes de publicar: a foto ou o vídeo do post saiu de Fotos.');
+    expect(html).toContain('<h3 id="p51-conf-' + id(101) + '">A conferência de antes de publicar · ');
+    expect(html).toContain('<li class="ok">');
+    expect(html).toContain('A mídia continua em Fotos<span class="sr-only">: não passou</span>');
+    expect(html).toContain('O produto está à venda (R7)<span class="sr-only">: passou</span>');
+    expect(html).not.toContain('role="alert"><svg');
+    expect(alvosQueFaltam(html)).toEqual([]);
+
+    const gaveta = (p: ContentPlanPiece | null) =>
+      sem(
+        renderToStaticMarkup(
+          createElement(GavetaDoItem, {
+            item: { ...ITENS13[0]!, status: 'aprovado', product_code: '108' },
+            plano: plano({ status: 'aprovado' }),
+            hoje: HOJE13,
+            nomesDosProdutos: new Map([['108', 'TRIO 08']]),
+            podeMexer: false,
+            podeAprovar: true,
+            aoFechar: nada,
+            aoTrocar: nada,
+            aoTirar: nada,
+            aoVoltar: nada,
+            peca: p,
+            agora: AGORA13,
+          }),
+        ),
+      );
+    const comParada = gaveta(parada(1, HOJE13, '18:00', 'reels', ['produto_fora_de_venda', 'conta_desconectada']));
+    expect(comParada).toContain(`role="alert"`);
+    expect(comParada).toContain(`o produto ${PRODUTO} está pausado ou saiu do cardápio no Regem (R7) e a conta de um canal do post não está conectada à marca.`);
+    expect(comParada).toContain('A versão das regras é a mesma da aprovação<span class="sr-only">: passou</span>');
+    expect(comParada).toContain('A conta continua conectada<span class="sr-only">: não passou</span><small>A conta de um canal do post não está conectada à marca.</small>');
+    expect(alvosQueFaltam(comParada)).toEqual([]);
+    expect(gaveta(PECAS13[0]!)).not.toContain('A conferência de antes de publicar');
+    expect(gaveta(null)).not.toContain('A conferência de antes de publicar');
   });
 });

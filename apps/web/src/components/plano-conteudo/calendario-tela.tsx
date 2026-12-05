@@ -12,11 +12,13 @@ import type {
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import type { Decisao } from '@/components/aprovacoes/barra-da-decisao';
 import { useAvisar } from '@/components/ui/avisos';
 import { Estado } from '@/components/ui/estado';
 import { Icone } from '@/components/ui/icone';
 import { useAgora } from '@/lib/agora';
 import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
+import { formasDeConfirmar, type Prova } from '@/lib/chave-de-acesso';
 import { disparar } from '@/lib/disparar';
 import { paraSeletor } from '@/lib/formato';
 import { useSessao } from '@/lib/sessao';
@@ -27,7 +29,7 @@ import { GavetaFotoQueChegou, useFotoQueChegou } from './foto-que-chegou';
 import { GavetaDoItem } from './gaveta-do-item';
 import { GavetaTrocar } from './gaveta-trocar';
 import type { CargaDasPecas } from './lotes-do-plano';
-import { juntarSemanas } from './pecas-textos';
+import { comAprovacaoUnica, corpoDeAgendar, erroDeAgendar, type ItemRecusado, juntarSemanas, LIMITE_DE_AGENDAR, pecasParaAgendar, pecasPorItem, resultadoDeAgendar, semanaPreparando } from './pecas-textos';
 import { resultadosPorItem } from './resultado-textos';
 import { GavetaDaEscolha } from './campanha-do-destaque';
 import { CartaoSugestoes } from './sugestoes-de-campanha';
@@ -43,6 +45,13 @@ import { erroDaAcao, semanaInicial, semanasDoPlano, TROCAS_POR_PLANO } from './t
 // parte 2): o resultado de cada item que saiu (`GET /v1/content/plans/:id/report`) e os ajustes da semana
 // (`GET /v1/content/plans/:id/adjustments`), cada leitura sem derrubar o calendário (V42: sem ela, só some o selo ou a
 // faixa); e a gaveta "Planejar conteúdo" pela faixa do fim do plano (quem cria post; o próximo começa depois deste).
+// A aprovação única (PC13; P51; só com a função `criacao_ia`): as peças também se leem no calendário proposto (sem a
+// função, o servidor não devolve nenhuma, e a página segue como antes); "Aprovar e agendar N itens" manda cada item com o
+// `plan_hash` da peça na tela (`POST /v1/content/plans/:id/approve-and-schedule`), com a chave de acesso ou o código do app;
+// a recusa item a item (409 `itens-recusados`) vai à lista do bloco, e a página lê o plano e as peças de novo.
+
+/** Enquanto alguma peça do plano com a aprovação única está sendo feita, as peças são lidas de novo a cada 30 segundos. */
+const RELER_PECAS_MS = 30_000;
 
 /** Enquanto o Estrategista monta o calendário, o plano é lido de novo a cada 30 segundos (a fila dele roda a cada minuto). */
 const RELER_MONTANDO_MS = 30_000;
@@ -57,7 +66,8 @@ const RELER_TROCA_DEPOIS_MS = 15_000;
 type Carga = { tipo: 'carregando' } | { tipo: 'ok'; id: string; d: ContentPlanDetailResponse } | { tipo: 'erro'; id: string; problema: Problema };
 
 export function CalendarioTela() {
-  const { pode } = useSessao();
+  const { pode, me } = useSessao();
+  const { temApp, temChave } = formasDeConfirmar(me);
   const params = useSearchParams();
   const planoId = params.get('plano');
   const podeVer = pode('campanhas.ver');
@@ -89,6 +99,11 @@ export function CalendarioTela() {
   /** A escolha aberta na gaveta "Como o melhor post foi escolhido". */
   const [escolhaAberta, setEscolhaAberta] = useState<HighlightChoice | null>(null);
   const [planejando, setPlanejando] = useState(false);
+  /** A aprovação única (PC13): o resultado do último "Aprovar e agendar", os itens recusados e o plano em que a função foi vista. */
+  const [agendou, setAgendou] = useState<{ titulo: string; texto: string } | null>(null);
+  const [recusados, setRecusados] = useState<ItemRecusado[]>([]);
+  const [unicaVista, setUnicaVista] = useState<string | null>(null);
+  const campoCodigo = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
   const seqPecas = useRef(0);
   const seqMedidas = useRef(0);
@@ -114,6 +129,9 @@ export function CalendarioTela() {
     setCampanhas(null);
     setEscolhaAberta(null);
     setPlanejando(false);
+    setAgendou(null);
+    setRecusados([]);
+    setUnicaVista(null);
   }
 
   const ler = useCallback(async (id: string, silencioso: boolean) => {
@@ -147,6 +165,8 @@ export function CalendarioTela() {
   const marca = d?.plan.brand_id ?? null;
   // As peças só existem no calendário aprovado (e ficam para consulta depois que o plano termina).
   const comPecas = d?.plan.status === 'aprovado' || d?.plan.status === 'encerrado';
+  // No proposto, só com a aprovação única (PC13): a leitura diz se há peças; sem a função, vem vazia e nada aparece.
+  const proposto = d?.plan.status === 'proposto';
 
   const lerPecas = useCallback(async (id: string, silencioso: boolean) => {
     const vez = ++seqPecas.current;
@@ -157,8 +177,22 @@ export function CalendarioTela() {
   }, []);
 
   useEffect(() => {
-    if (comPecas && planoId) disparar(lerPecas(planoId, false));
-  }, [comPecas, planoId, tentativaPecas, lerPecas]);
+    if ((comPecas || proposto) && planoId) disparar(lerPecas(planoId, false));
+  }, [comPecas, proposto, planoId, tentativaPecas, lerPecas]);
+
+  // A aprovação única (PC13): vista uma vez neste plano, continua (o calendário aprovado com um clique, sem nada agendado
+  // ainda, não mostra a função pelas peças).
+  const cargaDasPecas = pecas && d && pecas.id === d.plan.id ? pecas.carga : null;
+  const unicaAgora = cargaDasPecas?.tipo === 'ok' && comAprovacaoUnica(cargaDasPecas.r);
+  if (d && unicaAgora && unicaVista !== d.plan.id) setUnicaVista(d.plan.id);
+  const unica = !!d && (unicaAgora || unicaVista === d.plan.id) && (proposto || d.plan.status === 'aprovado');
+  const pecasPreparando = unica && cargaDasPecas?.tipo === 'ok' && cargaDasPecas.r.weeks.some(semanaPreparando);
+
+  useEffect(() => {
+    if (!pecasPreparando || !planoId) return;
+    const t = setInterval(() => disparar(lerPecas(planoId, true)), RELER_PECAS_MS);
+    return () => clearInterval(t);
+  }, [pecasPreparando, planoId, lerPecas]);
 
   // O resultado de cada item e os ajustes (PC8, parte 2): cada leitura vale sozinha; a que falha deixa só a parte dela de fora.
   const lerMedidas = useCallback(async (id: string) => {
@@ -270,6 +304,8 @@ export function CalendarioTela() {
     if (r.ok) {
       aplicar(r.data);
       setMudou(false);
+      // Com a aprovação única, a peça do item muda junto: as peças são lidas de novo (o `plan_hash` que vai é o de agora).
+      if (unica) disparar(lerPecas(d.plan.id, true));
       // O botão clicado vira o outro ("Tirar" ↔ "Voltar ao calendário"): o foco vai para ele, na lista ou na gaveta.
       const naGaveta = aberto === id;
       focarEm.current = acao === 'tirar' ? (naGaveta ? '[data-p47-g-voltar]' : `[data-p47-voltar="${id}"]`) : naGaveta ? '[data-p47-g-tirar]' : `[data-p47-tirar="${id}"]`;
@@ -305,6 +341,7 @@ export function CalendarioTela() {
     if (r.ok) {
       aplicar(r.data);
       setMudou(false);
+      if (unica) disparar(lerPecas(d.plan.id, true));
       avisar(`Item trocado. Trocas usadas neste plano: ${r.data.plan.swaps_used} de ${TROCAS_POR_PLANO}.`);
       return true;
     }
@@ -337,6 +374,36 @@ export function CalendarioTela() {
     const e = erroDaAcao(r.problema);
     setErroDoPlano(e.texto);
     if (e.reler) disparar(ler(d.plan.id, true));
+  }
+
+  // "Aprovar e agendar N itens" (PC13; P51): os itens com a peça pronta que estão na tela, cada um com o `plan_hash` dela.
+  async function aprovarEAgendar(prova: Prova): Promise<Decisao> {
+    if (!d || ocupado) return { ok: false, texto: 'Espere a ação que está indo terminar.', noCodigo: false };
+    if (cargaDasPecas?.tipo !== 'ok') return { ok: false, texto: 'As peças ainda não foram lidas. Espere um instante e tente de novo.', noCodigo: false };
+    const enviadas = pecasParaAgendar(cargaDasPecas.r.weeks).slice(0, LIMITE_DE_AGENDAR);
+    if (!enviadas.length) return { ok: false, texto: 'Nenhum item está pronto para agendar agora.', noCodigo: false };
+    const id = d.plan.id;
+    setOcupado('agendar');
+    setErroDoPlano(null);
+    setRecusados([]);
+    setAgendou(null);
+    const r = await chamar(() => api.POST('/v1/content/plans/{id}/approve-and-schedule', { params: { path: { id } }, body: corpoDeAgendar(enviadas, prova) }));
+    setOcupado(null);
+    if (r.ok) {
+      setAgendou(resultadoDeAgendar(r.data));
+      setMudou(false);
+      focarEm.current = '#p51-apr-t';
+      disparar(ler(id, true));
+      disparar(lerPecas(id, true));
+      return { ok: true };
+    }
+    const e = erroDeAgendar(r.problema, enviadas);
+    setRecusados(e.recusados);
+    if (e.reler) {
+      disparar(ler(id, true));
+      disparar(lerPecas(id, true));
+    }
+    return { ok: false, texto: e.texto, noCodigo: e.noCodigo };
   }
 
   async function confirmar(a: 'recusar' | 'cancelar') {
@@ -474,7 +541,7 @@ export function CalendarioTela() {
           focarEm.current = confirmando === 'recusar' ? '[data-p47-recusar]' : '[data-p47-cancelar]';
           setConfirmando(null);
         }}
-        pecas={comPecas ? (pecas && pecas.id === d.plan.id ? pecas.carga : { tipo: 'carregando' }) : null}
+        pecas={comPecas ? (cargaDasPecas ?? { tipo: 'carregando' }) : unica ? cargaDasPecas : null}
         aoTentarPecas={() => setTentativaPecas((t) => t + 1)}
         marcandoFoto={foto.aberto}
         aoMarcarFoto={foto.abrir}
@@ -501,11 +568,19 @@ export function CalendarioTela() {
         campanhas={campanhasDoPlano}
         aoComoFoiEscolhido={setEscolhaAberta}
         comoAberto={escolhaAberta !== null}
+        aprovacaoUnica={unica}
+        agendou={agendou}
+        recusados={recusados}
+        temApp={temApp}
+        temChave={temChave}
+        campoCodigo={campoCodigo}
+        aoAgendar={aprovarEAgendar}
       />
     );
   }
 
   const itemAberto = d && aberto ? (d.items.find((i) => i.id === aberto) ?? null) : null;
+  const pecaAberta = unica && itemAberto && cargaDasPecas?.tipo === 'ok' ? (pecasPorItem(cargaDasPecas.r.weeks).get(itemAberto.id) ?? null) : null;
   const itemTrocando = d && trocando ? (d.items.find((i) => i.id === trocando) ?? null) : null;
   const itemDaFoto = d && foto.aberto ? (d.items.find((i) => i.id === foto.aberto) ?? null) : null;
   const podeMexer = podeOperar && d?.plan.status === 'proposto';
@@ -536,6 +611,8 @@ export function CalendarioTela() {
               ? { entrada: resultados.get(itemAberto.id)!, limite: medidasDoPlano.relatorio.threshold_pct, agora }
               : null
           }
+          peca={pecaAberta}
+          agora={agora}
         />
       )}
       {d && planejando && podeOperar && (

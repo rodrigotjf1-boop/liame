@@ -12,7 +12,7 @@ import { dataEmPalavras, formatoDoItem, midiaEmPalavras, nomeDaMetrica, nomeDaRe
 // a data, onde sai e as regras conferidas. Trocar e tirar ficam para quem cria post, enquanto o calendário espera a
 // aprovação; o tirado fica na lista, tracejado, com "Voltar ao calendário" (D-PC-23). O item que já saiu (P47, estado 23;
 // PC8, parte 2) leva o selo do resultado ("Acima da conta", "Medindo", "Sem número"…) e a frase do número, ou o motivo de
-// não haver selo, do relatório da semana.
+// não haver selo, do relatório da semana. A peça agendada que parou na conferência antes de publicar (PC13) leva a etiqueta.
 
 type Props = {
   item: ContentPlanItem;
@@ -33,6 +33,8 @@ type Props = {
   resultado?: ContentPlanReportEntry | null;
   /** O item é um post do destaque do plano (PC9, parte 3; P50): a etiqueta "Destaque". */
   destaque?: boolean;
+  /** A peça do item parou na conferência antes de publicar (PC13): a etiqueta, e o detalhe em "Abrir". */
+  parado?: boolean;
 };
 
 export function ItemDoCalendario({
@@ -50,6 +52,7 @@ export function ItemDoCalendario({
   aoVoltar,
   resultado = null,
   destaque = false,
+  parado = false,
 }: Props) {
   const { pro, aberto: detalhesAbertos, mostraPro, alternar } = useDetalhes();
   const f = formatoDoItem(item);
@@ -72,7 +75,7 @@ export function ItemDoCalendario({
   const doItem = <span className="sr-only"> o item de {item.time}</span>;
 
   return (
-    <li className={`p47-item${tirado ? ' p47-item--tirado' : ''}`} id={`p47-it-${item.id}`}>
+    <li className={`p47-item${tirado ? ' p47-item--tirado' : ''}${parado ? ' p51-parado' : ''}`} id={`p47-it-${item.id}`}>
       <div className="p47-item-midia">
         <span className={`p47-mini${prod ? ' p47-mini--produzir' : ''}`} aria-hidden="true">
           <Icone nome={prod ? 'camera' : f.icone} />
@@ -91,6 +94,7 @@ export function ItemDoCalendario({
           {destaque && <span className="lite-chip">Destaque</span>}
           {item.status === 'trocado' && <span className="st st--info">Trocado</span>}
           {tirado && <span className="st st--espera">Tirado do plano</span>}
+          {parado && <span className="st st--perigo">Parado na conferência</span>}
           {selo && <SeloDoResultadoNaTela selo={selo} />}
         </div>
         <h4>{item.idea}</h4>
