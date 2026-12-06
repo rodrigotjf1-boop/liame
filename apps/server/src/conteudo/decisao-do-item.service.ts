@@ -16,7 +16,7 @@ import { diaParaOModelo } from '../worker/posts-sugeridos.service.js';
 import { type ItemDoAjuste, type Mix, mixComOFormato } from './ajuste.js';
 import { lerItensDoAjuste, lerPlanoParaOAjuste } from './ajuste-leitura.js';
 import { pecaAprovadaNoBanco } from './criacao-ia.js';
-import { limitesDoTexto, recusasDasRegras, textoDaEdicao } from './edicao.js';
+import { limitesDoTexto, recusasDasRegras, recusasDoTexto, textoDaEdicao } from './edicao.js';
 import { instanteLocal, itemParaOSocial, midiaServe, modeloDoItemNoBanco, nomeDaData, nomeDoProdutoNoBanco } from './pecas.js';
 import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
 import { conferirItens, type ItemProposto } from './regras.js';
@@ -368,13 +368,9 @@ export class DecisaoDoItemService {
       else {
         if (mudou.texto) erros.push(...limitesDoTexto(novo.textoDaPessoa));
         const { base, canais } = await this.baseDoTexto(auth, brandId, plano, i, novo.day, agora);
-        const barrou = new Set<string>();
-        for (const canal of canais) {
-          for (const parte of conferirTextoDoPost(novo.textoDaPessoa, canal, base).itens) {
-            if (parte.situacao === 'barrou') barrou.add(`${PARTE_DA_CONFERENCIA[parte.item] ?? parte.item} (${[...new Set(parte.achados.map((a) => a.tipo))].join(', ')})`);
-          }
-        }
-        for (const b of barrou) erros.push({ path: 'text', message: `A conferência do texto barrou: ${b}.` });
+        // Cada número barrado uma vez, dizendo qual e de onde o preço vem (PC14, parte 2); as outras partes, pelo nome.
+        const texto = novo.textoDaPessoa;
+        erros.push(...recusasDoTexto(texto, canais.map((canal) => conferirTextoDoPost(texto, canal, base).itens), PARTE_DA_CONFERENCIA));
       }
     }
 

@@ -39,7 +39,7 @@ import { currentTx } from '../context/request-context.js';
 import { FLAG_DO_VIDEO_MONTADO } from '../video/video-montado.service.js';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
-import { grupoDaFoto } from '../fotos/biblioteca.js';
+import { grupoDaFoto, postQueConta } from '../fotos/biblioteca.js';
 import { dossieParaOModelo, proibidasDaMarca } from '../marca/marca.service.js';
 import { nomesDaMarca } from '../planos/prazo.js';
 import { nomesPoliticos, REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
@@ -440,7 +440,7 @@ export class PlanoDeConteudoEstrategista {
          where p.brand_id = ${item.brandId}
            and p.publish_at >= (${plano.from_day}::date)::timestamp at time zone ${fuso}
            and p.publish_at < (${plano.to_day}::date + 1)::timestamp at time zone ${fuso}
-           and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ('aguardando', 'publicando', 'publicado'))
+           and ${postQueConta(sql`p`)}
          order by p.publish_at
          limit 200`)
     ).rows.map((a) => ({ day: a.day, time: a.time, format: a.format === 'story' ? ('story' as const) : ('feed' as const) }));

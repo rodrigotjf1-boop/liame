@@ -584,8 +584,8 @@ describe.skipIf(!hasDb)('o plano completo (PC13): as peças junto do calendário
     await abrir(e, AGORA);
     await rodar(e, AGORA);
     const antes = [await pedidoDoItem(itens[0]!), await pedidoDoItem(itens[1]!), await pedidoDoItem(itens[2]!)];
-    // Só o segundo agendado: o primeiro e o terceiro ficam com a peça pronta e não aprovada.
-    await aceitar(e.cookie, id, [itens[1]!]);
+    // Só o segundo agendado: o primeiro e o terceiro ficam com a peça pronta e não aprovada (o primeiro, aceito).
+    await aceitar(e.cookie, id, [itens[0]!, itens[1]!]);
     expect((await aprovarEAgendar(e.cookie, id, { items: await comHash([itens[1]!]), code: await codigo(e) })).status).toBe(200);
 
     // O ajuste proposto, como a rotina gravaria: a hora de cada um dos três passa das 18h para as 12h. A R4 não conta a peça
@@ -627,6 +627,9 @@ describe.skipIf(!hasDb)('o plano completo (PC13): as peças junto do calendário
       ['12:00', 'esperando', true],
     ]);
     expect(await pedido(antes[0]!.id)).toMatchObject({ status: 'cancelada', status_reason: expect.stringContaining('item_ajustado') });
+    // A peça refeita zera a decisão, como a troca (PC14, parte 2): o aceite era da peça de antes. A agendada, pulada, fica aceita.
+    const decisoes = await ownerQuery<{ decision: string | null }>(`select decision from liame.content_plan_item where plan_id = $1 order by day, time_local, position`, [id]);
+    expect(decisoes.map((d) => d.decision)).toEqual([null, 'aceito', null]);
     expect((await pedido(antes[1]!.id)).status).toBe('aprovada');
     expect((await pedido(antes[2]!.id)).status).toBe('cancelada');
     expect((await semanas(id)).map((s) => s.status)).toEqual(['preparando', 'preparando']);

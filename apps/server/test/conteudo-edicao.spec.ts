@@ -1,12 +1,87 @@
 import { EditContentPlanItemRequest, RemoveContentPlanItemRequest, UndoContentPlanAcceptsRequest } from '@liame/contracts';
 import { describe, expect, it } from 'vitest';
-import { comAsHashtags, hashtagsNoTexto, limitesDoTexto, recusasDasRegras, semAsHashtags, textoDaEdicao } from '../src/conteudo/edicao.js';
+import { type BaseDoPost, conferirTextoDoPost } from '../src/ai/social/post.js';
+import {
+  comAsHashtags,
+  fraseDoNumeroBarrado,
+  hashtagsNoTexto,
+  limitesDoTexto,
+  numeroComoFoiEscrito,
+  recusasDasRegras,
+  recusasDoTexto,
+  semAsHashtags,
+  textoDaEdicao,
+} from '../src/conteudo/edicao.js';
 
 // PC14, parte 1, sem rede e sem banco: as contas puras da edição do item (`conteudo/edicao.ts`, `docs/plano-conteudo.md`
-// §18.6) e os contratos das rotas novas (o motivo da recusa, o desfazer de vários e a edição).
+// §18.6) e os contratos das rotas novas (o motivo da recusa, o desfazer de vários e a edição). Na parte 2, a frase do
+// número que a conferência do texto barra.
 
 const HASH = 'a'.repeat(64);
 const ID = '01a1b2c3-0000-7000-8000-000000000001';
+
+describe('o número barrado na conferência do texto (PC14, parte 2)', () => {
+  const base: BaseDoPost = {
+    item: 'Ideia: o smash da semana',
+    dia: 'terça-feira, 15/12/2026',
+    fatos: 'MARCA: Mister Burgers\nPRODUTOS: Smash Clássico R$ 29,90\nOFERTAS EM VIGOR: Combo sexta por R$ 34,90',
+    proibidas: [],
+    concorrentes: [],
+    canais: ['instagram', 'facebook'],
+    link: false,
+    fotos: [],
+  };
+  const NOMES = { regras_do_post: 'as regras do post', numeros: 'um número fora' };
+  const recusas = (texto: string) => recusasDoTexto(texto, (['instagram', 'facebook'] as const).map((c) => conferirTextoDoPost(texto, c, base).itens), NOMES);
+
+  it('o preço que não está no item nem em Minha marca: uma frase só, com o "R$" e de onde o preço vem', () => {
+    expect(recusas('Só hoje por R$ 9,90.')).toEqual([
+      {
+        path: 'text',
+        message:
+          'O texto traz "R$ 9,90", um preço que não está no item nem em Minha marca. O preço vem do cardápio, em Minha marca (Produtos e Ofertas): escreva o valor de lá ou tire o número.',
+      },
+    ]);
+  });
+
+  it('o preço de Minha marca passa; o número colado em outro não engana a busca ("9,90" dentro de "19,90")', () => {
+    expect(recusas('O Smash Clássico sai por R$ 29,90.')).toEqual([]);
+    expect(numeroComoFoiEscrito('De 19,90 por R$ 9,90', '9,90', true)).toEqual({ escrito: 'R$ 9,90', tipo: 'preco' });
+    expect(numeroComoFoiEscrito('Só 19,90 hoje', '9,90', true)).toEqual({ escrito: '9,90', tipo: 'preco' });
+  });
+
+  it('o percentual, os "reais" e o número qualquer, cada um com a sua frase', () => {
+    expect(numeroComoFoiEscrito('Leve com 15% a menos', '15', true)).toEqual({ escrito: '15%', tipo: 'percentual' });
+    expect(numeroComoFoiEscrito('Leve com 15 por cento a menos', '15', true)).toEqual({ escrito: '15 por cento', tipo: 'percentual' });
+    expect(numeroComoFoiEscrito('Só 12 reais', '12', true)).toEqual({ escrito: '12 reais', tipo: 'preco' });
+    expect(numeroComoFoiEscrito('Sai em 30 minutos', '30', false)).toEqual({ escrito: '30', tipo: 'numero' });
+    expect(fraseDoNumeroBarrado('Leve com 15% a menos', '15', true)).toBe(
+      'O texto traz "15%", um desconto que não está no item nem em Minha marca. O desconto vem das ofertas em vigor, em Minha marca (Ofertas): escreva o de lá ou tire o número.',
+    );
+    expect(recusas('Sai em 30 minutos.')).toEqual([{ path: 'text', message: 'O texto traz "30", um número que não está no item, no dia nem em Minha marca: tire o número ou escreva o que está lá.' }]);
+  });
+
+  it('as outras partes que barram seguem com o nome e o tipo; o número sai delas', () => {
+    const r = recusas('Peça em www.exemplo.com.br por R$ 9,90.').map((x) => x.message);
+    expect(r[0]).toBe(
+      'O texto traz "R$ 9,90", um preço que não está no item nem em Minha marca. O preço vem do cardápio, em Minha marca (Produtos e Ofertas): escreva o valor de lá ou tire o número.',
+    );
+    expect(r).toContain('A conferência do texto barrou: as regras do post (link_escrito).');
+    expect(r.join(' ')).not.toMatch(/valor_fora|numero_fora/);
+    // O que só avisa (a chamada, o tamanho) não vira recusa.
+    expect(recusasDoTexto('x', [[{ item: 'tamanho', situacao: 'aviso', achados: [{ tipo: 'acima_do_recomendado', trecho: '700 de 600' }] }]], NOMES)).toEqual([]);
+  });
+
+  it('a parte que barrou sem achado nenhum não some: a barreira fica, com o nome dela', () => {
+    expect(recusasDoTexto('x', [[{ item: 'regras_do_post', situacao: 'barrou', achados: [] }]], NOMES)).toEqual([
+      { path: 'text', message: 'A conferência do texto barrou: as regras do post.' },
+    ]);
+    // Barrou só pelo número: a frase do número basta, sem a linha da parte.
+    const soNumero = recusasDoTexto('Por R$ 9,90.', [[{ item: 'numeros', situacao: 'barrou', achados: [{ tipo: 'valor_fora', trecho: '9,90' }] }]], NOMES);
+    expect(soNumero).toHaveLength(1);
+    expect(soNumero[0]?.message).toContain('"R$ 9,90"');
+  });
+});
 
 describe('o texto da edição', () => {
   it('sem texto nem hashtags no pedido, a edição não mexe no texto', () => {

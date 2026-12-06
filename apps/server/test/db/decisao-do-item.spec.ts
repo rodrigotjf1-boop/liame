@@ -402,7 +402,7 @@ describe.skipIf(!hasDb)('a decisão de cada item (PC14): aceitar, "Aceitar todos
 
   // ---------------------------------------------------------------- recusar com o motivo
 
-  it('recusar com o motivo: o código e o texto aparado, a trilha sem o texto, o voltar que devolve a decisão de antes e o corpo inválido', async () => {
+  it('recusar com o motivo: o código e o texto aparado, a trilha sem o texto, o voltar (o aceito sem decisão, o editado editado) e o corpo inválido', async () => {
     const e = await empresa('Brasa Decisão Motivo');
     const f = [await foto(e, 'Batata Rústica', 'A porção'), await foto(e, 'Smash Clássico', 'O smash'), await foto(e, 'Milk-shake', 'O shake')];
     const { id, itens } = await proposto(e, [
@@ -428,14 +428,23 @@ describe.skipIf(!hasDb)('a decisão de cada item (PC14): aceitar, "Aceitar todos
     expect(t).toMatchObject({ removal_reason: 'imagem_nao_ficou_boa', removal_note: true });
     expect(JSON.stringify(t)).not.toContain('escura');
 
-    // Voltar apaga o motivo e devolve a decisão de antes.
+    // Voltar apaga o motivo e refaz a peça: o aceite valia para a peça que saiu, então o item volta sem decisão (PC14, parte 2).
     const voltou = await enviar(e.cookie, caminho(id, `items/${itens[0]}/restore`));
-    expect(doItem(voltou.body, itens[0]!)).toMatchObject({ status: 'proposto', decision: 'aceito', removal: null });
-    expect(await linha(itens[0]!)).toMatchObject({ decision_before: null, removal_reason: null, removal_note: null });
+    expect(doItem(voltou.body, itens[0]!)).toMatchObject({ status: 'proposto', decision: null, removal: null });
+    expect(await linha(itens[0]!)).toMatchObject({ decision_before: null, removal_reason: null, removal_note: null, piece_status: 'esperando', post_id: null });
 
+    // O editado volta editado: a peça é montada de novo com o texto da pessoa, que fica no item.
+    const escrito = 'Bateu a fome? O smash sai quentinho da chapa.';
+    const editado = await editar(e.cookie, id, itens[1]!, { content_hash: (await detalhe(e, id)).content_hash, text: escrito });
+    expect(editado.status, JSON.stringify(editado.body)).toBe(200);
     // Sem corpo, como sempre; só o texto, sem o código; o texto vazio vale como sem texto.
     const semCorpo = await enviar(e.cookie, caminho(id, `items/${itens[1]}/remove`));
     expect(doItem(semCorpo.body, itens[1]!)).toMatchObject({ status: 'tirado', removal: null });
+    expect(await linha(itens[1]!)).toMatchObject({ decision: null, decision_before: 'editado' });
+    const voltouEditado = await enviar(e.cookie, caminho(id, `items/${itens[1]}/restore`));
+    expect(doItem(voltouEditado.body, itens[1]!)).toMatchObject({ status: 'proposto', decision: 'editado', text_by_person: true });
+    expect(await linha(itens[1]!)).toMatchObject({ decision: 'editado', decision_before: null, person_text: escrito, piece_status: 'esperando' });
+    await enviar(e.cookie, caminho(id, `items/${itens[1]}/remove`));
     const soTexto = await enviar(e.cookie, caminho(id, `items/${itens[2]}/remove`), { note: 'Prefiro outro dia.' });
     expect(doItem(soTexto.body, itens[2]!).removal).toEqual({ reason: null, note: 'Prefiro outro dia.' });
     await enviar(e.cookie, caminho(id, `items/${itens[2]}/restore`));
@@ -495,7 +504,12 @@ describe.skipIf(!hasDb)('a decisão de cada item (PC14): aceitar, "Aceitar todos
     // O texto: hashtags demais, o endereço escrito, o valor que não está no item.
     await barrou({ text: 'Smash na chapa #a #b #c #d #e #f' }, ['hashtags']);
     expect((await barrou({ text: 'Peça em www.exemplo.com.br' }, ['text']))[0]!.message).toContain('as regras do post');
-    await barrou({ text: 'Só hoje por R$ 9,90.' }, ['text']);
+    // O número barrado diz qual é e de onde o preço vem, uma vez só (as duas regras que o pegam viram uma frase; PC14, parte 2).
+    const preco = (await barrou({ text: 'Só hoje por R$ 9,90.' }, ['text'])).map((x) => x.message);
+    expect(preco.filter((m) => m.includes('9,90'))).toEqual([
+      'O texto traz "R$ 9,90", um preço que não está no item nem em Minha marca. O preço vem do cardápio, em Minha marca (Produtos e Ofertas): escreva o valor de lá ou tire o número.',
+    ]);
+    expect(preco.join(' ')).not.toMatch(/valor_fora|numero_fora/);
     // A capa fora do Reels; várias recusas de uma vez, campo a campo.
     await barrou({ cover_photo_id: f[3] }, ['cover_photo_id']);
     await barrou({ day: dia(14), text: 'Peça em www.exemplo.com.br', cover_offset_ms: 1000 }, ['day', 'text', 'cover_offset_ms']);
@@ -528,6 +542,79 @@ describe.skipIf(!hasDb)('a decisão de cada item (PC14): aceitar, "Aceitar todos
     expect([r.status, r.body.code]).toEqual([422, 'edicao-barrada']);
     expect(r.body.errors).toEqual(expect.arrayContaining([{ path: 'day', message: 'A hora já passou: escolha um dia e uma hora depois de agora.' }]));
   }, 120_000);
+
+  it('o post de uma pessoa recusado, cancelado, vencido ou que falhou em Aprovações não prende a foto (R4) nem a hora (R2) do plano (ERR-280)', async () => {
+    const e = await empresa('Brasa Decisão Post Encerrado');
+    const f = [await foto(e, 'Batata Rústica', 'A porção'), await foto(e, 'Smash Clássico', 'O smash'), await foto(e, 'Balcão', 'O balcão')];
+    const { id, itens } = await proposto(e, [
+      { day: dia(1), format: 'foto', foto: f[0] },
+      { day: dia(4), format: 'foto', foto: f[1] },
+    ]);
+    await abrir(e, AGORA);
+    await rodar(e, AGORA);
+    const alvo = itens[0]!;
+    // O post de uma pessoa, fora do plano: a foto do balcão, no dia 2 ao meio-dia (o pedido espera em Aprovações).
+    const daPessoa = async (): Promise<string> => {
+      const r = await api.call('POST', '/v1/posts', {
+        cookie: e.cookie,
+        body: { brand_id: e.brandId, photo_id: f[2], publish_at: as(dia(2), '12:00').toISOString(), channels: [{ channel: 'instagram', text: 'O balcão de sempre.' }] },
+      });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      return (await ownerQuery<{ action_id: string }>(`select action_id from liame.social_post where id = $1`, [r.body.id]))[0]!.action_id;
+    };
+    // O item vai para o dia 2, uma hora depois do post, com a mesma foto.
+    const levar = async () => editar(e.cookie, id, alvo, { content_hash: (await detalhe(e, id)).content_hash, day: dia(2), time: '13:00', photo_id: f[2] });
+    const canais = async (acao: string) =>
+      (await ownerQuery<{ status: string }>(`select distinct c.status from liame.social_post_channel c join liame.social_post p on p.id = c.post_id where p.action_id = $1`, [acao])).map(
+        (c) => c.status,
+      );
+    const encerrar: Array<[string, (acao: string) => Promise<void>]> = [
+      [
+        'recusado',
+        async (acao) => {
+          const [p] = await ownerQuery<{ plan_hash: string }>(`select plan_hash from liame.action_request where id = $1`, [acao]);
+          const r = await api.call('POST', `/v1/actions/${acao}/reject`, { cookie: e.cookie, body: { plan_hash: p!.plan_hash, reason: 'Não quero este post' } });
+          expect(r.status, JSON.stringify(r.body)).toBe(200);
+        },
+      ],
+      [
+        'cancelado',
+        async (acao) => {
+          const r = await api.call('POST', `/v1/actions/${acao}/cancel`, { cookie: e.cookie });
+          expect(r.status, JSON.stringify(r.body)).toBe(200);
+        },
+      ],
+      [
+        'vencido',
+        async (acao) => {
+          await ownerQuery(`update liame.action_request set status = 'expirada' where id = $1`, [acao]);
+        },
+      ],
+      [
+        'falhou',
+        async (acao) => {
+          await ownerQuery(`update liame.action_request set status = 'falhou' where id = $1`, [acao]);
+        },
+      ],
+    ];
+    for (const [nome, fim] of encerrar) {
+      const acao = await daPessoa();
+      // Enquanto o pedido pode sair, o post conta: a foto descansa (R4) e o dia já tem o post do feed (R2).
+      const presa = await levar();
+      expect([nome, presa.status], JSON.stringify(presa.body)).toEqual([nome, 422]);
+      const frases = (presa.body.errors as Array<{ path: string; message: string }>).map((x) => `${x.path} ${x.message}`);
+      expect(frases.some((x) => x.startsWith('photo_id R4')), frases.join(' | ')).toBe(true);
+      expect(frases.some((x) => x.startsWith('time R2')), frases.join(' | ')).toBe(true);
+      // Encerrado em Aprovações, o canal fica `aguardando` (nada o muda), mas o post não sai mais: deixa de contar.
+      await fim(acao);
+      expect(await canais(acao)).toEqual(['aguardando']);
+      const livre = await levar();
+      expect([nome, livre.status], JSON.stringify(livre.body)).toEqual([nome, 200]);
+      // De volta ao dia, à hora e à foto de antes, para a próxima situação.
+      const volta = await editar(e.cookie, id, alvo, { content_hash: (await detalhe(e, id)).content_hash, day: dia(1), time: '18:00', photo_id: f[0] });
+      expect([nome, volta.status], JSON.stringify(volta.body)).toEqual([nome, 200]);
+    }
+  }, 180_000);
 
   // ---------------------------------------------------------------- a edição que vale
 

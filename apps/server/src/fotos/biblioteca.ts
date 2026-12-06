@@ -14,8 +14,22 @@ import { type AvisoDaQualidade, avisosDaQualidade, comoFoi, gruposDasQuaseIguais
 // dele contam em todo lugar que lê o uso (a R4 do Estrategista, do ajuste, das peças e da ligação; o "foi bem / foi mal";
 // a lista de usos e o descanso da tela), pelas mesmas consultas (`ultimoUsoDaR4`, `origemNaJanelaDaR4`, `origensDaMarca`).
 
-/** As situações do canal que contam como uso do post (o que saiu e o que está para sair), como a R4 sempre contou. */
-export const CANAL_QUE_CONTA = sql`('aguardando', 'publicando', 'publicado')`;
+/**
+ * O canal `c` do post `p` conta como uso do post (o que saiu e o que está para sair), na R4 e na R2: o canal `publicando` ou
+ * `publicado`, e o `aguardando` só enquanto o pedido do post em Aprovações ainda pode sair. O pedido recusado ou cancelado
+ * (`cancelada`), o que venceu (`expirada`) e o que falhou (`falhou`) terminaram: o canal que ficou `aguardando` não sai mais
+ * e não prende a foto nem a hora (ERR-280; a mesma regra de `situacaoDoPost`, lida na hora, que vale também para os posts
+ * que já estão no banco). O post sem pedido conta, como antes.
+ */
+export function canalQueConta(c: SQL, p: SQL): SQL {
+  return sql`(${c}.status in ('publicando', 'publicado') or (${c}.status = 'aguardando' and not exists (
+      select 1 from liame.action_request a where a.id = ${p}.action_id and a.tenant_id = ${p}.tenant_id and a.status in ('cancelada', 'expirada', 'falhou'))))`;
+}
+
+/** O post `p` tem algum canal que conta como uso (`canalQueConta`): a condição única da R4 e da R2. */
+export function postQueConta(p: SQL): SQL {
+  return sql`exists (select 1 from liame.social_post_channel c where c.post_id = ${p}.id and ${canalQueConta(sql`c`, p)})`;
+}
 
 /**
  * As fotos do grupo de `foto` (ela e as quase iguais do grupo), para a R4 na SQL de quem chama: a foto do grupo que saiu
@@ -93,7 +107,7 @@ export function ultimoUsoDaR4(foto: SQL, fuso: string, contaOPost?: (p: SQL) => 
   return sql`(select to_char(max(u.quando at time zone ${fuso}), 'YYYY-MM-DD') from (
       select p.publish_at as quando from liame.social_post p
        where ${postDoGrupo(sql`p`, foto)}
-         and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ${CANAL_QUE_CONTA})
+         and ${postQueConta(sql`p`)}
          ${contaOPost ? sql`and ${contaOPost(sql`p`)}` : sql``}
       union all
       select i.published_at from liame.brand_photo_import_item it join liame.brand_photo_import i on i.id = it.import_id
@@ -164,7 +178,7 @@ export async function usoQuePrendeAFoto(
        where sp.tenant_id = ${alvo.tenantId} and sp.brand_id = ${alvo.brandId} ${semOPost}
          and ${postDoGrupo(sql`sp`, foto)}
          and ${postNaJanelaDaR4(sql`sp`, alvo.dia, alvo.fuso)}
-         and exists (select 1 from liame.social_post_channel c where c.post_id = sp.id and c.status in ${CANAL_QUE_CONTA})
+         and ${postQueConta(sql`sp`)}
       union all
       select 'item' as onde, to_char(o.day, 'YYYY-MM-DD') as dia,
              case when o.photo_id in ${fotosDoGrupo(foto)} then o.photo_id else o.produced_photo_id end as foto
@@ -240,7 +254,7 @@ async function veredictosDasFotos(tx: Tx, brandId: string): Promise<Map<string, 
         join liame.social_post p on p.id = m.post_id and p.brand_id = ${brandId}
         cross join lateral (select p.photo_id as photo_id union select si.photo_id from liame.social_post_item si where si.post_id = p.id) ph
        where ph.photo_id is not null
-         and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ${CANAL_QUE_CONTA})
+         and ${postQueConta(sql`p`)}
        limit ${MEDIDAS_LIDAS}`)
   ).rows;
   // As medidas de cada post de cada foto; o resultado do post é o da medida final (a de 7 dias, se feita; senão, a de 48 horas).
@@ -463,13 +477,13 @@ export async function bibliotecaDasFotos(
              array_remove(array[p.photo_id::text] || coalesce((select array_agg(si.photo_id::text order by si.position) from liame.social_post_item si
                                                                 where si.post_id = p.id and si.photo_id is not null), '{}'), null) as photos,
              (select coalesce(array_agg(distinct c.channel order by c.channel), '{}') from liame.social_post_channel c
-               where c.post_id = p.id and c.status in ${CANAL_QUE_CONTA}) as channels,
+               where c.post_id = p.id and ${canalQueConta(sql`c`, sql`p`)}) as channels,
              exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status = 'publicado') as saiu,
              (select min(c.published_at) from liame.social_post_channel c where c.post_id = p.id and c.status = 'publicado') as published_at,
              to_char(p.publish_at at time zone ${fuso}, 'YYYY-MM-DD') as day
         from liame.social_post p
        where p.brand_id = ${brandId}
-         and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ${CANAL_QUE_CONTA})
+         and ${postQueConta(sql`p`)}
          and (p.photo_id is not null or exists (select 1 from liame.social_post_item si where si.post_id = p.id and si.photo_id is not null))
        order by p.publish_at desc, p.id desc
        limit ${POSTS_LIDOS}`)

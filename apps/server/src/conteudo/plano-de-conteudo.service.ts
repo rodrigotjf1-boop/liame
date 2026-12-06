@@ -494,7 +494,8 @@ export class PlanoDeConteudoService {
    * espera a aprovação. O hash muda: quem abriu antes precisa conferir de novo para aprovar.
    * PC14, parte 1: tirar é recusar, com o motivo opcional (`recusa`: o código e o texto da pessoa, até 300 letras, guardado
    * como dado e nunca mandado a um modelo de IA), que vale com a função `criacao_ia` ligada ou não. Tirar guarda a decisão
-   * de antes (`decision_before`); voltar apaga o motivo e devolve a decisão de antes.
+   * de antes (`decision_before`); voltar apaga o motivo, refaz a peça e devolve só o `editado` (PC14, parte 2: o aceite
+   * valia para a peça que saiu).
    */
   async mudarItem(
     auth: AuthContext,
@@ -524,9 +525,13 @@ export class PlanoDeConteudoService {
       // Na trilha, só o código do motivo e se houve texto: o texto da pessoa fica no item, não na auditoria.
       auditDetail({ after: { item_id: itemId, status: 'tirado', removal_reason: motivo, removal_note: nota !== null } });
     } else {
+      // Voltar refaz a peça (`refazerPecaDoItem`, abaixo): o aceite de antes valia para a peça que saiu, então o item volta
+      // sem decisão e a pessoa aceita a peça nova (PC14, parte 2). O editado continua editado: a peça é montada de novo com
+      // o texto, a mídia e a capa que a pessoa deixou no item (`person_text`, `photo_id` e `cover_*` ficam como estão).
       await tx.execute(sql`
         update liame.content_plan_item
-           set status = 'proposto', decision = decision_before, decision_before = null, removal_reason = null, removal_note = null, updated_at = ${quando}::timestamptz
+           set status = 'proposto', decision = case when decision_before = 'editado' then 'editado' end, decision_before = null, removal_reason = null,
+               removal_note = null, updated_at = ${quando}::timestamptz
          where id = ${itemId} and plan_id = ${id}`);
       auditDetail({ after: { item_id: itemId, status: 'proposto' } });
     }

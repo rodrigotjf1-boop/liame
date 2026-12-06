@@ -1,6 +1,6 @@
 import { type SQL, sql } from 'drizzle-orm';
 import { currentTx } from '../context/request-context.js';
-import { fotosDeLadoNaEscolha, grupoDaFoto, ultimoUsoDaR4 } from '../fotos/biblioteca.js';
+import { fotosDeLadoNaEscolha, grupoDaFoto, postQueConta, ultimoUsoDaR4 } from '../fotos/biblioteca.js';
 import type { FotoAProduzir, FotoDoAjuste, ItemDoAjuste, MedidaDoAjuste, Mix } from './ajuste.js';
 import { pecaAprovadaNoBanco } from './criacao-ia.js';
 import type { Selo } from './medida.js';
@@ -152,7 +152,7 @@ export async function lerItensDoAjuste(plano: PlanoParaOAjuste, opcoes: { refaze
        where p.brand_id = ${plano.brandId}
          and p.publish_at >= (${plano.de}::date)::timestamp at time zone ${fuso}
          and p.publish_at < (${plano.ate}::date + 1)::timestamp at time zone ${fuso}
-         and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ('aguardando', 'publicando', 'publicado'))
+         and ${postQueConta(sql`p`)}
          and not exists (select 1 from liame.content_plan_item i where i.post_id = p.id and i.plan_id = ${plano.id})
        order by p.publish_at
        limit 200`)

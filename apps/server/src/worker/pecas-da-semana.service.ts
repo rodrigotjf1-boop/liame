@@ -54,7 +54,6 @@ import { DATABASE } from '../database/database.module.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
 import {
-  CANAL_QUE_CONTA,
   fotosDeLadoNaEscolha,
   fotosDoGrupo,
   grupoDaFoto,
@@ -63,6 +62,7 @@ import {
   origemNaJanelaDaR4,
   postDoGrupo,
   postNaJanelaDaR4,
+  postQueConta,
 } from '../fotos/biblioteca.js';
 import { FLAG_VIDEOS } from '../fotos/fotos.service.js';
 import { umaPorGrupo } from '../fotos/qualidade.js';
@@ -255,7 +255,7 @@ export async function fotosLivresDaPeca(
             where sp.tenant_id = f.tenant_id and sp.brand_id = f.brand_id
               and ${postDoGrupo(sql`sp`, sql`f.id`)}
               and ${postNaJanelaDaR4(sql`sp`, item.day, alvo.fuso)}
-              and exists (select 1 from liame.social_post_channel c where c.post_id = sp.id and c.status in ${CANAL_QUE_CONTA}))
+              and ${postQueConta(sql`sp`)})
          and not exists (
            select 1 from liame.content_plan_item o
             where o.plan_id = ${alvo.planId} and o.id <> ${item.id} and ${NO_CALENDARIO(sql`o`)} and o.piece_status is distinct from 'fora'

@@ -53,6 +53,75 @@ export function limitesDoTexto(texto: string): FieldError[] {
   return erros;
 }
 
+/** Uma parte da conferência do texto do post (`conferirTextoDoPost`), como a edição lê: a situação e os achados. */
+export type ParteDoTextoConferida = { item: string; situacao: string; achados: ReadonlyArray<{ tipo: string; trecho: string }> };
+
+const ehDigito = (c: string | undefined): boolean => c !== undefined && c >= '0' && c <= '9';
+
+/**
+ * O número barrado como ele aparece no texto: com o "R$" antes, o "%" ou o "por cento" depois, ou o "reais" depois, e
+ * o tipo (preço, percentual ou um número qualquer). Procura o trecho inteiro (sem dígito colado dos lados, para o "9,90"
+ * não casar dentro de "19,90"); sem o sinal em volta, o valor comercial é um preço ("9,90") e o resto, um número.
+ */
+export function numeroComoFoiEscrito(texto: string, trecho: string, valorComercial: boolean): { escrito: string; tipo: 'preco' | 'percentual' | 'numero' } {
+  for (let i = texto.indexOf(trecho); i >= 0 && trecho; i = texto.indexOf(trecho, i + 1)) {
+    const fim = i + trecho.length;
+    if (ehDigito(texto[i - 1]) || ehDigito(texto[fim])) continue;
+    const antes = texto.slice(Math.max(0, i - 4), i).trimEnd().toUpperCase();
+    const depois = texto.slice(fim, fim + 12).trimStart().toLowerCase();
+    if (antes.endsWith('R$')) return { escrito: `R$ ${trecho}`, tipo: 'preco' };
+    if (depois.startsWith('%')) return { escrito: `${trecho}%`, tipo: 'percentual' };
+    if (depois.startsWith('por cento')) return { escrito: `${trecho} por cento`, tipo: 'percentual' };
+    if (depois.startsWith('reais')) return { escrito: `${trecho} reais`, tipo: 'preco' };
+    if (depois.startsWith('real') && !/^real[a-zà-ÿ]/.test(depois)) return { escrito: `${trecho} real`, tipo: 'preco' };
+  }
+  return { escrito: trecho, tipo: valorComercial ? 'preco' : 'numero' };
+}
+
+/** A frase do número barrado (PC14, parte 2): qual número e de onde ele tem de vir. A barreira fica: um preço errado publicado é pior. */
+export function fraseDoNumeroBarrado(texto: string, trecho: string, valorComercial: boolean): string {
+  const n = numeroComoFoiEscrito(texto, trecho, valorComercial);
+  if (n.tipo === 'preco') {
+    return `O texto traz "${n.escrito}", um preço que não está no item nem em Minha marca. O preço vem do cardápio, em Minha marca (Produtos e Ofertas): escreva o valor de lá ou tire o número.`;
+  }
+  if (n.tipo === 'percentual') {
+    return `O texto traz "${n.escrito}", um desconto que não está no item nem em Minha marca. O desconto vem das ofertas em vigor, em Minha marca (Ofertas): escreva o de lá ou tire o número.`;
+  }
+  return `O texto traz "${n.escrito}", um número que não está no item, no dia nem em Minha marca: tire o número ou escreva o que está lá.`;
+}
+
+/**
+ * As recusas da conferência do texto do post na edição, de todos os canais juntos: cada número barrado uma vez só, com a
+ * frase dele (o valor comercial fora da oferta, `valor_fora`, e o número fora das fontes, `numero_fora`, são o mesmo
+ * número visto por duas regras), e cada outra parte que barrou com o nome dela e os tipos do que achou. Tudo no campo
+ * `text`. `nomes` é o nome de cada parte na frase.
+ */
+export function recusasDoTexto(texto: string, conferencias: ReadonlyArray<ReadonlyArray<ParteDoTextoConferida>>, nomes: Readonly<Record<string, string>>): FieldError[] {
+  const numeros = new Map<string, boolean>();
+  const partes = new Set<string>();
+  for (const itens of conferencias) {
+    for (const parte of itens) {
+      if (parte.situacao !== 'barrou') continue;
+      const outros: string[] = [];
+      let numero = false;
+      for (const a of parte.achados) {
+        if (a.tipo === 'valor_fora' || a.tipo === 'numero_fora') {
+          numeros.set(a.trecho, a.tipo === 'valor_fora' || (numeros.get(a.trecho) ?? false));
+          numero = true;
+        } else outros.push(a.tipo);
+      }
+      const nome = nomes[parte.item] ?? parte.item;
+      // A parte que barrou sem achado nenhum (ou só com outros tipos) nunca some da recusa: a barreira fica.
+      if (outros.length) partes.add(`${nome} (${[...new Set(outros)].join(', ')})`);
+      else if (!numero) partes.add(nome);
+    }
+  }
+  return [
+    ...[...numeros].map(([trecho, valor]): FieldError => ({ path: 'text', message: fraseDoNumeroBarrado(texto, trecho, valor) })),
+    ...[...partes].map((b): FieldError => ({ path: 'text', message: `A conferência do texto barrou: ${b}.` })),
+  ];
+}
+
 /**
  * O campo da edição de cada regra do calendário (R1 a R7, `regras.ts`): a hora (R1), o dia e a hora (R2: o teto do dia e o
  * espaço entre posts do feed), o formato (R3: o mix), a mídia (R4 e R5), o dia (R6: a data citada) e o produto (R7).

@@ -263,6 +263,9 @@ export class AjusteDoPlanoService {
     const fora = new Map(puladas.map((p) => [p.mudanca, p.motivo]));
     for (const m of aplicadas) {
       const sets = camposParaGravar(m, conferencias.get(m.item_id) ?? null);
+      // Com a função, a peça é refeita (abaixo): a decisão de antes valia para a peça que sai, então o item volta sem decisão,
+      // como na troca (PC14, parte 2), e a pessoa aceita ou edita a peça nova antes do "Aprovar e agendar".
+      if (refazerPecas) sets.push(sql`decision = null`);
       // Gravação condicional: a semana que abre ao mesmo tempo marca a peça e tira o item do ajuste (V24). Com a função,
       // a peça aprovada ao mesmo tempo tira o item do ajuste (`peca_aprovada`).
       const r = await tx.execute<{ id: string }>(sql`
