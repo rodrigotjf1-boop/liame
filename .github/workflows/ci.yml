@@ -24,8 +24,12 @@ jobs:
     runs-on: ubuntu-24.04
     # 30, não 20 (ERR-210): em novembro de 2026 o job verde da main levava de 19min43s a 19min57s, e o teste a mais
     # de um PR (ou a máquina um pouco mais lenta) o cancelava no último passo, os evals, com os testes já verdes.
-    # A folga se confere a cada PR que acrescenta testes: a duração das últimas verdes contra este limite (V183).
-    timeout-minutes: 30
+    # 40, não 30 (V183, 06/12/2026): as verdes de 02 a 06/12 levaram de 20min14s a 23min47s, e a do #645 (7389e825)
+    # 28min47s, acima de 90% do limite, numa máquina ~1,4× mais lenta em todos os arquivos (o tempo de cada arquivo
+    # comparado com a verde anterior; os da frente, não). A folga se confere a cada PR que acrescenta testes: a
+    # duração das últimas verdes contra este limite (V183). Um job que de repente encosta no limite com os mesmos
+    # testes é defeito até prova em contrário (ERR-282): comparar o tempo de cada arquivo antes de subir o limite.
+    timeout-minutes: 40
 
     services:
       postgres:
