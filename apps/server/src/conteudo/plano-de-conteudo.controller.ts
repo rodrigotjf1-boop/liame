@@ -17,9 +17,14 @@ import {
   ContentPlansQuery,
   ContentPlansResponse,
   CreateContentPlanRequest,
+  ContentPlanDecisionsResponse,
+  EditContentPlanItemRequest,
+  EditContentPlanItemResponse,
   MarkContentPlanItemPhotoRequest,
   ProblemDetails,
+  RemoveContentPlanItemRequest,
   SwapContentPlanItemRequest,
+  UndoContentPlanAcceptsRequest,
 } from '@liame/contracts';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import {
@@ -39,6 +44,7 @@ import { Auth, Permissao } from '../auth/access.js';
 import type { AuthContext } from '../context/request-context.js';
 import { AjusteDoPlanoService } from './ajuste-do-plano.service.js';
 import { CampanhasDoPlanoService } from './campanhas-do-plano.service.js';
+import { DecisaoDoItemService } from './decisao-do-item.service.js';
 import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
 
 // O plano de conteúdo (PC5, partes 1 e 3; P47): pedir, ver, cancelar, aprovar e recusar o calendário, e tirar e voltar item.
@@ -57,6 +63,7 @@ export class PlanoDeConteudoController {
     private readonly planos: PlanoDeConteudoService,
     private readonly ajustes: AjusteDoPlanoService,
     private readonly campanhas: CampanhasDoPlanoService,
+    private readonly decisoes: DecisaoDoItemService,
   ) {}
 
   @Get('content/plans/:id/campaigns')
@@ -212,13 +219,120 @@ export class PlanoDeConteudoController {
   @HttpCode(200)
   @Permissao('campanhas.operar')
   @Auditar('plano_conteudo.tirar_item', { recurso: 'content_plan' })
-  @ApiOperation({ summary: 'Tirar um item do calendário', description: 'Tira o item do calendário que espera a aprovação (D-PC-23: sem limite, e se desfaz até aprovar). Devolve o plano com o calendário e o `content_hash` novo.' })
+  @ApiOperation({
+    summary: 'Tirar um item do calendário (recusar), com o motivo',
+    description:
+      'Tira o item do calendário que espera a aprovação (D-PC-23: sem limite, e se desfaz até aprovar). Devolve o plano com o calendário e o `content_hash` novo. Opcional (PC14, parte 1; vale com a função `criacao_ia` ligada ou não): o motivo da recusa, um dos códigos de `CONTENT_PLAN_REMOVAL_REASONS` em `reason`, e o texto da pessoa em `note` (até 300 letras, aparado; 400 acima, ou com o código fora da lista). O motivo fica no item (`removal` do detalhe), nunca vai a um modelo de IA e sai ao voltar o item. Sem corpo, como antes.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  tirar(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: RemoveContentPlanItemRequest.optional() }) body: RemoveContentPlanItemRequest | undefined,
+  ): Promise<ContentPlanDetailResponse> {
+    return this.planos.mudarItem(auth, id, itemId, 'tirar', body ?? null);
+  }
+
+  @Post('content/plans/:id/items/:itemId/accept')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.aceitar_item', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Aceitar um item do plano',
+    description:
+      'A decisão de cada item (PC14, parte 1), com a função `criacao_ia` (desligada: 409 `funcao-desligada`): o item passa a `aceito` e entra no "Aprovar e agendar". Só no calendário `proposto` ou no `aprovado` (409 `plano-nao-editavel`), com o item no calendário (409 `item-fora`) e a peça pronta (409 `peca-nao-pronta`: o item que espera o material ou a peça ainda sendo feita). O item já decidido fica como está. Devolve o plano.',
+  })
   @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
   @ApiForbiddenResponse({ standardSchema: ProblemDetails })
   @ApiNotFoundResponse({ standardSchema: ProblemDetails })
   @ApiConflictResponse({ standardSchema: ProblemDetails })
-  tirar(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Param('itemId', new ParseUUIDPipe()) itemId: string): Promise<ContentPlanDetailResponse> {
-    return this.planos.mudarItem(auth, id, itemId, 'tirar');
+  aceitar(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Param('itemId', new ParseUUIDPipe()) itemId: string): Promise<ContentPlanDetailResponse> {
+    return this.decisoes.aceitar(auth, id, itemId);
+  }
+
+  @Post('content/plans/:id/items/:itemId/unaccept')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.desfazer_aceite', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Desfazer o aceite de um item',
+    description:
+      'Volta o item aceito para sem decisão (PC14, parte 1; função `criacao_ia`), até ele ser agendado (409 `item-agendado`). O item editado não volta por aqui (409 `edicao-nao-desfaz`); o sem decisão fica como está. Devolve o plano.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  desfazerAceite(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Param('itemId', new ParseUUIDPipe()) itemId: string): Promise<ContentPlanDetailResponse> {
+    return this.decisoes.desfazerAceite(auth, id, itemId);
+  }
+
+  @Post('content/plans/:id/items/accept-all')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.aceitar_todos', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Aceitar todos os itens prontos do plano',
+    description:
+      '"Aceitar todos" (PC14, parte 1; função `criacao_ia`): numa instrução só, aceita os itens do calendário sem decisão, com a peça pronta e ainda não agendados; o que espera material, o que já tem decisão e o agendado ficam como estão. Devolve os ids aceitos (`items`, para o "Desfazer") e o plano.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDecisionsResponse })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  aceitarTodos(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string): Promise<ContentPlanDecisionsResponse> {
+    return this.decisoes.aceitarTodos(auth, id);
+  }
+
+  @Post('content/plans/:id/items/unaccept')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.desfazer_aceites', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Desfazer o aceite de vários itens',
+    description:
+      'O "Desfazer" do "Aceitar todos" (PC14, parte 1; função `criacao_ia`): numa instrução só, volta para sem decisão os itens mandados que estão aceitos e ainda não foram agendados (400 `lote-repetido` com o item repetido). Devolve os ids que voltaram e o plano.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDecisionsResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  desfazerAceites(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body({ schema: UndoContentPlanAcceptsRequest }) body: UndoContentPlanAcceptsRequest,
+  ): Promise<ContentPlanDecisionsResponse> {
+    return this.decisoes.desfazerAceites(auth, id, body);
+  }
+
+  @Post('content/plans/:id/items/:itemId/edit')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.editar_item', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Editar um item do plano à mão',
+    description:
+      'A edição à mão (PC14, parte 1; função `criacao_ia`): só os campos que mudam (o dia, a hora, o formato, a mídia de Fotos, o texto do post, as hashtags e a capa do Reels), com o `content_hash` do calendário que a pessoa viu (409 `plano-mudou` se ele mudou depois). Antes de gravar, o item inteiro passa de novo pelas conferências do calendário e da troca (o período do plano, a hora depois de agora, as regras R1 a R8 com a mídia e o formato novos, a mídia pronta em Fotos e da marca, o tamanho do texto, as hashtags, a conferência do texto do post e a capa); qualquer recusa volta 422 `edicao-barrada` com a lista, campo a campo, e nada é salvo. Salvo, a decisão vira `editado` e o `content_hash` muda. O item já agendado perde a aprovação: o pedido aprovado é cancelado (a Meta que já recebeu o post: 409 `post-saindo`, nada muda) e o item volta para "Aprovar e agendar". A peça é refeita: com o texto da pessoa, montada sem IA (`piece` `com_o_seu_texto`); sem ele, escrita de novo pelo Social media, como na troca (`refeita`). A repetição do mesmo pedido devolve `changed: false`.',
+  })
+  @ApiOkResponse({ standardSchema: EditContentPlanItemResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  editar(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: EditContentPlanItemRequest }) body: EditContentPlanItemRequest,
+  ): Promise<EditContentPlanItemResponse> {
+    return this.decisoes.editar(auth, id, itemId, body);
   }
 
   @Post('content/plans/:id/items/:itemId/restore')

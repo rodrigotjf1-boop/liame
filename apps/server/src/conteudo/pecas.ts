@@ -266,3 +266,30 @@ export async function oQueDesligaAsPecas(tx: Tx, flags: FlagService, alvo: { ten
   if (!(await funcionarioAtivo(tx, { tenantId: alvo.tenantId, brandId: alvo.brandId, agentKey: SOCIAL.key, ativoPorPadrao: SOCIAL.ativoPorPadrao }))) return 'funcionario_desligado';
   return null;
 }
+
+/**
+ * O nome do produto pelo código do Regem, como as vendas o escrevem (o pedido confirmado mais novo dos últimos 90 dias da
+ * marca); nulo sem venda com o código. A peça usa o nome no pedido ao Social media, e as peças do plano o mostram na falha
+ * do produto fora de venda da conferência antes de publicar (PC14). Na transação de quem chama.
+ */
+export async function nomeDoProdutoNoBanco(tx: Tx, brandId: string, codigo: string, agora: Date): Promise<string | null> {
+  const r = await tx.execute<{ name: string }>(sql`
+    select i.name from liame.order_item_fact i join liame.order_fact o on o.id = i.order_id
+     where o.brand_id = ${brandId} and i.product_external_id = ${codigo} and i.removed_at is null
+       and o.confirmed_at >= ${agora.toISOString()}::timestamptz - interval '90 days'
+     order by o.confirmed_at desc
+     limit 1`);
+  return r.rows[0]?.name?.trim() || null;
+}
+
+/** Os nomes de vários produtos de uma vez (a mesma regra de `nomeDoProdutoNoBanco`), numa consulta; o código sem venda fica fora. */
+export async function nomesDosProdutosNoBanco(tx: Tx, brandId: string, codigos: readonly string[], agora: Date): Promise<Map<string, string>> {
+  const unicos = [...new Set(codigos)];
+  if (!unicos.length) return new Map();
+  const r = await tx.execute<{ code: string; name: string }>(sql`
+    select distinct on (i.product_external_id) i.product_external_id as code, i.name from liame.order_item_fact i join liame.order_fact o on o.id = i.order_id
+     where o.brand_id = ${brandId} and i.product_external_id in ${unicos} and i.removed_at is null
+       and o.confirmed_at >= ${agora.toISOString()}::timestamptz - interval '90 days'
+     order by i.product_external_id, o.confirmed_at desc`);
+  return new Map(r.rows.filter((l) => l.name?.trim()).map((l) => [l.code, l.name.trim()]));
+}

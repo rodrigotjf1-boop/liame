@@ -20,9 +20,11 @@ import {
   paradaNaConferencia,
   paradasDeHoje,
   pecasParaAgendar,
+  produtoDoParado,
   resultadoDeAgendar,
   situacaoDaPeca,
   tituloDoParado,
+  usaAprovacaoUnica,
 } from '@/components/plano-conteudo/pecas-textos';
 import {
   chaveDaConferencia,
@@ -419,6 +421,22 @@ describe('a aprovação única: quando vale, o que vai e o corpo (PC13)', () => 
     expect(comAprovacaoUnica(respostaDasPecas('encerrado', [semana13()]))).toBe(false);
   });
 
+  it('com o detalhe que diz a função (creation_ai, PC14), vale ele; sem o campo, as peças ou a função já vista no plano', () => {
+    const base = { pelasPecas: false, vistaNestePlano: false };
+    // O servidor diz: ligada vale mesmo sem peças (o calendário aprovado com um clique, sem nada agendado ainda) e
+    // desligada vale mesmo com peças antigas de antes de desligar.
+    expect(usaAprovacaoUnica({ ...base, funcao: true, status: 'aprovado' })).toBe(true);
+    expect(usaAprovacaoUnica({ ...base, funcao: true, status: 'proposto' })).toBe(true);
+    expect(usaAprovacaoUnica({ funcao: false, pelasPecas: true, vistaNestePlano: true, status: 'proposto' })).toBe(false);
+    // Só no proposto e no aprovado.
+    expect(usaAprovacaoUnica({ ...base, funcao: true, status: 'encerrado' })).toBe(false);
+    expect(usaAprovacaoUnica({ ...base, funcao: true, status: 'recusado' })).toBe(false);
+    // Sem o campo (o servidor de antes): como na PC13.
+    expect(usaAprovacaoUnica({ ...base, funcao: undefined, pelasPecas: true, status: 'proposto' })).toBe(true);
+    expect(usaAprovacaoUnica({ ...base, funcao: undefined, vistaNestePlano: true, status: 'aprovado' })).toBe(true);
+    expect(usaAprovacaoUnica({ ...base, funcao: undefined, status: 'aprovado' })).toBe(false);
+  });
+
   it('vão as peças prontas que esperam a aprovação, na ordem, cada uma com o plan_hash dela; a agendada e a semana descartada ficam de fora', () => {
     const descartada = semana13({ start: '2026-12-07', end: '2026-12-13', status: 'descartada' }, [pronta(8, '2026-12-08', '18:00', 'foto')]);
     const vao = pecasParaAgendar([semana13(), descartada]);
@@ -519,6 +537,23 @@ describe('a conferência antes de publicar e as notas da peça (PC13)', () => {
     expect(avisoDoParado(parada(1, HOJE13, '18:00', 'reels', ['codigo_novo']))).toBe(
       'Parou na conferência de antes de publicar: outro item da conferência falhou. O post não sai, e nada muda sozinho: faça um post novo na Agenda, se ainda quiser este conteúdo.',
     );
+  });
+
+  it('o produto do item parado: o nome que a conferência guardou (PC14), senão o da tela, senão o código guardado', () => {
+    const comNome = { pre_publish_check: { checked_at: AGORA13.toISOString(), failed: ['produto_fora_de_venda'], product: { code: 'SMASH2', name: 'Smash Duplo' } } };
+    const soCodigo = { pre_publish_check: { checked_at: AGORA13.toISOString(), failed: ['produto_fora_de_venda'], product: { code: 'XBACON', name: null } } };
+    const semProduto = { pre_publish_check: { checked_at: AGORA13.toISOString(), failed: ['produto_fora_de_venda'] } };
+    expect(produtoDoParado(comNome, null)).toBe('Smash Duplo (código SMASH2 no Regem)');
+    // O ranking da tela pode ter só o código: o nome da conferência vence.
+    expect(produtoDoParado(comNome, 'Código SMASH2 no Regem')).toBe('Smash Duplo (código SMASH2 no Regem)');
+    expect(produtoDoParado(soCodigo, PRODUTO)).toBe(PRODUTO);
+    expect(produtoDoParado(soCodigo, null)).toBe('Código XBACON no Regem');
+    expect(produtoDoParado(semProduto, PRODUTO)).toBe(PRODUTO);
+    expect(produtoDoParado(semProduto, null)).toBeNull();
+    expect(produtoDoParado({ pre_publish_check: null }, null)).toBeNull();
+    // O aviso e a lista usam o nome do servidor sem a tela saber o produto.
+    expect(avisoDoParado(comNome)).toContain('o produto Smash Duplo (código SMASH2 no Regem) está pausado ou saiu do cardápio no Regem (R7)');
+    expect(conferenciaAntesDePublicar(comNome)[0]!.nota).toBe('O produto Smash Duplo (código SMASH2 no Regem) está pausado ou saiu do cardápio no Regem (R7).');
   });
 
   it('o título da faixa e as paradas de hoje', () => {

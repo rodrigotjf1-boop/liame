@@ -84,8 +84,11 @@ export type LidoParaOAjuste = {
  * próprio plano ficam de fora: elas são os itens), o último uso de cada foto e as datas que os itens já citam. Com a função
  * `criacao_ia` (`refazerPecas`, PC13), o último uso também deixa de fora a peça ainda não aprovada do próprio plano: ela é o
  * uso do item (que a R4 do plano conta pelo item) e, sem isso, todo item com a peça feita reprovaria a R4 contra si mesmo.
+ * `situacoes`: as situações dos itens lidos (o ajuste, só `aprovado`; a edição do item no calendário proposto, PC14, os
+ * `proposto` e `trocado`).
  */
-export async function lerItensDoAjuste(plano: PlanoParaOAjuste, opcoes: { refazerPecas?: boolean } = {}): Promise<LidoParaOAjuste> {
+export async function lerItensDoAjuste(plano: PlanoParaOAjuste, opcoes: { refazerPecas?: boolean; situacoes?: readonly string[] } = {}): Promise<LidoParaOAjuste> {
+  const situacoes = opcoes.situacoes?.length ? opcoes.situacoes : ['aprovado'];
   const tx = currentTx();
   const itens = (
     await tx.execute<{
@@ -112,7 +115,7 @@ export async function lerItensDoAjuste(plano: PlanoParaOAjuste, opcoes: { refaze
              i.photo_to_produce, i.idea, i.cta, i.product_code, i.date_ref, i.why, i.trial_reel, i.piece_status,
              ${pecaAprovadaNoBanco(sql`i`)} as peca_aprovada
         from liame.content_plan_item i
-       where i.plan_id = ${plano.id} and i.status = 'aprovado'
+       where i.plan_id = ${plano.id} and i.status in ${situacoes}
        order by i.day, i.time_local, i.position, i.id
        limit ${ITENS_LIDOS}`)
   ).rows.map(

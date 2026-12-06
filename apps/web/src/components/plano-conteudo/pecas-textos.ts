@@ -15,7 +15,7 @@ import { ddmm, quando, somaDias } from '@/components/agenda/textos';
 import { erroDaDecisao } from '@/components/aprovacoes/textos';
 import type { Prova } from '@/lib/chave-de-acesso';
 import type { Problema } from '@/lib/api';
-import { diaCurto, emFrase, formatoDoItem } from './textos';
+import { diaCurto, emFrase, formatoDoItem, produtoEmPalavras } from './textos';
 
 // As peças da semana na tela (mockups/prototipo-plano-conteudo.html, P47 estados 18 e 19, aprovado em 28/11/2026; plano de
 // conteúdo, PC6, parte 2; D-PC-3, D-PC-22, D-PC-24 e D-PC-25). Funções puras: o que `GET /v1/content/plans/{id}/pieces`
@@ -516,12 +516,35 @@ const ITENS_DA_CONFERENCIA: ReadonlyArray<{ codigo: string; rotulo: string; falh
   { codigo: 'regras_mudaram', rotulo: 'A versão das regras é a mesma da aprovação', falhou: () => 'as regras de texto do Liame mudaram depois que a peça foi feita, e o texto precisa passar pela conferência de novo', fazer: null },
 ];
 
+/**
+ * O produto do item parado em palavras: o nome que a conferência guardou (`pre_publish_check.product`, PC14: o código e o
+ * nome das vendas, quando o servidor o tem), senão o que a tela já sabe (pelo ranking, que pode ter só o código), senão o
+ * código que a conferência guardou. A hora da pausa o servidor não sabe: a tela não a mostra.
+ */
+export function produtoDoParado(p: Pick<ContentPlanPiece, 'pre_publish_check'>, produto: string | null): string | null {
+  const doServidor = p.pre_publish_check?.product;
+  if (doServidor?.name) return produtoEmPalavras(doServidor.code, new Map([[doServidor.code, doServidor.name]]));
+  if (produto) return produto;
+  return doServidor ? produtoEmPalavras(doServidor.code, new Map()) : null;
+}
+
+/**
+ * A tela usa a aprovação única (PC13)? Desde a PC14 o detalhe diz a função (`creation_ai`), e ela vale; sem o campo (o
+ * servidor de antes), a dedução pelas peças (`comAprovacaoUnica`) ou a função já vista neste plano. Só no calendário
+ * proposto e no aprovado.
+ */
+export function usaAprovacaoUnica(o: { funcao: boolean | undefined; pelasPecas: boolean; vistaNestePlano: boolean; status: string }): boolean {
+  if (o.status !== 'proposto' && o.status !== 'aprovado') return false;
+  return o.funcao ?? (o.pelasPecas || o.vistaNestePlano);
+}
+
 /** Cada item da conferência antes de publicar, com passou ou falhou e, no que falhou, o porquê (P51: a lista com ✓ e ✗). */
 export function conferenciaAntesDePublicar(p: Pick<ContentPlanPiece, 'pre_publish_check'>, produto: string | null = null): Array<{ codigo: string; rotulo: string; ok: boolean; nota: string | null }> {
   const falhas = new Set(p.pre_publish_check?.failed ?? []);
+  const oProduto = produtoDoParado(p, produto);
   return ITENS_DA_CONFERENCIA.map((i) => {
     const ok = !falhas.has(i.codigo);
-    const nota = ok ? null : i.falhou(produto);
+    const nota = ok ? null : i.falhou(oProduto);
     return { codigo: i.codigo, rotulo: i.rotulo, ok, nota: nota ? `${nota.charAt(0).toUpperCase()}${nota.slice(1)}.` : null };
   });
 }
@@ -533,7 +556,8 @@ export function conferenciaAntesDePublicar(p: Pick<ContentPlanPiece, 'pre_publis
 export function avisoDoParado(p: Pick<ContentPlanPiece, 'pre_publish_check'>, produto: string | null = null): string {
   const falhas = p.pre_publish_check?.failed ?? [];
   const conhecidas = ITENS_DA_CONFERENCIA.filter((i) => falhas.includes(i.codigo));
-  const motivos = conhecidas.map((i) => i.falhou(produto));
+  const oProduto = produtoDoParado(p, produto);
+  const motivos = conhecidas.map((i) => i.falhou(oProduto));
   if (falhas.length > conhecidas.length) motivos.push('outro item da conferência falhou');
   const fazer = [...conhecidas.flatMap((i) => (i.fazer ? [i.fazer] : [])), 'faça um post novo na Agenda, se ainda quiser este conteúdo'];
   return `Parou na conferência de antes de publicar: ${emFrase(motivos)}. O post não sai, e nada muda sozinho: ${emFrase(fazer)}.`;

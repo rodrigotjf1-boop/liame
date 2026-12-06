@@ -665,6 +665,21 @@ export const ContentPlanItem = z.strictObject({
   alternatives: z.array(ContentPlanAlternative).max(3).nullable(),
   /** Por que as alternativas não vieram, em palavras para a pessoa. */
   alternatives_error: z.string().max(300).nullable(),
+  /**
+   * A decisão da pessoa sobre o item (PC14, parte 1; função `criacao_ia`): `aceito` ou `editado`; nula = sem decisão (o
+   * padrão; o item recusado é o tirado, `status = 'tirado'`). Só o aceito e o editado entram no "Aprovar e agendar".
+   */
+  decision: Slug.nullable().optional(),
+  /**
+   * O motivo da recusa do item tirado (PC14, parte 1): `reason` é um dos códigos de `CONTENT_PLAN_REMOVAL_REASONS` e
+   * `note` o texto da pessoa (até 300 letras); nulo fora do item tirado, ou tirado sem motivo.
+   */
+  removal: z.strictObject({ reason: Slug.nullable(), note: z.string().max(300).nullable() }).nullable().optional(),
+  /** O texto do post é o que a pessoa escreveu na edição (PC14): a peça é montada com ele, e a IA não o reescreve. */
+  text_by_person: z.boolean().optional(),
+  /** A capa do Reels escolhida na edição (PC14): uma foto de Fotos ou um quadro do vídeo do item; nulas = a capa do próprio vídeo. */
+  cover_photo_id: z.uuid().nullable().optional(),
+  cover_offset_ms: z.int().min(0).max(900_000).nullable().optional(),
 });
 export type ContentPlanItem = z.infer<typeof ContentPlanItem>;
 
@@ -742,6 +757,12 @@ export const ContentPlanDetailResponse = z.strictObject({
   items: z.array(ContentPlanItem).max(200),
   content_hash: z.string().regex(/^[0-9a-f]{64}$/),
   end_notice: ContentPlanEndNotice.nullable().optional(),
+  /**
+   * A criação com IA vale para este plano agora (PC14; a função `criacao_ia` ligada para a marca, pela mesma leitura que o
+   * servidor usa nas rotas): as peças junto do calendário, a decisão de cada item e a aprovação única. A tela lê este
+   * campo em vez de deduzir pelas peças. Opcional: a resposta de antes de 05/12/2026 não traz.
+   */
+  creation_ai: z.boolean().optional(),
 });
 export type ContentPlanDetailResponse = z.infer<typeof ContentPlanDetailResponse>;
 
@@ -810,7 +831,18 @@ export const ContentPlanPiece = z.strictObject({
    * Vazio: passou nos quatro. Com falha, o post não sai (o pedido falha com a frase, como todo post que não sai) e nada
    * muda sozinho. Nulo antes da primeira conferência ou fora dessa aprovação.
    */
-  pre_publish_check: z.strictObject({ checked_at: Instante, failed: z.array(Slug).max(4) }).nullable(),
+  pre_publish_check: z
+    .strictObject({
+      checked_at: Instante,
+      failed: z.array(Slug).max(4),
+      /**
+       * O produto do item, quando a falha é `produto_fora_de_venda` (PC14): o código do Regem e o nome pelas vendas dos
+       * últimos 90 dias (nulo quando não houve venda com o código). A hora da pausa o Liame não sabe: o Regem não a manda.
+       * Nulo nas outras falhas. Opcional: a resposta de antes de 05/12/2026 não traz.
+       */
+      product: z.strictObject({ code: z.string().max(200), name: z.string().max(200).nullable() }).nullable().optional(),
+    })
+    .nullable(),
 });
 export type ContentPlanPiece = z.infer<typeof ContentPlanPiece>;
 
@@ -893,6 +925,77 @@ export const ApproveAndScheduleContentPlanResponse = z.strictObject({
   }),
 });
 export type ApproveAndScheduleContentPlanResponse = z.infer<typeof ApproveAndScheduleContentPlanResponse>;
+
+// PC14, parte 1: a decisão de cada item (seção 18.6; migration 0193). Com a função `criacao_ia`, a pessoa aceita, edita à
+// mão ou recusa cada item antes do "Aprovar e agendar", que passa a levar só o aceito e o editado. O motivo da recusa
+// vale também com a função desligada.
+
+/** Os motivos da recusa de um item (o protótipo `prototipo-plano-cria-com-ia.html`), em código. */
+export const CONTENT_PLAN_REMOVAL_REASONS = ['nao_combina_com_a_marca', 'nao_quero_este_produto_agora', 'imagem_nao_ficou_boa', 'dia_ou_hora_nao_servem', 'outro_motivo'] as const;
+export type ContentPlanRemovalReason = (typeof CONTENT_PLAN_REMOVAL_REASONS)[number];
+/** O texto do motivo da recusa: até 300 letras, aparado. */
+export const CONTENT_PLAN_REMOVAL_NOTE_MAX = 300;
+/** O texto do post na edição (o limite do Instagram) e as hashtags (a R2). */
+export const CONTENT_PLAN_TEXT_MAX = 2200;
+export const CONTENT_PLAN_HASHTAGS_MAX = 5;
+
+/**
+ * Tirar o item do calendário (recusar), com o motivo opcional: um dos códigos de `CONTENT_PLAN_REMOVAL_REASONS` e o texto
+ * da pessoa (até 300 letras, aparado; vazio conta como sem texto). Sem corpo, como antes.
+ */
+export const RemoveContentPlanItemRequest = z.strictObject({
+  reason: z.enum(CONTENT_PLAN_REMOVAL_REASONS).optional(),
+  note: z.string().trim().max(CONTENT_PLAN_REMOVAL_NOTE_MAX, { error: 'O motivo vai até 300 letras' }).optional(),
+});
+export type RemoveContentPlanItemRequest = z.infer<typeof RemoveContentPlanItemRequest>;
+
+/** Desfazer o aceite de vários itens de uma vez (o "Desfazer" do "Aceitar todos"). */
+export const UndoContentPlanAcceptsRequest = z.strictObject({ item_ids: z.array(z.uuid()).min(1).max(CONTENT_PLAN_SCHEDULE_LIMIT) });
+export type UndoContentPlanAcceptsRequest = z.infer<typeof UndoContentPlanAcceptsRequest>;
+
+/** O que uma decisão de vários itens mudou: os itens (aceitos ou com o aceite desfeito) e o plano depois. */
+export const ContentPlanDecisionsResponse = z.strictObject({
+  items: z.array(z.uuid()).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+  detail: ContentPlanDetailResponse,
+});
+export type ContentPlanDecisionsResponse = z.infer<typeof ContentPlanDecisionsResponse>;
+
+/**
+ * Editar o item à mão (PC14, parte 1): só os campos que mudam, com o `content_hash` do calendário que a pessoa viu.
+ * `text` é o texto do post (até 2.200 letras; com `hashtags`, as hashtags dele dão lugar às da lista); `hashtags`, até 5,
+ * cada uma com o `#`; a capa do Reels é uma foto de Fotos (`cover_photo_id`) ou um quadro do vídeo do item
+ * (`cover_offset_ms`), uma só; nulo volta à capa do próprio vídeo.
+ */
+export const EditContentPlanItemRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  day: Dia.optional(),
+  time: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).optional(),
+  format: z.enum(['reels', 'carrossel', 'foto', 'story']).optional(),
+  photo_id: z.uuid().optional(),
+  text: z.string().trim().min(1, { error: 'Escreva o texto' }).max(CONTENT_PLAN_TEXT_MAX, { error: 'O texto vai até 2.200 letras' }).optional(),
+  hashtags: z
+    .array(z.string().regex(/^#[\p{L}\p{N}_]{1,100}$/u, { error: 'Cada hashtag começa com # e não tem espaço' }))
+    .max(CONTENT_PLAN_HASHTAGS_MAX, { error: 'Até 5 hashtags' })
+    .optional(),
+  cover_photo_id: z.uuid().nullable().optional(),
+  cover_offset_ms: z.int().min(0).max(900_000).nullable().optional(),
+});
+export type EditContentPlanItemRequest = z.infer<typeof EditContentPlanItemRequest>;
+
+export const EditContentPlanItemResponse = z.strictObject({
+  /** Se a edição mudou alguma coisa (a repetição do mesmo pedido não muda nada a mais). */
+  changed: z.boolean(),
+  /**
+   * O que acontece com a peça: `refeita` (o Social media escreve de novo, como na troca: o texto não foi mexido e o item
+   * mudou), `com_o_seu_texto` (a peça é montada de novo com o texto da pessoa, sem chamar a IA) ou `sem_peca` (o item
+   * ainda não tem peça); nulo quando nada mudou.
+   */
+  piece: Slug.nullable(),
+  /** O item estava agendado e perdeu a aprovação: o post saiu da agenda e o item volta para "Aprovar e agendar". */
+  unscheduled: z.boolean(),
+  detail: ContentPlanDetailResponse,
+});
+export type EditContentPlanItemResponse = z.infer<typeof EditContentPlanItemResponse>;
 
 // PC8, parte 1: medir e ajustar (seção 7.5; D-PC-27 e D-PC-28). Cada item publicado é medido pelo código, sem IA, em 48
 // horas e em 7 dias (o Story antes de 24 horas), contra a conta no mesmo formato; toda segunda às 9h, no fuso da loja, o

@@ -205,15 +205,18 @@ function podeMudar(i: ItemDoAjuste, semanas: ReadonlySet<string>, e: Pick<Entrad
 
 /** O mix depois das mudanças de formato: cada uma tira um do formato de antes e põe um no de depois (D-PC-21). */
 export function mixDepois(mix: Mix, mudancas: readonly MudancaDoAjuste[]): Mix {
-  const novo: Mix = { ...mix };
+  let novo: Mix = { ...mix };
   for (const m of mudancas) {
     if (m.kind !== 'formato' || !m.before.format || !m.after.format) continue;
-    const de = m.before.format as keyof Mix;
-    const para = m.after.format as keyof Mix;
-    novo[de] = Math.max(0, novo[de] - 1);
-    novo[para] = Math.min(TETO_DO_MIX[para], novo[para] + 1);
+    novo = mixComOFormato(novo, m.before.format as keyof Mix, m.after.format as keyof Mix);
   }
   return novo;
+}
+
+/** O mix com um item que troca de formato (o ajuste e a edição do item, PC14): um a menos no de antes, um a mais no de depois. */
+export function mixComOFormato(mix: Mix, de: keyof Mix, para: keyof Mix): Mix {
+  if (de === para) return { ...mix };
+  return { ...mix, [de]: Math.max(0, mix[de] - 1), [para]: Math.min(TETO_DO_MIX[para], mix[para] + 1) };
 }
 
 /** O item com a mudança aplicada (só os campos que ela muda). */

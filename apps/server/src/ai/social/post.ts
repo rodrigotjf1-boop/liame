@@ -100,8 +100,8 @@ const PROMOCAO: Array<[string, RegExp]> = [
   ['promocao', /(?<![a-z0-9])(promocao|promocoes|promo|promocional|promocionais|liquidacao|queima de estoque)(?![a-z0-9])/g],
   ['metade', /(?<![a-z0-9])(metade do preco|pela metade|leve 2 pague 1|leve dois pague um|compre 1 leve 2|compre um leve dois)(?![a-z0-9])/g],
 ];
-/** As hashtags de um texto. */
-const HASHTAG = /#[\p{L}\p{N}_]+/gu;
+/** As hashtags de um texto (a edição do item do plano, PC14, conta e troca pela mesma regra). */
+export const HASHTAG = /#[\p{L}\p{N}_]+/gu;
 
 /**
  * O texto sem o dia do post escrito curto ("30/10", e não o começo de "30/10/2026", que o verificador já reconhece

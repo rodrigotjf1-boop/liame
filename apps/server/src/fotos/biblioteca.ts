@@ -142,14 +142,16 @@ export type UsoQuePrende = { onde: 'post' | 'item' | 'origem'; dia: string; foto
  * A foto (ou a quase igual dela) está presa pela R4 no dia do item? Devolve o uso mais perto do dia (um post da marca que
  * saiu ou está para sair, ou outro item aprovado do mesmo plano, dentro da janela) ou nulo quando ela está livre. As
  * mesmas condições de `fotosLivresDaPeca` (a escolha das peças), para a ligação de "A produzir" recusar o que a escolha
- * automática deixaria de fora. Na transação de quem chama.
+ * automática deixaria de fora. Na transação de quem chama. `semOPost`: o post da peça do próprio item, que o passo de quem
+ * chama refaz (a edição do item, PC14): ele não conta como uso, senão a foto do item reprova a R4 contra si mesma (ERR-277).
  */
 export async function usoQuePrendeAFoto(
   tx: Tx,
-  alvo: { tenantId: string; brandId: string; planId: string; itemId: string; dia: string; fuso: string },
+  alvo: { tenantId: string; brandId: string; planId: string; itemId: string; dia: string; fuso: string; semOPost?: string | null },
   fotoId: string,
 ): Promise<UsoQuePrende | null> {
   const foto = sql`${fotoId}::uuid`;
+  const semOPost = alvo.semOPost ? sql`and sp.id <> ${alvo.semOPost}::uuid` : sql``;
   const r = await tx.execute<UsoQuePrende>(sql`
     select x.onde, x.dia, x.foto from (
       select 'post' as onde, to_char(sp.publish_at at time zone ${alvo.fuso}, 'YYYY-MM-DD') as dia,
@@ -159,7 +161,7 @@ export async function usoQuePrendeAFoto(
                     (select m.id from liame.video_montage vm, unnest(vm.media_ids) with ordinality as m(id, n)
                       where vm.photo_id = sp.photo_id and m.id in ${fotosDoGrupo(foto)} order by m.n limit 1)) end as foto
         from liame.social_post sp
-       where sp.tenant_id = ${alvo.tenantId} and sp.brand_id = ${alvo.brandId}
+       where sp.tenant_id = ${alvo.tenantId} and sp.brand_id = ${alvo.brandId} ${semOPost}
          and ${postDoGrupo(sql`sp`, foto)}
          and ${postNaJanelaDaR4(sql`sp`, alvo.dia, alvo.fuso)}
          and exists (select 1 from liame.social_post_channel c where c.post_id = sp.id and c.status in ${CANAL_QUE_CONTA})

@@ -237,6 +237,13 @@ describe.skipIf(!hasDb)('o plano completo (PC13): as peças junto do calendário
     return ContentPlanPiecesResponse.parse(r.body);
   };
   const aprovarEAgendar = (cookie: string, planId: string, body: unknown) => api.call('POST', `/v1/content/plans/${planId}/approve-and-schedule`, { cookie, body });
+  /** Aceitar os itens, um a um (PC14): o "Aprovar e agendar" só leva o item aceito ou editado. */
+  async function aceitar(cookie: string, planId: string, itens: string[]): Promise<void> {
+    for (const item of itens) {
+      const r = await api.call('POST', `/v1/content/plans/${planId}/items/${item}/accept`, { cookie });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+    }
+  }
   /** Os itens como a tela os manda: o id e o hash do pedido da peça. */
   const comHash = async (itens: string[]) => Promise.all(itens.map(async (item) => ({ item_id: item, plan_hash: (await pedidoDoItem(item)).plan_hash })));
   /** A conferência na hora de sair, como o executor a chama primeiro (só conferir, sem rede), na transação da empresa. */
@@ -465,6 +472,8 @@ describe.skipIf(!hasDb)('o plano completo (PC13): as peças junto do calendário
       expect([(await pedido(p0.id)).status, (await pedido(p1.id)).status]).toEqual(['aguardando_aprovacao', 'aguardando_aprovacao']);
       expect((await ownerQuery<{ status: string }>(`select status from liame.content_plan where id = $1`, [id]))[0]!.status).toBe('proposto');
     };
+    // Desde a PC14, só o item aceito ou editado entra (o sem decisão, na `decisao-do-item.spec.ts`).
+    await aceitar(e.cookie, id, [itens[0]!, itens[1]!]);
 
     // O código errado: nada muda.
     const errado = await aprovarEAgendar(e.cookie, id, { items: dois, code: '000000' });
@@ -531,7 +540,8 @@ describe.skipIf(!hasDb)('o plano completo (PC13): as peças junto do calendário
     expect(ligada.status, JSON.stringify(ligada.body)).toBe(200);
     await rodar(e, depois(30));
     expect((await pecaDe(itens[2]!)).piece_status).toBe('pronta');
-    const tarde = await aprovarEAgendar(e.cookie, id, { items: await comHash([itens[2]!]), code: await codigo(e) });
+    await aceitar(e.cookie, id, [itens[2]!]);
+    const tarde =await aprovarEAgendar(e.cookie, id, { items: await comHash([itens[2]!]), code: await codigo(e) });
     expect(tarde.status, JSON.stringify(tarde.body)).toBe(200);
     expect(tarde.body).toMatchObject({ scheduled: [itens[2]], already_scheduled: [], left_out: { waiting_material: 0, ready_not_sent: 1, removed: 1 } });
     expect((await pedidoDoItem(itens[2]!)).status).toBe('aprovada');
@@ -575,6 +585,7 @@ describe.skipIf(!hasDb)('o plano completo (PC13): as peças junto do calendário
     await rodar(e, AGORA);
     const antes = [await pedidoDoItem(itens[0]!), await pedidoDoItem(itens[1]!), await pedidoDoItem(itens[2]!)];
     // Só o segundo agendado: o primeiro e o terceiro ficam com a peça pronta e não aprovada.
+    await aceitar(e.cookie, id, [itens[1]!]);
     expect((await aprovarEAgendar(e.cookie, id, { items: await comHash([itens[1]!]), code: await codigo(e) })).status).toBe(200);
 
     // O ajuste proposto, como a rotina gravaria: a hora de cada um dos três passa das 18h para as 12h. A R4 não conta a peça
@@ -641,6 +652,7 @@ describe.skipIf(!hasDb)('o plano completo (PC13): as peças junto do calendário
     ]);
     await abrir(e, AGORA);
     await rodar(e, AGORA);
+    await aceitar(e.cookie, id, [itens[0]!, itens[1]!]);
     expect((await aprovarEAgendar(e.cookie, id, { items: await comHash([itens[0]!, itens[1]!]), code: await codigo(e) })).status).toBe(200);
     const alvo = itens[0]!;
     const naPeca = async () => {

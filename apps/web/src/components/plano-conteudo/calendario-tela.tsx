@@ -29,7 +29,19 @@ import { GavetaFotoQueChegou, useFotoQueChegou } from './foto-que-chegou';
 import { GavetaDoItem } from './gaveta-do-item';
 import { GavetaTrocar } from './gaveta-trocar';
 import type { CargaDasPecas } from './lotes-do-plano';
-import { comAprovacaoUnica, corpoDeAgendar, erroDeAgendar, type ItemRecusado, juntarSemanas, LIMITE_DE_AGENDAR, pecasParaAgendar, pecasPorItem, resultadoDeAgendar, semanaPreparando } from './pecas-textos';
+import {
+  comAprovacaoUnica,
+  corpoDeAgendar,
+  erroDeAgendar,
+  type ItemRecusado,
+  juntarSemanas,
+  LIMITE_DE_AGENDAR,
+  pecasParaAgendar,
+  pecasPorItem,
+  resultadoDeAgendar,
+  semanaPreparando,
+  usaAprovacaoUnica,
+} from './pecas-textos';
 import { resultadosPorItem } from './resultado-textos';
 import { GavetaDaEscolha } from './campanha-do-destaque';
 import { CartaoSugestoes } from './sugestoes-de-campanha';
@@ -180,12 +192,14 @@ export function CalendarioTela() {
     if ((comPecas || proposto) && planoId) disparar(lerPecas(planoId, false));
   }, [comPecas, proposto, planoId, tentativaPecas, lerPecas]);
 
-  // A aprovação única (PC13): vista uma vez neste plano, continua (o calendário aprovado com um clique, sem nada agendado
-  // ainda, não mostra a função pelas peças).
+  // A aprovação única (PC13): o detalhe diz se a função está ligada para a marca (`creation_ai`, PC14). Sem o campo (o
+  // servidor de antes), a tela deduz pelas peças, e a função vista uma vez neste plano continua (o calendário aprovado com
+  // um clique, sem nada agendado ainda, não mostra a função pelas peças).
   const cargaDasPecas = pecas && d && pecas.id === d.plan.id ? pecas.carga : null;
+  const pelaFuncao = d?.creation_ai;
   const unicaAgora = cargaDasPecas?.tipo === 'ok' && comAprovacaoUnica(cargaDasPecas.r);
-  if (d && unicaAgora && unicaVista !== d.plan.id) setUnicaVista(d.plan.id);
-  const unica = !!d && (unicaAgora || unicaVista === d.plan.id) && (proposto || d.plan.status === 'aprovado');
+  if (d && pelaFuncao === undefined && unicaAgora && unicaVista !== d.plan.id) setUnicaVista(d.plan.id);
+  const unica = !!d && usaAprovacaoUnica({ funcao: pelaFuncao, pelasPecas: unicaAgora, vistaNestePlano: unicaVista === d.plan.id, status: d.plan.status });
   const pecasPreparando = unica && cargaDasPecas?.tipo === 'ok' && cargaDasPecas.r.weeks.some(semanaPreparando);
 
   useEffect(() => {

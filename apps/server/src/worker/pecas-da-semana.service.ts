@@ -7,7 +7,7 @@ import { conferirPeca } from '../ai/criativo/peca.js';
 import { AiError, AiGateway } from '../ai/gateway.js';
 import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
 import { registrarRecusa } from '../ai/recusas.js';
-import { type BaseDoPost, type PostConferido, postDaResposta, RespostaDoPost } from '../ai/social/post.js';
+import { type BaseDoPost, conferirTextoDoPost, type PostConferido, postDaResposta, RespostaDoPost } from '../ai/social/post.js';
 import { baseDoPedidoDePost, contextoDoPost, FOTOS_NO_PEDIDO, mensagemDoPost, type PedidoDePostDoSocial, refDaFoto } from '../ai/social/post-contexto.js';
 import { PROMPT_SOCIAL_POST, SOCIAL, TAREFA_SOCIAL_POST, WORKFLOW_DO_SOCIAL_POST } from '../ai/social/prompt.js';
 import { activeTraceId, writeAudit } from '../audit/audit.js';
@@ -31,6 +31,7 @@ import {
   mesmoProduto,
   midiaServe,
   nomeDaData,
+  nomeDoProdutoNoBanco,
   oQueDesligaAsPecas,
   PECAS_POR_VOLTA,
   PEDIDO_DA_MONTAGEM,
@@ -140,7 +141,15 @@ type ItemLido = {
   produced_photo_id: string | null;
   /** A versão do item (o `updated_at`, em texto) lida no primeiro tempo: com `criacao_ia`, a gravação confere (PC13). */
   versao: string;
+  /** O texto do post escrito pela pessoa na edição (PC14): a peça é montada com ele, sem o Social media. */
+  person_text: string | null;
+  /** A capa do Reels escolhida na edição (PC14): uma foto de Fotos ou um quadro do vídeo do item. */
+  cover_photo_id: string | null;
+  cover_offset_ms: number | null;
 };
+
+/** A capa do Reels escolhida na edição do item (PC14): a foto, ou o quadro do vídeo do item (`video`, o id dele). */
+type CapaDaPeca = { foto: string } | { quadroMs: number; video: string };
 
 /** O que vale para todas as peças da semana, lido no primeiro tempo. */
 type SemanaLida = {
@@ -207,6 +216,10 @@ type PecaLida =
       montada: boolean;
       /** O vídeo montado saiu dos trechos dos vídeos (Z16): a nota `video_trechos`, junto da `video_montado`. */
       trechos: boolean;
+      /** O texto escrito pela pessoa na edição (PC14): com ele, a peça não chama o Social media. */
+      textoDaPessoa: string | null;
+      /** A capa do Reels escolhida na edição (PC14). */
+      capa: CapaDaPeca | null;
     };
 
 /** O item saiu da espera enquanto a peça era montada (outra volta a tratou): o post não pode ficar. */
@@ -598,6 +611,9 @@ export class PecasDaSemanaService {
     const lida = await naTransacaoDaEmpresa<PecaLida>(this.banco(), quem, () => this.lerPeca(s, itemId, agora));
     if ('fim' in lida) return lida.fim;
     if (lida.story) return this.gravar(s, itemId, { formato: 'story', midia: lida.midia, publicarEm: lida.publicarEm, textos: null, notas: lida.notas, usageId: null, versao: lida.versao }, agora);
+    // O texto que a pessoa escreveu na edição (PC14): a IA nunca o reescreve. A peça é montada com ele, sem chamar o
+    // Social media (US$ 0), pela mesma conferência dos posts dele e o mesmo "Novo post"; a mídia é a do item.
+    if (lida.textoDaPessoa !== null) return this.comOTextoDaPessoa(s, itemId, lida, lida.textoDaPessoa, agora);
 
     // ---- 2. O Social media: o mesmo prompt, o mesmo contexto e a mesma conferência dos posts dele.
     let r: Awaited<ReturnType<AiGateway['structured']>>;
@@ -665,6 +681,37 @@ export class PecasDaSemanaService {
         textos: post.textos,
         notas: [...(lida.substituta ? ['outra_foto'] : []), ...(lida.montada ? ['video_montado'] : []), ...(lida.trechos ? ['video_trechos'] : [])],
         usageId: r.usageId,
+        capa: lida.capa,
+      },
+      agora,
+    );
+  }
+
+  /**
+   * A peça com o texto da pessoa (PC14): o mesmo texto em cada canal do post, conferido como o do Social media
+   * (`conferirTextoDoPost`, com a mesma base); barrou, a peça fica barrada como a dele. A mídia é a primeira da lista (a do
+   * item, quando ela serve). Nenhuma chamada de IA.
+   */
+  private comOTextoDaPessoa(s: SemanaLida, itemId: string, lida: Extract<PecaLida, { story: false }>, texto: string, agora: Date): Promise<VezDaPeca> {
+    const textos = s.canais.map((canal) => ({ canal, texto, conferencia: conferirTextoDoPost(texto, canal, lida.base) }));
+    const situacao = textos.some((t) => t.conferencia.situacao === 'barrou') ? 'barrou' : textos.some((t) => t.conferencia.situacao === 'aviso') ? 'aviso' : 'passou';
+    const primeira = lida.pedido.fotos[0];
+    const midia = primeira ? lida.fotoDa.get(primeira.ref) : undefined;
+    if (!primeira || !midia) return this.naItem(s, (tx) => this.pecaFora(tx, s, itemId, semMidiaQueSirva(lida.formato), agora));
+    const post: PostConferido = { foto: primeira.ref, textos, situacao };
+    if (situacao === 'barrou') return this.naItem(s, (tx) => this.pecaBarrada(tx, s, itemId, post, agora));
+    return this.gravar(
+      s,
+      itemId,
+      {
+        formato: lida.formato,
+        versao: lida.versao,
+        midia,
+        publicarEm: lida.publicarEm,
+        textos,
+        notas: [...(lida.substituta ? ['outra_foto'] : []), ...(lida.montada ? ['video_montado'] : []), ...(lida.trechos ? ['video_trechos'] : []), 'texto_da_pessoa'],
+        usageId: null,
+        capa: lida.capa,
       },
       agora,
     );
@@ -676,7 +723,7 @@ export class PecasDaSemanaService {
     const item = (
       await tx.execute<ItemLido>(sql`
         select id, to_char(day, 'YYYY-MM-DD') as day, to_char(time_local, 'HH24:MI') as time, format, pillar, idea, cta, product_code, date_ref,
-               status, piece_status, photo_id, produced_photo_id, updated_at::text as versao
+               status, piece_status, photo_id, produced_photo_id, updated_at::text as versao, person_text, cover_photo_id, cover_offset_ms
           from liame.content_plan_item
          where id = ${itemId} and tenant_id = ${s.alvo.tenantId} and plan_id = ${s.planId}
          for update`)
@@ -780,7 +827,23 @@ export class PecasDaSemanaService {
         return { ref: refDaFoto(i), produto: f.product, descricao: f.description.trim() || null };
       }),
     };
-    return { story: false, formato: item.format, publicarEm: publicarEm.toISOString(), versao: item.versao, pedido, base: baseDoPedidoDePost(pedido, s.marca), fotoDa, substituta, montada, trechos };
+    // A capa do Reels escolhida na edição (PC14): a foto de Fotos vale para qualquer vídeo; o quadro, só para o vídeo do item.
+    const capa: CapaDaPeca | null =
+      item.format !== 'reels' ? null : item.cover_photo_id ? { foto: item.cover_photo_id } : item.cover_offset_ms !== null && item.photo_id ? { quadroMs: Number(item.cover_offset_ms), video: item.photo_id } : null;
+    return {
+      story: false,
+      formato: item.format,
+      publicarEm: publicarEm.toISOString(),
+      versao: item.versao,
+      pedido,
+      base: baseDoPedidoDePost(pedido, s.marca),
+      fotoDa,
+      substituta,
+      montada,
+      trechos,
+      textoDaPessoa: item.person_text,
+      capa,
+    };
   }
 
   /** As mídias livres para a peça (`fotosLivresDaPeca`), com o plano e a marca da semana. */
@@ -958,14 +1021,8 @@ export class PecasDaSemanaService {
   }
 
   /** O nome do produto pelo código do Regem (o mais recente nos pedidos da marca), para o Social media; nulo sem venda recente. */
-  private async nomeDoProduto(tx: Tx, brandId: string, codigo: string, agora: Date): Promise<string | null> {
-    const r = await tx.execute<{ name: string }>(sql`
-      select i.name from liame.order_item_fact i join liame.order_fact o on o.id = i.order_id
-       where o.brand_id = ${brandId} and i.product_external_id = ${codigo} and i.removed_at is null
-         and o.confirmed_at >= ${agora.toISOString()}::timestamptz - interval '90 days'
-       order by o.confirmed_at desc
-       limit 1`);
-    return r.rows[0]?.name?.trim() || null;
+  private nomeDoProduto(tx: Tx, brandId: string, codigo: string, agora: Date): Promise<string | null> {
+    return nomeDoProdutoNoBanco(tx, brandId, codigo, agora);
   }
 
   /**
@@ -976,7 +1033,7 @@ export class PecasDaSemanaService {
   private async gravar(
     s: SemanaLida,
     itemId: string,
-    g: { formato: FormatoDaPeca; midia: MidiaLida; publicarEm: string; textos: PostConferido['textos'] | null; notas: string[]; usageId: string | null; versao: string },
+    g: { formato: FormatoDaPeca; midia: MidiaLida; publicarEm: string; textos: PostConferido['textos'] | null; notas: string[]; usageId: string | null; versao: string; capa?: CapaDaPeca | null },
     agora: Date,
   ): Promise<VezDaPeca> {
     const funcionario = { tenantId: s.alvo.tenantId, agentKey: SOCIAL.key, agentLabel: SOCIAL.name, emNomeDe: s.emNomeDe };
@@ -997,7 +1054,12 @@ export class PecasDaSemanaService {
         const canais = g.textos ? g.textos.map((t) => ({ channel: t.canal, text: t.texto })) : s.canais.map((c) => ({ channel: c }));
         let body: CreatePostRequest;
         if (g.formato === 'story') body = { brand_id: s.brandId, format: 'story', photo_id: g.midia.id, publish_at: g.publicarEm, channels: canais };
-        else if (g.formato === 'reels') body = { brand_id: s.brandId, photo_id: g.midia.id, publish_at: g.publicarEm, channels: canais };
+        else if (g.formato === 'reels') {
+          // A capa escolhida na edição (PC14), como o "Novo post" aceita (ele confere a foto, o tamanho e o quadro dentro do
+          // vídeo); o quadro só vale para o vídeo do item (o vídeo montado é outro).
+          const capa = g.capa && g.midia.kind === 'video' ? ('foto' in g.capa ? { cover_photo_id: g.capa.foto } : g.capa.video === g.midia.id ? { cover_offset_ms: g.capa.quadroMs } : {}) : {};
+          body = { brand_id: s.brandId, photo_id: g.midia.id, publish_at: g.publicarEm, channels: canais, ...capa };
+        }
         else {
           // O carrossel não leva duas quase iguais (PC3, parte 1; D-PC-37): nenhuma do grupo da foto do item, uma de cada grupo.
           const fotos = g.formato === 'carrossel' ? await this.fotosDoMesmoProduto(tx, s, item, g.midia, FOTOS_NO_CARROSSEL_DA_PECA.max) : [g.midia];
