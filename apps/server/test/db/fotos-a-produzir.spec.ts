@@ -480,20 +480,22 @@ describe.skipIf(!hasDb)('"A produzir" e a escolha do plano sem a foto com aviso 
     await ligarFlagDaEmpresa(api, 'plano_conteudo', outra.tenantId, false);
   }, 180_000);
 
-  it('`midiaServe` no banco é a mesma regra da do código, em todos os formatos e tipos (V74)', async () => {
+  it('`midiaServe` no banco é a mesma regra da do código, em todos os formatos e tipos, com e sem a montagem do Reels (V74; a R8, PC12)', async () => {
     const e = await empresa('Brasa Mídia que Serve');
     const formatos = ['foto', 'carrossel', 'reels', 'story', 'outro'];
     const tipos = ['foto_produto', 'video', 'outro', null];
-    const casos = formatos.flatMap((f) => tipos.map((t) => [f, t] as const));
+    const casos = formatos.flatMap((f) => tipos.flatMap((t) => [false, true].map((m) => [f, t, m] as const)));
     const doBanco = await naEmpresa(e, async () => {
       const r: boolean[] = [];
-      for (const [f, t] of casos) {
-        const l = await currentTx().execute<{ serve: boolean }>(sql`select ${midiaServeNoBanco(sql`${f}::text`, sql`${t}::text`)} as serve`);
+      for (const [f, t, m] of casos) {
+        const l = await currentTx().execute<{ serve: boolean }>(sql`select ${midiaServeNoBanco(sql`${f}::text`, sql`${t}::text`, m)} as serve`);
         r.push(l.rows[0]!.serve);
       }
       return r;
     });
-    expect(doBanco).toEqual(casos.map(([f, t]) => midiaServe(f, t)));
+    expect(doBanco).toEqual(casos.map(([f, t, m]) => midiaServe(f, t, m)));
+    // A montagem muda só o Reels com foto.
+    expect(casos.filter(([f, t, m]) => m && midiaServe(f, t, m) !== midiaServe(f, t))).toEqual([['reels', 'foto_produto', true]]);
     await ligarFlagDaEmpresa(api, 'plano_conteudo', e.tenantId, false);
   }, 120_000);
 });

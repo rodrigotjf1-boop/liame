@@ -7,7 +7,9 @@ import { SOCIAL } from '../ai/social/prompt.js';
 import { FLAG_DOS_POSTS } from '../connectors/meta/publicacao.js';
 import type { FlagService } from '../flags/flag.service.js';
 import { normalizar } from '../policy/texto.js';
+import { FLAG_DO_VIDEO_MONTADO } from '../video/video-montado.service.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from './conteudo.service.js';
+import { cortarNaPalavra, MODELO_DA_MONTAGEM, modeloDoItem } from './regras.js';
 
 // As peças da semana (PC6, parte 1; `plano-conteudo.md` §7.4 e §13; D-PC-3, D-PC-22, D-PC-24 e D-PC-25). O Social media
 // prepara a peça de cada item do calendário aprovado pelo caminho dos posts dele (o mesmo prompt, o mesmo contexto e a
@@ -121,22 +123,64 @@ export function prazoDaFotoDaPeca(diaDoItem: string, semana: string, primeira: b
 
 /**
  * A mídia de Fotos serve ao formato? A foto e o carrossel levam foto; o Reels, vídeo; o Story, uma foto ou um vídeo (o
- * vídeo com a função `videos`, que o caminho do post confere).
+ * vídeo com a função `videos`, que o caminho do post confere). A R8 (`plano-conteudo.md` §18.5; PC12, parte 1): o Reels
+ * com foto serve quando a montagem é possível (`montagem`: a função `video_montado` ligada), porque a peça dele vira o
+ * vídeo montado com fotos (Z15); sem a montagem, o Reels só aceita vídeo.
  */
-export function midiaServe(formato: string, tipo: string | null | undefined): boolean {
+export function midiaServe(formato: string, tipo: string | null | undefined, montagem = false): boolean {
   if (tipo !== 'foto_produto' && tipo !== 'video') return false;
-  if (formato === 'reels') return tipo === 'video';
+  if (formato === 'reels') return tipo === 'video' || montagem;
   if (formato === 'story') return true;
   return tipo === 'foto_produto';
 }
 
 /**
  * `midiaServe` no banco, para o filtro ir no `where` (os pedidos de "A produzir", PC3, parte 2): a mesma regra, com o
- * formato do item e o tipo da mídia como expressões SQL. O tipo nulo (a mídia que não está pronta) não serve. O teste
- * confere as duas versões em todos os formatos e tipos (V74).
+ * formato do item e o tipo da mídia como expressões SQL e a montagem lida antes pelo código. O tipo nulo (a mídia que não
+ * está pronta) não serve. O teste confere as duas versões em todos os formatos, tipos e com e sem a montagem (V74).
  */
-export function midiaServeNoBanco(formato: SQL, tipo: SQL): SQL {
-  return sql`coalesce((${tipo}) in ('foto_produto', 'video') and ((${formato}) = 'story' or ((${formato}) = 'reels') = ((${tipo}) = 'video')), false)`;
+export function midiaServeNoBanco(formato: SQL, tipo: SQL, montagem = false): SQL {
+  return sql`coalesce((${tipo}) in ('foto_produto', 'video') and ((${formato}) = 'story' or ((${formato}) = 'reels') = ((${tipo}) = 'video')
+                      or ((${formato}) = 'reels' and ${montagem}::boolean)), false)`;
+}
+
+// ------------------------------------------------------------ o Reels montado com fotos (R8; PC12, parte 1)
+
+/** A função do vídeo montado pelo Liame (Z15, `FLAG_DO_VIDEO_MONTADO`): sem ela, o Reels com foto não serve (a R8). */
+export { FLAG_DO_VIDEO_MONTADO };
+export { cortarNaPalavra, MODELO_DA_MONTAGEM, modeloDoItem };
+/** Quantas fotos o vídeo montado do Reels leva: a foto do item primeiro e as do mesmo produto, livres pela R4. */
+export const FOTOS_NA_MONTAGEM = { min: 3, max: 8 } as const;
+/** O pedido do vídeo montado: o modelo do Liame que leva várias fotos ("Combo", sem a linha do preço), em pé, 15 s. */
+export const PEDIDO_DA_MONTAGEM = { template: 'combo', format: '9x16', duration_s: 15 } as const;
+/** A chamada do vídeo quando a do item não cabe nas 30 letras do modelo. */
+export const CHAMADA_DA_MONTAGEM = 'Peça o seu';
+/** Enquanto o vídeo é montado, a peça olha de novo depois disto (sem gastar tentativa). */
+export const MINUTOS_DE_ESPERA_DA_MONTAGEM = 5;
+
+/**
+ * `modeloDoItem` no banco, para a gravação que muda o formato ou a mídia do item (a troca, o ajuste): o formato e a mídia
+ * como vão ficar, em expressões SQL (a mesma regra; V74).
+ */
+export function modeloDoItemNoBanco(formato: SQL, foto: SQL): SQL {
+  return sql`case when (${formato}) = 'reels' and exists (select 1 from liame.brand_photo f where f.id = (${foto}) and f.kind = 'foto_produto')
+                  then ${MODELO_DA_MONTAGEM} else null end`;
+}
+
+/**
+ * Os textos que o vídeo montado pode levar, na ordem em que são tentados (o primeiro que passa pelo Compliance vai): o
+ * título é o produto (o nome do Regem ou o de Fotos), ou o nome da marca; a chamada é a do item, quando cabe nas 30 letras
+ * do modelo, ou a padrão. Tudo por código, sem IA.
+ */
+export function textosDaMontagem(o: { produto: string | null; marca: string; chamada: string | null }): Array<{ title: string; cta: string }> {
+  const titulo = cortarNaPalavra(o.produto?.trim() || o.marca, 40) || cortarNaPalavra(o.marca, 40);
+  const chamada = o.chamada?.replace(/\s+/g, ' ').trim() ?? '';
+  const opcoes = [
+    ...(chamada && Array.from(chamada).length <= 30 ? [{ title: titulo, cta: chamada }] : []),
+    { title: titulo, cta: CHAMADA_DA_MONTAGEM },
+    { title: cortarNaPalavra(o.marca, 40), cta: CHAMADA_DA_MONTAGEM },
+  ];
+  return opcoes.filter((x, i) => x.title && opcoes.findIndex((y) => y.title === x.title && y.cta === x.cta) === i);
 }
 
 /** O tipo da mídia que o formato pede às Fotos quando a do item não serve (o Story procura foto). */
@@ -221,4 +265,31 @@ export async function oQueDesligaAsPecas(tx: Tx, flags: FlagService, alvo: { ten
   for (const [flag, motivo] of chaves) if (!(await flags.isEnabled(flag, contexto))) return motivo;
   if (!(await funcionarioAtivo(tx, { tenantId: alvo.tenantId, brandId: alvo.brandId, agentKey: SOCIAL.key, ativoPorPadrao: SOCIAL.ativoPorPadrao }))) return 'funcionario_desligado';
   return null;
+}
+
+/**
+ * O nome do produto pelo código do Regem, como as vendas o escrevem (o pedido confirmado mais novo dos últimos 90 dias da
+ * marca); nulo sem venda com o código. A peça usa o nome no pedido ao Social media, e as peças do plano o mostram na falha
+ * do produto fora de venda da conferência antes de publicar (PC14). Na transação de quem chama.
+ */
+export async function nomeDoProdutoNoBanco(tx: Tx, brandId: string, codigo: string, agora: Date): Promise<string | null> {
+  const r = await tx.execute<{ name: string }>(sql`
+    select i.name from liame.order_item_fact i join liame.order_fact o on o.id = i.order_id
+     where o.brand_id = ${brandId} and i.product_external_id = ${codigo} and i.removed_at is null
+       and o.confirmed_at >= ${agora.toISOString()}::timestamptz - interval '90 days'
+     order by o.confirmed_at desc
+     limit 1`);
+  return r.rows[0]?.name?.trim() || null;
+}
+
+/** Os nomes de vários produtos de uma vez (a mesma regra de `nomeDoProdutoNoBanco`), numa consulta; o código sem venda fica fora. */
+export async function nomesDosProdutosNoBanco(tx: Tx, brandId: string, codigos: readonly string[], agora: Date): Promise<Map<string, string>> {
+  const unicos = [...new Set(codigos)];
+  if (!unicos.length) return new Map();
+  const r = await tx.execute<{ code: string; name: string }>(sql`
+    select distinct on (i.product_external_id) i.product_external_id as code, i.name from liame.order_item_fact i join liame.order_fact o on o.id = i.order_id
+     where o.brand_id = ${brandId} and i.product_external_id in ${unicos} and i.removed_at is null
+       and o.confirmed_at >= ${agora.toISOString()}::timestamptz - interval '90 days'
+     order by i.product_external_id, o.confirmed_at desc`);
+  return new Map(r.rows.filter((l) => l.name?.trim()).map((l) => [l.code, l.name.trim()]));
 }

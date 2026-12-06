@@ -38,6 +38,7 @@ import {
   VIDEO_EM_PREPARO,
   videoJaNaPagina,
 } from '../connectors/meta/publicacao.js';
+import { conferirAntesDePublicar, pecaAgendadaDoPost } from '../conteudo/criacao-ia.js';
 import { chaveDaMiniatura, chaveDoRecorteDoItem, chaveDoRecorteDoPost, recorteDoInstagram } from '../fotos/conferencia.js';
 import { type ArquivoDoInstagram, arquivoDoInstagram } from '../fotos/versao-do-instagram.js';
 import { VALIDADE_DO_ENDERECO_S } from '../fotos/fotos.service.js';
@@ -132,6 +133,11 @@ export type DependenciasDoPost = {
   esperaDoConteinerMs?: number;
   /** Endereço do envio do vídeo à Página (o `rupload` oficial em produção; A6, Z10). */
   ruploadUrl?: string;
+  /**
+   * Os produtos à venda da marca pelo código do Regem, para a R7 na conferência antes de publicar (PC13): a mesma lista
+   * que a R7 do calendário lê. O Liame ainda não lê o cardápio (a R7 de hoje recebe nula e não barra); sem ela, nula.
+   */
+  produtosAVenda?: (tx: Tx, alvo: { tenantId: string; brandId: string }) => Promise<ReadonlySet<string> | null>;
 };
 
 /**
@@ -541,6 +547,11 @@ export class PostPublicacaoConnector implements Connector {
     if (querApagar(desired)) return this.apagarDasRedes(tx, ref, lido, options);
     // Já saiu em todos os canais (a tentativa anterior publicou): nada a mandar de novo.
     if (lido.estado.canais.every((c) => c.situacao === 'publicado')) return { ok: true, state: estado, version: lido.versao };
+    // O post do plano agendado pela aprovação única (PC13, §18.7): antes de sair, o produto à venda, a mídia em Fotos, a
+    // conta conectada e a versão das regras de texto. Falhou: não sai (o aviso de hoje do post que não sai), e o motivo em
+    // código fica na peça. Os outros posts seguem só com a conferência de baixo.
+    const doPlano = await this.conferenciaDoPlano(tx, ref, lido);
+    if (doPlano) return recusado(doPlano);
     // Na hora de sair, de novo: a foto apagada ou a conta que deixou de estar conectada não sai.
     const motivo = recusaNaHoraDeSair(lido.estado);
     if (motivo) return recusado(motivo);
@@ -566,6 +577,26 @@ export class PostPublicacaoConnector implements Connector {
       return recusado(`${sairam.length ? `O post saiu ${sairam.join(' e ')}. ` : ''}${falhas.join(' ')}`);
     }
     return { ok: true, state: depois.estado as unknown as ResourceState, version: lido.versao };
+  }
+
+  /**
+   * A conferência antes de publicar a peça agendada pela aprovação única (PC13; `conteudo/criacao-ia.ts`): a frase do post
+   * que não sai, ou nula (o post não é dessa aprovação, ou pode sair). A peça guarda a hora e o que falhou, em código
+   * (`piece_checked_at` e `piece_check_failed`, vazio quando passou; o primeiro também em `piece_reason`), para a tela
+   * mostrar cada item da conferência. A lista dos produtos à venda é a da R7 (`produtosAVenda`; sem ela, a R7 não barra).
+   */
+  private async conferenciaDoPlano(tx: Tx, ref: ResourceRef, lido: PostLido): Promise<string | null> {
+    const peca = await pecaAgendadaDoPost(tx, ref.tenantId, lido.estado.post);
+    if (!peca) return null;
+    const produtos = peca.produto !== null && this.deps?.produtosAVenda ? await this.deps.produtosAVenda(tx, { tenantId: ref.tenantId, brandId: peca.marca }) : null;
+    const conferida = conferirAntesDePublicar(lido.estado, peca, produtos);
+    await tx.execute(sql`
+      update liame.content_plan_item
+         set piece_reason = ${conferida.falhas[0] ?? null}, piece_checked_at = now(), piece_check_failed = ${`{${conferida.falhas.join(',')}}`}::text[], updated_at = now()
+       where id = ${peca.id} and tenant_id = ${ref.tenantId}`);
+    if (!conferida.frase) return null;
+    this.logger.warn(`post ${lido.estado.post}: a conferência antes de publicar parou a peça ${peca.id} (${conferida.falhas.join(', ')})`);
+    return conferida.frase;
   }
 
   // ---- O que os dois canais dividem -------------------------------------------------------------------------------

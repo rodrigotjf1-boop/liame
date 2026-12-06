@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PublicacaoDoRaioX } from '../src/conteudo/raio-x.js';
-import { daParaTrazer, itensDoPost, type PostParaTrazer, resultadoDaOrigem, situacaoParaTrazer } from '../src/fotos/trazer-do-instagram.js';
+import { daParaTrazer, itensDoPost, motivoDoVideo, type PostParaTrazer, resultadoDaOrigem, situacaoParaTrazer } from '../src/fotos/trazer-do-instagram.js';
 
 // Trazer do Instagram para Fotos (plano de conteúdo, PC3, parte 3; D-PC-38; P48, estado `fotos-instagram`), as contas
 // puras: os itens do post na resposta da Meta (a referência do objeto de mídia e da aresta `children`, lidas em
@@ -12,7 +12,17 @@ const url = (id: string) => `https://scontent.cdninstagram.com/v/${id}.jpg?oe=te
 
 describe('os itens do post na resposta da Meta', () => {
   it('a foto é um item só, com o id do próprio post e o arquivo', () => {
-    expect(itensDoPost({ id: ID, media_type: 'IMAGE', media_product_type: 'FEED', media_url: url(ID) }, ID)).toEqual([{ item_id: ID, position: 1, tipo: 'foto', url: url(ID) }]);
+    expect(itensDoPost({ id: ID, media_type: 'IMAGE', media_product_type: 'FEED', media_url: url(ID) }, ID)).toEqual([{ item_id: ID, position: 1, tipo: 'foto', url: url(ID), capa: null }]);
+  });
+
+  it('o vídeo (PC12, parte 1) é um item só, com o arquivo e a capa da Meta (`thumbnail_url`); sem o arquivo (o áudio protegido), o arquivo nulo', () => {
+    const capa = `https://scontent.cdninstagram.com/v/${ID}-capa.jpg?oe=teste`;
+    expect(itensDoPost({ id: ID, media_type: 'VIDEO', media_product_type: 'REELS', media_url: url(ID), thumbnail_url: capa }, ID)).toEqual([
+      { item_id: ID, position: 1, tipo: 'video', url: url(ID), capa },
+    ]);
+    expect(itensDoPost({ id: ID, media_type: 'VIDEO', media_product_type: 'REELS', thumbnail_url: capa }, ID)).toEqual([{ item_id: ID, position: 1, tipo: 'video', url: null, capa }]);
+    // A foto não leva capa, mesmo se a resposta trouxer o campo.
+    expect(itensDoPost({ id: ID, media_type: 'IMAGE', media_url: url(ID), thumbnail_url: capa }, ID)![0]!.capa).toBeNull();
   });
 
   it('o carrossel entra item por item, na ordem, com o vídeo marcado e o arquivo que faltou nulo', () => {
@@ -26,9 +36,9 @@ describe('os itens do post na resposta da Meta', () => {
       ID,
     );
     expect(r).toEqual([
-      { item_id: '1801', position: 1, tipo: 'foto', url: url('1801') },
-      { item_id: '1802', position: 2, tipo: 'video', url: null },
-      { item_id: '1803', position: 3, tipo: 'foto', url: url('1803') },
+      { item_id: '1801', position: 1, tipo: 'foto', url: url('1801'), capa: null },
+      { item_id: '1802', position: 2, tipo: 'video', url: null, capa: null },
+      { item_id: '1803', position: 3, tipo: 'foto', url: url('1803'), capa: null },
     ]);
   });
 
@@ -48,7 +58,7 @@ describe('os itens do post na resposta da Meta', () => {
 
   it('o endereço que não é https, com usuário e senha, ou comprido demais vira nulo (o download recusa o que não é da Meta)', () => {
     for (const ruim of ['http://scontent.cdninstagram.com/v/x.jpg', 'https://a:b@scontent.cdninstagram.com/x.jpg', `https://scontent.cdninstagram.com/${'x'.repeat(2100)}`, 'não é endereço', 42]) {
-      expect(itensDoPost({ id: ID, media_type: 'IMAGE', media_url: ruim }, ID)).toEqual([{ item_id: ID, position: 1, tipo: 'foto', url: null }]);
+      expect(itensDoPost({ id: ID, media_type: 'IMAGE', media_url: ruim }, ID)).toEqual([{ item_id: ID, position: 1, tipo: 'foto', url: null, capa: null }]);
     }
   });
 
@@ -71,10 +81,13 @@ describe('a situação de cada post na aba', () => {
     expect(caso({ kind: 'carrossel' })).toEqual({ situacao: 'pode', motivo: null, igualA: null });
   });
 
-  it('o Reels sem o arquivo (a música do Instagram) e o vídeo: não dá, com o motivo', () => {
+  it('o Reels e o vídeo (PC12, parte 1; D-PC-69): com o arquivo, dá para trazer; sem ele (o áudio protegido ou licenciado, o direito autoral), não dá, com o motivo', () => {
+    expect(caso({ kind: 'reels' })).toEqual({ situacao: 'pode', motivo: null, igualA: null });
+    expect(caso({ kind: 'video' })).toEqual({ situacao: 'pode', motivo: null, igualA: null });
     expect(caso({ kind: 'reels', has_file: false })).toEqual({ situacao: 'nao_da', motivo: 'musica', igualA: null });
-    expect(caso({ kind: 'reels' })).toEqual({ situacao: 'nao_da', motivo: 'video', igualA: null });
-    expect(caso({ kind: 'video' })).toEqual({ situacao: 'nao_da', motivo: 'video', igualA: null });
+    expect(caso({ kind: 'video', has_file: false })).toEqual({ situacao: 'nao_da', motivo: 'musica', igualA: null });
+    expect(caso({ kind: 'story' })).toEqual({ situacao: 'nao_da', motivo: 'tipo', igualA: null });
+    expect(motivoDoVideo('longo')).toBe('video_longo');
   });
 
   it('na fila vence tudo; o que entrou é "Em Fotos"; o mesmo arquivo e o post do Liame são "Já está em Fotos", com a foto', () => {

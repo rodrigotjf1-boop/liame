@@ -1,23 +1,33 @@
 import {
+  type ApproveAndScheduleContentPlanRequest,
+  type ApproveAndScheduleContentPlanResponse,
   type ApproveContentPlanRequest,
   type ContentPlanAlternative,
   CONTENT_PLAN_MAX_DAYS,
   type ContentPlan,
   type ContentPlanDetailResponse,
   type ContentPlanItem,
+  type ContentPlanMaterialCheck,
+  type ContentPlanMaterialCheckRequest,
   type ContentPlanPiece,
   type ContentPlanPiecesResponse,
   type ContentPlansResponse,
   type ContentPlanWeek,
   type CreateContentPlanRequest,
+  INSTAGRAM_MEDIA_LIMIT,
   type MarkContentPlanItemPhotoRequest,
+  type RemoveContentPlanItemRequest,
   type SwapContentPlanItemRequest,
 } from '@liame/contracts';
 import { uuidv7 } from '@liame/database';
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
+import { ActionService } from '../actions/action.service.js';
 import { TROCAS_POR_PLANO } from '../ai/estrategista/conteudo.js';
+import { SOCIAL } from '../ai/social/prompt.js';
 import { canonicalJson, sha256 } from '../audit/audit.js';
+import { contaConectada } from '../connections/conectada.js';
+import { FLAG_DOS_STORIES, PROVEDOR_INSTAGRAM } from '../connectors/meta/publicacao.js';
 import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
@@ -25,8 +35,39 @@ import { diaNoFuso } from '../results/fora-do-normal.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from './conteudo.service.js';
 import { planosNoFimDasMarcas } from './fim-do-plano.js';
 import { aindaConferindo, usoQuePrendeAFoto } from '../fotos/biblioteca.js';
-import { aberturaDoLote, instanteLocal, midiaServe, PECA_ACABOU, prazoDaFotoDaPeca, type SituacaoDaPeca, segundaDaSemana, semanasDoPlano, somarDias } from './pecas.js';
+import { FLAG_VIDEOS } from '../fotos/fotos.service.js';
+import { estadosParaTrazer, trazerLigado } from '../fotos/para-trazer.js';
+import { FLAG_DOS_MELHORES_MOMENTOS } from '../video/cortes-do-social.service.js';
+import {
+  conferirMaterial,
+  contarDoInstagram,
+  type EntradaDoMaterial,
+  midiaDoMaterial,
+  midiasDoCalendario,
+  type MudancaDoMix,
+  mixComOQueTem,
+  totalDoMix,
+  videosQueDaoTrechos,
+} from './material.js';
+import {
+  aberturaDoLote,
+  FLAG_DO_VIDEO_MONTADO,
+  instanteLocal,
+  midiaServe,
+  modeloDoItemNoBanco,
+  nomesDosProdutosNoBanco,
+  PECA_ACABOU,
+  prazoDaFotoDaPeca,
+  type SituacaoDaPeca,
+  segundaDaSemana,
+  semanasDoPlano,
+  somarDias,
+} from './pecas.js';
 import { diasEntre } from './regras.js';
+import { FUSO_DO_PLANO } from './ajuste-leitura.js';
+import { criacaoLigada } from './criacao-ia.js';
+import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
+import type { FieldError } from '../errors/problems.js';
 
 // O plano de conteúdo (PC5, partes 1 e 3): o pedido do plano, a lista, o detalhe, a aprovação do calendário com um clique
 // e o tirar e voltar de cada item. Quem cria post pede e mexe nos itens (`campanhas.operar`, D-PC-19); quem aprova post
@@ -36,12 +77,27 @@ import { diasEntre } from './regras.js';
 const TETO_PADRAO = { feed: 1, stories: 3, feed_gap_min: 180 } as const;
 /** Os itens que valem no calendário: os que a pessoa não tirou. */
 const ITENS_QUE_VALEM = new Set(['proposto', 'trocado', 'aprovado']);
+/** O motivo do item sem decisão no "Aprovar e agendar" (PC14): só o aceito e o editado entram. */
+export const MOTIVO_SEM_DECISAO = 'o item ainda não foi aceito nem editado: aceite ou edite antes de aprovar';
 /** O que a aprovação assina de cada item: tudo o que a pessoa vê, sem a situação nem as conferências. */
 const CAMPOS_DO_HASH = ['id', 'day', 'time', 'format', 'pillar', 'metric', 'photo_id', 'photo_to_produce', 'idea', 'cta', 'product_code', 'date_ref', 'why', 'trial_reel'] as const;
 
-/** O hash dos itens que valem, em JSON canônico e na ordem do calendário: o que a pessoa viu e aprovou (D-PC-22). */
-export function hashDosItens(itens: readonly ContentPlanItem[]): string {
-  const valem = itens.filter((i) => ITENS_QUE_VALEM.has(i.status)).map((i) => Object.fromEntries(CAMPOS_DO_HASH.map((c) => [c, i[c] ?? null])));
+/**
+ * O hash dos itens que valem, em JSON canônico e na ordem do calendário: o que a pessoa viu e aprovou (D-PC-22). O que a
+ * edição à mão muda fora das colunas do item (PC14: o texto da pessoa, pelo resumo dele em `textos`, e a capa do Reels)
+ * entra só quando existe: o hash dos itens sem edição é o mesmo de antes.
+ */
+export function hashDosItens(itens: readonly ContentPlanItem[], textos: ReadonlyMap<string, string> = new Map()): string {
+  const valem = itens
+    .filter((i) => ITENS_QUE_VALEM.has(i.status))
+    .map((i) => {
+      const campos: Record<string, unknown> = Object.fromEntries(CAMPOS_DO_HASH.map((c) => [c, i[c] ?? null]));
+      const texto = textos.get(i.id);
+      if (texto) campos.person_text = texto;
+      if (i.cover_photo_id) campos.cover_photo_id = i.cover_photo_id;
+      if (i.cover_offset_ms !== null && i.cover_offset_ms !== undefined) campos.cover_offset_ms = i.cover_offset_ms;
+      return campos;
+    });
   return sha256(canonicalJson(valem));
 }
 
@@ -58,6 +114,8 @@ type LinhaDoPlano = {
   mix: ContentPlan['mix'];
   daily_cap: ContentPlan['daily_cap'];
   goal: ContentPlan['goal'];
+  material_choice: string;
+  mix_changes: ContentPlan['mix_changes'] | null;
   summary: string | null;
   swaps_used: number;
   ai_cost_usd_micros: string | number | null;
@@ -71,10 +129,13 @@ function problema(status: number, codigo: string, titulo: string, detalhe: strin
   return new AppProblem(status, codigo, titulo, detalhe);
 }
 
+/** O "de → para" do ajuste ao material como o contrato e o banco guardam (`format`, `from`, `to`). */
+const paraOContrato = (mudancas: readonly MudancaDoMix[]): ContentPlan['mix_changes'] => mudancas.map((m) => ({ format: m.formato, from: m.de, to: m.para }));
+
 const COLUNAS = sql`
   p.id, p.brand_id, p.unit_id, p.status, to_char(p.from_day, 'YYYY-MM-DD') as from_day, to_char(p.to_day, 'YYYY-MM-DD') as to_day,
-  p.objective, p.highlight, p.channels, p.mix, p.daily_cap, p.goal, p.summary, p.swaps_used, p.ai_cost_usd_micros::text as ai_cost_usd_micros, p.error,
-  u.name as requested_by, p.approved_at, p.created_at`;
+  p.objective, p.highlight, p.channels, p.mix, p.daily_cap, p.goal, p.material_choice, p.mix_changes, p.summary, p.swaps_used,
+  p.ai_cost_usd_micros::text as ai_cost_usd_micros, p.error, u.name as requested_by, p.approved_at, p.created_at`;
 
 function paraResposta(l: LinhaDoPlano): ContentPlan {
   return {
@@ -90,6 +151,8 @@ function paraResposta(l: LinhaDoPlano): ContentPlan {
     mix: l.mix,
     daily_cap: { ...TETO_PADRAO, ...l.daily_cap },
     goal: l.goal,
+    material_choice: l.material_choice,
+    mix_changes: l.mix_changes ?? [],
     summary: l.summary,
     swaps_used: l.swaps_used,
     ai_cost_usd: l.ai_cost_usd_micros === null ? null : Number(l.ai_cost_usd_micros) / 1_000_000,
@@ -102,11 +165,34 @@ function paraResposta(l: LinhaDoPlano): ContentPlan {
 
 @Injectable()
 export class PlanoDeConteudoService {
-  constructor(private readonly flags: FlagService) {}
+  constructor(
+    private readonly flags: FlagService,
+    private readonly actions: ActionService,
+  ) {}
+
+  /**
+   * A função `criacao_ia` (PC13) ligada para a marca: as peças junto do calendário e a aprovação única. Pública: a decisão
+   * de cada item (PC14, `DecisaoDoItemService`) e o campo `creation_ai` do detalhe leem pela mesma regra.
+   */
+  criacao(auth: AuthContext, brandId: string): Promise<boolean> {
+    return criacaoLigada(this.flags, auth, brandId);
+  }
 
   private async exigirLigada(auth: AuthContext, brandId: string): Promise<void> {
     const ligada = await this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId: auth.tenantId, userId: auth.userId, brandId }));
     if (!ligada) throw problema(409, 'funcao-desligada', 'Função desligada', 'O plano de conteúdo ainda não está ligado para esta empresa.');
+  }
+
+  /**
+   * A montagem do Reels é possível (a R8: a função `video_montado` ligada)? O Reels com foto serve e vira o vídeo montado.
+   * Pública: o resumo para o Mister conta "A produzir" pela mesma regra.
+   */
+  montagemDoReels(quem: { tenantId: string | null; userId: string | null }, brandId: string): Promise<boolean> {
+    return this.flags.isEnabled(FLAG_DO_VIDEO_MONTADO, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId }));
+  }
+
+  private montagemLigada(auth: AuthContext, brandId: string): Promise<boolean> {
+    return this.montagemDoReels(auth, brandId);
   }
 
   private async marca(brandId: string): Promise<void> {
@@ -114,27 +200,133 @@ export class PlanoDeConteudoService {
     if (!r.rows[0]) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Marca não encontrada nesta empresa.');
   }
 
-  /** Cria o pedido do plano (`montando`). Um por marca montando ou proposto, e o aprovado só se o pedido começa depois dele. */
-  async pedir(auth: AuthContext, body: CreateContentPlanRequest, agora = new Date()): Promise<ContentPlan> {
-    const tx = currentTx();
+  /**
+   * A marca, a função, a loja, o período e o mix de um pedido (o do plano e o da conferência do material): 404 sem a marca
+   * ou a loja, 409 com a função desligada, 422 com o período fora (de hoje em diante, até 31 dias) ou o mix vazio. Devolve a
+   * loja (a primeira da marca, sem `unit_id`) e o fuso dela.
+   */
+  private async conferirPedido(
+    auth: AuthContext,
+    body: { brand_id: string; unit_id?: string; from: string; to: string; mix: ContentPlan['mix']; channels?: readonly string[] },
+    agora: Date,
+  ): Promise<{ loja: string | null; fuso: string }> {
     await this.marca(body.brand_id);
     await this.exigirLigada(auth, body.brand_id);
     const loja = (
-      await tx.execute<{ id: string; timezone: string | null }>(sql`
+      await currentTx().execute<{ id: string; timezone: string | null }>(sql`
         select id, timezone from liame.unit
          where brand_id = ${body.brand_id} ${body.unit_id ? sql`and id = ${body.unit_id}` : sql``}
          order by created_at, id limit 1`)
     ).rows[0];
     if (body.unit_id && !loja) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Loja não encontrada nesta marca.');
-    const hoje = diaNoFuso(agora, loja?.timezone ?? 'America/Sao_Paulo');
+    const fuso = loja?.timezone ?? 'America/Sao_Paulo';
+    const hoje = diaNoFuso(agora, fuso);
     if (body.from < hoje) throw problema(422, 'periodo-invalido', 'Período inválido', 'O plano começa de hoje em diante.');
     if (body.to < body.from || diasEntre(body.from, body.to) + 1 > CONTENT_PLAN_MAX_DAYS) {
       throw problema(422, 'periodo-invalido', 'Período inválido', `O plano vai de 1 a ${CONTENT_PLAN_MAX_DAYS} dias.`);
     }
-    if (!body.channels.includes('instagram')) throw problema(422, 'canal-invalido', 'Escolha o Instagram', 'O plano sai sempre no Instagram; os outros canais são cópias.');
-    if (body.mix.reels + body.mix.carrossel + body.mix.foto + body.mix.story === 0) {
+    if (body.channels && !body.channels.includes('instagram')) throw problema(422, 'canal-invalido', 'Escolha o Instagram', 'O plano sai sempre no Instagram; os outros canais são cópias.');
+    if (totalDoMix(body.mix) === 0) {
       throw problema(422, 'mix-vazio', 'Escolha o que publicar', 'O plano precisa de ao menos um post, carrossel, Reels ou Story.');
     }
+    return { loja: loja?.id ?? null, fuso };
+  }
+
+  /**
+   * A entrada da conferência do material (PC12, parte 2; `material.ts`): as funções que a conta usa e a mídia de Fotos que
+   * o Estrategista recebe (`midiasDoCalendario`), com os vídeos cujos trechos bastam. Na transação da requisição.
+   */
+  private async entradaDoMaterial(
+    auth: AuthContext,
+    body: { brand_id: string; from: string; to: string; mix: ContentPlan['mix'] },
+    fuso: string,
+  ): Promise<{ entrada: EntradaDoMaterial; linhas: number }> {
+    const tx = currentTx();
+    const contexto = this.flags.context({ tenantId: auth.tenantId, userId: auth.userId, brandId: body.brand_id });
+    const montagem = await this.flags.isEnabled(FLAG_DO_VIDEO_MONTADO, contexto);
+    const funcoes = {
+      videos: await this.flags.isEnabled(FLAG_VIDEOS, contexto),
+      stories: await this.flags.isEnabled(FLAG_DOS_STORIES, contexto),
+      montagem,
+      momentos: montagem && (await this.flags.isEnabled(FLAG_DOS_MELHORES_MOMENTOS, contexto)),
+    };
+    const linhas = await midiasDoCalendario(tx, body.brand_id, fuso);
+    const comTrechos = await videosQueDaoTrechos(tx, auth.tenantId!, linhas);
+    const midias = linhas.map((l) => midiaDoMaterial(l, comTrechos)).filter((m) => m !== null);
+    return { entrada: { de: body.from, ate: body.to, mix: { ...body.mix }, funcoes, midias }, linhas: linhas.length };
+  }
+
+  /**
+   * Os posts do Instagram da marca que ainda podem vir para Fotos (o "pode" de `situacaoParaTrazer`, entre os 50 mais novos
+   * da conta, como "Do seu Instagram"), à parte da conta: com as funções de trazer e uma conta do Instagram só.
+   */
+  private async doInstagram(auth: AuthContext, brandId: string): Promise<ContentPlanMaterialCheck['instagram']> {
+    const zero = { photos: 0, carousels: 0, videos: 0 };
+    if (!(await trazerLigado(this.flags, { tenantId: auth.tenantId!, userId: auth.userId, brandId }))) return { status: 'desligado', ...zero };
+    const tx = currentTx();
+    const contas = (
+      await tx.execute<{ id: string }>(sql`
+        select a.id from liame.connected_account a
+         where a.brand_id = ${brandId} and a.provider = ${PROVEDOR_INSTAGRAM} and ${contaConectada('a')}
+         order by a.connected_at, a.id`)
+    ).rows;
+    if (contas.length === 0) return { status: 'sem_conta', ...zero };
+    if (contas.length > 1) return { status: 'duas_contas', ...zero };
+    const conta = contas[0]!.id;
+    const posts = (
+      await tx.execute<{ media_id: string }>(sql`
+        select media_id from liame.instagram_media where connected_account_id = ${conta}
+         order by published_at desc, media_id limit ${INSTAGRAM_MEDIA_LIMIT}`)
+    ).rows.map((p) => p.media_id);
+    const c = contarDoInstagram((await estadosParaTrazer(tx, brandId, conta, posts)).values());
+    return { status: 'disponivel', photos: c.fotos, carousels: c.carrosseis, videos: c.videos };
+  }
+
+  /**
+   * A conferência do material antes do calendário (PC12, parte 2; §18.3), por código, sem IA, sem custo e sem gravar nada:
+   * por formato, o que sai com o que a marca tem, o que o Liame monta e o que falta, para o período e o mix do pedido; os
+   * posts do Instagram que ainda podem vir para Fotos, à parte; e o mix que `montar_com_o_que_tem` usaria agora.
+   */
+  async conferirMaterial(auth: AuthContext, body: ContentPlanMaterialCheckRequest, agora = new Date()): Promise<ContentPlanMaterialCheck> {
+    const { fuso } = await this.conferirPedido(auth, body, agora);
+    const { entrada } = await this.entradaDoMaterial(auth, body, fuso);
+    const conta = conferirMaterial(entrada);
+    const ajuste = mixComOQueTem(entrada);
+    return {
+      brand_id: body.brand_id,
+      from: body.from,
+      to: body.to,
+      functions: { videos: entrada.funcoes.videos, stories: entrada.funcoes.stories, video_montado: entrada.funcoes.montagem, video_momentos: entrada.funcoes.momentos },
+      totals: {
+        requested: conta.totais.pedido,
+        with_material: conta.totais.comMaterial,
+        from_brand: conta.totais.daMarca,
+        assembled: conta.totais.montadas,
+        ai_adjusted: conta.totais.comIa,
+        missing: conta.totais.faltam,
+      },
+      formats: conta.formatos.map((f) => ({
+        format: f.formato,
+        requested: f.pedido,
+        from_brand: f.daMarca,
+        assembled: f.montadas,
+        ai_adjusted: f.comIa,
+        missing: f.faltam,
+        reason: f.motivo,
+        sources: f.fontes.map((x) => ({ kind: x.fonte, count: x.pecas })),
+      })),
+      material: { photos: conta.material.fotos, videos: conta.material.videos, videos_with_segments: conta.material.videosComTrechos },
+      instagram: await this.doInstagram(auth, body.brand_id),
+      adjusted_mix: ajuste.mix,
+      mix_changes: paraOContrato(ajuste.mudancas),
+      checked_at: agora.toISOString(),
+    };
+  }
+
+  /** Cria o pedido do plano (`montando`). Um por marca montando ou proposto, e o aprovado só se o pedido começa depois dele. */
+  async pedir(auth: AuthContext, body: CreateContentPlanRequest, agora = new Date()): Promise<ContentPlan> {
+    const tx = currentTx();
+    const { loja, fuso } = await this.conferirPedido(auth, body, agora);
     const ocupada = await tx.execute<{ status: string; to_day: string }>(sql`
       select status, to_char(to_day, 'YYYY-MM-DD') as to_day from liame.content_plan
        where brand_id = ${body.brand_id}
@@ -150,13 +342,33 @@ export class PlanoDeConteudoService {
         o.status === 'aprovado' ? `O plano atual vai até ${o.to_day.split('-').reverse().join('/')}. O próximo começa no dia seguinte.` : 'Há um plano montando ou esperando a sua aprovação. Termine ou cancele esse antes de pedir outro.',
       );
     }
+    // A escolha do material (PC12, parte 2; §18.3): com `montar_com_o_que_tem`, o mix que o Estrategista recebe é o ajustado
+    // ao material (pelos mesmos números de hoje: nem o prompt nem a forma do contexto mudam), e o plano guarda o "de → para".
+    const escolha = body.material_choice ?? 'montar_e_pedir';
+    let mix = body.mix;
+    let mudancas: ContentPlan['mix_changes'] = [];
+    if (escolha === 'montar_com_o_que_tem') {
+      const ajuste = mixComOQueTem((await this.entradaDoMaterial(auth, body, fuso)).entrada);
+      if (totalDoMix(ajuste.mix) === 0) {
+        throw problema(
+          422,
+          'material-insuficiente',
+          'Falta material',
+          'A marca ainda não tem fotos nem vídeos livres para nenhum post do pedido. Envie o material em Fotos, ou peça o plano pedindo o que falta.',
+        );
+      }
+      mix = ajuste.mix;
+      mudancas = paraOContrato(ajuste.mudancas);
+    }
     const id = uuidv7();
     try {
       await tx.execute(sql`
-        insert into liame.content_plan (id, tenant_id, brand_id, unit_id, status, from_day, to_day, objective, highlight, channels, mix, daily_cap, goal, created_by)
-        values (${id}, ${auth.tenantId}, ${body.brand_id}, ${loja?.id ?? null}, 'montando', ${body.from}::date, ${body.to}::date, ${body.objective},
-                ${body.highlight ? JSON.stringify(body.highlight) : null}::jsonb, ${JSON.stringify([...new Set(body.channels)])}::jsonb, ${JSON.stringify(body.mix)}::jsonb,
-                ${JSON.stringify(body.daily_cap ?? TETO_PADRAO)}::jsonb, ${body.goal ? JSON.stringify(body.goal) : null}::jsonb, ${auth.userId})`);
+        insert into liame.content_plan (id, tenant_id, brand_id, unit_id, status, from_day, to_day, objective, highlight, channels, mix, daily_cap, goal,
+                                        material_choice, mix_changes, created_by)
+        values (${id}, ${auth.tenantId}, ${body.brand_id}, ${loja}, 'montando', ${body.from}::date, ${body.to}::date, ${body.objective},
+                ${body.highlight ? JSON.stringify(body.highlight) : null}::jsonb, ${JSON.stringify([...new Set(body.channels)])}::jsonb, ${JSON.stringify(mix)}::jsonb,
+                ${JSON.stringify(body.daily_cap ?? TETO_PADRAO)}::jsonb, ${body.goal ? JSON.stringify(body.goal) : null}::jsonb,
+                ${escolha}, ${mudancas.length ? JSON.stringify(mudancas) : null}::jsonb, ${auth.userId})`);
     } catch (e) {
       if ((e as { code?: string }).code === '23505') throw problema(409, 'plano-em-andamento', 'Já há um plano', 'Há um plano montando ou esperando a sua aprovação.');
       throw e;
@@ -179,15 +391,31 @@ export class PlanoDeConteudoService {
     return { ...base, availability: { status: 'disponivel' }, plans: linhas.map(paraResposta) };
   }
 
-  /** Os itens do calendário, na ordem do dia e da hora (os tirados também, com a situação). */
-  private async itensDoPlano(id: string): Promise<ContentPlanItem[]> {
-    return (
-      await currentTx().execute<ContentPlanItem>(sql`
+  /**
+   * Os itens do calendário, na ordem do dia e da hora (os tirados também, com a situação), e o hash dos que valem. A
+   * decisão da pessoa (PC14) vem em cada item; o motivo da recusa, só no item tirado; o texto da pessoa não sai daqui (só
+   * o `text_by_person`), e entra no hash pelo resumo.
+   */
+  private async itensDoPlano(id: string): Promise<{ itens: ContentPlanItem[]; hash: string }> {
+    type Linha = Omit<ContentPlanItem, 'removal' | 'text_by_person'> & { removal_reason: string | null; removal_note: string | null; text_sha: string | null };
+    const linhas = (
+      await currentTx().execute<Linha>(sql`
         select id, position, to_char(day, 'YYYY-MM-DD') as day, to_char(time_local, 'HH24:MI') as time, format, pillar, metric, photo_id, photo_to_produce,
                template, idea, cta, link_url, product_code, date_ref, why, trial_reel, collaborators, status, checks,
-               alternatives_status, alternatives, alternatives_error
+               alternatives_status, alternatives, alternatives_error, decision, removal_reason, removal_note, cover_photo_id, cover_offset_ms,
+               case when person_text is null then null else encode(sha256(convert_to(person_text, 'UTF8')), 'hex') end as text_sha
           from liame.content_plan_item where plan_id = ${id} order by day, time_local, position limit 200`)
     ).rows;
+    const textos = new Map<string, string>();
+    const itens = linhas.map(({ removal_reason, removal_note, text_sha, ...i }): ContentPlanItem => {
+      if (text_sha) textos.set(i.id, text_sha);
+      return {
+        ...i,
+        removal: i.status === 'tirado' && (removal_reason || removal_note) ? { reason: removal_reason, note: removal_note } : null,
+        text_by_person: text_sha !== null,
+      };
+    });
+    return { itens, hash: hashDosItens(itens, textos) };
   }
 
   /**
@@ -199,8 +427,9 @@ export class PlanoDeConteudoService {
     const tx = currentTx();
     const plano = (await tx.execute<LinhaDoPlano>(sql`select ${COLUNAS} from liame.content_plan p left join liame.app_user u on u.id = p.created_by where p.id = ${id}`)).rows[0];
     if (!plano) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Plano não encontrado nesta empresa.');
-    const itens = await this.itensDoPlano(id);
-    const resposta: ContentPlanDetailResponse = { plan: paraResposta(plano), items: itens, content_hash: hashDosItens(itens) };
+    const { itens, hash } = await this.itensDoPlano(id);
+    // A criação com IA vale para o plano agora (PC14): a mesma leitura da função que as rotas usam, para a tela não deduzir.
+    const resposta: ContentPlanDetailResponse = { plan: paraResposta(plano), items: itens, content_hash: hash, creation_ai: await this.criacao(auth, plano.brand_id) };
     if (plano.status !== 'aprovado') return resposta;
     return { ...resposta, end_notice: await this.avisoDoFim(auth, plano, agora) };
   }
@@ -214,8 +443,8 @@ export class PlanoDeConteudoService {
     return { ends_on: plano.to_day, next_day: somarDias(plano.to_day, 1), title: doPlano.aviso.title, detail: doPlano.aviso.detail };
   }
 
-  /** O plano travado para mudar, com a função conferida; 404 fora da empresa. */
-  private async travado(auth: AuthContext, id: string): Promise<{ status: string; brand_id: string }> {
+  /** O plano travado para mudar, com a função conferida; 404 fora da empresa. Pública: a decisão de cada item (PC14) trava igual. */
+  async travado(auth: AuthContext, id: string): Promise<{ status: string; brand_id: string }> {
     const atual = (await currentTx().execute<{ status: string; brand_id: string }>(sql`select status, brand_id from liame.content_plan where id = ${id} for update`)).rows[0];
     if (!atual) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Plano não encontrado nesta empresa.');
     await this.exigirLigada(auth, atual.brand_id);
@@ -231,9 +460,8 @@ export class PlanoDeConteudoService {
     const tx = currentTx();
     const atual = await this.travado(auth, id);
     if (atual.status !== 'proposto') throw problema(409, 'plano-nao-aprovavel', 'Não dá para aprovar', 'Só dá para aprovar o calendário que está esperando a sua aprovação.');
-    const itens = await this.itensDoPlano(id);
+    const { itens, hash } = await this.itensDoPlano(id);
     if (!itens.some((i) => ITENS_QUE_VALEM.has(i.status))) throw problema(409, 'plano-vazio', 'Calendário vazio', 'Todos os itens foram tirados. Volte algum ou peça outro plano.');
-    const hash = hashDosItens(itens);
     // O hash do calendário que a pessoa viu, não um segredo: comparar direto não vaza nada.
     // nosemgrep: ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack
     if (hash !== body.content_hash) throw problema(409, 'plano-mudou', 'O calendário mudou', 'O calendário mudou desde que você abriu. Confira de novo e aprove.');
@@ -255,14 +483,28 @@ export class PlanoDeConteudoService {
     const atual = await this.travado(auth, id);
     if (atual.status !== 'proposto') throw problema(409, 'plano-nao-recusavel', 'Não dá para recusar', 'Só dá para recusar o calendário que está esperando a sua aprovação.');
     await tx.execute(sql`update liame.content_plan set status = 'recusado', updated_at = ${agora.toISOString()}::timestamptz where id = ${id}`);
+    // As peças já feitas com o calendário proposto (PC13, função `criacao_ia`) saem de Aprovações: o plano recusado não
+    // vira post. As semanas e o que ainda esperava saem na mesma transação.
+    await this.retirarPecas(auth, id, null, 'plano_recusado', agora);
     return paraResposta((await tx.execute<LinhaDoPlano>(sql`select ${COLUNAS} from liame.content_plan p left join liame.app_user u on u.id = p.created_by where p.id = ${id}`)).rows[0]!);
   }
 
   /**
    * Tira um item do calendário ou o volta (D-PC-23: tirar não tem limite e se desfaz até aprovar). Só no calendário que
    * espera a aprovação. O hash muda: quem abriu antes precisa conferir de novo para aprovar.
+   * PC14, parte 1: tirar é recusar, com o motivo opcional (`recusa`: o código e o texto da pessoa, até 300 letras, guardado
+   * como dado e nunca mandado a um modelo de IA), que vale com a função `criacao_ia` ligada ou não. Tirar guarda a decisão
+   * de antes (`decision_before`); voltar apaga o motivo, refaz a peça e devolve só o `editado` (PC14, parte 2: o aceite
+   * valia para a peça que saiu).
    */
-  async mudarItem(auth: AuthContext, id: string, itemId: string, acao: 'tirar' | 'voltar', agora = new Date()): Promise<ContentPlanDetailResponse> {
+  async mudarItem(
+    auth: AuthContext,
+    id: string,
+    itemId: string,
+    acao: 'tirar' | 'voltar',
+    recusa: RemoveContentPlanItemRequest | null = null,
+    agora = new Date(),
+  ): Promise<ContentPlanDetailResponse> {
     const tx = currentTx();
     const atual = await this.travado(auth, id);
     if (atual.status !== 'proposto') throw problema(409, 'plano-nao-editavel', 'Não dá para mudar', 'Só dá para tirar ou voltar item no calendário que está esperando a sua aprovação.');
@@ -273,8 +515,31 @@ export class PlanoDeConteudoService {
       throw problema(409, 'item-sem-mudanca', acao === 'tirar' ? 'O item já saiu' : 'O item já está no calendário', acao === 'tirar' ? 'Este item já foi tirado do calendário.' : 'Este item já está no calendário.');
     }
     const quando = agora.toISOString();
-    await tx.execute(sql`update liame.content_plan_item set status = ${acao === 'tirar' ? 'tirado' : 'proposto'}, updated_at = ${quando}::timestamptz where id = ${itemId} and plan_id = ${id}`);
+    if (acao === 'tirar') {
+      const motivo = recusa?.reason ?? null;
+      const nota = recusa?.note?.trim() || null;
+      await tx.execute(sql`
+        update liame.content_plan_item
+           set status = 'tirado', decision_before = decision, decision = null, removal_reason = ${motivo}, removal_note = ${nota}, updated_at = ${quando}::timestamptz
+         where id = ${itemId} and plan_id = ${id}`);
+      // Na trilha, só o código do motivo e se houve texto: o texto da pessoa fica no item, não na auditoria.
+      auditDetail({ after: { item_id: itemId, status: 'tirado', removal_reason: motivo, removal_note: nota !== null } });
+    } else {
+      // Voltar refaz a peça (`refazerPecaDoItem`, abaixo): o aceite de antes valia para a peça que saiu, então o item volta
+      // sem decisão e a pessoa aceita a peça nova (PC14, parte 2). O editado continua editado: a peça é montada de novo com
+      // o texto, a mídia e a capa que a pessoa deixou no item (`person_text`, `photo_id` e `cover_*` ficam como estão).
+      await tx.execute(sql`
+        update liame.content_plan_item
+           set status = 'proposto', decision = case when decision_before = 'editado' then 'editado' end, decision_before = null, removal_reason = null,
+               removal_note = null, updated_at = ${quando}::timestamptz
+         where id = ${itemId} and plan_id = ${id}`);
+      auditDetail({ after: { item_id: itemId, status: 'proposto' } });
+    }
     await tx.execute(sql`update liame.content_plan set updated_at = ${quando}::timestamptz where id = ${id}`);
+    // A peça já feita com o calendário proposto (PC13): o item tirado tira o pedido dela de Aprovações; o item que volta
+    // tem a peça refeita (o pedido de antes saiu quando ele foi tirado).
+    if (acao === 'tirar') await this.retirarPecas(auth, id, itemId, 'item_tirado');
+    else await this.refazerPecaDoItem(auth, id, itemId, agora);
     return this.detalhe(auth, id);
   }
 
@@ -288,6 +553,8 @@ export class PlanoDeConteudoService {
       throw problema(409, 'plano-nao-cancelavel', 'Não dá para cancelar', 'Só dá para cancelar um plano que ainda está montando ou esperando a sua aprovação.');
     }
     await tx.execute(sql`update liame.content_plan set status = 'cancelado', updated_at = ${agora.toISOString()}::timestamptz where id = ${id}`);
+    // Como no recusar: as peças já feitas com o calendário proposto (PC13) saem de Aprovações.
+    await this.retirarPecas(auth, id, null, 'plano_cancelado', agora);
     return paraResposta(
       (await tx.execute<LinhaDoPlano>(sql`select ${COLUNAS} from liame.content_plan p left join liame.app_user u on u.id = p.created_by where p.id = ${id}`)).rows[0]!,
     );
@@ -330,12 +597,205 @@ export class PlanoDeConteudoService {
     await tx.execute(sql`
       update liame.content_plan_item
          set pillar = ${escolhida.pillar}, metric = ${escolhida.metric}, photo_id = ${escolhida.photo_id}, photo_to_produce = ${escolhida.photo_to_produce ? JSON.stringify(escolhida.photo_to_produce) : null}::jsonb,
+             template = ${modeloDoItemNoBanco(sql`format`, sql`${escolhida.photo_id}::uuid`)},
              idea = ${escolhida.idea}, cta = ${escolhida.cta}, product_code = ${escolhida.product_code}, date_ref = ${escolhida.date_ref}, why = ${escolhida.why},
              trial_reel = ${escolhida.trial_reel}, checks = ${JSON.stringify(escolhida.checks)}::jsonb, status = 'trocado',
-             alternatives_status = null, alternatives = null, alternatives_error = null, alternatives_requested_at = null, updated_at = ${quando}::timestamptz
+             alternatives_status = null, alternatives = null, alternatives_error = null, alternatives_requested_at = null,
+             decision = null, person_text = null, cover_photo_id = null, cover_offset_ms = null, updated_at = ${quando}::timestamptz
        where id = ${itemId} and plan_id = ${id}`);
     await tx.execute(sql`update liame.content_plan set updated_at = ${quando}::timestamptz where id = ${id}`);
+    // A peça já feita com o item de antes (PC13): o pedido dela sai de Aprovações e a peça se refaz com o item novo; as
+    // outras peças ficam como estão.
+    await this.retirarPecas(auth, id, itemId, 'item_trocado');
+    await this.refazerPecaDoItem(auth, id, itemId, agora);
     return this.detalhe(auth, id);
+  }
+
+  // ---------------------------------------------------------------- PC13: o plano completo
+
+  /**
+   * Retira de Aprovações os pedidos que ainda esperam das peças do plano (ou de um item dele): o Social media tira o
+   * pedido que ele mesmo fez (`retirarPeloFuncionario`), com o motivo em código; a reserva volta, nada é executado. Só com
+   * a função `criacao_ia` há peça com o calendário proposto: sem ela, a consulta não acha pedido. Devolve quantos saíram.
+   * O plano inteiro (recusado ou cancelado, `itemId` nulo) também encerra as semanas dele na mesma transação, com o
+   * motivo: a peça que ainda esperava sai (`fora`) e nenhuma semana fica `preparando` nem `pronta`. O post de cada pedido
+   * retirado não sai mais: os canais dele deixam de esperar (`cancelarCanaisDosPosts`, ERR-278).
+   */
+  async retirarPecas(auth: AuthContext, planId: string, itemId: string | null, motivo: string, agora = new Date()): Promise<number> {
+    const quando = agora.toISOString();
+    if (!itemId) {
+      await currentTx().execute(sql`
+        update liame.content_plan_item
+           set piece_status = 'fora', piece_reason = ${motivo}, piece_next_at = null, piece_done_at = ${quando}::timestamptz, updated_at = ${quando}::timestamptz
+         where plan_id = ${planId} and tenant_id = ${auth.tenantId} and piece_status in ('esperando', 'esperando_foto')`);
+      await currentTx().execute(sql`
+        update liame.content_plan_week set status = 'descartada', reason = ${motivo}, next_attempt_at = null, finished_at = ${quando}::timestamptz, updated_at = ${quando}::timestamptz
+         where plan_id = ${planId} and tenant_id = ${auth.tenantId} and status <> 'descartada'`);
+    }
+    const r = await currentTx().execute<{ id: string; post_id: string }>(sql`
+      select a.id, p.id as post_id from liame.content_plan_item i
+        join liame.social_post p on p.id = i.post_id and p.tenant_id = i.tenant_id
+        join liame.action_request a on a.id = p.action_id and a.tenant_id = p.tenant_id
+       where i.plan_id = ${planId} ${itemId ? sql`and i.id = ${itemId}` : sql``} and a.status = 'aguardando_aprovacao'
+       order by a.id`);
+    const retirados: string[] = [];
+    for (const l of r.rows) {
+      if (await this.actions.retirarPeloFuncionario({ tenantId: auth.tenantId!, agentKey: SOCIAL.key, agentLabel: SOCIAL.name }, l.id, motivo)) retirados.push(l.post_id);
+    }
+    await this.cancelarCanaisDosPosts(auth, retirados, quando);
+    return retirados.length;
+  }
+
+  /**
+   * O post da peça cujo pedido saiu de Aprovações pelo plano (retirado, ou o aprovado cancelado pela edição) não sai mais:
+   * os canais que ainda esperavam passam a `cancelado`, como o "Tirar da Agenda" do pacote (`PostsService.tirar`). Sem
+   * isso, o canal ficava `aguardando` com o pedido cancelado, e o post seguia contando como uso da foto (a R4) e da hora (a
+   * R2) no ajuste, na edição e no próximo plano: o item editado não voltava à hora de antes (ERR-278). Numa instrução só.
+   */
+  async cancelarCanaisDosPosts(auth: AuthContext, postIds: readonly string[], quando: string): Promise<void> {
+    if (!postIds.length) return;
+    await currentTx().execute(sql`
+      update liame.social_post_channel set status = 'cancelado', removed_at = ${quando}::timestamptz, updated_at = now()
+       where tenant_id = ${auth.tenantId} and post_id in ${postIds} and status = 'aguardando'`);
+  }
+
+  /**
+   * A peça do item volta a ser feita (PC13; D-PC-74: só o item que muda): o item trocado, o que voltou ao calendário ou o
+   * que o ajuste da semana mudou. A peça volta a `esperando`, sem o post de antes (o pedido dele já saiu de Aprovações), o
+   * vídeo montado do conteúdo de antes deixa de ser do item (o vídeo pronto continua em Fotos) e a vez da semana volta a
+   * preparar. O item sem peça (a semana ainda não abriu) fica como está. Devolve se refez.
+   */
+  async refazerPecaDoItem(auth: AuthContext, planId: string, itemId: string, agora: Date): Promise<boolean> {
+    const tx = currentTx();
+    const quando = agora.toISOString();
+    const r = await tx.execute<{ day: string }>(sql`
+      update liame.content_plan_item
+         set piece_status = 'esperando', piece_reason = null, piece_notes = null, piece_attempts = 0, piece_next_at = ${quando}::timestamptz,
+             piece_done_at = null, post_id = null, piece_rules_version = null, piece_approved_at = null, piece_checked_at = null, piece_check_failed = null,
+             updated_at = ${quando}::timestamptz
+       where id = ${itemId} and plan_id = ${planId} and piece_status is not null
+      returning to_char(day, 'YYYY-MM-DD') as day`);
+    const item = r.rows[0];
+    if (!item) return false;
+    await tx.execute(sql`update liame.video_montage set plan_item_id = null, updated_at = ${quando}::timestamptz where plan_item_id = ${itemId} and tenant_id = ${auth.tenantId}`);
+    await tx.execute(sql`
+      update liame.content_plan_week
+         set status = 'preparando', reason = null, attempts = 0, finished_at = null, updated_at = ${quando}::timestamptz,
+             next_attempt_at = case when status = 'pronta' then ${quando}::timestamptz else least(coalesce(next_attempt_at, ${quando}::timestamptz), ${quando}::timestamptz) end
+       where plan_id = ${planId} and week_start = ${segundaDaSemana(item.day)}::date and status in ('pronta', 'preparando')`);
+    return true;
+  }
+
+  /**
+   * "Aprovar e agendar N itens" (PC13; D-PC-76, §18.7): com a função `criacao_ia`, uma aprovação só, com a chave de acesso
+   * ou o código do app, agenda as peças prontas do plano e, no calendário que ainda espera, aprova o calendário (como o
+   * um clique de hoje: os itens que valem passam a `aprovado`). Amarrada ao que a pessoa viu: cada item vem com o
+   * `plan_hash` do pedido da peça, conferido numa transação; o que mudou volta 409 `itens-recusados`, com o motivo de cada
+   * item no caminho dele, e nada é agendado. O item que espera material ou alteração fica de fora e se aprova depois, pela
+   * mesma rota. A repetição com os mesmos itens não agenda de novo (nem pede o código: nada muda). Desde a PC14, só o item
+   * aceito ou editado (`decision`) entra: o sem decisão volta no 409 com `MOTIVO_SEM_DECISAO`.
+   */
+  async aprovarEAgendar(auth: AuthContext, id: string, body: ApproveAndScheduleContentPlanRequest, agora = new Date()): Promise<ApproveAndScheduleContentPlanResponse> {
+    const tx = currentTx();
+    const atual = await this.travado(auth, id);
+    if (!(await this.criacao(auth, atual.brand_id))) {
+      throw problema(409, 'funcao-desligada', 'Função desligada', 'A aprovação única do plano ainda não está ligada para esta empresa.');
+    }
+    if (atual.status !== 'proposto' && atual.status !== 'aprovado') {
+      throw problema(409, 'plano-nao-aprovavel', 'Não dá para aprovar', 'Só dá para aprovar e agendar o calendário que espera a sua aprovação, ou o já aprovado.');
+    }
+    const ids = body.items.map((i) => i.item_id);
+    if (new Set(ids).size !== ids.length) throw problema(400, 'lote-repetido', 'Item repetido', 'Cada item entra uma vez só.');
+    type LinhaDoItem = {
+      id: string;
+      status: string;
+      piece_status: string | null;
+      piece_rules_version: number | null;
+      piece_approved_at: Date | string | null;
+      action_id: string | null;
+      action_status: string | null;
+      plan_hash: string | null;
+      decision: string | null;
+    };
+    const linhas = (
+      await tx.execute<LinhaDoItem>(sql`
+        select i.id, i.status, i.piece_status, i.piece_rules_version, i.piece_approved_at, a.id as action_id, a.status as action_status, a.plan_hash, i.decision
+          from liame.content_plan_item i
+          left join liame.social_post p on p.id = i.post_id and p.tenant_id = i.tenant_id
+          left join liame.action_request a on a.id = p.action_id and a.tenant_id = p.tenant_id
+         where i.plan_id = ${id} and i.id in ${ids}
+         order by i.id
+           for update of i`)
+    ).rows;
+    const porId = new Map(linhas.map((l) => [l.id, l]));
+    const erros: FieldError[] = [];
+    const novos: Array<{ id: string; plan_hash: string; path: string; item: string }> = [];
+    const jaAgendados: string[] = [];
+    body.items.forEach((pedido, i) => {
+      const path = `items.${i}`;
+      const l = porId.get(pedido.item_id);
+      const agendado = ['aprovada', 'executando', 'executada'];
+      let motivo: string | null = null;
+      if (!l) motivo = 'item não encontrado neste plano';
+      else if (l.status === 'tirado') motivo = 'o item saiu do calendário';
+      else if (l.piece_status === null || l.piece_status === 'esperando' || l.piece_status === 'esperando_foto') motivo = 'a peça ainda espera o material ou está sendo feita: aprove depois';
+      else if (l.piece_status !== 'pronta' || !l.action_id) motivo = 'a peça não ficou pronta';
+      // O hash do pedido que a pessoa viu, não um segredo: comparar direto não vaza nada.
+      // nosemgrep: ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack
+      else if (l.plan_hash !== pedido.plan_hash) motivo = 'a peça mudou depois que você abriu: confira de novo';
+      else if (l.action_status !== 'aguardando_aprovacao') {
+        if (l.piece_approved_at !== null && agendado.includes(l.action_status ?? '')) jaAgendados.push(l.id);
+        else motivo = 'não espera mais aprovação';
+      } else if (l.piece_rules_version !== null && Number(l.piece_rules_version) !== REGRAS_DE_TEXTO_VERSAO) motivo = 'as regras de texto mudaram depois da peça: ela precisa ser feita de novo';
+      // PC14: só o item aceito ou editado entra (o sem decisão volta com o motivo; o recusado é o tirado, acima).
+      else if (l.decision !== 'aceito' && l.decision !== 'editado') motivo = MOTIVO_SEM_DECISAO;
+      else novos.push({ id: l.action_id, plan_hash: pedido.plan_hash, path, item: l.id });
+      if (motivo) erros.push({ path, message: motivo });
+    });
+    // Os pedidos (espera a aprovação, o hash, quem basta) e a confirmação: o mesmo serviço do lote, tudo antes do código.
+    await this.actions.aprovarPecasDoPlano(auth, novos, body, erros);
+
+    const quando = agora.toISOString();
+    const aprovouOCalendario = atual.status === 'proposto';
+    if (aprovouOCalendario) {
+      const { itens, hash } = await this.itensDoPlano(id);
+      if (!itens.some((i) => ITENS_QUE_VALEM.has(i.status))) throw problema(409, 'plano-vazio', 'Calendário vazio', 'Todos os itens foram tirados. Volte algum ou peça outro plano.');
+      await tx.execute(sql`
+        update liame.content_plan_item
+           set status = 'aprovado', alternatives_status = null, alternatives = null, alternatives_error = null, alternatives_requested_at = null, updated_at = ${quando}::timestamptz
+         where plan_id = ${id} and status in ('proposto', 'trocado')`);
+      await tx.execute(sql`
+        update liame.content_plan
+           set status = 'aprovado', approved_by = ${auth.userId}, approved_at = ${quando}::timestamptz, content_hash = ${hash}, updated_at = ${quando}::timestamptz
+         where id = ${id}`);
+    }
+    const agendados = novos.map((n) => n.item);
+    if (agendados.length) {
+      await tx.execute(sql`update liame.content_plan_item set piece_approved_at = ${quando}::timestamptz, updated_at = ${quando}::timestamptz where plan_id = ${id} and id in ${agendados}`);
+    }
+    // Uma linha na trilha (a da rota): a contagem e os ids, nunca o texto das peças.
+    auditDetail({ after: { agendados: agendados.length, itens: agendados, ja_agendados: jaAgendados.length, calendario_aprovado: aprovouOCalendario } });
+    return { plan_id: id, plan_status: 'aprovado', scheduled: agendados, already_scheduled: jaAgendados, left_out: await this.deFora(id, agora) };
+  }
+
+  /**
+   * O que ficou de fora do plano depois do "Aprovar e agendar" (o "Ainda esperam" do P51), contado por motivo, só nos itens
+   * cuja hora ainda não passou: a peça esperando o material, sendo feita (ou a semana sem abrir), pronta e não enviada
+   * nesta aprovação, que não ficou pronta, e o item tirado. Uma consulta, com os filtros no `select`.
+   */
+  private async deFora(id: string, agora: Date): Promise<ApproveAndScheduleContentPlanResponse['left_out']> {
+    const r = await currentTx().execute<ApproveAndScheduleContentPlanResponse['left_out']>(sql`
+      select count(*) filter (where i.status <> 'tirado' and i.piece_status = 'esperando_foto')::int as waiting_material,
+             count(*) filter (where i.status <> 'tirado' and (i.piece_status is null or i.piece_status = 'esperando'))::int as in_production,
+             count(*) filter (where i.status <> 'tirado' and i.piece_status = 'pronta' and i.piece_approved_at is null and a.status = 'aguardando_aprovacao')::int as ready_not_sent,
+             count(*) filter (where i.status <> 'tirado' and i.piece_status in ('barrada', 'fora', 'falhou'))::int as not_ready,
+             count(*) filter (where i.status = 'tirado')::int as removed
+        from liame.content_plan_item i
+        join liame.content_plan p on p.id = i.plan_id
+        left join liame.social_post sp on sp.id = i.post_id and sp.tenant_id = i.tenant_id
+        left join liame.action_request a on a.id = sp.action_id and a.tenant_id = sp.tenant_id
+       where i.plan_id = ${id} and ((i.day + i.time_local)::timestamp at time zone ${FUSO_DO_PLANO}) > ${agora.toISOString()}::timestamptz`);
+    return r.rows[0]!;
   }
 
   // ---------------------------------------------------------------- PC6, parte 1: as peças da semana
@@ -345,11 +805,11 @@ export class PlanoDeConteudoService {
    * o lote abre e quando chegou, e cada item aprovado com a peça (a situação, o porquê, o prazo da "Foto a produzir", o
    * post e o pedido em Aprovações com o hash do plano, que vai no lote). Com `semana` (uma segunda-feira do plano), só ela.
    */
-  async pecas(_auth: AuthContext, id: string, semana?: string, agora = new Date()): Promise<ContentPlanPiecesResponse> {
+  async pecas(auth: AuthContext, id: string, semana?: string, agora = new Date()): Promise<ContentPlanPiecesResponse> {
     const tx = currentTx();
     const plano = (
-      await tx.execute<{ status: string; from_day: string; to_day: string; approved_at: Date | string | null; fuso: string }>(sql`
-        select p.status, to_char(p.from_day, 'YYYY-MM-DD') as from_day, to_char(p.to_day, 'YYYY-MM-DD') as to_day, p.approved_at,
+      await tx.execute<{ status: string; brand_id: string; from_day: string; to_day: string; approved_at: Date | string | null; fuso: string }>(sql`
+        select p.status, p.brand_id, to_char(p.from_day, 'YYYY-MM-DD') as from_day, to_char(p.to_day, 'YYYY-MM-DD') as to_day, p.approved_at,
                coalesce((select u.timezone from liame.unit u where u.id = p.unit_id),
                         (select u.timezone from liame.unit u where u.brand_id = p.brand_id order by u.created_at, u.id limit 1),
                         'America/Sao_Paulo') as fuso
@@ -385,7 +845,15 @@ export class PlanoDeConteudoService {
       request_id: string | null;
       request_status: string | null;
       plan_hash: string | null;
+      piece_approved_at: Date | string | null;
+      piece_checked_at: Date | string | null;
+      piece_check_failed: string[] | null;
+      product_code: string | null;
     };
+    // Com a função `criacao_ia` (PC13), as peças nascem com o calendário proposto: os itens que estão nele (proposto ou
+    // trocado) entram; sem ela, só os do calendário aprovado, como sempre.
+    const doProposto = plano.status === 'proposto' && (await this.criacao(auth, plano.brand_id));
+    const noLote = doProposto ? sql`i.status in ('proposto', 'trocado')` : sql`i.status = 'aprovado'`;
     // A mídia do item conta só pronta e não apagada: sem ela (ou sem servir ao formato), o item espera a foto a produzir.
     const linhas = (
       await tx.execute<LinhaDaPeca>(sql`
@@ -393,16 +861,21 @@ export class PlanoDeConteudoService {
                i.piece_status, i.piece_reason, i.piece_notes, i.piece_next_at, i.produced_photo_id,
                (select f.kind from liame.brand_photo f where f.id = i.photo_id and f.status = 'pronta' and f.removed_at is null) as media_kind,
                p.id as post_id, p.media as post_media, p.format as post_format, p.photo_id as post_photo_id, p.publish_at,
-               a.id as request_id, a.status as request_status, a.plan_hash
+               a.id as request_id, a.status as request_status, a.plan_hash, i.piece_approved_at, i.piece_checked_at, i.piece_check_failed, i.product_code
           from liame.content_plan_item i
           left join liame.social_post p on p.id = i.post_id
           left join liame.action_request a on a.id = p.action_id
-         where i.plan_id = ${id} and i.status = 'aprovado'
+         where i.plan_id = ${id} and ${noLote}
          order by i.day, i.time_local, i.position, i.id
          limit 200`)
     ).rows;
     const aprovadoEm = plano.approved_at ? new Date(plano.approved_at) : null;
     const instante = (x: Date | string | null): string | null => (x ? new Date(x).toISOString() : null);
+    // O produto da falha "fora de venda" da conferência antes de publicar (PC14): o código e o nome pelas vendas, numa consulta.
+    const foraDeVenda = (l: LinhaDaPeca): l is LinhaDaPeca & { product_code: string } => l.product_code !== null && (l.piece_check_failed ?? []).includes('produto_fora_de_venda');
+    const nomes = await nomesDosProdutosNoBanco(tx, plano.brand_id, linhas.filter(foraDeVenda).map((l) => l.product_code), agora);
+    // A R8: o Reels com foto tem mídia quando a montagem é possível (a mesma regra da peça e de "A produzir").
+    const montagem = await this.montagemLigada(auth, plano.brand_id);
     const semanasDaResposta: ContentPlanWeek[] = semanas.map((s) => {
       const vez = vezes.get(s);
       const abertura = aprovadoEm ? aberturaDoLote(s, aprovadoEm, plano.fuso) : null;
@@ -412,11 +885,11 @@ export class PlanoDeConteudoService {
         .filter((l) => l.day >= s && l.day <= fim)
         .map((l) => {
           const acabou = l.piece_status !== null && PECA_ACABOU.includes(l.piece_status);
-          const temMidia = midiaServe(l.format, l.media_kind) || l.produced_photo_id !== null;
+          const temMidia = midiaServe(l.format, l.media_kind, montagem) || l.produced_photo_id !== null;
           const prazo =
             l.piece_status === 'esperando_foto'
               ? instante(l.piece_next_at)
-              : !acabou && !temMidia && aprovadoEm
+              : !acabou && !temMidia && (aprovadoEm || vez)
                 ? prazoDaFotoDaPeca(l.day, s, primeira, plano.fuso).toISOString()
                 : null;
           return {
@@ -432,6 +905,14 @@ export class PlanoDeConteudoService {
             produced_photo_id: l.produced_photo_id,
             post: l.post_id ? { id: l.post_id, media: l.post_media ?? 'foto', format: l.post_format ?? 'post', photo_id: l.post_photo_id, publish_at: instante(l.publish_at) ?? '' } : null,
             request: l.request_id ? { id: l.request_id, status: l.request_status ?? 'desconhecida', plan_hash: l.plan_hash } : null,
+            scheduled_at: instante(l.piece_approved_at),
+            pre_publish_check: l.piece_checked_at
+              ? {
+                  checked_at: instante(l.piece_checked_at)!,
+                  failed: l.piece_check_failed ?? [],
+                  product: foraDeVenda(l) ? { code: l.product_code, name: nomes.get(l.product_code) ?? null } : null,
+                }
+              : null,
           };
         });
       return {
@@ -477,7 +958,9 @@ export class PlanoDeConteudoService {
   async ligarFoto(auth: AuthContext, id: string, itemId: string, photoId: string, agora = new Date()): Promise<{ semana: string; jaLigada: boolean; brandId: string }> {
     const tx = currentTx();
     const atual = await this.travado(auth, id);
-    if (atual.status !== 'aprovado') throw problema(409, 'plano-nao-aprovado', 'O calendário não está aprovado', 'A foto entra nas peças do calendário aprovado.');
+    // Com a função `criacao_ia` (PC13), as peças nascem com o calendário proposto, e a foto que chega entra nelas também.
+    const doProposto = atual.status === 'proposto' && (await this.criacao(auth, atual.brand_id));
+    if (atual.status !== 'aprovado' && !doProposto) throw problema(409, 'plano-nao-aprovado', 'O calendário não está aprovado', 'A foto entra nas peças do calendário aprovado.');
     const item = (
       await tx.execute<{
         day: string;
@@ -501,11 +984,14 @@ export class PlanoDeConteudoService {
          where i.id = ${itemId} and i.plan_id = ${id} for update of i`)
     ).rows[0];
     if (!item) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
-    if (item.status !== 'aprovado') throw problema(409, 'item-fora', 'O item saiu', 'Este item não está no calendário aprovado.');
-    if (midiaServe(item.format, item.media_kind)) throw problema(409, 'item-com-foto', 'O item já tem a foto', 'Este item já tem a foto de Fotos escolhida no calendário.');
+    const noCalendario = item.status === 'aprovado' || (doProposto && (item.status === 'proposto' || item.status === 'trocado'));
+    if (!noCalendario) throw problema(409, 'item-fora', 'O item saiu', 'Este item não está no calendário aprovado.');
+    // A R8: com a montagem possível, a foto serve ao Reels (a peça monta o vídeo com ela e as do mesmo produto).
+    const montagem = await this.montagemLigada(auth, atual.brand_id);
+    if (midiaServe(item.format, item.media_kind, montagem)) throw problema(409, 'item-com-foto', 'O item já tem a foto', 'Este item já tem a foto de Fotos escolhida no calendário.');
     const semana = segundaDaSemana(item.day);
     const acabou = item.piece_status !== null && PECA_ACABOU.includes(item.piece_status);
-    const ligada = midiaServe(item.format, item.produced_kind) ? item.produced_photo_id : null;
+    const ligada = midiaServe(item.format, item.produced_kind, montagem) ? item.produced_photo_id : null;
     // De novo, a mesma foto, com a peça ainda por fazer: devolve o mesmo (o pedido que se repete, o clique duplo).
     if (!acabou && ligada === photoId) {
       auditDetail({ after: { item_id: itemId, plan_id: id, photo_id: photoId, ja_ligada: true } });
@@ -523,7 +1009,7 @@ export class PlanoDeConteudoService {
          where f.id = ${photoId} and f.brand_id = ${atual.brand_id} and f.status = 'pronta' and f.removed_at is null`)
     ).rows[0];
     if (!foto) throw new AppProblem(422, 'foto-fora-da-marca', 'Foto não encontrada', 'A foto não está nas Fotos desta marca (ou ainda não terminou de chegar).', {}, [{ path: 'photo_id', message: 'Foto não encontrada nas Fotos desta marca.' }]);
-    if (!midiaServe(item.format, foto.kind)) {
+    if (!midiaServe(item.format, foto.kind, montagem)) {
       const frase = item.format === 'reels' ? 'O Reels precisa de um vídeo de Fotos.' : 'Este item precisa de uma foto, não de um vídeo.';
       throw new AppProblem(422, 'foto-nao-serve', 'A mídia não serve ao item', frase, {}, [{ path: 'photo_id', message: frase }]);
     }

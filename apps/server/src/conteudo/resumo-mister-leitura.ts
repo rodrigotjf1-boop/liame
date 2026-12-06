@@ -57,6 +57,9 @@ export function leitorDoResumo(tenantId: string): AuthContext {
 /** O alvo de um resumo: a loja do Regem (a conta conectada) e a marca dela. */
 export type AlvoDoResumo = { tenantId: string; brandId: string; contaId: string; appUrl: string };
 
+/** As peças que saíram por falta de mídia (as paradas do bloco F): sem foto, sem vídeo, e a montagem do Reels que não deu. */
+const SEM_MIDIA = new Set(['sem_foto_que_sirva', 'sem_video_que_sirva', 'montagem_nao_deu']);
+
 /** O que a leitura devolve: os blocos prontos, os que ficaram de fora (com o motivo) e os avisos abertos agora. */
 export type ResumoLido = { blocos: BlocosDoResumo; faltam: Record<string, string>; avisos: AvisoAberto[] };
 
@@ -228,10 +231,12 @@ export class LeituraDoResumoMister {
            and created_at >= ${instanteLocal(periodo.de, '00:00', fuso).toISOString()}::timestamptz
            and created_at < ${instanteLocal(somarDias(periodo.ate, 1), '00:00', fuso).toISOString()}::timestamptz`);
       const parados = p
-        ? p.pecas.filter((x) => x.status === 'esperando_foto' || (x.status === 'fora' && (x.reason === 'sem_foto_que_sirva' || x.reason === 'sem_video_que_sirva') && x.day >= periodo.de)).length
+        ? p.pecas.filter((x) => x.status === 'esperando_foto' || (x.status === 'fora' && SEM_MIDIA.has(x.reason ?? '') && x.day >= periodo.de)).length
         : 0;
+      // "A produzir" pela regra da tela (a R8: com o vídeo montado ligado, a foto ligada ao Reels serve).
+      const montagem = await this.planos.montagemDoReels({ tenantId: alvo.tenantId, userId: null }, alvo.brandId);
       blocos.material = blocoMaterial(
-        { fotos_novas: deFotos.rows[0]?.fotos ?? 0, videos_novos: deFotos.rows[0]?.videos ?? 0, itens_parados: parados, a_produzir: await pedidosAProduzir(tx, alvo.brandId, agora) },
+        { fotos_novas: deFotos.rows[0]?.fotos ?? 0, videos_novos: deFotos.rows[0]?.videos ?? 0, itens_parados: parados, a_produzir: await pedidosAProduzir(tx, alvo.brandId, agora, montagem) },
         links.fotos,
       );
 

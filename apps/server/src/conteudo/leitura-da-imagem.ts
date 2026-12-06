@@ -46,6 +46,40 @@ export class FalhaDaImagem extends Error {
 /** Baixa a miniatura de um endereço; a de produção é `baixadorDaMeta`, e os testes trocam. */
 export type Baixar = (url: string) => Promise<Buffer>;
 
+/** O tempo máximo do download do vídeo do Instagram (até o teto do vídeo de Fotos, 300 MB). */
+export const TEMPO_DO_DOWNLOAD_DO_VIDEO_MS = 180_000;
+
+/**
+ * O download do vídeo da própria conta do Instagram (PC12, parte 1; D-PC-69): só do domínio da Meta em HTTPS, pelo
+ * `safeGet` (nunca a rede interna, sem redirecionamento, o tempo e o tamanho conferidos enquanto chega, cortado em
+ * `bytesMax`), e o tipo pelos primeiros bytes (o MP4 e o MOV começam pela caixa `ftyp`). A conferência do vídeo (a duração,
+ * as medidas, o codec) é a de Fotos, depois.
+ */
+export function baixadorDeVideoDaMeta(opcoes: { get?: typeof safeGet; tempoMs?: number; bytesMax: number }): Baixar {
+  const get = opcoes.get ?? safeGet;
+  return async (url) => {
+    if (!enderecoDaMeta(url)) throw new FalhaDaImagem('fora_da_meta', true, 'o endereço não é da Meta');
+    let r: Awaited<ReturnType<typeof safeGet>>;
+    try {
+      r = await get(url, {
+        allowPrivateNetwork: false,
+        timeoutMs: opcoes.tempoMs ?? TEMPO_DO_DOWNLOAD_DO_VIDEO_MS,
+        maxBytes: opcoes.bytesMax,
+        maxRedirects: 0,
+        userAgent: 'Liame/1.0 (+https://agencialiame.com)',
+        accept: 'video/mp4, video/quicktime',
+      });
+    } catch (err) {
+      if (err instanceof ResponseTooLargeError) throw new FalhaDaImagem('grande_demais', true, 'o vídeo passou do teto');
+      if (err instanceof UnsafeUrlError) throw new FalhaDaImagem('fora_da_meta', true, err.message);
+      throw new FalhaDaImagem('nao_baixou', false, err instanceof Error ? err.message : String(err));
+    }
+    if (r.status !== 200) throw new FalhaDaImagem('nao_baixou', false, `a Meta respondeu ${r.status}`);
+    if (r.body.length < 12 || r.body.toString('latin1', 4, 8) !== 'ftyp') throw new FalhaDaImagem('nao_abre', true, 'o arquivo não é MP4 nem MOV');
+    return r.body;
+  };
+}
+
 /**
  * O download da Meta: só do domínio da Meta em HTTPS (`enderecoDaMeta`), pelo `safeGet` (nunca a rede interna, sem
  * redirecionamento, com o tempo e o tamanho conferidos enquanto chega), e o tipo pelos primeiros bytes (JPEG, PNG ou WebP).

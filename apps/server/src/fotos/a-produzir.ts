@@ -41,8 +41,11 @@ type Linha = {
   fuso: string;
 };
 
-/** Os pedidos abertos da marca, o prazo mais perto primeiro (na transação de quem chama). */
-export async function pedidosAProduzir(tx: Tx, brandId: string, agora: Date): Promise<BrandPhotoRequest[]> {
+/**
+ * Os pedidos abertos da marca, o prazo mais perto primeiro (na transação de quem chama). `montagem`: a função
+ * `video_montado` ligada (a R8, PC12): a foto ligada a um Reels serve, e o pedido sai da lista, como na peça.
+ */
+export async function pedidosAProduzir(tx: Tx, brandId: string, agora: Date, montagem = false): Promise<BrandPhotoRequest[]> {
   const quando = sql`${agora.toISOString()}::timestamptz`;
   const linhas = (
     await tx.execute<Linha>(sql`
@@ -51,13 +54,15 @@ export async function pedidosAProduzir(tx: Tx, brandId: string, agora: Date): Pr
         from liame.content_plan_item i
         join liame.content_plan p on p.id = i.plan_id
         left join liame.content_plan_week w on w.plan_id = i.plan_id and w.week_start = date_trunc('week', i.day)::date
-       where p.brand_id = ${brandId} and p.status = 'aprovado' and i.status = 'aprovado'
+       where p.brand_id = ${brandId}
+         -- O calendário aprovado; e o proposto cujas semanas já abriram (PC13: só a função criacao_ia abre semana antes da aprovação).
+         and ((p.status = 'aprovado' and i.status = 'aprovado') or (p.status = 'proposto' and i.status in ('proposto', 'trocado') and w.id is not null))
          and i.photo_to_produce is not null
          and (i.piece_status is null or i.piece_status in ${[...PECA_ESPERA]})
          and not exists (select 1 from liame.brand_photo f where f.id = i.photo_id and f.status = 'pronta' and f.removed_at is null
-                            and ${midiaServeNoBanco(sql`i.format`, sql`f.kind`)})
+                            and ${midiaServeNoBanco(sql`i.format`, sql`f.kind`, montagem)})
          and not exists (select 1 from liame.brand_photo f where f.id = i.produced_photo_id and f.status = 'pronta' and f.removed_at is null
-                            and ${midiaServeNoBanco(sql`i.format`, sql`f.kind`)})
+                            and ${midiaServeNoBanco(sql`i.format`, sql`f.kind`, montagem)})
          and ((i.day + i.time_local)::timestamp at time zone ${FUSO_DO_PLANO}) > ${quando}
        order by i.day, i.time_local, i.position, i.id
        limit ${PEDIDOS_NA_LISTA}`)

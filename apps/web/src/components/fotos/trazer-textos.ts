@@ -1,4 +1,4 @@
-import type { BrandPhoto, InstagramMedia, InstagramMediaResponse } from '@liame/contracts';
+import { BRAND_VIDEO_LIMITS as V, type BrandPhoto, type InstagramMedia, type InstagramMediaResponse } from '@liame/contracts';
 import { inteiro, quandoComHora } from '@/lib/formato';
 import { nomeDaFoto } from './biblioteca-textos';
 
@@ -20,13 +20,42 @@ export const NOTA_DE_TRAZER = 'Traga para Fotos o que quiser usar de novo: entra
 /** O botão do alto (P48): "Trazer todos os que dá (43)". */
 export const rotuloDeTrazerTodos = (n: number): string => `Trazer todos os que dá (${inteiro(n)})`;
 
+/**
+ * Por que o vídeo trazido não passou na conferência de Fotos (PC12, parte 1): o servidor manda o motivo da conferência do
+ * vídeo enviado com o prefixo `video_` (`motivoDoVideo`, em `apps/server/src/fotos/trazer-do-instagram.ts`).
+ */
+function motivoDoVideoTrazido(motivo: string): string {
+  switch (motivo.slice('video_'.length)) {
+    case 'grande':
+    case 'grande_demais':
+      return `o vídeo passa de ${inteiro(V.maxBytes / (1024 * 1024))} MB`;
+    case 'curto':
+      return `o vídeo tem menos de ${inteiro(V.minDurationMs / 1000)} segundos`;
+    case 'longo':
+      return `o vídeo passa de ${inteiro(V.maxDurationMs / 1000)} segundos`;
+    case 'resolucao':
+      return 'o vídeo passa de 4K';
+    case 'codec':
+      return 'o vídeo não está em H.264 ou HEVC, com o som em AAC';
+    case 'nao_abre':
+    case 'formato':
+      return 'o arquivo não abre como vídeo';
+    case 'fora_da_meta':
+    case 'sem_arquivo':
+      return 'a Meta não entregou o arquivo';
+    default:
+      return 'o vídeo não passou na conferência de Fotos';
+  }
+}
+
 /** Por que o post não dá para trazer, em palavras (o motivo do servidor). */
 export function motivoDeNaoDar(motivo: string | null): string {
+  if (motivo?.startsWith('video_')) return motivoDoVideoTrazido(motivo);
   switch (motivo) {
     case 'musica':
       return 'a Meta não entrega o vídeo com música licenciada';
     case 'video':
-      return 'por enquanto, só as fotos vêm para Fotos';
+      return 'o vídeo ficou de fora quando só as fotos vinham para Fotos';
     case 'pequena':
       return 'a foto tem menos de 600 px no lado menor';
     case 'grande':
@@ -144,8 +173,8 @@ export function notaDasContas(itens: readonly Pick<InstagramMedia, 'kind' | 'bri
   const videos = itens.filter((p) => p.bring?.status === 'nao_da' && p.bring.reason === 'video').length;
   if (videos) {
     partes.push({
-      destaque: `${inteiro(videos)} ${plural(videos, 'vídeo ainda não vem', 'vídeos ainda não vêm')}:`,
-      texto: 'por enquanto, só as fotos vêm para Fotos. Envie o vídeo original em "Enviados por vocês".',
+      destaque: `${inteiro(videos)} ${plural(videos, 'vídeo ficou de fora', 'vídeos ficaram de fora')}:`,
+      texto: 'foram pedidos quando só as fotos vinham para Fotos. Envie o vídeo original em "Enviados por vocês".',
     });
   }
   const ja = itens.filter((p) => p.bring?.status === 'em_fotos' || p.bring?.status === 'ja_esta').length;

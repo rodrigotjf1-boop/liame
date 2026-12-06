@@ -129,7 +129,9 @@
 
 /* "Foto a produzir" */
 .p47-produzir { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
-.p47-prod { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-4); align-items: start; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+/* A coluna da miniatura é a do protótipo (72 px; 64 px no estreito): com 56 px, "A produzir" partia no meio da palavra
+   ("produzi/r") de 320 a 600 px (a medida em 16 larguras, #645). */
+.p47-prod { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-4); align-items: start; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .p47-prod > * { min-width: 0; }
 .p47-prod-txt { display: grid; gap: 4px; font-size: var(--text-sm); }
 .p47-prod-txt > b { font-size: var(--text-base); font-weight: 600; overflow-wrap: anywhere; }
@@ -140,7 +142,7 @@
 .p47-prod-txt .p47-link:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
 .p47-prod-acoes { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; }
 @container p47card (max-width: 560px) {
-  .p47-prod { grid-template-columns: 56px minmax(0, 1fr); }
+  .p47-prod { grid-template-columns: 64px minmax(0, 1fr); }
   .p47-prod-acoes { grid-column: 1 / -1; justify-content: flex-start; }
 }
 
@@ -221,7 +223,9 @@
 .p47-passo output { min-width: 3ch; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .p47-mix-total { font-size: var(--text-sm); color: var(--text-muted); overflow-wrap: anywhere; }
 .p47-mix-total b { color: var(--text); font-weight: 600; }
-.p47-duas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+/* `align-items: start`: a coluna mais alta (a Hora com a dica e o erro, no "Editar") não estica a outra; sem ele, a linha da
+   grade cresce e o campo de data do lado vira uma caixa alta, longe do rótulo (a medida em 16 larguras, #645). */
+.p47-duas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); align-items: start; }
 @container p47gaveta (max-width: 400px) {
   .p47-mix-linha, .p47-duas { grid-template-columns: minmax(0, 1fr); }
 }
@@ -402,3 +406,47 @@
 .p50-camp-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); }
 .p50-camp-cab h3 { margin: 0; font-size: var(--text-base); font-weight: 600; overflow-wrap: anywhere; }
 .p50-camp .p50-quando { font-size: var(--text-sm); }
+
+/* A IA cria com você (protótipo P51, aprovado em 04/12/2026; PC12, parte 2, e PC13): a conferência do material no pedido do
+   plano (a linha, a barra de cada formato e a legenda, "Recomendada") e a aprovação única. Os mesmos tokens do P51; a barra
+   tem o número escrito ao lado (nada só pela cor) e tudo empilha numa coluna, sem rolar para o lado. */
+.p51-conf-frase { margin: 0; font-size: var(--text-md); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.p51-rec { display: inline-flex; align-items: center; min-height: 20px; padding: 0 8px; border-radius: var(--radius-full); background: var(--success-soft); color: var(--success); font-size: var(--text-xs); font-weight: 600; white-space: nowrap; vertical-align: middle; }
+.p51-fmts { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.p51-fmt { display: grid; gap: 4px; min-width: 0; }
+.p51-fmt-nome { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--sp-2); font-size: var(--text-sm); }
+.p51-fmt-nome b { font-weight: 600; }
+.p51-fmt-nome span { color: var(--text-muted); }
+.p51-fmt-txt { font-size: var(--text-xs); color: var(--text-muted); overflow-wrap: anywhere; }
+.p51-barra { display: flex; height: 12px; border-radius: var(--radius-full); overflow: hidden; background: var(--chart-grade); }
+.p51-barra i { display: block; height: 100%; }
+.p51-barra i + i { border-left: 2px solid var(--surface); }
+.p51-b--marca { background: var(--chart-contexto); }
+.p51-b--montado { background: var(--chart-foco); }
+.p51-b--ajustado { background: var(--ai-fill); }
+.p51-b--falta { background: repeating-linear-gradient(135deg, var(--warning) 0 3px, var(--surface) 3px 7px); }
+.p51-chave-or { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-xs); color: var(--text-muted); }
+.p51-chave-or li { display: inline-flex; align-items: center; gap: 6px; }
+.p51-chave-or i { width: 18px; height: 10px; flex: none; border-radius: 3px; }
+/* a aprovação única: os itens recusados (409) e a conferência antes de publicar */
+.p51-lista { display: grid; gap: 4px; margin: 0; padding: 0 0 0 1.25rem; font-size: var(--text-sm); }
+.p51-lista li { overflow-wrap: anywhere; }
+.p51-checks { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+.p51-checks li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: var(--sp-2); }
+.p51-checks li > .ic { width: 16px; height: 16px; margin-top: 2px; }
+.p51-checks li.ok > .ic { color: var(--success); }
+.p51-checks li.mal > .ic { color: var(--danger); }
+.p51-checks li > span { min-width: 0; overflow-wrap: anywhere; }
+.p51-checks small { display: block; font-size: var(--text-xs); color: var(--text-muted); }
+.p51-parado { border-color: color-mix(in srgb, var(--danger) 50%, var(--border)); box-shadow: inset 3px 0 0 var(--danger); }
+/* a decisão de cada item (PC14, parte 2): a recusa na gaveta e o diálogo "Editar" */
+.p51-recusa { display: grid; gap: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--border); }
+.p51-recusa h3 { outline: none; }
+.p51-recusa textarea, .p51-editar textarea { width: 100%; max-width: 100%; resize: vertical; }
+.p51-editar fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+/* O Dia e a Hora empilham no estreito, como o `.datas` do protótipo P51 (≤ 420 px): o campo de data tem ~149 px de largura
+   mínima e, em 320 px, a coluna de 134 px o deixava passar da borda do campo (a medida em 16 larguras, #645). */
+@media (max-width: 420px) {
+  .p51-editar .p47-duas { grid-template-columns: minmax(0, 1fr); }
+}
+.p51-recusa .campo-erro, .p51-editar .campo-erro, .p51-editar .dialogo-erro { overflow-wrap: anywhere; }

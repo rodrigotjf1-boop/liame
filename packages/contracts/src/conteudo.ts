@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ChaveNoLugarDoCodigo } from './passkeys.js';
 
 // O plano de conteúdo (`docs/plano-conteudo.md`, aprovado pelo dono em 28/11/2026; base de conhecimento §20). PC4, parte
 // 1: o ranking dos produtos do cardápio do Regem, que o plano e as campanhas usam (seção 6.2). Agrupa pelo CÓDIGO do
@@ -488,6 +489,8 @@ export const CONTENT_FORMATS = ['reels', 'carrossel', 'foto', 'story'] as const;
 export const CONTENT_PLAN_CHANNELS = ['instagram', 'pagina', 'threads', 'google'] as const;
 /** O intervalo máximo do plano (D-PC-4). */
 export const CONTENT_PLAN_MAX_DAYS = 31;
+/** O que fazer com o material que falta, no pedido do plano (PC12, parte 2; §18.3). O padrão é `montar_e_pedir`. */
+export const CONTENT_MATERIAL_CHOICES = ['montar_com_o_que_tem', 'montar_e_pedir'] as const;
 
 const Mix = z.strictObject({
   reels: z.number().int().min(0).max(31),
@@ -517,8 +520,103 @@ export const CreateContentPlanRequest = z.strictObject({
   mix: Mix,
   daily_cap: Teto.optional(),
   goal: Meta.nullable().optional(),
+  /**
+   * O que fazer com o material que falta (PC12, parte 2; §18.3): `montar_e_pedir` (o padrão, como sempre: o que falta vira
+   * "Foto a produzir") ou `montar_com_o_que_tem` (o código ajusta o mix ao material antes do Estrategista: tira as vagas do
+   * formato sem material e põe no formato com material, mantendo o total quando dá; senão, reduz; o plano guarda o "de →
+   * para" em `mix_changes`). Sem material para nenhum post, 422 `material-insuficiente`.
+   */
+  material_choice: z.enum(CONTENT_MATERIAL_CHOICES).optional(),
 });
 export type CreateContentPlanRequest = z.infer<typeof CreateContentPlanRequest>;
+
+/** O que o código mudou no mix de um formato com `montar_com_o_que_tem`: de quantos para quantos. */
+const MudancaDoMix = z.strictObject({ format: Slug, from: z.number().int().min(0).max(93), to: z.number().int().min(0).max(93) });
+
+// PC12, parte 2: a conferência do material antes do calendário (`plano-conteudo.md` §18.3), por código, sem IA e sem custo.
+// A tela manda o período e o mix do pedido e recebe, por formato, o que sai com o que a marca tem, o que o Liame monta e o
+// que falta; os posts do Instagram que ainda podem vir para Fotos vêm à parte. Números e códigos: a tela monta a frase.
+
+export const ContentPlanMaterialCheckRequest = z.strictObject({
+  brand_id: z.uuid(),
+  unit_id: z.uuid().optional(),
+  /** O primeiro dia (no fuso da loja), de hoje em diante, como no pedido do plano. */
+  from: Dia,
+  /** O último dia, até 31 dias depois do primeiro. */
+  to: Dia,
+  mix: Mix,
+});
+export type ContentPlanMaterialCheckRequest = z.infer<typeof ContentPlanMaterialCheckRequest>;
+
+const PecasDoMaterial = z.number().int().min(0).max(93);
+
+export const ContentPlanMaterialFormat = z.strictObject({
+  /** `reels`, `carrossel`, `foto` ou `story`. */
+  format: Slug,
+  requested: PecasDoMaterial,
+  /** As peças que saem com a mídia da marca como está: o vídeo inteiro no Reels e no Story, a foto no post de foto. */
+  from_brand: PecasDoMaterial,
+  /** As peças que o código do Liame monta, sem IA: o carrossel, o Reels com os trechos ou com 3 a 8 fotos, o Story com uma foto. */
+  assembled: PecasDoMaterial,
+  /** As ajustadas com IA: zero até os níveis de IA (PC15). */
+  ai_adjusted: PecasDoMaterial,
+  /** O que falta: vira "Foto a produzir" com `montar_e_pedir`. */
+  missing: PecasDoMaterial,
+  /** Por que falta: `sem_material`, `videos_desligados` (o Reels pede a função `videos`) ou `stories_desligados`; nulo sem falta. */
+  reason: Slug.nullable(),
+  /**
+   * De onde saem as peças, na ordem da conta: `video_inteiro`, `foto`, `carrossel_de_fotos`, `trechos_dos_videos`,
+   * `fotos_montadas`, `video_no_story` e `foto_no_story`, com quantas peças cada uma.
+   */
+  sources: z.array(z.strictObject({ kind: Slug, count: PecasDoMaterial })).max(8),
+});
+export type ContentPlanMaterialFormat = z.infer<typeof ContentPlanMaterialFormat>;
+
+const TotalDoMaterial = z.number().int().min(0).max(186);
+
+export const ContentPlanMaterialCheck = z.strictObject({
+  brand_id: z.uuid(),
+  from: Dia,
+  to: Dia,
+  /** As funções que a conta usou: os vídeos (o Reels), os Stories, o vídeo montado com fotos e os melhores trechos. */
+  functions: z.strictObject({ videos: z.boolean(), stories: z.boolean(), video_montado: z.boolean(), video_momentos: z.boolean() }),
+  /** A linha da §18.3: o pedido, o que sai com material (da marca + montadas + com IA), cada parte e o que falta. */
+  totals: z.strictObject({
+    requested: TotalDoMaterial,
+    with_material: TotalDoMaterial,
+    from_brand: TotalDoMaterial,
+    assembled: TotalDoMaterial,
+    ai_adjusted: TotalDoMaterial,
+    missing: TotalDoMaterial,
+  }),
+  /** Um por formato, na ordem Reels, carrossel, foto e Story. */
+  formats: z.array(ContentPlanMaterialFormat).max(4),
+  /**
+   * O que a conta leu de Fotos (as mesmas que o Estrategista recebe, até 60): as fotos e os vídeos que servem e estão livres
+   * pela R4 em algum dia do período, e os vídeos com trechos que bastam para o Reels com os trechos.
+   */
+  material: z.strictObject({
+    photos: z.number().int().min(0).max(60),
+    videos: z.number().int().min(0).max(60),
+    videos_with_segments: z.number().int().min(0).max(60),
+  }),
+  /**
+   * Os posts do Instagram da marca que ainda podem vir para Fotos (o "pode" de "Do seu Instagram", entre os 50 mais novos),
+   * à parte: ainda não estão em Fotos e não entram na conta. `status`: `disponivel`, `desligado` (as funções de trazer),
+   * `sem_conta` ou `duas_contas`.
+   */
+  instagram: z.strictObject({
+    status: Slug,
+    photos: z.number().int().min(0).max(50),
+    carousels: z.number().int().min(0).max(50),
+    videos: z.number().int().min(0).max(50),
+  }),
+  /** O mix que `montar_com_o_que_tem` usaria agora, e o "de → para" de cada formato que muda. */
+  adjusted_mix: Mix,
+  mix_changes: z.array(MudancaDoMix).max(4),
+  checked_at: z.string(),
+});
+export type ContentPlanMaterialCheck = z.infer<typeof ContentPlanMaterialCheck>;
 
 export const ContentPlanCheck = z.strictObject({ rule: z.string().regex(/^R[1-7]$/), ok: z.boolean(), note: z.string().max(300) });
 
@@ -567,6 +665,21 @@ export const ContentPlanItem = z.strictObject({
   alternatives: z.array(ContentPlanAlternative).max(3).nullable(),
   /** Por que as alternativas não vieram, em palavras para a pessoa. */
   alternatives_error: z.string().max(300).nullable(),
+  /**
+   * A decisão da pessoa sobre o item (PC14, parte 1; função `criacao_ia`): `aceito` ou `editado`; nula = sem decisão (o
+   * padrão; o item recusado é o tirado, `status = 'tirado'`). Só o aceito e o editado entram no "Aprovar e agendar".
+   */
+  decision: Slug.nullable().optional(),
+  /**
+   * O motivo da recusa do item tirado (PC14, parte 1): `reason` é um dos códigos de `CONTENT_PLAN_REMOVAL_REASONS` e
+   * `note` o texto da pessoa (até 300 letras); nulo fora do item tirado, ou tirado sem motivo.
+   */
+  removal: z.strictObject({ reason: Slug.nullable(), note: z.string().max(300).nullable() }).nullable().optional(),
+  /** O texto do post é o que a pessoa escreveu na edição (PC14): a peça é montada com ele, e a IA não o reescreve. */
+  text_by_person: z.boolean().optional(),
+  /** A capa do Reels escolhida na edição (PC14): uma foto de Fotos ou um quadro do vídeo do item; nulas = a capa do próprio vídeo. */
+  cover_photo_id: z.uuid().nullable().optional(),
+  cover_offset_ms: z.int().min(0).max(900_000).nullable().optional(),
 });
 export type ContentPlanItem = z.infer<typeof ContentPlanItem>;
 
@@ -584,9 +697,14 @@ export const ContentPlan = z.strictObject({
   objective: Slug,
   highlight: Destaque.nullable(),
   channels: z.array(Slug).max(4),
+  /** O mix que o Estrategista recebe: o pedido, ou o ajustado ao material com `montar_com_o_que_tem`. */
   mix: Mix,
   daily_cap: Teto,
   goal: Meta.nullable(),
+  /** `montar_e_pedir` (o padrão) ou `montar_com_o_que_tem` (PC12, parte 2). */
+  material_choice: Slug,
+  /** O que o ajuste ao material mudou no mix, por formato ("de → para"); vazio sem ajuste. */
+  mix_changes: z.array(MudancaDoMix).max(4),
   /** O que o calendário propõe, em uma ou duas frases do Estrategista (PC5, parte 2); nulo até ele montar. */
   summary: z.string().max(600).nullable(),
   /** Quantas alternativas a pessoa já pediu neste plano (até 20, D-PC-23; a troca que falha devolve a sua). */
@@ -639,6 +757,12 @@ export const ContentPlanDetailResponse = z.strictObject({
   items: z.array(ContentPlanItem).max(200),
   content_hash: z.string().regex(/^[0-9a-f]{64}$/),
   end_notice: ContentPlanEndNotice.nullable().optional(),
+  /**
+   * A criação com IA vale para este plano agora (PC14; a função `criacao_ia` ligada para a marca, pela mesma leitura que o
+   * servidor usa nas rotas): as peças junto do calendário, a decisão de cada item e a aprovação única. A tela lê este
+   * campo em vez de deduzir pelas peças. Opcional: a resposta de antes de 05/12/2026 não traz.
+   */
+  creation_ai: z.boolean().optional(),
 });
 export type ContentPlanDetailResponse = z.infer<typeof ContentPlanDetailResponse>;
 
@@ -681,8 +805,10 @@ export const ContentPlanPiece = z.strictObject({
    */
   reason: Slug.nullable(),
   /**
-   * O que mudou na peça: `outra_foto` (a foto a produzir não chegou no prazo, e a peça usa outra de Fotos) e `virou_foto`
-   * (o carrossel sem fotos bastantes do mesmo produto saiu como foto). Na barrada, os nomes do que barrou.
+   * O que mudou na peça: `outra_foto` (a foto a produzir não chegou no prazo, e a peça usa outra de Fotos), `virou_foto`
+   * (o carrossel sem fotos bastantes do mesmo produto saiu como foto), `video_montado` (o Reels saiu como o vídeo montado
+   * pelo Liame, PC12) e `video_trechos` (com os melhores trechos dos vídeos do produto, PC12, parte 2). Na barrada, os
+   * nomes do que barrou.
    */
   notes: z.array(Slug).max(20),
   /** Até quando a foto a produzir pode chegar; nulo quando o item tem a mídia, ou a peça já acabou. */
@@ -696,6 +822,27 @@ export const ContentPlanPiece = z.strictObject({
    * `executando`, `concluida`, `cancelada` (a peça tirada: o pedido recusado) e as outras situações do trilho.
    */
   request: z.strictObject({ id: z.uuid(), status: Slug, plan_hash: ResumoDoPlano.nullable() }).nullable(),
+  /** Quando o "Aprovar e agendar" agendou a peça (PC13, função `criacao_ia`); nulo na peça aprovada por Aprovações ou no lote. */
+  scheduled_at: Instante.nullable(),
+  /**
+   * A última conferência antes de publicar a peça agendada pelo "Aprovar e agendar" (PC13, §18.7): a hora e os itens que
+   * falharam, em código e na ordem (`produto_fora_de_venda`: o produto pausado ou fora do cardápio no Regem, a R7;
+   * `midia_fora_de_fotos`; `conta_desconectada`; `regras_mudaram`: a versão das regras de texto mudou depois da peça).
+   * Vazio: passou nos quatro. Com falha, o post não sai (o pedido falha com a frase, como todo post que não sai) e nada
+   * muda sozinho. Nulo antes da primeira conferência ou fora dessa aprovação.
+   */
+  pre_publish_check: z
+    .strictObject({
+      checked_at: Instante,
+      failed: z.array(Slug).max(4),
+      /**
+       * O produto do item, quando a falha é `produto_fora_de_venda` (PC14): o código do Regem e o nome pelas vendas dos
+       * últimos 90 dias (nulo quando não houve venda com o código). A hora da pausa o Liame não sabe: o Regem não a manda.
+       * Nulo nas outras falhas. Opcional: a resposta de antes de 05/12/2026 não traz.
+       */
+      product: z.strictObject({ code: z.string().max(200), name: z.string().max(200).nullable() }).nullable().optional(),
+    })
+    .nullable(),
 });
 export type ContentPlanPiece = z.infer<typeof ContentPlanPiece>;
 
@@ -721,7 +868,7 @@ export type ContentPlanWeek = z.infer<typeof ContentPlanWeek>;
 
 export const ContentPlanPiecesResponse = z.strictObject({
   plan_id: z.uuid(),
-  /** A situação do plano (as peças só existem no `aprovado`). */
+  /** A situação do plano (as peças só existem no `aprovado` e, com a função `criacao_ia`, também no `proposto`: PC13). */
   plan_status: Slug,
   weeks: z.array(ContentPlanWeek).max(6),
   generated_at: z.string(),
@@ -731,6 +878,124 @@ export type ContentPlanPiecesResponse = z.infer<typeof ContentPlanPiecesResponse
 /** A foto de Fotos que chegou para a "Foto a produzir" de um item (a PC3 ligará sozinha). */
 export const MarkContentPlanItemPhotoRequest = z.strictObject({ photo_id: z.uuid() });
 export type MarkContentPlanItemPhotoRequest = z.infer<typeof MarkContentPlanItemPhotoRequest>;
+
+// PC13: o plano completo (seção 18.7; D-PC-74 e D-PC-76). Com a função `criacao_ia`, as peças de todas as semanas são
+// feitas com o calendário proposto, e uma aprovação só, com a chave de acesso ou o código do app, aprova o calendário e
+// agenda as peças prontas ("Aprovar e agendar N itens"). Os itens que esperam material ficam de fora e se aprovam depois,
+// pela mesma rota.
+
+/** Quantos itens cabem numa aprovação: o calendário inteiro (até 31 dias, com o teto de cada dia). */
+export const CONTENT_PLAN_SCHEDULE_LIMIT = 200;
+
+/**
+ * "Aprovar e agendar N itens": cada item com o `plan_hash` do pedido da peça que a tela mostrou (`request.plan_hash` de
+ * `GET /v1/content/plans/{id}/pieces`), e a chave de acesso ou o código do app.
+ */
+export const ApproveAndScheduleContentPlanRequest = z.strictObject({
+  items: z
+    .array(z.strictObject({ item_id: z.uuid(), plan_hash: ResumoDoPlano }))
+    .min(1)
+    .max(CONTENT_PLAN_SCHEDULE_LIMIT),
+  code: z.string().regex(/^\d{6}$/, { error: 'Digite os 6 números do app' }).optional(),
+  passkey: ChaveNoLugarDoCodigo,
+});
+export type ApproveAndScheduleContentPlanRequest = z.infer<typeof ApproveAndScheduleContentPlanRequest>;
+
+export const ApproveAndScheduleContentPlanResponse = z.strictObject({
+  plan_id: z.uuid(),
+  /** A situação do plano depois da aprovação (`aprovado`). */
+  plan_status: Slug,
+  /** Os itens que esta aprovação agendou. */
+  scheduled: z.array(z.uuid()).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+  /** Os itens que uma aprovação anterior já tinha agendado com o mesmo hash: a repetição não agenda de novo. */
+  already_scheduled: z.array(z.uuid()).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+  /**
+   * O que ficou de fora do plano depois desta aprovação, contado por motivo (o "Ainda esperam" do P51; cada um se aprova
+   * depois, pela mesma rota, quando a peça ficar pronta): `waiting_material` (a peça espera a "Foto a produzir"),
+   * `in_production` (a peça ainda está sendo feita, ou a semana dela não abriu), `ready_not_sent` (pronta, esperando a
+   * aprovação, mas não veio nesta: nova desde que a tela abriu), `not_ready` (a peça não ficou pronta: barrada, fora ou
+   * falhou; não sai sem mudar o item) e `removed` (o item tirado do calendário: não sai).
+   */
+  left_out: z.strictObject({
+    waiting_material: z.int().min(0).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+    in_production: z.int().min(0).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+    ready_not_sent: z.int().min(0).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+    not_ready: z.int().min(0).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+    removed: z.int().min(0).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+  }),
+});
+export type ApproveAndScheduleContentPlanResponse = z.infer<typeof ApproveAndScheduleContentPlanResponse>;
+
+// PC14, parte 1: a decisão de cada item (seção 18.6; migration 0193). Com a função `criacao_ia`, a pessoa aceita, edita à
+// mão ou recusa cada item antes do "Aprovar e agendar", que passa a levar só o aceito e o editado. O motivo da recusa
+// vale também com a função desligada.
+
+/** Os motivos da recusa de um item (o protótipo `prototipo-plano-cria-com-ia.html`), em código. */
+export const CONTENT_PLAN_REMOVAL_REASONS = ['nao_combina_com_a_marca', 'nao_quero_este_produto_agora', 'imagem_nao_ficou_boa', 'dia_ou_hora_nao_servem', 'outro_motivo'] as const;
+export type ContentPlanRemovalReason = (typeof CONTENT_PLAN_REMOVAL_REASONS)[number];
+/** O texto do motivo da recusa: até 300 letras, aparado. */
+export const CONTENT_PLAN_REMOVAL_NOTE_MAX = 300;
+/** O texto do post na edição (o limite do Instagram) e as hashtags (a R2). */
+export const CONTENT_PLAN_TEXT_MAX = 2200;
+export const CONTENT_PLAN_HASHTAGS_MAX = 5;
+
+/**
+ * Tirar o item do calendário (recusar), com o motivo opcional: um dos códigos de `CONTENT_PLAN_REMOVAL_REASONS` e o texto
+ * da pessoa (até 300 letras, aparado; vazio conta como sem texto). Sem corpo, como antes.
+ */
+export const RemoveContentPlanItemRequest = z.strictObject({
+  reason: z.enum(CONTENT_PLAN_REMOVAL_REASONS).optional(),
+  note: z.string().trim().max(CONTENT_PLAN_REMOVAL_NOTE_MAX, { error: 'O motivo vai até 300 letras' }).optional(),
+});
+export type RemoveContentPlanItemRequest = z.infer<typeof RemoveContentPlanItemRequest>;
+
+/** Desfazer o aceite de vários itens de uma vez (o "Desfazer" do "Aceitar todos"). */
+export const UndoContentPlanAcceptsRequest = z.strictObject({ item_ids: z.array(z.uuid()).min(1).max(CONTENT_PLAN_SCHEDULE_LIMIT) });
+export type UndoContentPlanAcceptsRequest = z.infer<typeof UndoContentPlanAcceptsRequest>;
+
+/** O que uma decisão de vários itens mudou: os itens (aceitos ou com o aceite desfeito) e o plano depois. */
+export const ContentPlanDecisionsResponse = z.strictObject({
+  items: z.array(z.uuid()).max(CONTENT_PLAN_SCHEDULE_LIMIT),
+  detail: ContentPlanDetailResponse,
+});
+export type ContentPlanDecisionsResponse = z.infer<typeof ContentPlanDecisionsResponse>;
+
+/**
+ * Editar o item à mão (PC14, parte 1): só os campos que mudam, com o `content_hash` do calendário que a pessoa viu.
+ * `text` é o texto do post (até 2.200 letras; com `hashtags`, as hashtags dele dão lugar às da lista); `hashtags`, até 5,
+ * cada uma com o `#`; a capa do Reels é uma foto de Fotos (`cover_photo_id`) ou um quadro do vídeo do item
+ * (`cover_offset_ms`), uma só; nulo volta à capa do próprio vídeo.
+ */
+export const EditContentPlanItemRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  day: Dia.optional(),
+  time: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).optional(),
+  format: z.enum(['reels', 'carrossel', 'foto', 'story']).optional(),
+  photo_id: z.uuid().optional(),
+  text: z.string().trim().min(1, { error: 'Escreva o texto' }).max(CONTENT_PLAN_TEXT_MAX, { error: 'O texto vai até 2.200 letras' }).optional(),
+  hashtags: z
+    .array(z.string().regex(/^#[\p{L}\p{N}_]{1,100}$/u, { error: 'Cada hashtag começa com # e não tem espaço' }))
+    .max(CONTENT_PLAN_HASHTAGS_MAX, { error: 'Até 5 hashtags' })
+    .optional(),
+  cover_photo_id: z.uuid().nullable().optional(),
+  cover_offset_ms: z.int().min(0).max(900_000).nullable().optional(),
+});
+export type EditContentPlanItemRequest = z.infer<typeof EditContentPlanItemRequest>;
+
+export const EditContentPlanItemResponse = z.strictObject({
+  /** Se a edição mudou alguma coisa (a repetição do mesmo pedido não muda nada a mais). */
+  changed: z.boolean(),
+  /**
+   * O que acontece com a peça: `refeita` (o Social media escreve de novo, como na troca: o texto não foi mexido e o item
+   * mudou), `com_o_seu_texto` (a peça é montada de novo com o texto da pessoa, sem chamar a IA) ou `sem_peca` (o item
+   * ainda não tem peça); nulo quando nada mudou.
+   */
+  piece: Slug.nullable(),
+  /** O item estava agendado e perdeu a aprovação: o post saiu da agenda e o item volta para "Aprovar e agendar". */
+  unscheduled: z.boolean(),
+  detail: ContentPlanDetailResponse,
+});
+export type EditContentPlanItemResponse = z.infer<typeof EditContentPlanItemResponse>;
 
 // PC8, parte 1: medir e ajustar (seção 7.5; D-PC-27 e D-PC-28). Cada item publicado é medido pelo código, sem IA, em 48
 // horas e em 7 dias (o Story antes de 24 horas), contra a conta no mesmo formato; toda segunda às 9h, no fuso da loja, o
@@ -870,7 +1135,7 @@ export const ContentPlanAdjustmentChange = z.strictObject({
   reason: z.string().max(600),
   /** Depois da aprovação: `aplicada` ou `pulada`; nulo enquanto espera. */
   outcome: Slug.nullable(),
-  /** Por que a mudança ficou de fora: `item_mudou`, `semana_abriu` ou `regras` (não cabe mais nas regras R1 a R7). */
+  /** Por que a mudança ficou de fora: `item_mudou`, `semana_abriu`, `regras` (não cabe mais nas regras R1 a R7) ou, com a função `criacao_ia` (PC13), `peca_aprovada`. */
   skipped_reason: Slug.nullable(),
 });
 export type ContentPlanAdjustmentChange = z.infer<typeof ContentPlanAdjustmentChange>;

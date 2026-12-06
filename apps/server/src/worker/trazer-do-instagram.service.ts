@@ -1,5 +1,5 @@
-import { createHmac } from 'node:crypto';
-import { BRAND_PHOTO_LIMITS } from '@liame/contracts';
+import { createHash, createHmac } from 'node:crypto';
+import { BRAND_PHOTO_LIMITS, BRAND_VIDEO_LIMITS } from '@liame/contracts';
 import { type Database, type Tx, uuidv7, withSystem } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
@@ -11,15 +11,16 @@ import { ClienteConector, ErroConector } from '../connectors/cliente-http.js';
 import { enderecosDasPlataformas } from '../connectors/enderecos.js';
 import { PROVEDOR_INSTAGRAM } from '../connectors/meta/publicacao.js';
 import { versaoRegistrada } from '../connectors/tipos.js';
-import { type Baixar, baixadorDaMeta, FalhaDaImagem } from '../conteudo/leitura-da-imagem.js';
+import { type Baixar, baixadorDaMeta, baixadorDeVideoDaMeta, FalhaDaImagem } from '../conteudo/leitura-da-imagem.js';
 import type { PublicacaoDoRaioX } from '../conteudo/raio-x.js';
 import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
 import { fusoDaMarca, porNaFilaDaAnalise, VEZ_DA_BIBLIOTECA, VEZ_DO_ENVIO } from '../fotos/biblioteca.js';
-import { chaveDaFoto, chaveDaMiniatura } from '../fotos/conferencia.js';
+import { type CabecalhoDoVideo, lerCabecalhoDoVideo, VideoIlegivel } from '../fotos/cabecalho-do-video.js';
+import { chaveDaFoto, chaveDaMiniatura, chaveDoVideo, conferirVideo } from '../fotos/conferencia.js';
 import { trazerLigado } from '../fotos/para-trazer.js';
-import { carregarSharp, type FotoProcessada, processarFoto, RecusaDaFoto, SemSharp } from '../fotos/processar.js';
+import { carregarSharp, type FotoProcessada, processarCapa, processarFoto, RecusaDaFoto, SemSharp } from '../fotos/processar.js';
 import {
   ACAO_TRAZIDA_DO_INSTAGRAM,
   CAMPOS_DO_POST,
@@ -28,9 +29,12 @@ import {
   TENTATIVAS_ATE_DESISTIR,
   type ItemDoPost,
   itensDoPost,
+  motivoDoVideo,
   resultadoDaOrigem,
+  SEM_O_VIDEO,
   VEZ_DE_UM,
 } from '../fotos/trazer-do-instagram.js';
+import { copiaAoEntrar } from '../fotos/versao-do-instagram.js';
 import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens } from '../imagens/armazem.js';
 import { VaultService } from '../vault/vault.service.js';
 import { naOrdemDaFila, vezNaFila } from './ordem-da-fila.js';
@@ -45,8 +49,9 @@ import { type JobScope, tenantFilter } from './outbox-publisher.js';
 //   2. o post pedido à Meta na hora, sem transação aberta (`GET /{ig-media-id}` com o tipo, o arquivo e os itens do
 //      carrossel: o endereço do arquivo que a leitura do dia guardou pode ter vencido, [NC] na base §20.2), com o token no
 //      cabeçalho e a prova do segredo do app no endereço (V161);
-//   3. cada item, um de cada vez: o vídeo fica de fora (a capa do vídeo de Fotos sai do navegador, D-A6-70: nesta parte, só
-//      as fotos); a foto é baixada só do endereço da Meta pela proteção de SSRF (`baixadorDaMeta`: o endereço resolvido
+//   3. cada item, um de cada vez: o vídeo, desde a PC12 (parte 1; D-PC-69), pelo caminho do vídeo de Fotos (`trazerVideo`:
+//      o teto de 300 MB, a conferência, a capa que a Meta manda e a fila da análise), e sem o arquivo (o áudio protegido ou
+//      licenciado, o direito autoral) fica de fora com o motivo `musica`; a foto é baixada só do endereço da Meta pela proteção de SSRF (`baixadorDaMeta`: o endereço resolvido
 //      conferido na conexão, sem redirecionamento, o tamanho contado enquanto chega e cortado no teto de 10 MB do envio, e o
 //      tipo pelos primeiros bytes), passa pela mesma conferência e regravação do envio (`processarFoto`: o tipo, as
 //      medidas, a cópia em JPEG com até 2.048 px, a miniatura e o sha256) e entra em Fotos como a enviada (a linha nasce
@@ -80,7 +85,10 @@ export type DependenciasDeTrazer = {
   graphUrl: string;
   appSecret: string | null;
   versao: () => Promise<string>;
+  /** A foto e a capa do vídeo (o teto de 10 MB da foto de Fotos). */
   baixar: Baixar;
+  /** O vídeo (PC12, parte 1): o teto de 300 MB do vídeo de Fotos. */
+  baixarVideo: Baixar;
   carregar: typeof carregarSharp;
 };
 
@@ -156,6 +164,8 @@ export class TrazerDoInstagramRotina {
       },
       // O teto do arquivo é o do envio (10 MB), conferido enquanto o corpo chega (o `safeGet`), e o tipo pelos bytes.
       baixar: baixadorDaMeta({ bytesMax: BRAND_PHOTO_LIMITS.maxBytes }),
+      // O vídeo, com o teto do vídeo de Fotos (300 MB), conferido enquanto chega, e o tipo pelos bytes (PC12, parte 1).
+      baixarVideo: baixadorDeVideoDaMeta({ bytesMax: BRAND_VIDEO_LIMITS.maxBytes }),
       carregar: carregarSharp,
     };
   }
@@ -326,7 +336,8 @@ export class TrazerDoInstagramRotina {
   private async trazerItem(database: Database, p: Preparado, item: ItemDoPost, agora: Date): Promise<void> {
     const quem = { tenantId: p.tenantId, userId: null };
     const naoDa = (motivo: string) => naTransacaoDaEmpresa(database, quem, () => this.gravarItem(p, item, 'nao_da', motivo, null, agora));
-    if (item.tipo === 'video') return naoDa('video');
+    // O vídeo (PC12, parte 1): sem o arquivo, a Meta não o entrega (o áudio protegido ou licenciado, o direito autoral).
+    if (item.tipo === 'video') return item.url ? this.trazerVideo(database, p, { ...item, url: item.url }, agora) : naoDa(SEM_O_VIDEO);
     if (!item.url) return naoDa('sem_arquivo');
 
     let bytes: Buffer;
@@ -423,6 +434,128 @@ export class TrazerDoInstagramRotina {
       return true;
     });
     // Apagada no meio (a pessoa não a via ainda: ela não estava pronta): a vez de novo traz o item.
+    if (!pronta) throw new Passageira('nao_guardou');
+  }
+
+  /**
+   * Um vídeo da própria conta (PC12, parte 1; D-PC-69), pelo caminho do vídeo enviado em Fotos: baixado só do endereço da
+   * Meta pela proteção de SSRF (`baixarVideo`: o teto de 300 MB do vídeo de Fotos conferido enquanto chega e o tipo pelos
+   * bytes), conferido como o enviado (`lerCabecalhoDoVideo` e `conferirVideo`: a duração de 3 a 90 s, as medidas até 4K, o
+   * codec), com a capa da Meta (`thumbnail_url`, baixada e reduzida como a capa que o navegador manda, D-A6-70), guardado
+   * no armazenamento, com a cópia reduzida para o Instagram quando precisa (`copiaAoEntrar`), e na fila da análise da PC3 (a
+   * capa e os trechos). O mesmo arquivo que já está em Fotos não entra (o item fica "já está"). A recusa fica no item, com
+   * o motivo; a falha passageira devolve a vez inteira.
+   */
+  private async trazerVideo(database: Database, p: Preparado, item: ItemDoPost & { url: string }, agora: Date): Promise<void> {
+    const quem = { tenantId: p.tenantId, userId: null };
+    const naoDa = (motivo: string) => naTransacaoDaEmpresa(database, quem, () => this.gravarItem(p, item, 'nao_da', motivo, null, agora));
+    let bytes: Buffer;
+    try {
+      bytes = await this.dependencias.baixarVideo(item.url);
+    } catch (err) {
+      if (err instanceof FalhaDaImagem && err.definitiva) return naoDa(motivoDoVideo(err.motivo));
+      this.logger.warn(`trazer ${p.id}: o vídeo ${item.position} não baixou (${err instanceof Error ? err.message : String(err)})`);
+      throw new Passageira(err instanceof FalhaDaImagem ? err.motivo : 'nao_baixou');
+    }
+    let c: CabecalhoDoVideo;
+    try {
+      c = await lerCabecalhoDoVideo(async (inicio, fim) => bytes.subarray(inicio, fim + 1), bytes.length);
+    } catch (err) {
+      if (err instanceof VideoIlegivel) return naoDa(motivoDoVideo('nao_abre'));
+      throw err;
+    }
+    const recusa = conferirVideo(c, bytes.length);
+    if (recusa) return naoDa(motivoDoVideo(recusa));
+
+    // A capa: a da Meta, como a que o navegador manda (sem ela, o vídeo entra sem capa e a análise espera a capa).
+    let capa: Awaited<ReturnType<typeof processarCapa>> | null = null;
+    if (item.capa) {
+      try {
+        capa = await processarCapa(await this.dependencias.baixar(item.capa), this.dependencias.carregar);
+      } catch (err) {
+        if (err instanceof SemSharp) {
+          this.logger.error(err.message);
+          throw new Passageira('sem_sharp');
+        }
+        if (err instanceof FalhaDaImagem && !err.definitiva) throw new Passageira(err.motivo);
+        // A capa que não abre não segura o vídeo: ele entra sem capa.
+        this.logger.warn(`trazer ${p.id}: a capa do vídeo ${item.position} não serviu (${err instanceof Error ? err.message : String(err)})`);
+      }
+    }
+    if (!this.armazem.disponivel) throw new Passageira('sem_armazem');
+
+    const fotoId = uuidv7();
+    const chave = chaveDoVideo(p.tenantId, p.brandId, fotoId, 'video/mp4');
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    try {
+      await naTransacaoDaEmpresa(database, quem, () =>
+        currentTx().execute(sql`
+          insert into liame.brand_photo (id, tenant_id, brand_id, kind, status, object_key, sha256, bytes, media_type, uploaded_by, created_at, updated_at)
+          values (${fotoId}, ${p.tenantId}, ${p.brandId}, 'video', 'enviando', ${chave}, ${sha}, ${bytes.length}, 'video/mp4', ${p.pedidoPor},
+                  ${agora.toISOString()}::timestamptz, ${agora.toISOString()}::timestamptz)`),
+      );
+    } catch (err) {
+      const causa = (err as { cause?: { code?: string; constraint?: string } }).cause;
+      if (causa?.code !== '23505' || causa.constraint !== 'brand_photo_repetida') throw err;
+      await naTransacaoDaEmpresa(database, quem, async () => {
+        const ja = (await currentTx().execute<{ id: string }>(sql`select id from liame.brand_photo where brand_id = ${p.brandId} and sha256 = ${sha} and removed_at is null`)).rows[0];
+        await this.gravarItem(p, item, 'ja_esta', null, ja?.id ?? null, agora);
+      });
+      return;
+    }
+
+    try {
+      await this.armazem.gravar(chave, bytes, 'video/mp4');
+      if (capa) await this.armazem.gravar(chaveDaMiniatura(chave), capa.bytes);
+    } catch (err) {
+      this.logger.warn(`trazer ${p.id}: o armazenamento não guardou o vídeo ${fotoId} (${err instanceof Error ? err.message : String(err)})`);
+      await naTransacaoDaEmpresa(database, quem, () =>
+        currentTx().execute(sql`
+          update liame.brand_photo set removed_at = ${agora.toISOString()}::timestamptz, updated_at = ${agora.toISOString()}::timestamptz where id = ${fotoId}`),
+      );
+      throw new Passageira('nao_guardou');
+    }
+
+    // O vídeo que não cabe no Instagram como está entra na fila da cópia reduzida (A6, Z10, parte 3b), como o enviado.
+    const copia = copiaAoEntrar({ width: c.largura, bytes: bytes.length, duration_ms: c.duracaoMs });
+    const pronta = await naTransacaoDaEmpresa(database, quem, async () => {
+      const tx = currentTx();
+      const r = await tx.execute<{ id: string }>(sql`
+        update liame.brand_photo
+           set status = 'pronta', width = ${c.largura}, height = ${c.altura}, duration_ms = ${c.duracaoMs}, has_audio = ${c.temAudio},
+               has_cover = ${capa !== null}, cover_version = ${capa ? 1 : 0}, instagram_status = ${copia}, updated_at = ${agora.toISOString()}::timestamptz
+         where id = ${fotoId} and status = 'enviando' and removed_at is null
+        returning id`);
+      if (!r.rows[0]) return false;
+      await this.gravarItem(p, item, 'entrou', null, fotoId, agora);
+      // A análise da PC3: a do vídeo é a da capa (e os trechos, parte 4); sem a capa, a análise espera por ela.
+      await porNaFilaDaAnalise(tx, { id: fotoId, tenantId: p.tenantId, brandId: p.brandId }, p.prioridade === VEZ_DE_UM ? VEZ_DO_ENVIO : VEZ_DA_BIBLIOTECA, agora);
+      await writeAudit(tx, {
+        tenantId: p.tenantId,
+        actorType: 'system',
+        actorId: null,
+        actorLabel: 'Liame (trazer do Instagram)',
+        action: ACAO_TRAZIDA_DO_INSTAGRAM,
+        resourceType: 'brand_photo',
+        resourceId: fotoId,
+        after: {
+          brand_id: p.brandId,
+          import_id: p.id,
+          media_id: p.mediaId,
+          item_id: item.item_id,
+          position: item.position,
+          kind: 'video',
+          width: c.largura,
+          height: c.altura,
+          duration_ms: c.duracaoMs,
+          bytes: bytes.length,
+          has_cover: capa !== null,
+          requested_by: p.pedidoPor,
+        },
+        origin: 'worker',
+      });
+      return true;
+    });
     if (!pronta) throw new Passageira('nao_guardou');
   }
 

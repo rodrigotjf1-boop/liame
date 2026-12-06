@@ -223,6 +223,30 @@ describe('o ajuste da semana: as três regras (D-PC-28)', () => {
     expect(fora).toEqual({ ok: false, motivos: ['R1: Fora da janela: o post sai entre 8h e 22h'] });
     expect(conf.aceitas()).toEqual([]);
   });
+
+  it('a R8 (PC12, parte 1): com a montagem possível, a foto serve ao Reels: o tema volta com a foto do produto num Reels, e a foto pode virar Reels', () => {
+    // O tema que foi bem: sem a montagem, o Reels do i3 recebe o vídeo do produto; com ela, a primeira foto do produto.
+    expect(proporAjuste(entrada()).mudancas.find((m) => m.item_id === 'i3')!.after.photo_id).toBe('v-trio');
+    expect(proporAjuste(entrada({ montagem: true })).mudancas.find((m) => m.item_id === 'i3')!.after.photo_id).toBe('f-trio2');
+    // O formato: as fotos abaixo da conta nas 3 semanas e os Reels acima. Sem a montagem, nenhuma foto vira Reels; com ela,
+    // metade das que podem mudar vira, com a foto (o vídeo montado sai na peça).
+    const medidas = [
+      medida('n1', '2026-12-01', '20:00', 'foto', -30),
+      medida('n2', '2026-12-02', '12:00', 'reels', 30),
+      medida('n3', '2026-12-08', '20:00', 'foto', -25),
+      medida('n4', '2026-12-09', '12:00', 'reels', 25),
+      medida('n5', '2026-12-15', '20:00', 'foto', -40),
+      medida('n6', '2026-12-16', '12:00', 'reels', 35),
+    ];
+    const itens = [item('j1', '2026-12-29', '18:00', 'foto', comFoto('g1')), item('j2', '2027-01-05', '18:00', 'foto', comFoto('g2'))];
+    const base = { itens, medidas, plano: { de: '2026-12-14', ate: '2027-01-10', mix: { reels: 0, carrossel: 0, foto: 2, story: 0 } } };
+    expect(proporAjuste(entrada(base)).mudancas.filter((m) => m.rule === 'formato_abaixo')).toEqual([]);
+    expect(
+      proporAjuste(entrada({ ...base, montagem: true }))
+        .mudancas.filter((m) => m.rule === 'formato_abaixo')
+        .map((m) => [m.item_id, m.after]),
+    ).toEqual([['j1', { format: 'reels' }]]);
+  });
 });
 
 describe('o hash, o mix e a aprovação', () => {
@@ -251,6 +275,44 @@ describe('o hash, o mix e a aprovação', () => {
     expect(abriu.aplicadas).toEqual([]);
     expect(new Set(abriu.puladas.map((x) => x.motivo))).toEqual(new Set(['semana_abriu']));
     expect(semanasQueMudam({ ...entrada(), semanasAbertas: new Set(['2026-12-28']) })).toEqual(['2026-12-21', '2027-01-04']);
+  });
+});
+
+describe('o ajuste com a função `criacao_ia` (PC13; D-PC-74): o que segura é a peça aprovada, não o lote aberto', () => {
+  it('as semanas com o lote aberto entram; o item com a peça feita e não aprovada muda; o aprovado não; sem a função, tudo como hoje', () => {
+    // Sem a função (o padrão): as semanas abertas ficam de fora, como no primeiro teste.
+    expect(semanasQueMudam(entrada())).toEqual(['2026-12-28', '2027-01-04']);
+    expect(semanasQueMudam(entrada({ refazerPecas: false }))).toEqual(['2026-12-28', '2027-01-04']);
+    // Com ela, todas a partir da segunda do ajuste.
+    expect(semanasQueMudam(entrada({ refazerPecas: true }))).toEqual(['2026-12-21', '2026-12-28', '2027-01-04']);
+    // O i1 (Reels das 18h, peça pronta, 22/12) e o i2 (Reels das 20h, peça esperando, 23/12) passam a poder mudar; o i3,
+    // com a peça aprovada (o post agendado), fica como está mesmo sendo o primeiro do tema.
+    const itens = ITENS.map((i) => (i.id === 'i3' ? { ...i, pieceStatus: 'pronta', pecaAprovada: true } : i));
+    const p = proporAjuste(entrada({ itens, refazerPecas: true }));
+    expect(p.semanas).toEqual(['2026-12-21', '2026-12-28', '2027-01-04']);
+    const mudam = p.mudancas.map((m) => m.item_id);
+    expect(mudam).toContain('i2');
+    expect(mudam).not.toContain('i3');
+    // A mesma entrada sem a função: o i1 e o i2 (semana aberta) e o i3 (peça começada) não mudam.
+    const hoje = proporAjuste(entrada({ itens }));
+    expect(hoje.mudancas.some((m) => ['i1', 'i2', 'i3'].includes(m.item_id))).toBe(false);
+    // O dia de hoje e os que já passaram continuam fora, com ou sem a função.
+    const noDia = proporAjuste(entrada({ itens, refazerPecas: true, hoje: '2026-12-23' }));
+    expect(noDia.mudancas.some((m) => m.item_id === 'i1' || m.item_id === 'i2')).toBe(false);
+  });
+
+  it('na aprovação: a peça aprovada depois da proposta tira o item com `peca_aprovada`; a peça feita depois, não', () => {
+    const p = proporAjuste(entrada({ refazerPecas: true }));
+    const alvo = p.mudancas[0]!.item_id;
+    const aprovada = ITENS.map((i) => (i.id === alvo ? { ...i, pieceStatus: 'pronta', pecaAprovada: true } : i));
+    const r = mudancasQueValem(p.mudancas, { ...entrada({ refazerPecas: true }), itens: aprovada });
+    expect(r.puladas.map((x) => [x.mudanca.item_id, x.motivo])).toEqual([[alvo, 'peca_aprovada']]);
+    // A peça só feita (não aprovada) depois da proposta não segura o item: a mudança vale, e a peça é refeita.
+    const feita = ITENS.map((i) => (i.id === alvo ? { ...i, pieceStatus: 'pronta' } : i));
+    expect(mudancasQueValem(p.mudancas, { ...entrada({ refazerPecas: true }), itens: feita }).puladas).toEqual([]);
+    // Sem a função, a mesma peça feita tira o item com `semana_abriu`, como hoje.
+    const semFuncao = mudancasQueValem(p.mudancas, { ...entrada(), itens: feita });
+    expect(semFuncao.puladas.find((x) => x.mudanca.item_id === alvo)?.motivo).toBe('semana_abriu');
   });
 });
 

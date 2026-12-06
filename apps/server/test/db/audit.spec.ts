@@ -41,6 +41,9 @@ const WITHOUT_AUDIT = [
   'POST /v1/billing/asaas/webhook',
   // Minha marca (A3, I8): testar uma frase nas regras não muda dado e não guarda nada.
   'POST /v1/brand-dossier/check',
+  // A conferência do material antes do calendário (plano de conteúdo, PC12, parte 2; §18.3): só lê o que a marca tem em
+  // Fotos e conta, por código, sem IA e sem gravar nada; o que muda dado é o pedido do plano, auditado em `plano_conteudo.pedir`.
+  'POST /v1/content/plans/material-check',
   // Conversa (A3, I10): a mensagem é conteúdo da própria pessoa (30 dias); o que a LIA registra em nome dela, a
   // demanda, entra na auditoria como ação do agente, na mesma transação.
   'POST /v1/conversations/messages',

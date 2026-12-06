@@ -1,7 +1,8 @@
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 import { currentTx } from '../context/request-context.js';
-import { fotosDeLadoNaEscolha, grupoDaFoto, ultimoUsoDaR4 } from '../fotos/biblioteca.js';
+import { fotosDeLadoNaEscolha, grupoDaFoto, postQueConta, ultimoUsoDaR4 } from '../fotos/biblioteca.js';
 import type { FotoAProduzir, FotoDoAjuste, ItemDoAjuste, MedidaDoAjuste, Mix } from './ajuste.js';
+import { pecaAprovadaNoBanco } from './criacao-ia.js';
 import type { Selo } from './medida.js';
 import type { ContextoDasRegras } from './regras.js';
 
@@ -80,9 +81,14 @@ export type LidoParaOAjuste = {
 /**
  * Os itens aprovados do plano, as semanas cujo lote abriu, as Fotos prontas (as que nunca saíram primeiro, com o último
  * uso) e o contexto das regras R1 a R7: o que já está agendado ou publicado nos dias do plano fora dele (as peças do
- * próprio plano ficam de fora: elas são os itens), o último uso de cada foto e as datas que os itens já citam.
+ * próprio plano ficam de fora: elas são os itens), o último uso de cada foto e as datas que os itens já citam. Com a função
+ * `criacao_ia` (`refazerPecas`, PC13), o último uso também deixa de fora a peça ainda não aprovada do próprio plano: ela é o
+ * uso do item (que a R4 do plano conta pelo item) e, sem isso, todo item com a peça feita reprovaria a R4 contra si mesmo.
+ * `situacoes`: as situações dos itens lidos (o ajuste, só `aprovado`; a edição do item no calendário proposto, PC14, os
+ * `proposto` e `trocado`).
  */
-export async function lerItensDoAjuste(plano: PlanoParaOAjuste): Promise<LidoParaOAjuste> {
+export async function lerItensDoAjuste(plano: PlanoParaOAjuste, opcoes: { refazerPecas?: boolean; situacoes?: readonly string[] } = {}): Promise<LidoParaOAjuste> {
+  const situacoes = opcoes.situacoes?.length ? opcoes.situacoes : ['aprovado'];
   const tx = currentTx();
   const itens = (
     await tx.execute<{
@@ -102,12 +108,14 @@ export async function lerItensDoAjuste(plano: PlanoParaOAjuste): Promise<LidoPar
       why: string;
       trial_reel: boolean;
       piece_status: string | null;
+      peca_aprovada: boolean;
     }>(sql`
       select i.id, to_char(i.day, 'YYYY-MM-DD') as day, to_char(i.time_local, 'HH24:MI') as time, i.format, i.pillar, i.metric, i.photo_id,
              (select f.kind from liame.brand_photo f where f.id = i.photo_id and f.status = 'pronta' and f.removed_at is null) as photo_kind,
-             i.photo_to_produce, i.idea, i.cta, i.product_code, i.date_ref, i.why, i.trial_reel, i.piece_status
+             i.photo_to_produce, i.idea, i.cta, i.product_code, i.date_ref, i.why, i.trial_reel, i.piece_status,
+             ${pecaAprovadaNoBanco(sql`i`)} as peca_aprovada
         from liame.content_plan_item i
-       where i.plan_id = ${plano.id} and i.status = 'aprovado'
+       where i.plan_id = ${plano.id} and i.status in ${situacoes}
        order by i.day, i.time_local, i.position, i.id
        limit ${ITENS_LIDOS}`)
   ).rows.map(
@@ -128,6 +136,7 @@ export async function lerItensDoAjuste(plano: PlanoParaOAjuste): Promise<LidoPar
       why: i.why,
       trialReel: i.trial_reel,
       pieceStatus: i.piece_status,
+      pecaAprovada: i.peca_aprovada,
     }),
   );
   const semanasAbertas = new Set(
@@ -143,7 +152,7 @@ export async function lerItensDoAjuste(plano: PlanoParaOAjuste): Promise<LidoPar
        where p.brand_id = ${plano.brandId}
          and p.publish_at >= (${plano.de}::date)::timestamp at time zone ${fuso}
          and p.publish_at < (${plano.ate}::date + 1)::timestamp at time zone ${fuso}
-         and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ('aguardando', 'publicando', 'publicado'))
+         and ${postQueConta(sql`p`)}
          and not exists (select 1 from liame.content_plan_item i where i.post_id = p.id and i.plan_id = ${plano.id})
        order by p.publish_at
        limit 200`)
@@ -151,9 +160,12 @@ export async function lerItensDoAjuste(plano: PlanoParaOAjuste): Promise<LidoPar
   // O último uso como a R4 do calendário conta (PC3, parte 1; D-PC-37): a foto do post ou um item do carrossel, dela ou de
   // uma quase igual do grupo, e o post do Instagram de onde ela foi trazida (o primeiro uso, PC3, parte 3; D-PC-38), pela
   // mesma consulta do Estrategista (`ultimoUsoDaR4`); e o grupo, para a R4 dentro do plano.
+  const semAPecaAberta = opcoes.refazerPecas
+    ? (p: SQL) => sql`not exists (select 1 from liame.content_plan_item pi where pi.post_id = ${p}.id and pi.plan_id = ${plano.id} and not ${pecaAprovadaNoBanco(sql`pi`)})`
+    : undefined;
   const fotos = (
     await tx.execute<{ id: string; kind: string; product: string | null; ultimo: string | null; grupo: string | null }>(sql`
-      select f.id, f.kind, f.product, ${grupoDaFoto(sql`f.id`)} as grupo, ${ultimoUsoDaR4(sql`f.id`, fuso)} as ultimo
+      select f.id, f.kind, f.product, ${grupoDaFoto(sql`f.id`)} as grupo, ${ultimoUsoDaR4(sql`f.id`, fuso, semAPecaAberta)} as ultimo
         from liame.brand_photo f
        where f.brand_id = ${plano.brandId} and f.status = 'pronta' and f.removed_at is null
        order by ultimo nulls first, f.created_at desc, f.id

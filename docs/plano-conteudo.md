@@ -16,6 +16,14 @@
 > - a pesquisa do mercado, os dados e as **bibliotecas de código aberto** (GitHub e Hugging Face): seções 3, 4 e 12.
 >
 > As fontes de cada fato estão na base de conhecimento, **§20** (nova). Este plano diz o que fazer com elas.
+>
+> **Revisão de 02/12/2026 (seção 18): a IA cria com você.** A pedido do dono, o fundamento muda. O plano chega completo, já com o material. Também passam a valer:
+> - mais de um objetivo;
+> - a conferência do material antes do calendário, com o pedido do que faltar;
+> - três níveis de uso da IA na mídia ("Só os originais", "Ajustes com IA" e "Liberdade de criação"), sempre dentro dos limites L1 a L6;
+> - a decisão item a item: ver, analisar, aceitar, editar, pedir alteração, recusar e excluir.
+>
+> A seção 18 vale sobre o que as seções 2, 7, 12.3 e 14 diziam da IA na imagem e no vídeo (D-A6-82). As decisões novas são a D-PC-66 a D-PC-82. O protótipo P51 (versão 2) foi aprovado pelo dono em 04/12/2026.
 
 ## 1. De onde partimos (código, documentos e dados lidos em 27/11/2026, `origin/main` 6b65be3b)
 
@@ -66,6 +74,9 @@ Com 4 Reels, a diferença ainda é um indício, não uma prova. O plano trata as
 2. **O Liame olha o que já existe.** Ele monta o raio-x do Instagram da marca (seção 5) e a biblioteca (seção 6), e olha as datas e as tendências do período (seção 6.3).
 3. **O calendário chega em Aprovações.** Cada item tem dia, hora, formato, tema, objetivo, a mídia escolhida da biblioteca, o modelo de montagem e o porquê. Quando falta foto ou vídeo, o item vira "Foto a produzir", com o que fotografar. A pessoa aprova tudo, troca itens ou pede outro plano.
 4. **As peças ficam prontas antes.** O Social media escreve o texto e escolhe a mídia; o código monta o vídeo e o carrossel com as cores da marca. Cada semana de peças chega em Aprovações e é aprovada de uma vez, com o código do app (D-PC-3).
+   - **Revisto em 02/12/2026 (seção 18):** o plano chega completo, com as peças prontas junto do calendário.
+   - Antes do calendário, o material é conferido; o que falta é montado pelo Liame, ajustado ou criado com IA no nível escolhido, ou pedido à loja.
+   - A pessoa decide item a item, e uma aprovação com o código agenda tudo o que foi aceito.
 5. **Tudo sai sozinho na hora marcada**, pelo trilho que já existe (só o aprovado, uma vez).
 6. **O resultado volta.** Cada item é medido contra o objetivo dele. Toda semana, o Liame diz o que funcionou e o que mudar, e propõe o ajuste do resto do plano (seção 7).
 7. **As campanhas nascem do plano.** O post que foi bem vira sugestão de impulsionar. O produto, a oferta ou o evento destacado vira uma campanha com objetivo, verba e métrica (seção 8).
@@ -283,7 +294,8 @@ O item traz:
 - **R2 · Limites:** a cota de publicações lida na API antes de montar o calendário (a Meta escreve 100 e 50 a cada 24 horas, §20.2; na prática, o Liame fica muito abaixo). Um teto por dia que a pessoa ajusta, o espaço mínimo entre dois posts do feed e até 5 hashtags por post.
 - **R3 · Mix pelo objetivo:** o objetivo decide a proporção de formatos (tabela abaixo), e o raio-x corrige pelo que funciona na conta. Um formato sem dado suficiente (menos de 5 posts) entra como teste, e o plano diz isso.
 - **R4 · Repetição:** a mesma foto não volta em menos de 21 dias, nem a mesma ideia na mesma semana.
-- **R5 · Mídia real:** todo item tem mídia da biblioteca ou vira "Foto a produzir". Nada é gerado por IA (D-A6-82).
+- **R5 · Mídia que serve** (revista em 02/12/2026, §18): todo item tem mídia que serve ao formato. Ela pode ser da marca, montada pelo Liame, ou ajustada ou criada no nível de IA escolhido, sempre dentro dos limites L1 a L6. Sem isso, o item vira pedido de material. *Antes: "Mídia real: … Nada é gerado por IA (D-A6-82)".*
+- **R8 · Mídia do formato** (nova em 02/12/2026, §18.5): o calendário confere o tipo da mídia pelo formato. O Reels com fotos só vale como montagem (o vídeo com fotos, Z15); com uma foto só, vira pedido de material.
 - **R6 · Datas:** só as datas das fontes da seção 6.3, com a fonte.
 - **R7 · Produto:** o produto citado existe no cardápio e está à venda (o Regem diz se está pausado).
 
@@ -501,7 +513,7 @@ O presidente da loja não precisa abrir o Liame para saber como vai o marketing.
 | MobileCLIP e MobileCLIP2 (Apple) | Os pesos são "exclusivamente para pesquisa" |
 | pyiqa / IQA-PyTorch, CLIP-IQA, aesthetic-predictor-v2-5 | Licença não comercial (PolyForm Noncommercial, S-Lab) ou AGPL. O **método** do CLIP-IQA (pares de frases) é refeito sobre o SigLIP2 |
 | RMBG da Bria, @imgly/background-removal-node | CC BY-NC, contrato com a Bria, ou AGPL. Para recortar o fundo da foto real, fica o **BiRefNet lite** (MIT, ONNX), opcional |
-| Real-ESRGAN, UpscalerJS e outros ampliadores por IA | Inventam detalhe na foto, o que bate com a regra "nada gerado por IA" (D-A6-82). Para ampliar, o sharp (lanczos com nitidez) |
+| Real-ESRGAN, UpscalerJS e outros ampliadores por IA | Inventam detalhe na foto, e no produto isso fere a L1 (§18.1; D-PC-80, que segue a D-A6-82 nesse ponto). Para ampliar, o sharp (lanczos com nitidez) |
 | Postiz (agendador aberto) | AGPL-3.0: serve para estudar a arquitetura, sem copiar código. O Mixpost Lite (MIT) e o social-media-agent da LangChain (MIT, agente → aprovação humana → agenda) também servem de estudo |
 | pytrends, TransNetV2, editly, colorgram.py, NIMA | Abandonados ou arquivados |
 | Raspadores do TikTok e do Instagram | Contra os termos das plataformas (D-PC-10) |
@@ -612,7 +624,15 @@ O plano funciona desde a PC5, mesmo sem as imagens analisadas. A biblioteca inte
 
 ## 14. Cuidados
 
-- **Nada gerado por IA na imagem nem no vídeo** (D-A6-72, D-A6-82): a arte e o vídeo saem montados por código sobre a mídia real da loja. A IA escreve, enxerga e decide.
+- **A IA na imagem e no vídeo, pelos limites L1 a L6** (revisto em 02/12/2026, §18.1; D-PC-66):
+  - o produto vendido é o de verdade;
+  - as pessoas de verdade não são inventadas nem alteradas;
+  - tudo o que a IA mexeu fica marcado;
+  - nada sai sem aprovação;
+  - o custo aparece antes;
+  - a liberdade é sobre um catálogo fechado de ferramentas.
+
+  *Antes: "Nada gerado por IA na imagem nem no vídeo (D-A6-72, D-A6-82)".*
 - **Direito de imagem:** a foto e o vídeo enviados são da empresa (Termos); a biblioteca avisa quando há pessoas na imagem.
 - **Música:** só no Reels, pela API de áudio da Meta, e só depois de conferir o que a conta comercial pode usar (D-PC-16). Música de outro lugar nunca entra no vídeo montado.
 - **Comida e bebida:** o texto segue o §6.2 e a D-A4-34 (bebida alcoólica).
@@ -642,6 +662,10 @@ O plano funciona desde a PC5, mesmo sem as imagens analisadas. A biblioteca inte
 3. Ligar as funções na Mister Burgers quando cada entrega estiver pronta (eu preparo a linha).
 4. Ligar a análise com IA (D-PC-7) depois de ver o preço medido.
 5. ~~Aprovar o protótipo P50 (`mockups/prototipo-campanhas-do-plano.html`) e as decisões D-PC-52 a D-PC-65~~: **feito em 30/11/2026**, todas como recomendadas.
+6. **A revisão de 02/12/2026 (seção 18):**
+   - ~~aprovar o protótipo P51 (`mockups/prototipo-plano-cria-com-ia.html`)~~: **feito em 04/12/2026** (versão 2);
+   - aprovar as decisões D-PC-66 a D-PC-82, seguidas na recomendada até lá;
+   - o resto está na §18.15.
 
 ## 17. Andamento
 
@@ -660,3 +684,405 @@ O plano funciona desde a PC5, mesmo sem as imagens analisadas. A biblioteca inte
 | PC9 · Campanhas do plano | **Parte 1 (01/12/2026; migration 0185; a função `campanha_nova` segue desligada; sem tela nova, o P42 como referência):** impulsionar a foto e o carrossel já publicados, pelo caminho do Reels da X5, parte 6 (D-A4-46). O guia "Use Posts as Instagram Ads" da Meta, relido em 30/11/2026 (v27.0, base §20.2), aceita o post do feed com uma foto, um vídeo, um carrossel ou um Reels e o Story ativo, recusa o post do Instagram TV e dá os mesmos motivos de recusa para todos (a música protegida e os elementos interativos, como os filtros), sem regra própria do carrossel. Em Fotos › Do seu Instagram, a gaveta da foto e a do carrossel ganham o bloco "Campanha nova na Meta" com "Usar como base de um anúncio", que abre a mesma gaveta da campanha nova, agora "Campanha a partir de uma foto" (ou "de um carrossel"), com as palavras de cada tipo; Aprovações diz o tipo do post. No servidor, `POST /v1/new-campaigns` aceita o Reels, a foto e o carrossel do Instagram ligado à Página (a regra é uma só, `instagramKindForCampaign`, no contrato, para o servidor e a tela); o vídeo do feed fica de fora (`tipo-de-post-nao-aceito`: a leitura não o separa do post do Instagram TV, que a Meta recusa) e o Story não está na leitura (`reels-nao-encontrado`). A campanha guarda o tipo do post (`instagram_media_kind`, 0185; `instagram_kind` na resposta, sem quebra do contrato); o estado aprovado leva o tipo; na criação, antes de tudo, a mesma pergunta `boost_eligibility_info` para todo post (o "não" encerra sem criar nada) e o criativo com `source_instagram_media_id`. A elegibilidade antes do botão não entrou: a leitura da PC1 não traz o campo (detalhes em `andamento.md`). **Partes 2 e 3** (as sugestões, a campanha do destaque e as campanhas no resumo): o protótipo **P50 aprovado pelo dono em 30/11/2026** (`mockups/prototipo-campanhas-do-plano.html`), com as decisões D-PC-52 a D-PC-65 na recomendada. **Parte 2 (01/12/2026; migration 0186; as funções `plano_conteudo` e `campanha_nova` seguem desligadas; P50):** as sugestões, por código, sem IA e sem a Meta (D-PC-52 a D-PC-58, D-PC-62, D-PC-63 e D-PC-65). A rotina das sugestões, de 3 em 3 horas por marca, sugere "Impulsionar o que foi bem" (o Reels, a foto ou o carrossel de 24 horas a 7 dias depois de publicado, ainda sem campanha e sem a recusa da Meta, entre os 20% melhores dos últimos 50 posts lidos pelos envios e salvos por mil alcançados, ou com 3 pedidos confirmados pelo link do post) e o produto do cardápio pelo ranking da PC4 (o anúncio sai de um post medido: o produto pede o post antes), com no máximo 2 abertas e 3 novas por semana no fuso da loja, na ordem do pedido, do engajamento e do cardápio; "Agora não" (o post não volta; o produto, em 28 dias) e "Desfazer"; "Usar a sugestão" abre a gaveta do P42 preenchida (o objetivo pelo plano, R$ 6 por dia por 5 dias dentro do teto por campanha e do que sobra do mês, o raio), e o pedido confere o post de novo e congela a origem e o porquê no pedido de Aprovações e na campanha. O cartão fica no Calendário de conteúdo e, sem plano aprovado, na Agenda; a linha "Sugestões de campanha · N" no cartão do plano; "De onde veio" em Aprovações. O que não coube (o "Pedir a foto" e o "Pôr no próximo ajuste" do cardápio, a Meta consultada antes do botão) fica em `andamento.md`. **Parte 3 (01/12/2026; migration 0187; as funções `plano_conteudo` e `campanha_nova` seguem desligadas, e o cupom só sai com a escrita no Regem ligada; P50):** a campanha do destaque, o cupom exclusivo e as campanhas no resumo do plano, por código, sem IA (D-PC-53, D-PC-59, D-PC-60, D-PC-61, D-PC-63 e D-PC-64). Com destaque (produto, oferta ou evento) ou o objetivo "Divulgar um produto", o calendário ganha, no começo da semana da escolha, "Campanha · escolhe o melhor post da semana": na segunda às 9h, no mesmo laço do ajuste da semana, o código escolhe entre os posts do destaque da semana anterior que a Meta deixa impulsionar (o Story fora), os "Acima da conta" na medida de 48 horas, com o desempate por pedidos e depois pela diferença; a escolhida vira a sugestão `destaque` (uma por plano; entra sempre e não conta na semana), e sem post acima a escolha passa para a semana seguinte, até a última segunda dentro do plano; até a escolha, os posts do destaque não viram "Impulsionar o que foi bem". Na campanha do destaque de oferta, o cupom só da campanha, com o mesmo desconto do cupom do Regem que a oferta cita, vai no mesmo pedido de Aprovações e no link do anúncio (o cardápio do Regem põe o cupom no carrinho); ele nasce no Regem só na execução aprovada, antes da campanha na Meta, e é desativado se a campanha não nascer; sem a ligação que cria cupom, o link rastreado, e a tela diz por quê. No cartão "O plano", "Campanhas do plano"; o cartão "As campanhas do plano" com a verba, os pedidos, a receita, o custo por pedido, o retorno, o cupom, a situação e o ritmo da semana (`GET /v1/content/plans/{id}/campaigns`); a gaveta "Como o melhor post do destaque foi escolhido". Os Termos 2.6 corrigidos (o Liame cria a campanha nova e a de teste, pausadas). O que não coube (a campanha no dia da Agenda, o alcance por campanha) fica em `andamento.md`. **A PC9 está completa** |
 | PC10 · O resumo para o Mister (Liame) | **Feita (01/12/2026; migration 0188; a função `resumo_mister` nasce desligada, além da `plano_conteudo`; D-PC-12 a D-PC-14 e D-PC-40 a D-PC-49; o contrato é o da PC11a do Regem):** os blocos A a I por código, nunca pela IA, cada um pela função da tela que mostra o número (V74): A do calendário e das peças; C dos pedidos e da receita pelo link dos posts do plano (`pedidosDosPosts`) e dos usos do cupom do plano; D do cartão "As campanhas do plano" (D-PC-64), em centavos; F de Fotos (o que entrou, as peças paradas e "A produzir"); G das datas e tendências dos próximos 14 dias; H das regras do "o que mudar" do ajuste que espera a decisão e das sugestões de campanha abertas, cada uma com o número e o link pronto da tela do Liame (D-PC-47); I dos avisos (a conta desconectada, a publicação que falhou, a aprovação vencendo, o plano acabando). **Ficam de fora até haver o número:** B (o Regem pede os seguidores ganhos e as visitas ao perfil, que o Liame não lê) e E (o realizado da meta, D-PC-15, não é calculado em nenhuma tela). O que nunca vai (§9.2) fica fora pelo formato e pela régua do texto do Regem (o nome com telefone, e-mail, @ ou endereço é trocado pelo do código). O envio: o resumo da semana na segunda às 07:00 no fuso da loja (P49), a atualização do dia (A, C e I) e os avisos na hora, abertos e fechados pela chave; uma loja ligada = um resumo (D-PC-42; a loja de referência da marca: a primeira do Regem conectada); a fila durável na própria linha, idempotente pela loja, o tipo e a referência, com a resposta do Regem conferida e gravada (`gravado`/`ignorado`; o 403 `permissao-retirada` para a loja até a credencial mudar, sem alarde; o 409 e o 422, recusa visível para a distribuição). O clique do Regem passa a pedir `marketing.resumo.enviar` (D-PC-40, opcional lá). Detalhes e o que falta da distribuição em `andamento.md` |
 | PC11 · O marketing no Mister (Regem) | A PC11a (a permissão, a rota e a tabela `marketing_resumo` do Regem, migration 541 de lá) num PR aberto do Regem; a PC11b e a PC11c esperam a PC10 |
+| Revisão · A IA cria com você (seção 18) | **Proposta em 02/12/2026**, a pedido do dono, com as decisões D-PC-66 a D-PC-82 seguidas na recomendada. O protótipo P51 (versão 2) foi aprovado pelo dono em 04/12/2026. As entregas PC12 a PC16 seguem num ramo só, numa PR (regra do dono de 02/12/2026). O primeiro plano real montado por partes (04/12 a 31/12, 39 itens, US$ 0,22) é a medida de partida: 16 itens viraram "Foto a produzir" e 2 Reels receberam foto (a R8 nova). **PC12, parte 1 (03/12/2026; migration 0190; sem tela e sem mudar prompt):** a R8 por código no calendário (o Reels com foto vale como montagem com a função `video_montado`, a marca `montagem` em `content_plan_item.template`; sem ela, vira "Foto a produzir" com o pedido de vídeo), na troca e no ajuste da semana; a peça do Reels com foto pede o vídeo montado (Z15) com 3 a 8 fotos do produto pela fila que já existe (o modelo "Combo", 9:16, um pedido por item, `video_montage.plan_item_id`, no limite do dia da marca), espera sem gastar tentativa e sai com o vídeo, ou segue o "sem vídeo que sirva" quando não deu; a R4 conta as fotos de dentro do vídeo montado; os vídeos e os Reels da própria conta do Instagram entram em Fotos pelo caminho do vídeo enviado (a capa da Meta, a duração, a análise), e o que vem sem o arquivo fica de fora com o motivo (D-PC-69). **PC12, parte 2 (04/12/2026; migration 0191; sem tela, sem IA e sem mudar prompt):** (a) o Reels com os melhores trechos (Z16) na peça da semana: com `video_montado` e `video_momentos`, o Reels com foto pede primeiro os trechos dos vídeos do mesmo produto (`brand_photo_segment`, 15 s, pela régua `conferirCortes`, o modelo "Os melhores momentos", até 4 vídeos, a R4 de cada vídeo de origem), depois as fotos montadas (a parte 1) e por fim o "sem vídeo que sirva"; o mesmo vale para o "A produzir" de Reels vencido; (b) a conferência do material (18.3) por código: `POST /v1/content/plans/material-check` (só lê, sem auditoria, `campanhas.operar`) conta por formato o que sai com a mídia da marca, o que o Liame monta, as ajustadas com IA (0 até a PC15) e o que falta, com o motivo, e os posts do Instagram que ainda podem vir para Fotos, à parte; no pedido do plano, `material_choice`: `montar_e_pedir` (o padrão, o de antes) ou `montar_com_o_que_tem` (o mix ajustado antes do Estrategista, mantendo o total quando dá, e o "de → para" em `content_plan.mix_changes`). O Story com um trecho fica para depois (o modelo pede de 2 a 6 cortes). Ficam para as partes seguintes: os objetivos múltiplos, as telas, os níveis de IA e o pedido para a IA. **PC13 (05/12/2026; migration 0192; sem tela e sem mudar prompt; D-PC-74 e D-PC-76; tudo atrás da função nova `criacao_ia`, que nasce desligada):** (a) as peças junto do calendário: com o calendário `proposto`, a rotina das peças abre todas as semanas de uma vez, como a da aprovação (`first_week`), com a mesma peça, a mesma ordem, as mesmas esperas, o custo, os limites, o teto de IA e o ledger de sempre; a "Foto a produzir" de cada item vai até a véspera dele às 14h (também no "A produzir"), o pedido da peça espera até a hora do item (nunca encurta) e a peça guarda a versão das regras de texto (`piece_rules_version`); a função desligada depois faz a semana esperar (`criacao_ia_desligada`); a peça do calendário que espera não se aprova sozinha nem no lote (409 `peca-fora-do-calendario`); recusar ou cancelar tira os pedidos de Aprovações e descarta as semanas na mesma transação; tirar, trocar e o ajuste da semana refazem só a peça do item que muda (o ajuste pula a peça aprovada, `peca_aprovada`, e a R4 dele não conta a peça do próprio item como uso de antes). Custo a mais estimado (as peças são as mesmas, só mais cedo): de US$ 0,17 a 0,30 num plano de 28 dias com 40 itens (as peças refeitas pelo ajuste e pelas trocas, cerca de US$ 0,014 cada), e até uns US$ 0,28 no plano recusado depois das peças feitas; os vídeos seguem o limite do dia. (b) "Aprovar e agendar N itens" (`POST /v1/content/plans/{id}/approve-and-schedule`, `acoes.aprovar`): a chave de acesso ou o código pela mesma confirmação do lote, cada item com o `plan_hash` do pedido da peça, conferido numa transação (409 `itens-recusados` com a lista, nada agendado e a confirmação não gasta), o item que espera o material de fora (aprovado depois pela mesma rota), a repetição sem agendar de novo nem pedir o código, uma linha de auditoria (a contagem e os ids) e o que ficou de fora contado por motivo (`left_out`); a função desligada dá 409 `funcao-desligada`. (c) A conferência antes de publicar o post agendado por ela (`piece_approved_at`): o produto à venda (a R7, pela mesma lista; nula enquanto o Liame não lê o cardápio do Regem, e então não barra), a mídia em Fotos, a conta conectada e a versão das regras; o que falhou para o post (o aviso de hoje do post que não sai) e fica na peça (`piece_checked_at`, `piece_check_failed`, `pre_publish_check` nas peças). A mídia e a conta já valem para todo post na hora de sair; o produto à venda e a versão das regras valem só para estes, e a recomendação é seguir assim, só com `criacao_ia` (o post de uma pessoa não guarda a versão das regras nem o código do produto). A migration vai à nuvem pelo executor oficial (`migration-nuvem.sh`), com o CI verde e antes do merge. Jurídico: Termos 2.6 e Política 7.14 (README jurídico, linha de 05/12/2026); o Contrato não muda. **As telas da PC12, parte 2 (05/12/2026; sem migration e sem mudar o servidor; o P51):** na gaveta "Planejar conteúdo", depois do mix, a conferência do material (`material-check`, pedida de novo 350 ms depois de o período ou o mix mudar, e só a leitura mais nova vale): a linha "O material dá para X das Y peças…", a barra de cada formato com o número escrito ao lado e o motivo do que falta, os posts do Instagram que ainda podem vir para Fotos à parte, a marca sem nada em Fotos, e o erro com "Tentar de novo" (o erro não impede pedir o plano); faltando material, "Como seguir" com as três saídas e o selo "Recomendada" (D-PC-70): "Montar e pedir o material" é o padrão marcado (`montar_e_pedir`), "Montar com o que tem" mostra antes o mix ajustado que o servidor devolveu (`montar_com_o_que_tem`) e "Mandar o material agora" vira "Abrir o envio de Fotos" (a página de Fotos da marca em outra aba; na volta, a conferência lê de novo); o 422 `material-insuficiente` mostra a frase do servidor com o botão "Mandar o material agora"; no resumo do calendário ("O plano"), a linha "O plano mudou o mix para caber no material: Reels 8 → 5, Carrossel 4 → 7" e, no pedido, "O material que falta". **As telas da PC13 (05/12/2026; sem migration e sem mudar o servidor; o P51; só com `criacao_ia`):** nenhuma rota diz a função, e a tela a lê pelas peças (no proposto, há peças; no aprovado, alguma agendada por `scheduled_at`); sem ela, a página fica como antes. No calendário de conteúdo, para quem aprova post, "Aprovar e agendar N itens" antes do "Aprovar o calendário" (o um clique fica): os itens com a peça pronta, cada um com o `plan_hash` da peça na tela (`approve-and-schedule`), pela mesma confirmação do lote (a chave de acesso ou o código do app), com o que fica de fora (esperando material, a peça sendo feita); depois, a faixa "N itens agendados" com o `left_out` por motivo (o só já agendado não é erro); o 409 `itens-recusados` com a lista item a item, nada agendado, o código não gasto e as peças lidas de novo. "As peças, semana a semana" e a página da semana no proposto apontam para "Aprovar e agendar" (sem "Ver em Aprovações" e sem o lote, que o servidor recusa por `peca-fora-do-calendario`). O item parado na conferência antes de publicar (§18.7, `pre_publish_check.failed`): na peça da semana e na gaveta do item, o aviso ("o post não sai, e nada muda sozinho", o que conferir e "faça um post novo na Agenda") e os quatro itens da conferência, passou ou falhou; no calendário, a etiqueta no item e a faixa do de hoje com "Ver o item". A nota `video_trechos` ("Vídeo montado com os melhores trechos dos vídeos do produto") vence a `video_montado` ("Vídeo montado com as fotos do produto"). Ficam para a PC14 em diante: decidir item a item (o "Resolver" do item parado: trocar, mudar o dia, tirar), a IA no material e os objetivos múltiplos. **PC14, parte 1: a decisão de cada item, no servidor (05/12/2026; migration 0193, sem `drop`; sem tela, sem IA nova e sem mudar prompt; §18.6 e §18.7; tudo atrás da `criacao_ia`, fora o motivo da recusa):** (a) cada item ganha a decisão (`content_plan_item.decision`: sem decisão, o padrão; `aceito`; `editado`; o recusado é o item tirado). Aceitar e desfazer um item (`POST /v1/content/plans/{id}/items/{itemId}/accept` e `.../unaccept`): só com a peça pronta e o item no calendário (409 `peca-nao-pronta`, `item-fora`); o já agendado não desfaz (409 `item-agendado`) e o editado não volta por aí (409 `edicao-nao-desfaz`). "Aceitar todos" (`.../items/accept-all`): uma instrução sobre o conjunto, só os itens sem decisão, com a peça pronta e ainda não agendados, e devolve os ids aceitos, para o "Desfazer" do aviso; desfazer vários (`.../items/unaccept`, os ids), também numa instrução. A "versão nova esperando" (D-PC-82) ainda não existe no servidor, e nenhum item a tem. Trocar volta o item para sem decisão. O aceite não muda o hash do calendário. A permissão é a `campanhas.operar`, a mesma das outras ações do item (tirar, trocar, a foto que chegou): aceitar, editar e recusar preparam o que a pessoa vai aprovar, e a aprovação de verdade continua no `acoes.aprovar` do "Aprovar e agendar", com a chave de acesso ou o código. O "Aprovar e agendar" (PC13) passa a levar só o item `aceito` ou `editado`: o sem decisão volta no 409 `itens-recusados`, com o motivo novo ("o item ainda não foi aceito nem editado: aceite ou edite antes de aprovar"). (b) Recusar é tirar com o motivo, opcional, com a função ligada ou não: um dos 5 códigos do P51 (`nao_combina_com_a_marca`, `nao_quero_este_produto_agora`, `imagem_nao_ficou_boa`, `dia_ou_hora_nao_servem`, `outro_motivo`) e o "Conte mais", até 300 letras, aparado, guardado no item como dado (não vai a nenhum modelo; na auditoria, só o código e se houve texto). Sem corpo, tudo como antes. Voltar o item apaga o motivo e devolve a decisão que ele tinha. O detalhe mostra o motivo (`removal`). O Estrategista ler os motivos fica para a rodada paga. (c) Editar à mão (`.../items/{itemId}/edit`, com o `content_hash` do calendário que a pessoa viu; 409 `plano-mudou` se ele mudou): o dia, a hora, o formato, outra mídia de Fotos, o texto do post, as hashtags (até 5, no fim do texto) e a capa do Reels (uma foto de Fotos ou um quadro do vídeo do item). Antes de gravar, o item inteiro passa de novo pelas conferências do calendário e da troca: o período do plano e a hora depois de agora, a função do Story e a dos vídeos, a mídia pronta da marca, a R8 (`midiaServe`), a R4 da foto escolhida pela pessoa (sem contar a peça do próprio item, ERR-277), as R1 a R3, R5 e R6 no calendário inteiro (com os outros itens que deixariam de passar), o tamanho do texto, as hashtags, a conferência do texto por canal (`conferirTextoDoPost`, a mesma das peças: o Compliance por código; o revisor de IA não roda aqui) e a capa (uma só, até 8 MB, o quadro dentro do vídeo). Qualquer recusa volta 422 `edicao-barrada`, campo a campo, e nada é salvo. Salvo, a decisão vira `editado` e a peça é refeita: com o texto da pessoa (`person_text`, até 2.200 letras), montada com ele, sem chamar a IA (US$ 0; a IA nunca o sobrescreve); sem ele, pelo Social media, como na troca (cerca de US$ 0,008 a 0,014 por item; o Story sai sem texto e não custa). O item já agendado perde a aprovação: o pedido aprovado é cancelado pelo mesmo caminho do "Cancelar" de Aprovações, sem publicar, e o item volta para "Aprovar e agendar"; a Meta que já recebeu o post dá 409 `post-saindo` e nada muda. Duas edições ao mesmo tempo: a segunda volta 409 `plano-mudou` (a trava do plano); a repetição do mesmo pedido devolve `changed: false`. Não entram nesta parte: o objetivo (os objetivos múltiplos ainda não existem), o link (o link do post é do sistema, D-A6-46; "sem link" pede uma opção no post e uma coluna), o corte do vídeo e a chamada na arte do Story (o Story sai sem arte e sem texto; precisam da montagem, PC15), o "Pedir alteração" e o "Usar o original" (PC15). (d) O detalhe do plano diz se a função vale para a marca (`creation_ai`), e a tela o lê em vez de deduzir pelas peças (sem o campo, deduz como antes). A conferência antes de publicar guarda o produto na falha da R7 (`pre_publish_check.product`: o código e o nome das vendas dos últimos 90 dias, quando há), e a tela o mostra no lugar de "o produto do post"; a hora da pausa o servidor não sabe (a lista do cardápio do Regem ainda não é lida, e a R7 é só a lista). O pedido da peça que sai de Aprovações pelo plano (tirar, trocar, voltar, o ajuste, recusar ou cancelar o plano, e o agendado que a edição cancela) leva o post junto: os canais dele passam a `cancelado`, e ele deixa de prender a foto (R4) e a hora (R2) (ERR-278). Custo: uma edição custa de US$ 0 (com o texto da pessoa, Story, ou o item ainda sem peça) a cerca de US$ 0,014 (a peça refeita pelo Social media); "Aceitar todos", aceitar e recusar não chamam a IA (US$ 0). A migration vai à nuvem pelo executor oficial (`migration-nuvem.sh`), com o CI verde e antes do merge. Jurídico: Política (o item "Uso do produto", 7.14 e 9; README jurídico, linha de 05/12/2026); os Termos e o Contrato não mudam. **PC14, parte 2: as telas de decidir item a item e três ajustes no servidor (06/12/2026; sem migration, sem mudar prompt nem o contexto dos agentes e sem mudar o contrato; §18.6; o P51; tudo atrás da `criacao_ia`, fora o motivo da recusa):** (a) no servidor: voltar um item tirado devolve só o `editado` (o aceito volta sem decisão: a peça é refeita, e o aceite valia para a de antes); o ajuste da semana que refaz a peça zera a decisão, como a troca, e pula a peça aprovada (`peca_aprovada`); o post de uma pessoa recusado, cancelado, vencido ou que falhou em Aprovações deixa de prender a foto (R4) e a hora (R2) do plano: a conta lê o pedido do post (`canalQueConta` e `postQueConta` em `fotos/biblioteca.ts`, a mesma régua de `situacaoDoPost`), o que vale também para os posts que já estão no banco (ERR-280); o 422 da reconferência diz o número que barrou e de onde vem o preço ("O texto traz "R$ 9,90", um preço que não está no item nem em Minha marca. O preço vem do cardápio, em Minha marca (Produtos e Ofertas): escreva o valor de lá ou tire o número."; o desconto e o número qualquer com frases próprias; o mesmo número só uma vez), e a barreira fica. (b) As telas, em Agenda › Calendário de conteúdo: o selo da decisão em cada item ("Sem decisão", "Aceito", "Editado por você", "Recusado"); "Aceitar" (só com a peça pronta) e "Desfazer o aceite" no item e na gaveta; "Aceitar todos (N)" no cabeçalho, com a faixa "N itens aceitos. Os que esperam material ou alteração ficam de fora." e "Desfazer" (manda os ids que o servidor devolveu); "Recusar" abre a gaveta na parte "Recusar e tirar do plano" (os 5 motivos e "Conte mais", até 300 letras, com o contador), e o recusado mostra o motivo e "Desfazer a recusa"; "Editar" num diálogo por cima da gaveta (o Esc fecha só o de cima): o dia e a hora pelo seletor nativo, o formato, o texto com o contador de 2.200, as hashtags, outra mídia de Fotos e a capa do Reels (a do vídeo, um quadro pelo segundo ou uma foto de Fotos); manda só o que mudou, com o `content_hash`; o 422 vira o topo ("A reconferência barrou N pontos; nada foi salvo.") e o erro de cada campo; o 409 `plano-mudou` lê de novo e mantém o que foi digitado; o 409 `post-saindo` diz que o post já está saindo; salvo, o aviso diz o que aconteceu com a peça e, se estava agendado, que ele saiu da agenda e volta para "Aprovar e agendar". "Aprovar e agendar N itens" leva só os aceitos e os editados ("Leva 3 aceitos e 1 editado por você, com a peça pronta"), e o sem decisão e o recusado entram no "fica de fora", contados. Uma ação por vez: o clique duplo não manda duas vezes e o botão espera a resposta. Sem a função, a página fica igual (o teste compara o HTML), com uma exceção: o motivo da recusa (o "Tirar" da gaveta abre a parte do motivo e o motivo guardado aparece no item tirado; o "Tirar" do cartão continua de um clique). Fora desta parte: "Pedir alteração", "Usar o original", "Voltar ao ajuste", o objetivo, o link, o corte e a chamada na arte (as diferenças do P51 em `docs/andamento.md`), "Sem link" (pendência) e ligar a função. Custo: nada novo (as telas usam as rotas da parte 1). Jurídico: nenhuma cláusula muda (README jurídico, linha de 06/12/2026) |
+
+## 18. A IA cria com você (revisão do fundamento, 02/12/2026)
+
+**O pedido do dono (02/12/2026, duas mensagens).**
+- A IA vira o apoio da criação e da publicação da divulgação, seja qual for o objetivo.
+- O plano é feito pelos agentes que o Liame já tem, e "criar é criar tudo":
+  - analisar o material que já existe: Fotos e os posts do Instagram, uma base grande para entender o nicho;
+  - pedir o que faltar;
+  - entregar o plano completo, já com o material.
+- O plano aceita mais de um objetivo; hoje só um é possível.
+- O plano pergunta se a IA pode ajustar alguns materiais ou se usa só os originais.
+- Sempre que usar IA, existe a opção de dar a ela liberdade de criação, com ferramentas e bibliotecas abertas, para criar os vídeos, as fotos e o resto.
+- Depois de o plano ser apresentado, a pessoa pode, em qualquer item gerado:
+  - olhar e analisar;
+  - aceitar, editar ou recusar;
+  - dizer o que mudar;
+  - pedir a exclusão ou a alteração.
+
+**O que o primeiro plano real mostrou** (02/12/2026, Mister Burgers, de 04/12 a 31/12; lido na nuvem só para contar):
+- **O calendário veio na primeira tentativa** (com a correção da §7.6): 5 partes, 39 itens, US$ 0,22.
+- **Só 23 itens têm material.** 16 viraram "Foto a produzir": 5 dos 8 carrosséis, 4 dos 8 Reels, 1 das 4 fotos e 6 dos 19 Stories.
+- **Dois Reels (12/12 e 26/12) receberam uma foto**, e a peça do Reels só aceita vídeo (`midiaServe`). O calendário não confere o tipo da mídia pelo formato, então esses dois também vão para "A produzir" quando a semana abrir.
+- **A biblioteca tem 21 fotos de produto e 1 vídeo.**
+- **As ferramentas que fariam o material já estão ligadas na Mister Burgers, e o plano não usa nenhuma:**
+  - o vídeo montado com fotos (`video_montado`, Z15);
+  - os melhores trechos de um vídeo (`video_momentos`, Z16);
+  - a edição da foto pelo DMS Graph (`dms_graph_fotos`, F4).
+
+### 18.1 O fundamento, antes e agora
+
+| | Antes (D-A6-82, R5, §14) | Agora |
+| --- | --- | --- |
+| O papel da IA | Escreve, enxerga e decide. A imagem e o vídeo saem montados por código sobre a mídia real | **Cria com a pessoa.** Escreve, enxerga, decide, monta, ajusta e cria, no nível que a pessoa escolher (18.4) |
+| Como o plano chega | O calendário; as peças chegam 5 dias antes de cada semana | **Completo.** Cada item com a peça pronta para ver: o texto e a mídia como vão sair |
+| Quando falta material | O item vira "Foto a produzir" | Usa, nesta ordem: o que a marca tem, o que o código monta, o que a IA ajusta ou cria. Só o que nenhum dos três resolve vira pedido de material (18.3) |
+| Objetivo | Um | Até três, com a parte de cada um (18.2) |
+| Depois de apresentado | Aprovar ou recusar o calendário; tirar, voltar e trocar um item | Ver, analisar, aceitar, editar, recusar, excluir e **pedir alteração com as próprias palavras**, item a item, no calendário e no material (18.6) |
+
+**Os limites que não mudam** (valem em todos os níveis):
+
+- **L1 · O produto vendido é o de verdade.**
+  - A comida, a bebida e a embalagem mostradas como produto à venda vêm da foto ou do vídeo real da loja.
+  - A IA mexe no que está em volta: luz, cor, fundo, cenário, enquadramento, composição, texto, movimento e som.
+  - A IA nunca mexe no produto: ingrediente, tamanho, quantidade, cor ou aparência.
+  - Foto de comida que não corresponde ao que se vende engana o cliente. As fontes (base §20.6):
+    - CDC, art. 37, §1º e §3º: a publicidade enganosa, inclusive por omissão;
+    - CONAR, art. 27, e Anexo H, item 1.8: sabor, tamanho e conteúdo apresentados corretamente;
+    - Guia de Influenciadores do CONAR de 2026, item 1.3.1: as regras valem para o conteúdo "gerado, editado" com IA e proíbem as simulações que enganem sobre os atributos do produto.
+  - A imagem sem produto (fundo, textura, arte de uma data, ilustração) pode ser criada do zero no nível "Liberdade de criação".
+- **L2 · Pessoas de verdade não são inventadas nem alteradas.**
+  - A IA não cria pessoa com aparência real e não mexe no rosto ou no corpo de uma pessoa real.
+  - A foto com pessoas segue a autorização da empresa (Termos) e o aviso da biblioteca. As fontes (base §20.6): o Código Civil, art. 20; a Constituição, art. 5º, X; e o CONAR, art. 34, que pede autorização prévia e expressa para usar a imagem de pessoa viva.
+- **L3 · Tudo o que a IA mexeu fica marcado.**
+  - No Liame: o selo ("Ajustado com IA" ou "Criado com IA"), o original guardado ao lado e o que foi feito, em palavras simples.
+  - **Na publicação, o Liame marca o post como IA.** Vai o `is_ai_generated` (a autodeclaração do uso de IA na API do Instagram) em todo post cuja mídia a IA ajustou ou criou. No carrossel, ele vai no contêiner, porque não vale nos itens de dentro.
+  - **Por quê:** desde 02/12/2026, a Meta tira das recomendações do Instagram e do Facebook o conteúdo de IA realista que sai sem o rótulo. Marcar protege o alcance. O conteúdo só editado mostra o "AI info" no menu do post, e não em cima dele.
+  - **A lei brasileira:** nenhuma norma em vigor obriga o aviso. O PL 2338/2023 está na Câmara, e a nota 6 do guia do CONAR diz que o guia não cria esse dever. O que obriga é não enganar (L1). As fontes estão na base §20.6.
+  - **A Página do Facebook:** o campo equivalente fica [confirmar]. Até lá, quem rotula é a detecção da Meta.
+- **L4 · Nada sai sem uma pessoa aprovar.** É o trilho de sempre: só o aprovado, uma vez só.
+- **L5 · O custo aparece antes.**
+  - A estimativa vai no pedido e o gasto real fica no plano (D-PC-29).
+  - A parte paga nasce desligada, com o preço ao lado (a regra do custo mínimo).
+  - O teto da empresa (`ai_budget`) e a franquia do DMS Graph são conferidos antes de cada chamada.
+- **L6 · Liberdade não é programa livre.**
+  - A IA escolhe e combina as ferramentas de um **catálogo**: as bibliotecas abertas que rodam no Liame e as ferramentas do DMS Graph (18.8).
+  - O código confere os parâmetros e executa. A IA nunca escreve nem roda programa.
+  - Por quê: o material que a IA lê (legendas, comentários, posts de outras contas) pode trazer instrução escondida. Com o catálogo fechado, o pior caso é uma peça ruim, que a pessoa recusa, e não um servidor tomado.
+  - Ferramenta nova entra no catálogo por código.
+
+### 18.2 Mais de um objetivo
+
+- **Até 3 objetivos por plano**, da lista de hoje: força da marca, engajamento, seguidores, divulgar um produto.
+  - Cada objetivo tem a sua **parte do plano, em %**.
+  - O Liame sugere a divisão pela análise, por exemplo 60% engajamento, 25% divulgar o TRIO 08 e 15% seguidores; a pessoa muda.
+  - "Deixar o Liame sugerir" continua.
+- **O mix** sai da tabela da R3, pesada pela parte de cada objetivo. O raio-x corrige como hoje.
+- **Cada item continua com um objetivo** e a métrica dele (§7.2). A medida da PC8 já é por item. O relatório da semana, o ajuste e o resumo do Mister passam a mostrar o resultado **por objetivo**.
+- **O destaque** (produto, oferta ou evento) continua um só por plano. O objetivo "Divulgar um produto" usa o produto do destaque.
+- **As campanhas que nascem do plano** seguem o objetivo do item de origem (D-PC-56).
+
+### 18.3 O material primeiro: a conferência antes do calendário
+
+Antes de o Estrategista montar o calendário, o código conta o material, sem IA e sem custo:
+
+1. **O que a marca tem**, por formato:
+   - as fotos e os vídeos de Fotos que servem (pela qualidade, pela R4 e pelo produto ligado);
+   - os trechos dos vídeos longos (PC3, parte 4);
+   - os posts da própria conta no Instagram que podem entrar na biblioteca: as fotos (PC3, parte 3) e agora também **os vídeos e os Reels**, quando a API entrega o arquivo. O `media_url` do vídeo vem, menos quando o áudio é protegido ou licenciado (inclusive o da biblioteca do Instagram) ou o vídeo foi marcado por direito autoral. Esses ficam de fora, com o motivo (D-PC-38; base §20.6).
+2. **O que o código monta com isso, sem IA:**
+   - o carrossel, com 2 a 10 fotos (PC7);
+   - o **Reels com 3 a 8 fotos**, pelo vídeo montado (Z15, `video_montado`);
+   - o Reels com os melhores trechos (Z16);
+   - o Story, com uma foto ou um trecho;
+   - a capa.
+3. **O que a IA ajusta ou cria**, no nível escolhido (18.4): a foto escura ou de fundo poluído, o enquadramento que não cabe no 9:16, a legenda pela fala.
+4. **O que falta de verdade** vira o **pedido de material**. Para cada foto ou vídeo a fazer, o pedido diz:
+   - o que mostrar;
+   - o formato;
+   - um exemplo tirado dos melhores posts da própria marca;
+   - o prazo: até a véspera do item, às 14h. É a D-PC-24 revista: sem o lote da semana (D-PC-74), vale a regra que ela já dava para a 1ª semana.
+
+**A análise do nicho.**
+- Além do raio-x da própria conta (PC1 e PC2), a pessoa pode indicar até 5 **contas de referência** (concorrentes ou inspirações). O Pesquisador olha essas contas pelo Business Discovery da Meta (base §20.6):
+  - só contas profissionais, pelo @;
+  - os campos públicos da conta (seguidores, número de posts) e das mídias (legenda, comentários, tipo, data, visualizações);
+  - as permissões `instagram_basic`, `instagram_manage_insights` e `pages_read_engagement`, as do raio-x [confirmar no app];
+  - o limite de chamadas da plataforma.
+- Ele lê só os números públicos, os formatos, a frequência, os horários e os temas das legendas, para achar os padrões do nicho.
+- As imagens e os vídeos dessas contas **nunca** entram no plano nem na biblioteca, porque são de outra pessoa.
+
+**Antes do calendário, a pessoa vê o resultado numa linha.** Por exemplo: "O material dá para 31 das 40 peças: 21 com o que você tem, 6 montadas pelo Liame, 4 ajustadas com IA. Faltam 9." Há três saídas:
+- **Montar com o que tem** (a recomendada quando faltam poucas): o mix se ajusta ao material, e o plano diz o que mudou.
+- **Montar e pedir o material:** os itens sem material ficam "esperando material" até o prazo (D-PC-24). Se o material não chegar, entra outra mídia que sirva; se nenhuma servir, o item sai.
+- **Mandar o material agora:** abre o envio de Fotos, e a conferência roda de novo quando a pessoa volta.
+
+### 18.4 Como a IA pode usar o material: três níveis
+
+A pergunta "Como a IA pode usar o seu material?" vai no pedido do plano e vale para o plano inteiro. Cada item pode mudar o nível na gaveta dele.
+
+| Nível | O que faz | Ferramentas (18.8) | Custo da mídia |
+| --- | --- | --- | --- |
+| **Só os originais** | A mídia como está. O código só recorta para o formato, comprime, põe a marca e monta: o carrossel, o vídeo com fotos, os trechos e a capa com as cores da marca | sharp, Remotion (Z15), ffmpeg, os modelos do Liame | Nenhum: roda na CPU da VPS |
+| **Ajustes com IA** | Tudo do nível anterior, mais: luz e cor, fundo limpo, borda completada para caber no formato, tirar o que distrai (nunca do produto), legenda pela fala e os melhores trechos escolhidos pela IA | `editar_imagem` do DMS Graph (Google), recorte do fundo, whisper.cpp, Z16 | Perto de R$ 0,30 por foto editada pelo Graph, da franquia de imagem da empresa (dividida com o Regem). O resto roda na VPS |
+| **Liberdade de criação** | O Criativo faz a receita de cada peça como quiser, dentro do catálogo e dos limites L1 a L6. Por exemplo: cenário novo em volta do produto real, Reels com fotos em movimento e transições, arte de uma data, carrossel composto, narração, música (depois de conferida a D-PC-16) e imagem sem produto criada do zero (fundo, textura, ilustração) | Tudo do nível anterior, mais `criar_imagem` e a voz (`falar`) do DMS Graph, a música pela Audio API do Instagram e o Remotion com modelos livres. O vídeo criado pelo Graph (F3b) entra quando existir | A estimativa de cada plano, antes de pedir, com o teto (L5) |
+
+- **O pedido para a IA no plano** (D-PC-81, pedido do dono de 02/12/2026):
+  - é um campo opcional no pedido do plano, com até 500 letras;
+  - a pessoa diz como quer o conteúdo: o tom, o que mostrar e o que evitar. Por exemplo: "tom divertido, mostrar o telão de led e o salão cheio, sem foto de bebida alcoólica";
+  - ele orienta todos os agentes do plano (Pesquisador, Estrategista, Criativo e Social media), fica guardado no plano e aparece em "O que o plano cobre";
+  - entra no pedido de cada agente como dado, depois das regras fixas;
+  - só a parte que fere L1 ou L2 é recusada, antes de gastar, com o motivo (ex.: "faça o lanche parecer maior"); o resto do pedido segue.
+- **O Criativo sugere onde a IA ajudaria**, mesmo no nível "Só os originais". Por exemplo: "Esta foto está escura. Quer que a IA clareie? (R$ 0,30)". A pessoa responde item a item, ou escolhe "Ajustar todas" ou "Usar os originais".
+- **"Dar liberdade de criação" aparece sempre** que um nível com IA é escolhido, com o que a IA pode usar e o custo. A chave é o próprio terceiro nível (P51): ligada, vale "Liberdade de criação"; desligada, volta a "Ajustes com IA", e a IA só faz o que está na lista desse nível.
+
+### 18.5 Quem faz o quê (revisa a §7.1 e a D-PC-2)
+
+A equipe é a que o Liame já tem; nenhum funcionário novo.
+
+| Quem | O que faz |
+| --- | --- |
+| **Pesquisador** | A análise do nicho: as contas de referência e a história da própria conta, em padrões com número |
+| **Estrategista** | A conferência do material (com os números do código), o calendário com os objetivos e o pedido de material |
+| **Criativo** | Ganha a mídia (hoje escreve o texto dos anúncios). Faz a **receita** de cada peça no nível permitido: qual mídia, qual ferramenta, com que parâmetros e qual modelo. Explica o que fez em palavras simples |
+| **Social media** | O texto de cada peça, como hoje, agora junto do calendário |
+| **Compliance** | As regras de texto de sempre e agora as da imagem. A IA enxerga o original e o resultado, e o Compliance barra o produto mudado (L1), a pessoa criada ou alterada (L2) e o preço ou a condição fora da oferta escrito na arte |
+| **Código** | Confere R1 a R8 e a receita (as ferramentas do catálogo, os limites de tempo, tamanho e custo), monta a mídia na fila da VPS e no Graph, e confere de novo antes de publicar |
+| **Analista e Gestor de tráfego** | Como hoje, agora por objetivo |
+
+**A ordem:** Pesquisador (só se houver contas de referência) → Estrategista → Criativo → Social media → Compliance → código monta → o plano chega.
+
+Cada passo grava o que fez antes do próximo, como as partes da §7.6. O worker que cai no meio continua de onde parou, sem refazer nem cobrar de novo.
+
+**A R8 · Mídia do formato** (nova; corrige o que o primeiro plano real mostrou):
+- O calendário confere o tipo da mídia pelo formato.
+- O Reels com fotos só vale como montagem (o vídeo com fotos, Z15), que já existe no nível "Só os originais".
+- O Reels com uma foto só, sem montagem, vira pedido de material.
+
+### 18.6 Ver, analisar e decidir item a item
+
+Pedido do dono na segunda mensagem. Cada item do calendário, e cada material gerado, tem estas ações:
+
+- **Ver:**
+  - a peça como vai sair: a prévia do feed, do Story e do Reels;
+  - o original ao lado, quando a IA mexeu;
+  - o que foi feito, em palavras simples;
+  - o porquê, com o número;
+  - o objetivo e o custo.
+- **Analisar:**
+  - no item, "Por que este item?": o porquê de hoje, com o número da fonte;
+  - no plano, "O que o plano cobre": a parte de cada objetivo, os formatos, os produtos, as datas e a origem do material (da marca, montado, ajustado, criado, a pedir).
+- **Aceitar:** um a um ou "Aceitar todos".
+- **Editar à mão:**
+  - o que se muda: o dia, a hora, o formato, o objetivo, o texto, as hashtags, o link, outra mídia de Fotos, o corte do vídeo e a capa;
+  - o código confere de novo (R1 a R8 e o Compliance).
+- **Pedir alteração:**
+  - há dois campos, cada um com até 300 letras (D-PC-82, pedido do dono de 02/12/2026):
+    - "O que mudar no texto ou na ideia", que vai ao Estrategista (a ideia, o formato ou o dia) ou ao Social media (o texto);
+    - "O que mudar na imagem ou no vídeo", que vai ao Criativo. Exemplos: "foto mais quente", "vídeo mais rápido, na batida da música", "trocar o fundo por madeira";
+  - só aquele item volta ao agente;
+  - em cada mídia da peça, nos níveis com IA, há também o "Pedido para a IA nesta mídia", com até 200 letras (o `FOTO_EDICAO_PEDIDO_MAX` do contrato do Liame, o mesmo do pedido da edição de foto), e o botão "Refazer esta mídia";
+  - a versão nova chega ao lado da anterior, e a pessoa fica com uma das duas;
+  - o limite é de 5 por item e 40 por plano, com o custo de cada uma mostrado antes.
+- **Usar o original:** desfaz o que a IA fez na mídia.
+- **Trocar:** as 3 alternativas de hoje (D-PC-23) continuam.
+- **Recusar e tirar do plano** (no P51, recusar e excluir viraram uma ação só):
+  - o item sai do plano, com o motivo opcional;
+  - o Estrategista lê os motivos nos próximos planos da marca;
+  - "Desfazer" funciona até aprovar.
+
+**O texto do pedido de alteração é da pessoa.** Ele entra no pedido ao modelo como dado, depois das regras fixas. O que contrariar os limites L1 a L6 é recusado antes de gastar. É o mesmo cuidado do pedido da edição de foto (D-A6-6, revista em 22/11/2026).
+
+**O que já tem servidor e tela (PC14, parte 1, 05/12/2026, migration 0193; parte 2, 06/12/2026, as telas em Agenda › Calendário de conteúdo; o detalhe na §17):**
+
+- **Aceitar:** um a um, "Aceitar todos" (uma instrução) e o "Desfazer" (um e vários), só com a peça pronta. O "Aprovar e agendar" leva só o aceito e o editado. **Tela:** "Aceitar" e "Desfazer o aceite" no item e na gaveta, o selo da decisão em cada item, "Aceitar todos (N)" no cabeçalho com a faixa do "Desfazer", e "Aprovar e agendar" com "Leva N aceitos e M editados por você" e o sem decisão e o recusado no "fica de fora".
+- **Editar à mão:** o dia, a hora, o formato, o texto, as hashtags, outra mídia de Fotos e a capa do Reels, com a reconferência (R1 a R8 e o Compliance por código, `conferirTextoDoPost`) e o 422 campo a campo, sem salvar nada; o número que a conferência barra vem na frase, com a origem do preço (Minha marca, Produtos e Ofertas). **Tela:** o diálogo "Editar" por cima da gaveta, com esses campos, o topo e o erro de cada campo. Ainda não: o objetivo (os objetivos múltiplos), o link (é do sistema, D-A6-46; "Sem link" fica como pendência), o corte do vídeo e a chamada na arte do Story (PC15).
+- **Recusar e tirar do plano:** com o motivo opcional (os 5 do P51 e o texto de até 300 letras), com a função ligada ou não. Desfazer a recusa devolve só o `editado`: o aceito volta sem decisão, porque a peça é refeita e o aceite valia para a de antes (parte 2). **Tela:** a parte "Recusar e tirar do plano" na gaveta (também o "Tirar" da gaveta sem a função), o motivo no item recusado e "Desfazer a recusa". **O Estrategista ler os motivos fica para a rodada paga.**
+- **Trocar:** volta o item para sem decisão; o ajuste da semana que refaz a peça também (parte 2), e pula a peça aprovada.
+- Ainda sem servidor: "Ver" e "Analisar" (a prévia e o "Por que este item?"), "Pedir alteração" e "Usar o original" (PC15).
+
+### 18.7 A aprovação e a publicação (revisa D-PC-3, D-PC-22 e D-PC-25)
+
+- **Uma aprovação só para publicar**, com a chave de acesso ou o código do app.
+  - O botão é "Aprovar e agendar N itens" e leva tudo o que está aceito e pronto.
+  - Os itens que esperam material ou alteração ficam de fora e são aprovados depois, sozinhos ou juntos.
+- **Antes de cada publicação, o código confere de novo:**
+  - se o produto ainda está à venda (R7; o Regem diz se está pausado);
+  - se a mídia ainda está em Fotos;
+  - se a conta continua conectada;
+  - se a versão das regras é a mesma.
+
+  Se algo falhar, o item para e avisa; nada muda sozinho.
+- **O que muda depois de aprovado perde a aprovação**, como hoje. O ajuste da semana (PC8) chega como um pedido novo.
+
+### 18.8 O catálogo de ferramentas
+
+As licenças e as datas de cada item estão na base §20.6. Pela regra da §12.1, o Liame prefere o que roda em Node; o Python só entra se não houver jeito em Node.
+
+**O que entra no catálogo:**
+
+| Ferramenta | O que faz | Licença | Onde roda | Custo | Nível |
+| --- | --- | --- | --- | --- | --- |
+| **sharp** (já no Liame) | Recorta, comprime, ajusta cor e luz simples, compõe camadas e amplia (lanczos com nitidez) | Apache-2.0 | VPS | 0 | Só os originais |
+| **Remotion e os modelos do Liame** (Z15, já ligados) | O vídeo com fotos, os trechos, o texto e as cores da marca, a capa | Grátis para empresa de até 3 pessoas (§12.2) | A fila do `liame-render`, na VPS | 0 | Só os originais, com os modelos do Liame. Liberdade de criação, com modelos compostos pela receita |
+| **As peças do Remotion** | Ficam fora o `zoompan` e o `xfade` do ffmpeg do Remotion, que não vêm nele (base §20.7). Movimento sobre a foto, como o "Ken Burns", pelo `interpolate` do Remotion; transições pelo `@remotion/transitions`: 21 prontas, de fade, slide, wipe e flip a cross-zoom e film-burn; legenda por palavra (`@remotion/captions` e `install-whisper-cpp`); texto que cabe na caixa (`@remotion/layout-utils`); formas (`@remotion/shapes`); elementos animados em Lottie e Rive (`@remotion/lottie`, `@remotion/rive`) | A licença do Remotion, e MIT nas peças de legenda, texto e formas | VPS, dentro do `liame-render` | 0 | Só os originais, com os modelos do Liame. Liberdade de criação, nas receitas |
+| **ffmpeg** (o do Remotion) | Corta, junta, põe em 9:16, normaliza o volume (`loudnorm`) e muda a velocidade (`atempo`). Ele foi compilado com poucos filtros, ~29 (base §20.7) | GPLv2+, chamado como programa à parte, sem ligar código (§12.2) | Linha de comando | 0 | Só os originais |
+| **ffmpeg completo, à parte** (novo, PC15) | Os filtros que faltam ao do Remotion, todos LGPL: corte de cena (`scdet`), tirar o tremor (`deshake`), limpar o ruído da imagem (`nlmeans`) e do som (`afftdn`) e a cor da marca por LUT (`lut3d`) | Compilação LGPL. `hqdn3d` e `vidstab` ficam fora, porque são GPL | Linha de comando, na VPS | 0. Antes, medir o tempo na VPS | Ajustes com IA |
+| **Mediabunny** | Lê os dados do vídeo e corta trechos sem recodificar. O Remotion está trocando o `media-parser` por ele | MPL-2.0 (aceita código fechado) | Node (`@mediabunny/server`); a codificação em Node fica [confirmar] | 0 | Só os originais |
+| **web-audio-beat-detector** | A batida da música, para cortar no ritmo | MIT | Node pelo `node-web-audio-api` [confirmar] | 0 | Liberdade de criação |
+| **Os melhores momentos** (Z16, já ligados) | Escolhe os trechos do vídeo longo | Código do Liame e a IA da Anthropic | VPS e IA | O da tarefa `social_cortes` | Ajustes com IA |
+| **BiRefNet lite em ONNX** | Recorta o fundo do produto | MIT (código e pesos) | VPS, pelo `onnxruntime-node` (MIT) | 0 | Ajustes com IA |
+| **whisper.cpp** | A legenda pela fala | MIT (os pesos do Whisper também) | VPS | 0 | Ajustes com IA |
+| **`editar_imagem` do DMS Graph** (Google, já ligado) | Luz, fundo e cenário, sem mexer no produto | Serviço da DMS | DMS Graph | Cerca de R$ 0,30 por foto em 2K, da franquia | Ajustes com IA |
+| **`criar_imagem` do DMS Graph** | Imagem sem produto: fundo, textura, arte de uma data | Serviço da DMS | DMS Graph | Da franquia [preço a conferir] | Liberdade de criação |
+| **`falar` do DMS Graph** | A narração | Serviço da DMS | DMS Graph | [a conferir] | Liberdade de criação |
+| **Audio API do Instagram** | A música do Reels (`audio_configuration{audio_id}`), desde 01/06/2026, só pelo login do Facebook | "Authorized for third party use"; o uso comercial e as regiões ficam [confirmar] (D-PC-16) | Meta | 0 | Liberdade de criação |
+| **Satori e resvg** | A arte de texto e o carrossel composto por código, se o Remotion não bastar | MPL-2.0; Apache-2.0 ou MIT | VPS | 0 | Liberdade de criação (medir antes) |
+| **`criar_video` e `editar_video` do DMS Graph** (F3b, ainda não existem) | O vídeo criado | Serviço da DMS | DMS Graph | Quando existirem | Liberdade de criação |
+| **Uma biblioteca de trilhas da DMS** | A música dos vídeos que não saem como Reels: o Story, a Página e o vídeo para baixar. As faixas são escolhidas e baixadas à mão pela distribuição, com a licença de cada uma guardada. Exemplo: a Pixabay Music é grátis e sem atribuição, mas não tem API e proíbe baixar em massa | A de cada faixa (base §20.7) | Armazém do Liame | 0 | Liberdade de criação |
+
+**Para avaliar, medindo na VPS antes** (base §20.7):
+- **ACE-Step 1.5:** gera música, com código e pesos MIT. Aceita CPU, mas não há medida publicada.
+- **Stable Audio Open Small:** gera até 11 s de som em menos de 8 s numa CPU Arm de celular. A licença da Stability só vale abaixo de US$ 1 milhão de receita e pede registro.
+- **MediaPipe:** rosto e objeto, para o enquadramento 9:16 dos vídeos. Apache-2.0; em Node e a licença dos pesos ficam [confirmar]. Até lá, a máscara do BiRefNet acha o produto para centralizar o recorte.
+- **HyperFrames** (Apache-2.0, HTML para MP4) e **Revideo** (MIT): só se a licença do Remotion pesar. Com 4 pessoas ou mais na DMS, ela passa a US$ 0,01 por vídeo, com mínimo de US$ 100 por mês.
+
+**O que fica de fora, e por quê:**
+
+| Ferramenta | Por quê |
+| --- | --- |
+| **FLUX.1-schnell** (Apache-2.0) e outros geradores com peso aberto | Na CPU, a medida publicada é de cerca de 4 min 30 s e 30 GB de memória por imagem de 512 px. Não cabe na VPS, e a geração vai pelo Graph. O FLUX.3 Klein (cerca de 36 s) tem a licença [confirmar] |
+| **SD 3.5** | A licença só vale abaixo de US$ 1 milhão de receita por ano |
+| **SDXL Turbo e SD Turbo** | "Research purpose only", só para pesquisa |
+| **XTTS-v2** | Licença não comercial |
+| **RMBG da Bria** | Licença não comercial (já fora, §12.3) |
+| **Kokoro e Piper** (voz aberta) | Os dois dependem do espeak-ng, que é GPL-3.0, e o Piper novo também é GPL-3.0. O efeito disso num SaaS fica [confirmar com o advogado]. Até lá, a voz vai pelo Graph |
+| **Real-ESRGAN** | É BSD-3, mas inventa detalhe no produto (L1, D-PC-80) |
+| **MoviePy e auto-editor** | São Python. O Remotion e o ffmpeg já cobrem isso em Node (§12.1) |
+| **Geradores de vídeo com peso aberto** (Wan 2.2, LTX-2, CogVideoX, Mochi 1, HunyuanVideo) | Só rodam em placa de vídeo. O Wan 2.2, por exemplo, publica cerca de 9 min para 5 s em 720p, com 24 GB ou mais de memória de vídeo. Nenhum publica tempo em CPU. O LTX-2 e o CogVideoX 5B têm teto de receita ou de uso, e o HunyuanVideo exclui territórios. O vídeo criado vai pelo Graph (F3b) |
+| **etro, aubio, essentia.js** | GPL-3.0 ou AGPL-3.0, que entram no código |
+| **MusicGen** | Os pesos são CC BY-NC (não comercial) |
+| **GSAP** | Uso grátis, mas não é código aberto, e a licença proíbe ferramentas de animação sem código que concorram com o Webflow. As receitas do Liame podem cair nisso |
+| **Motion Canvas, editly, FFCreator, smartcrop** | Parados há mais de 18 meses (§12.1) |
+| **AutoFlip, fluent-ffmpeg** | Sem suporte ou arquivados |
+| **`hqdn3d` e `vidstab`** | GPL no ffmpeg. O `deshake` e o `nlmeans` fazem o mesmo papel em LGPL |
+
+**Como a receita funciona (L6):**
+- O Criativo devolve uma lista de passos. Cada passo traz uma ferramenta do catálogo, a mídia de entrada (de Fotos ou de um passo anterior) e os parâmetros, que o contrato limita.
+- O código confere cada passo antes de rodar e roda um de cada vez:
+  - a ferramenta existe;
+  - os parâmetros estão dentro dos limites;
+  - a mídia é da marca;
+  - o custo cabe.
+- O resultado vai para Fotos como mídia nova, ligada ao original e à receita. Assim, "Usar o original" volta ao começo sem perder nada.
+- A receita que pede algo fora do catálogo é recusada com o motivo, e o Criativo tenta de novo uma vez.
+
+### 18.9 Quanto custa
+
+Plano de 28 dias com 40 peças. O que tem número foi medido na nuvem em 02/12/2026; o resto está marcado como estimativa.
+
+| Parte | Situação | Custo |
+| --- | --- | --- |
+| O calendário (Estrategista, 5 partes) | Já no ar | US$ 0,22, medido no plano de 02/12/2026 |
+| O texto das peças do feed (Social media; o Story não leva texto) | Hoje é feito 5 dias antes de cada semana | Cerca de US$ 0,16 para 20 posts: US$ 0,008 por post, a média de 16 chamadas em 30 dias |
+| O Compliance do texto | Já no ar | Cerca de US$ 0,12: US$ 0,006 por revisão, a média de 12 em 30 dias |
+| A receita do Criativo | Nova | A medir na avaliação. Estimativa: US$ 0,01 por peça, US$ 0,40 por plano |
+| O Compliance da imagem (antes e depois, só nas peças com IA) | Novo | A medir na avaliação |
+| A mídia "Só os originais" | sharp e Remotion na VPS | R$ 0 |
+| "Ajustes com IA" | DMS Graph | Cerca de R$ 0,30 por foto editada (10 fotos, cerca de R$ 3), dentro da franquia da empresa |
+| "Liberdade de criação" | DMS Graph e VPS | A estimativa de cada plano, antes de pedir |
+| Pedir alteração | Novo | O custo da tarefa refeita, de US$ 0,01 a US$ 0,05 cada (estimativa) |
+
+**Resumo:**
+- **Começo** ("Só os originais"): perto de US$ 0,50 por plano, tudo em texto.
+- **Com 10 fotos ajustadas:** mais cerca de R$ 3.
+
+### 18.10 Decisões
+
+D-PC-66 a D-PC-82, propostas em 02/12/2026 e seguidas na recomendada (regra do dono de 06/11/2026). A recomendada vem primeiro.
+
+| Decisão | Pergunta | Recomendada (primeiro) e as alternativas |
+| --- | --- | --- |
+| **D-PC-66** | O fundamento | **A IA cria com a pessoa, dentro dos limites L1 a L6** (revisa a D-A6-82, a R5, o 1º cuidado da §14 e a D-A6-6). Alternativas: manter "nada gerado por IA"; liberar sem os limites. Por quê: é o pedido do dono, e os limites são os que a lei e a confiança do cliente pedem (L1 e L2) |
+| **D-PC-67** | Quantos objetivos? | **Até 3, com a parte de cada um em %**, sugerida pelo Liame. Alternativas: um principal e um secundário; sem limite. Por quê: mais de 3 dilui o plano de um mês (40 peças); a % deixa a medida legível |
+| **D-PC-68** | A análise do nicho | **A própria conta, mais até 5 contas de referência que a pessoa indica**, pelo Business Discovery: só números e legendas, nunca a imagem delas. Alternativas: só a própria conta; contas sugeridas pelo Liame (não há API de busca de contas; seria raspar, D-PC-10) |
+| **D-PC-69** | Trazer os vídeos do Instagram? | **Sim**: os vídeos e os Reels da própria conta, quando a API entrega o arquivo. O Reels com música licenciada continua fora, com o motivo (D-PC-38). Alternativa: só as fotos (como hoje) |
+| **D-PC-70** | Quando falta material | **A conferência aparece antes do calendário, com as três saídas**; a recomendada na tela é "Montar com o que tem" quando faltam até 20% das peças, e "Montar e pedir o material" acima disso. Alternativas: montar sempre e pedir depois (como hoje); não montar enquanto faltar |
+| **D-PC-71** | O nível da IA | **A pergunta vai em todo pedido**, sem nível escolhido de antemão. A tela marca "Ajustes com IA" como recomendada, com o custo estimado, e cada item pode mudar. Alternativas: "Só os originais" de padrão; um ajuste fixo da marca |
+| **D-PC-72** | O que é a liberdade de criação | **Receita sobre o catálogo fechado** (L6). Alternativa: a IA escreve e roda código numa caixa isolada, mais livre, porém com mais risco, mais custo e mais tempo. Por quê: a liberdade está na combinação, e a ferramenta que faltar entra no catálogo |
+| **D-PC-73** | Quem cria a mídia | **O Criativo**, que já existe, ganha a receita da mídia. Alternativa: um funcionário novo ("Diretor de arte"). Por quê: o dono pediu a lógica dos agentes que já temos; o Criativo já faz a peça do anúncio |
+| **D-PC-74** | Quando as peças ficam prontas | **Todas junto do calendário**: o plano chega completo. O ajuste da semana refaz só os itens que mudam. Alternativas: as duas primeiras semanas no plano e o resto 5 dias antes; como hoje (5 dias antes) |
+| **D-PC-75** | Pedir alteração | **Texto livre de até 300 letras, só aquele item, até 5 por item e 40 por plano**, com a versão nova ao lado da anterior. Alternativas: sem limite; só botões ("mais curto", "outra foto") |
+| **D-PC-76** | A aprovação para publicar | **Uma aprovação, com o código, de tudo o que está aceito e pronto**, e a conferência antes de cada publicação. Alternativa: manter o calendário com um clique e o lote da semana com o código. Por quê: o plano agora chega completo; a conferência na hora cobre o que muda no mês |
+| **D-PC-77** | A marca de IA | **O selo no Liame sempre, e o `is_ai_generated` em todo post cuja mídia a IA ajustou ou criou.** Alternativas: marcar só o que a IA criou do zero; não marcar e deixar a Meta detectar. Por quê: desde 02/12/2026, o conteúdo de IA realista sem rótulo sai das recomendações (base §20.6). A página da Meta não diz se a foto só ajustada entra na regra [confirmar]; marcar sempre que a IA mexeu evita perder o alcance. O "AI info" do conteúdo só editado fica no menu do post, não em cima dele |
+| **D-PC-78** | Quem pode usar | **As permissões de hoje** (criar post e aprovar post) e a função nova `criacao_ia`, desligada, que a distribuição liga por empresa. A liberdade de criação também pede a função ligada. Alternativa: uma permissão nova só para a IA no material |
+| **D-PC-79** | O teto de custo do plano | **A estimativa antes de pedir. O plano para em 120% dela e pergunta antes de continuar**, além do `ai_budget` e da franquia do Graph. Alternativa: só o `ai_budget` |
+| **D-PC-80** | O produto "melhorado" | **A IA nunca amplia nem refaz o produto** (o Real-ESRGAN segue fora, §12.3: inventa detalhe). A foto pequena se amplia com o sharp, e a que não serve vira pedido de material. Alternativa: ampliar por IA, com a marca |
+| **D-PC-81** | O pedido para a IA no plano (pedido do dono de 02/12/2026) | **Um campo opcional de até 500 letras no pedido do plano.** Vale para todos os agentes, fica guardado no plano e aparece em "O que o plano cobre". Entra como dado, depois das regras fixas; só a parte que fere L1 ou L2 é recusada, com o motivo. Alternativas: só botões prontos (tom, o que mostrar); sem campo |
+| **D-PC-82** | O pedido por item e por mídia (pedido do dono de 02/12/2026) | **Dois campos no "Pedir alteração"**, cada um com até 300 letras: um para o texto ou a ideia e outro para a imagem ou o vídeo. **Um campo por mídia**, de até 200 letras, com "Refazer esta mídia". Sempre depois das regras fixas, como dado. Alternativas: um campo único sem separar texto e mídia; só botões prontos ("mais curto", "outra foto") |
+
+### 18.11 O que muda nas outras seções
+
+| Onde | O que muda |
+| --- | --- |
+| §2, passos 3 e 4 | O plano chega completo; a conferência do material (18.3); três níveis (18.4) |
+| §7.1 e D-PC-2 | Pela 18.5 |
+| R5 | Passa a ser "**Mídia que serve**: todo item tem mídia que serve ao formato — da marca, montada, ajustada ou criada no nível escolhido — ou vira pedido de material". O "nada gerado por IA" sai e dá lugar aos limites L1 a L6 |
+| R8 | Nova: "Mídia do formato" (18.5) |
+| R4 | A mídia ajustada ou criada a partir de uma foto descansa junto com o original |
+| §12.2 | O recorte do fundo (BiRefNet lite) sobe de opcional para o nível "Ajustes com IA"; o catálogo da 18.8 |
+| §12.3 | O Real-ESRGAN segue fora, agora pela L1 e pela D-PC-80 |
+| §14, 1º cuidado | Dá lugar aos limites L1 a L6 |
+| D-PC-16 (a música) | A Audio API do Instagram existe desde 01/06/2026 (base §20.6). Ainda falta conferir o uso comercial e as regiões antes de a música entrar na receita |
+| Base §20.6 | Nova: a regra da Meta, a lei no Brasil e as bibliotecas para criar |
+| `decisoes-design.md` | A D-A6-82 e a D-A6-6 revistas pela D-PC-66 (changelog de 02/12/2026) |
+| `roadmap.md`, linha 7 | "Ela não gera imagem nem vídeo" passa a ser "cria com a pessoa, pelos limites L1 a L6" |
+
+### 18.12 Entregas
+
+**Como sobem:** todas nascem desligadas pela função `criacao_ia` e passam primeiro na Mister Burgers. Seguindo a regra do dono de 02/12/2026, as entregas desta frente vão **num ramo só, numa PR**:
+- um commit por entrega;
+- as migrations aplicadas na nuvem uma por vez, antes do merge;
+- o jurídico no mesmo PR.
+
+| Entrega | O que faz | Depende de | Tamanho |
+| --- | --- | --- | --- |
+| **PC12 · O material primeiro** | A conferência do material (18.3), por código; a R8; o Reels com fotos (Z15) e com os trechos (Z16) dentro das peças; os vídeos do Instagram na biblioteca; os objetivos múltiplos no servidor (18.2) | P51 para a tela | M |
+| **PC13 · O plano completo** | As peças feitas junto do calendário (D-PC-74); a aprovação única e a conferência antes de publicar (D-PC-76) | PC12, P51 | M |
+| **PC14 · Decidir item a item** | Aceitar, editar, pedir alteração com as palavras da pessoa, usar o original, recusar e excluir, no calendário e no material (18.6) | PC13, P51 | M |
+| **PC15 · A IA no material** | O catálogo, os três níveis e o Criativo da mídia (a receita); o DMS Graph no plano (editar e criar imagem); o recorte do fundo, a legenda pela fala e a voz; o Compliance da imagem; o selo e o rótulo | PC13, P51; as avaliações pagas; a franquia do Graph | G |
+| **PC16 · O nicho** | As contas de referência pelo Business Discovery, lidas pelo Pesquisador (D-PC-68) | A permissão conferida (18.8) | P |
+
+**Ordem recomendada:** PC12 → PC13 → PC14 → PC15 → PC16. A PC12 já tira a maior parte do "A produzir" sem nenhum custo de IA: o Reels com fotos, os trechos e o carrossel com as fotos que existem.
+
+### 18.13 Documentos jurídicos que mudam (vão no mesmo PR das entregas)
+
+| Documento | O que muda |
+| --- | --- |
+| **Termos** | O Liame cria e ajusta o material da empresa com IA, no nível que ela escolher; os limites L1 e L2; quem aprova responde pelo que publica; o selo e o rótulo |
+| **Política de Privacidade** | Para criar, as fotos e os vídeos vão ao Google pelo DMS Graph (hoje a 7.17 só cobre a edição). A narração também passa pelo Graph (`falar`). As contas de referência são dado público de empresa, pelo Business Discovery. A legenda pela fala roda na VPS do Liame (whisper.cpp), sem fornecedor novo |
+| **Contrato de Dados** | O mesmo fornecedor (o Google, pelo DMS Graph) para a criação. A transferência internacional segue a LGPD, art. 33, II, "b", com as cláusulas-padrão da Resolução CD/ANPD nº 19/2024 (base §20.6) |
+
+### 18.14 O protótipo P51 (antes do código de tela)
+
+O **P51 · O plano que cria com você** (`mockups/prototipo-plano-cria-com-ia.html`) parte do P47 e mostra:
+- o pedido com até 3 objetivos e a parte de cada um;
+- a pergunta "Como a IA pode usar o seu material?" e a "liberdade de criação";
+- as contas de referência;
+- a conferência do material, com as três saídas e o pedido de material;
+- o plano completo em semana e em mês;
+- a gaveta do item, com a prévia, o original ao lado, o que foi feito, o porquê e as ações (aceitar, editar, pedir alteração, usar o original, trocar, recusar e excluir);
+- a versão nova ao lado da anterior;
+- "O que o plano cobre";
+- "Aprovar e agendar N itens";
+- o item parado na conferência antes de publicar;
+- os estados vazio, carregando, erro, sem franquia, teto de custo, função desligada e quem só vê.
+
+**Versão 1, de 02/12/2026.**
+- 37 estados e 8 fluxos clicáveis.
+- Conferida em 1440 e 375 px, no tema claro e no escuro: 180 medições, sem rolagem lateral, sem erro no console e sem campo sem rótulo.
+- As 12 diferenças entre este texto e a tela estão no painel "Notas" do protótipo. As que mudam o plano já estão nesta seção: o prazo do material, a chave da liberdade como terceiro nível e "Recusar e tirar do plano".
+
+**Versão 2, de 02/12/2026: os pedidos para a IA** (D-PC-81 e D-PC-82, pedido do dono no mesmo dia). **Aprovada pelo dono em 04/12/2026**: as telas das entregas seguem esta versão.
+- **O que entrou:**
+  - o "Pedido para a IA (opcional)" no pedido do plano;
+  - os dois campos do "Pedir alteração";
+  - o "Pedido para a IA nesta mídia", com "Refazer esta mídia";
+  - no Pro, a receita começa pelos pedidos da pessoa, marcados como "texto da pessoa (dado)".
+- **A conferência:** 51 estados e fluxos, em 1440 e 375 px, no tema claro e no escuro. Foram 204 medições, todas sem problema.
+- **As escolhas da tela** (painel "Notas"):
+  - o pedido do plano é conferido em partes, cortadas na pontuação, e só a parte que fere L1 ou L2 é recusada;
+  - na alteração, se um campo fere L1 ou L2, o pedido inteiro volta, apontando o campo, sem gastar;
+  - o campo do plano aparece mesmo com a `criacao_ia` desligada, porque o Estrategista e o Social media também são IA;
+  - cada "Refazer esta mídia" conta nos 5 pedidos do item e nos 40 do plano.
+
+### 18.15 O que depende do dono
+
+1. ~~Aprovar o P51, antes do código de tela~~: **feito em 04/12/2026** (versão 2).
+2. As rodadas pagas das avaliações novas (a receita do Criativo, o pedido de alteração, o Compliance da imagem), com o "pode rodar".
+3. Ligar a função `criacao_ia` na Mister Burgers quando a PC12 estiver no ar (eu preparo a linha).
+4. A franquia de imagem do DMS Graph (hoje 30 por mês, dividida com o Regem), se o uso passar disso.
+5. Para clientes de fora do piloto, as permissões do Business Discovery entram na análise da Meta do fim do roteiro (base §19.7). No piloto, valem as do app em desenvolvimento [confirmar no app].

@@ -20,6 +20,9 @@ import { type Conferencia, type ContextoDasRegras, conferirItens, type ItemPropo
 // inteiro: a que reprova o item, ou faz reprovar outro que passava, fica de fora. O Story fica fora das três regras (o
 // papel dele é outro: o link do perfil e o cupom, §4.5). Contas puras, sem banco e sem IA; nada publica nem gasta: a
 // pessoa aprova com um clique, e o que já foi aprovado só muda com outra aprovação.
+// Com a função `criacao_ia` (PC13; D-PC-74), as peças do calendário inteiro nascem com ele: o lote aberto deixa de segurar o
+// ajuste, e o que segura é a peça APROVADA (o post agendado). O item com a peça feita e ainda não aprovada muda, e só a peça
+// dele é refeita (o pedido sai de Aprovações; `PlanoDeConteudoService.refazerPecaDoItem`).
 
 export const REGRAS_DO_AJUSTE = ['formato_abaixo', 'hora_que_rendeu', 'tema_que_foi_bem'] as const;
 export type RegraDoAjuste = (typeof REGRAS_DO_AJUSTE)[number];
@@ -64,6 +67,11 @@ export type ItemDoAjuste = {
   trialReel: boolean;
   /** A peça do item (PC6): nula enquanto a semana dele não abriu. */
   pieceStatus: string | null;
+  /**
+   * A peça do item já foi aprovada por uma pessoa (PC13): o post agendado, saindo ou publicado, pelo "Aprovar e agendar"
+   * ou por Aprovações. Só conta com a função `criacao_ia` (`EntradaDoAjuste.refazerPecas`): é o que o ajuste não muda.
+   */
+  pecaAprovada?: boolean;
 };
 
 /** A medida final de um item da marca (a de 7 dias, ou a de 48 horas) com o selo, como o ajuste lê. */
@@ -103,6 +111,14 @@ export type EntradaDoAjuste = {
   fotos: readonly FotoDoAjuste[];
   /** O contexto das regras R1 a R7 (o mix vem do plano e muda com o ajuste). */
   ctx: Omit<ContextoDasRegras, 'mix'>;
+  /** A montagem do Reels é possível (a R8; a função `video_montado`)? Com ela, a foto serve ao Reels, como na peça. */
+  montagem?: boolean;
+  /**
+   * A função `criacao_ia` (PC13; D-PC-74): as peças do calendário inteiro nascem com ele, então o lote aberto não segura
+   * mais o ajuste. Com ela, o ajuste muda também o item cuja peça já foi feita e ainda não foi aprovada (a peça é refeita
+   * depois, só a dele), em todas as semanas a partir da segunda do ajuste; o item com a peça aprovada fica como está.
+   */
+  refazerPecas?: boolean;
 };
 
 /** O que muda num item (só os campos que mudam; os nomes são os da API). */
@@ -170,27 +186,37 @@ const curto = (t: string, max: number): string => {
 const juntar = (partes: readonly string[]): string => (partes.length <= 1 ? (partes[0] ?? '') : `${partes.slice(0, -1).join(', ')} e ${partes.at(-1)}`);
 const maiuscula = (t: string): string => (t ? `${t.charAt(0).toUpperCase()}${t.slice(1)}` : t);
 
-/** As semanas que o ajuste pode mudar: as do plano, a partir da segunda do ajuste, cujo lote ainda não abriu. */
-export function semanasQueMudam(e: Pick<EntradaDoAjuste, 'semana' | 'plano' | 'semanasAbertas'>): string[] {
-  return semanasDoPlano(e.plano.de, e.plano.ate).filter((s) => s >= e.semana && !e.semanasAbertas.has(s));
+/**
+ * As semanas que o ajuste pode mudar: as do plano, a partir da segunda do ajuste, cujo lote ainda não abriu. Com a função
+ * `criacao_ia` (`refazerPecas`), todas a partir da segunda do ajuste: o lote aberto não segura mais (o item é que diz).
+ */
+export function semanasQueMudam(e: Pick<EntradaDoAjuste, 'semana' | 'plano' | 'semanasAbertas' | 'refazerPecas'>): string[] {
+  return semanasDoPlano(e.plano.de, e.plano.ate).filter((s) => s >= e.semana && (e.refazerPecas === true || !e.semanasAbertas.has(s)));
 }
 
-/** O item ainda pode mudar: a semana dele não abriu, a peça não começou e o dia é depois de hoje. */
-function podeMudar(i: ItemDoAjuste, semanas: ReadonlySet<string>, hoje: string): boolean {
-  return i.pieceStatus === null && i.day > hoje && semanas.has(segundaDaSemana(i.day));
+/**
+ * O item ainda pode mudar: a semana dele não abriu, a peça não começou e o dia é depois de hoje. Com a função
+ * `criacao_ia` (`refazerPecas`): a peça ainda não foi aprovada (feita ou não, ela é refeita) e o dia é depois de hoje.
+ */
+function podeMudar(i: ItemDoAjuste, semanas: ReadonlySet<string>, e: Pick<EntradaDoAjuste, 'hoje' | 'refazerPecas'>): boolean {
+  if (i.day <= e.hoje || !semanas.has(segundaDaSemana(i.day))) return false;
+  return e.refazerPecas === true ? i.pecaAprovada !== true : i.pieceStatus === null;
 }
 
 /** O mix depois das mudanças de formato: cada uma tira um do formato de antes e põe um no de depois (D-PC-21). */
 export function mixDepois(mix: Mix, mudancas: readonly MudancaDoAjuste[]): Mix {
-  const novo: Mix = { ...mix };
+  let novo: Mix = { ...mix };
   for (const m of mudancas) {
     if (m.kind !== 'formato' || !m.before.format || !m.after.format) continue;
-    const de = m.before.format as keyof Mix;
-    const para = m.after.format as keyof Mix;
-    novo[de] = Math.max(0, novo[de] - 1);
-    novo[para] = Math.min(TETO_DO_MIX[para], novo[para] + 1);
+    novo = mixComOFormato(novo, m.before.format as keyof Mix, m.after.format as keyof Mix);
   }
   return novo;
+}
+
+/** O mix com um item que troca de formato (o ajuste e a edição do item, PC14): um a menos no de antes, um a mais no de depois. */
+export function mixComOFormato(mix: Mix, de: keyof Mix, para: keyof Mix): Mix {
+  if (de === para) return { ...mix };
+  return { ...mix, [de]: Math.max(0, mix[de] - 1), [para]: Math.min(TETO_DO_MIX[para], mix[para] + 1) };
 }
 
 /** O item com a mudança aplicada (só os campos que ela muda). */
@@ -259,9 +285,12 @@ export function conferenciaDoAjuste(itens: readonly ItemDoAjuste[], ctx: Omit<Co
 
 type Conferidor = ReturnType<typeof conferenciaDoAjuste>;
 
-/** A mídia do item serve ao formato novo? A foto de Fotos, pelo tipo; a "Foto a produzir" vira a do formato novo. */
-function midiaAceita(i: ItemDoAjuste, formato: string): boolean {
-  if (i.photoId !== null) return i.photoKind !== null && midiaServe(formato, i.photoKind);
+/**
+ * A mídia do item serve ao formato novo? A foto de Fotos, pelo tipo (a R8: a foto serve ao Reels com a montagem
+ * possível, e o item vira o Reels montado); a "Foto a produzir" vira a do formato novo.
+ */
+function midiaAceita(i: ItemDoAjuste, formato: string, montagem: boolean): boolean {
+  if (i.photoId !== null) return i.photoKind !== null && midiaServe(formato, i.photoKind, montagem);
   return i.photoToProduce !== null;
 }
 
@@ -305,7 +334,7 @@ function regraDoFormato(e: EntradaDoAjuste, semanas: ReadonlySet<string>, conf: 
       notas.push(`${ficaram}, mas nenhum outro formato do feed tem medida acima disso para receber o espaço.`);
       continue;
     }
-    const candidatos = e.itens.filter((i) => i.format === f.format && !usados.has(i.id) && podeMudar(i, semanas, e.hoje) && midiaAceita(i, destino.format)).sort(porDiaEHora);
+    const candidatos = e.itens.filter((i) => i.format === f.format && !usados.has(i.id) && podeMudar(i, semanas, e) && midiaAceita(i, destino.format, e.montagem ?? false)).sort(porDiaEHora);
     if (!candidatos.length) {
       notas.push(`${ficaram}, mas as semanas que ainda podem mudar não têm ${nomeDoFormato(f.format)} que possam virar ${nomeDoFormato(destino.format)}.`);
       continue;
@@ -373,7 +402,7 @@ function regraDaHora(e: EntradaDoAjuste, semanas: ReadonlySet<string>, conf: Con
   for (const m of melhor.ms) vezes.set(m.time, (vezes.get(m.time) ?? 0) + 1);
   const horario = [...vezes.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]![0];
   const candidatos = e.itens
-    .filter((i) => doFeed(i.format) && !usados.has(i.id) && podeMudar(i, semanas, e.hoje) && faixaDoHorario(i.time) === pior.band && i.time !== horario)
+    .filter((i) => doFeed(i.format) && !usados.has(i.id) && podeMudar(i, semanas, e) && faixaDoHorario(i.time) === pior.band && i.time !== horario)
     .sort(porDiaEHora);
   if (!candidatos.length) {
     return { mudancas: [], nota: `Os itens ${nomeMelhor} renderam mais, mas as semanas que ainda podem mudar não têm item do feed ${nomePior}.` };
@@ -420,13 +449,13 @@ function regraDoTema(e: EntradaDoAjuste, semanas: ReadonlySet<string>, conf: Con
   const v = acima.find((m) => !vem.has(m.idea));
   if (!v) return { mudancas: [], nota: 'O tema que foi melhor já volta no plano.' };
   base.winner = { item_id: v.itemId, day: v.day, metric: v.metric, value: v.value, baseline: v.baseline, diff_pct: v.diffPct };
-  const candidatos = e.itens.filter((i) => doFeed(i.format) && !usados.has(i.id) && podeMudar(i, semanas, e.hoje) && i.idea !== v.idea).sort(porDiaEHora);
+  const candidatos = e.itens.filter((i) => doFeed(i.format) && !usados.has(i.id) && podeMudar(i, semanas, e) && i.idea !== v.idea).sort(porDiaEHora);
   const tema = `O tema de ${ddmm(v.day)} ("${curto(v.idea, 80)}")`;
   if (!candidatos.length) return { mudancas: [], nota: `${tema} foi bem, mas as semanas que ainda podem mudar não têm item do feed para recebê-lo.` };
   const reason = `${tema} ficou ${diferencaEmPalavras(v.diffPct)} da média da conta em ${NOME_DA_METRICA[v.metric] ?? v.metric}. O tema que foi bem volta com outra foto.`;
   for (const c of candidatos) {
     const fotos = v.photoProduct
-      ? e.fotos.filter((f) => f.id !== v.photoId && midiaServe(c.format, f.kind) && mesmoProduto(f.product, v.photoProduct)).slice(0, FOTOS_DO_TEMA)
+      ? e.fotos.filter((f) => f.id !== v.photoId && midiaServe(c.format, f.kind, e.montagem ?? false) && mesmoProduto(f.product, v.photoProduct)).slice(0, FOTOS_DO_TEMA)
       : [];
     const antes: CamposDoItem = {
       pillar: c.pillar,
@@ -517,11 +546,12 @@ export const segundaSeguinte = (semana: string): string => somarDias(semana, 7);
 /**
  * Na aprovação: as mudanças que ainda valem e as que ficam de fora, com o motivo. A mudança fica de fora quando o item
  * não está mais como estava (`item_mudou`), quando a semana dele abriu ou a peça começou depois da proposta
- * (`semana_abriu`) ou quando ela não cabe mais nas regras R1 a R7 com o plano de agora (`regras`).
+ * (`semana_abriu`) ou quando ela não cabe mais nas regras R1 a R7 com o plano de agora (`regras`). Com a função
+ * `criacao_ia` (`refazerPecas`), o item cuja peça foi aprovada depois da proposta fica de fora com `peca_aprovada`.
  */
 export function mudancasQueValem(
   mudancas: readonly MudancaDoAjuste[],
-  e: Pick<EntradaDoAjuste, 'semana' | 'hoje' | 'plano' | 'itens' | 'semanasAbertas' | 'ctx'>,
+  e: Pick<EntradaDoAjuste, 'semana' | 'hoje' | 'plano' | 'itens' | 'semanasAbertas' | 'ctx' | 'refazerPecas'>,
 ): { aplicadas: MudancaDoAjuste[]; puladas: Array<{ mudanca: MudancaDoAjuste; motivo: string }>; conferencias: Map<string, Conferencia[]> } {
   const semanas = new Set(semanasQueMudam(e));
   const porId = new Map(e.itens.map((i) => [i.id, i]));
@@ -534,8 +564,8 @@ export function mudancasQueValem(
       puladas.push({ mudanca: m, motivo: 'item_mudou' });
       continue;
     }
-    if (!podeMudar(i, semanas, e.hoje)) {
-      puladas.push({ mudanca: m, motivo: 'semana_abriu' });
+    if (!podeMudar(i, semanas, e)) {
+      puladas.push({ mudanca: m, motivo: e.refazerPecas === true && i.pecaAprovada === true ? 'peca_aprovada' : 'semana_abriu' });
       continue;
     }
     if (!conf.tentar(m).ok) {

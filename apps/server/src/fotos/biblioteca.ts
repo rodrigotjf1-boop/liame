@@ -14,8 +14,36 @@ import { type AvisoDaQualidade, avisosDaQualidade, comoFoi, gruposDasQuaseIguais
 // dele contam em todo lugar que lê o uso (a R4 do Estrategista, do ajuste, das peças e da ligação; o "foi bem / foi mal";
 // a lista de usos e o descanso da tela), pelas mesmas consultas (`ultimoUsoDaR4`, `origemNaJanelaDaR4`, `origensDaMarca`).
 
-/** As situações do canal que contam como uso do post (o que saiu e o que está para sair), como a R4 sempre contou. */
-export const CANAL_QUE_CONTA = sql`('aguardando', 'publicando', 'publicado')`;
+/**
+ * O canal `c` do post `p` conta como uso do post (o que saiu e o que está para sair), na R4 e na R2: o canal `publicando` ou
+ * `publicado`, e o `aguardando` só enquanto o pedido do post em Aprovações ainda pode sair. O pedido recusado ou cancelado
+ * (`cancelada`), o que venceu (`expirada`) e o que falhou (`falhou`) terminaram: o canal que ficou `aguardando` não sai mais
+ * e não prende a foto nem a hora (ERR-280; a mesma regra de `situacaoDoPost`, lida na hora, que vale também para os posts
+ * que já estão no banco). O post sem pedido conta, como antes.
+ */
+export function canalQueConta(c: SQL, p: SQL): SQL {
+  return sql`(${c}.status in ('publicando', 'publicado') or (${c}.status = 'aguardando' and not ${pedidoDoPostTerminou(p)}))`;
+}
+
+/** O pedido do post `p` em Aprovações terminou sem sair: recusado ou cancelado, vencido ou que falhou (ERR-280). */
+function pedidoDoPostTerminou(p: SQL): SQL {
+  return sql`exists (select 1 from liame.action_request a where a.id = ${p}.action_id and a.tenant_id = ${p}.tenant_id
+                      and a.status in ('cancelada', 'expirada', 'falhou'))`;
+}
+
+/**
+ * O post `p` tem algum canal que conta como uso (`canalQueConta`): a condição única da R4 e da R2. A mesma conta de
+ * `canalQueConta`, escrita para o Postgres trocar o `exists` do canal por uma junção (ERR-282): o `exists` fica só com o
+ * canal e a situação (como antes da ERR-280), e o pedido terminado vem à parte, só nos posts que passaram. Com o pedido
+ * dentro do `exists` (olhando o post de fora), o plano virou um laço post × canal inteiro a cada foto da R4 — 160 vezes o
+ * custo, o Estrategista de 3,9 s para 58 s no CI. Igual a `canalQueConta`: um canal `publicando`/`publicado` conta sempre;
+ * sem ele, o `aguardando` conta enquanto o pedido não terminou.
+ */
+export function postQueConta(p: SQL): SQL {
+  return sql`(exists (select 1 from liame.social_post_channel c where c.post_id = ${p}.id and c.status in ('aguardando', 'publicando', 'publicado'))
+      and (${p}.action_id is null or not ${pedidoDoPostTerminou(p)}
+           or exists (select 1 from liame.social_post_channel c2 where c2.post_id = ${p}.id and c2.status in ('publicando', 'publicado'))))`;
+}
 
 /**
  * As fotos do grupo de `foto` (ela e as quase iguais do grupo), para a R4 na SQL de quem chama: a foto do grupo que saiu
@@ -31,10 +59,26 @@ export function grupoDaFoto(foto: SQL): SQL {
   return sql`(select a.similar_group from liame.brand_photo_analysis a where a.photo_id = ${foto})`;
 }
 
-/** O post `p` usou a foto `foto` ou uma do grupo dela: como a foto do post ou como um item do carrossel. */
+/**
+ * O post `p` usou a foto `foto` ou uma do grupo dela: como a foto do post, como um item do carrossel ou dentro do vídeo
+ * montado com fotos que o post leva (o Reels montado da peça, PC12: as fotos do vídeo saíram com ele; V197).
+ */
 export function postDoGrupo(p: SQL, foto: SQL): SQL {
   return sql`(${p}.photo_id in ${fotosDoGrupo(foto)}
-              or exists (select 1 from liame.social_post_item si where si.post_id = ${p}.id and si.photo_id in ${fotosDoGrupo(foto)}))`;
+              or exists (select 1 from liame.social_post_item si where si.post_id = ${p}.id and si.photo_id in ${fotosDoGrupo(foto)})
+              or exists (select 1 from liame.video_montage vm where vm.photo_id = ${p}.photo_id
+                            and exists (select 1 from unnest(vm.media_ids) as m(id) where m.id in ${fotosDoGrupo(foto)})))`;
+}
+
+/**
+ * As fotos de `foto` (ou do grupo dela) que o vídeo montado de outro item do mesmo plano pediu e que ainda não saiu (na
+ * fila, montando ou pronto, antes de o post existir): a R4 da peça não as escolhe de novo na janela (PC12; V197).
+ */
+export function montagemDoPlanoNaJanela(planId: string, itemId: string, foto: SQL, dia: string): SQL {
+  return sql`exists (select 1 from liame.video_montage vm join liame.content_plan_item o on o.id = vm.plan_item_id
+                      where o.plan_id = ${planId} and o.id <> ${itemId} and vm.status <> 'nao_deu'
+                        and ${itemNaJanelaDaR4(sql`o`, dia)}
+                        and exists (select 1 from unnest(vm.media_ids) as m(id) where m.id in ${fotosDoGrupo(foto)}))`;
 }
 
 /**
@@ -69,13 +113,16 @@ export function origemNaJanelaDaR4(foto: SQL, dia: string, fuso: string): SQL {
  * O último dia (no fuso da loja, `AAAA-MM-DD`) em que a foto `foto` ou uma do grupo dela foi usada, como a R4 conta: o
  * post da marca que saiu ou está para sair (a foto do post ou um item do carrossel) e o post do Instagram de onde ela foi
  * trazida (o primeiro uso, D-PC-38). Nulo quando nunca. A consulta única do Estrategista do calendário e do ajuste do plano
- * (ERR-264: uma régua só para todos os que contam o uso).
+ * (ERR-264: uma régua só para todos os que contam o uso). `contaOPost` (opcional) é a condição sobre o post `p` para ele
+ * contar: o ajuste com a função `criacao_ia` (PC13) deixa de fora a peça ainda não aprovada do próprio plano, que é o uso
+ * do item (contado pelo item, como o `scheduled`), e não um uso de antes.
  */
-export function ultimoUsoDaR4(foto: SQL, fuso: string): SQL {
+export function ultimoUsoDaR4(foto: SQL, fuso: string, contaOPost?: (p: SQL) => SQL): SQL {
   return sql`(select to_char(max(u.quando at time zone ${fuso}), 'YYYY-MM-DD') from (
       select p.publish_at as quando from liame.social_post p
        where ${postDoGrupo(sql`p`, foto)}
-         and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ${CANAL_QUE_CONTA})
+         and ${postQueConta(sql`p`)}
+         ${contaOPost ? sql`and ${contaOPost(sql`p`)}` : sql``}
       union all
       select i.published_at from liame.brand_photo_import_item it join liame.brand_photo_import i on i.id = it.import_id
        where it.status = 'entrou' and it.photo_id in ${fotosDoGrupo(foto)}) u)`;
@@ -123,30 +170,44 @@ export type UsoQuePrende = { onde: 'post' | 'item' | 'origem'; dia: string; foto
  * A foto (ou a quase igual dela) está presa pela R4 no dia do item? Devolve o uso mais perto do dia (um post da marca que
  * saiu ou está para sair, ou outro item aprovado do mesmo plano, dentro da janela) ou nulo quando ela está livre. As
  * mesmas condições de `fotosLivresDaPeca` (a escolha das peças), para a ligação de "A produzir" recusar o que a escolha
- * automática deixaria de fora. Na transação de quem chama.
+ * automática deixaria de fora. Na transação de quem chama. `semOPost`: o post da peça do próprio item, que o passo de quem
+ * chama refaz (a edição do item, PC14): ele não conta como uso, senão a foto do item reprova a R4 contra si mesma (ERR-277).
  */
 export async function usoQuePrendeAFoto(
   tx: Tx,
-  alvo: { tenantId: string; brandId: string; planId: string; itemId: string; dia: string; fuso: string },
+  alvo: { tenantId: string; brandId: string; planId: string; itemId: string; dia: string; fuso: string; semOPost?: string | null },
   fotoId: string,
 ): Promise<UsoQuePrende | null> {
   const foto = sql`${fotoId}::uuid`;
+  const semOPost = alvo.semOPost ? sql`and sp.id <> ${alvo.semOPost}::uuid` : sql``;
   const r = await tx.execute<UsoQuePrende>(sql`
     select x.onde, x.dia, x.foto from (
       select 'post' as onde, to_char(sp.publish_at at time zone ${alvo.fuso}, 'YYYY-MM-DD') as dia,
              case when sp.photo_id in ${fotosDoGrupo(foto)} then sp.photo_id
-                  else (select si.photo_id from liame.social_post_item si where si.post_id = sp.id and si.photo_id in ${fotosDoGrupo(foto)} order by si.position limit 1) end as foto
+                  else coalesce(
+                    (select si.photo_id from liame.social_post_item si where si.post_id = sp.id and si.photo_id in ${fotosDoGrupo(foto)} order by si.position limit 1),
+                    (select m.id from liame.video_montage vm, unnest(vm.media_ids) with ordinality as m(id, n)
+                      where vm.photo_id = sp.photo_id and m.id in ${fotosDoGrupo(foto)} order by m.n limit 1)) end as foto
         from liame.social_post sp
-       where sp.tenant_id = ${alvo.tenantId} and sp.brand_id = ${alvo.brandId}
+       where sp.tenant_id = ${alvo.tenantId} and sp.brand_id = ${alvo.brandId} ${semOPost}
          and ${postDoGrupo(sql`sp`, foto)}
          and ${postNaJanelaDaR4(sql`sp`, alvo.dia, alvo.fuso)}
-         and exists (select 1 from liame.social_post_channel c where c.post_id = sp.id and c.status in ${CANAL_QUE_CONTA})
+         and ${postQueConta(sql`sp`)}
       union all
       select 'item' as onde, to_char(o.day, 'YYYY-MM-DD') as dia,
              case when o.photo_id in ${fotosDoGrupo(foto)} then o.photo_id else o.produced_photo_id end as foto
         from liame.content_plan_item o
-       where o.plan_id = ${alvo.planId} and o.id <> ${alvo.itemId} and o.status = 'aprovado' and o.piece_status is distinct from 'fora'
+       where o.plan_id = ${alvo.planId} and o.id <> ${alvo.itemId} and o.status in ('proposto', 'trocado', 'aprovado') and o.piece_status is distinct from 'fora'
          and (o.photo_id in ${fotosDoGrupo(foto)} or o.produced_photo_id in ${fotosDoGrupo(foto)})
+         and ${itemNaJanelaDaR4(sql`o`, alvo.dia)}
+      union all
+      -- O vídeo montado do Reels de outro item do plano, que pediu a foto e ainda não saiu (PC12).
+      select 'item' as onde, to_char(o.day, 'YYYY-MM-DD') as dia, m.id as foto
+        from liame.video_montage vm
+        join liame.content_plan_item o on o.id = vm.plan_item_id
+        cross join lateral unnest(vm.media_ids) as m(id)
+       where o.plan_id = ${alvo.planId} and o.id <> ${alvo.itemId} and vm.status <> 'nao_deu'
+         and m.id in ${fotosDoGrupo(foto)}
          and ${itemNaJanelaDaR4(sql`o`, alvo.dia)}
       union all
       -- O post do Instagram de onde a foto (ou a quase igual dela) foi trazida: o primeiro uso (D-PC-38).
@@ -207,7 +268,7 @@ async function veredictosDasFotos(tx: Tx, brandId: string): Promise<Map<string, 
         join liame.social_post p on p.id = m.post_id and p.brand_id = ${brandId}
         cross join lateral (select p.photo_id as photo_id union select si.photo_id from liame.social_post_item si where si.post_id = p.id) ph
        where ph.photo_id is not null
-         and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ${CANAL_QUE_CONTA})
+         and ${postQueConta(sql`p`)}
        limit ${MEDIDAS_LIDAS}`)
   ).rows;
   // As medidas de cada post de cada foto; o resultado do post é o da medida final (a de 7 dias, se feita; senão, a de 48 horas).
@@ -430,13 +491,13 @@ export async function bibliotecaDasFotos(
              array_remove(array[p.photo_id::text] || coalesce((select array_agg(si.photo_id::text order by si.position) from liame.social_post_item si
                                                                 where si.post_id = p.id and si.photo_id is not null), '{}'), null) as photos,
              (select coalesce(array_agg(distinct c.channel order by c.channel), '{}') from liame.social_post_channel c
-               where c.post_id = p.id and c.status in ${CANAL_QUE_CONTA}) as channels,
+               where c.post_id = p.id and ${canalQueConta(sql`c`, sql`p`)}) as channels,
              exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status = 'publicado') as saiu,
              (select min(c.published_at) from liame.social_post_channel c where c.post_id = p.id and c.status = 'publicado') as published_at,
              to_char(p.publish_at at time zone ${fuso}, 'YYYY-MM-DD') as day
         from liame.social_post p
        where p.brand_id = ${brandId}
-         and exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ${CANAL_QUE_CONTA})
+         and ${postQueConta(sql`p`)}
          and (p.photo_id is not null or exists (select 1 from liame.social_post_item si where si.post_id = p.id and si.photo_id is not null))
        order by p.publish_at desc, p.id desc
        limit ${POSTS_LIDOS}`)

@@ -6,6 +6,7 @@ import { ResponseTooLargeError, type safeGet, UnsafeUrlError } from '../src/even
 import {
   BYTES_DA_MINIATURA,
   baixadorDaMeta,
+  baixadorDeVideoDaMeta,
   calcularImagem,
   FalhaDaImagem,
   LeitorTesseract,
@@ -13,6 +14,7 @@ import {
   pastaDoPortugues,
 } from '../src/conteudo/leitura-da-imagem.js';
 import { arte, leitorDeMentira } from './helpers/artes-de-mentira.js';
+import { videoDeMentira } from './helpers/video-de-mentira.js';
 
 // Plano de conteúdo, PC2, parte 1 (o raio-x das imagens; seção 5.2 e §12), sem banco e sem rede: a leitura de uma
 // miniatura. O download só do endereço da Meta, pela proteção de SSRF (o pedido nem sai para outro endereço), com o teto
@@ -79,6 +81,30 @@ describe('o download da miniatura', () => {
     expect(await falha(vencido(META))).toMatchObject({ motivo: 'nao_baixou', definitiva: false });
     const rede = baixadorDaMeta({ get: getDeMentira(() => Promise.reject(new Error('tempo esgotado'))) });
     expect(await falha(rede(META))).toMatchObject({ motivo: 'nao_baixou', definitiva: false });
+  });
+});
+
+describe('o download do vídeo do Instagram (PC12, parte 1)', () => {
+  const TETO = 300 * 1024 * 1024;
+  it('só do endereço da Meta em HTTPS, sem rede interna, sem redirecionamento, com o teto do vídeo de Fotos; o tipo pelos bytes (a caixa ftyp)', async () => {
+    const mp4 = videoDeMentira({ segundos: 15 });
+    const get = getDeMentira(resposta(200, mp4));
+    const baixar = baixadorDeVideoDaMeta({ get, bytesMax: TETO });
+    for (const fora of ['https://exemplo.com.br/v.mp4', 'http://scontent.cdninstagram.com/v.mp4', 'https://169.254.169.254/latest/meta-data']) {
+      expect(await falha(baixar(fora))).toMatchObject({ motivo: 'fora_da_meta', definitiva: true });
+    }
+    expect(get.pedidos).toEqual([]);
+    expect(await baixar(META)).toEqual(mp4);
+    expect(get.pedidos[0]!.opcoes).toMatchObject({ allowPrivateNetwork: false, maxRedirects: 0, maxBytes: TETO, accept: 'video/mp4, video/quicktime' });
+  });
+
+  it('o que passa do teto, o redirecionamento e o que não é vídeo saem de vez; a Meta que não responde tenta de novo', async () => {
+    const com = (r: () => Promise<Awaited<ReturnType<typeof safeGet>>>) => baixadorDeVideoDaMeta({ get: getDeMentira(r), bytesMax: TETO });
+    expect(await falha(com(() => Promise.reject(new ResponseTooLargeError('a resposta passou do tamanho máximo')))(META))).toMatchObject({ motivo: 'grande_demais', definitiva: true });
+    expect(await falha(com(() => Promise.reject(new UnsafeUrlError('redirecionamentos demais')))(META))).toMatchObject({ motivo: 'fora_da_meta', definitiva: true });
+    expect(await falha(com(resposta(200, await arte('foto')))(META))).toMatchObject({ motivo: 'nao_abre', definitiva: true });
+    expect(await falha(com(resposta(403, Buffer.alloc(0)))(META))).toMatchObject({ motivo: 'nao_baixou', definitiva: false });
+    expect(await falha(com(() => Promise.reject(new Error('tempo esgotado')))(META))).toMatchObject({ motivo: 'nao_baixou', definitiva: false });
   });
 });
 

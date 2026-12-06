@@ -1,11 +1,13 @@
-import type { CreatePostRequest } from '@liame/contracts';
+import { type CreatePostRequest, VIDEO_MONTAGE_LIMITS, type VideoCut } from '@liame/contracts';
 import { type Database, type Tx, uuidv7, withSystem } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { type SQL, sql } from 'drizzle-orm';
+import { baseDoPedido } from '../ai/criativo/contexto.js';
+import { conferirPeca } from '../ai/criativo/peca.js';
 import { AiError, AiGateway } from '../ai/gateway.js';
 import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
 import { registrarRecusa } from '../ai/recusas.js';
-import { type BaseDoPost, type PostConferido, postDaResposta, RespostaDoPost } from '../ai/social/post.js';
+import { type BaseDoPost, conferirTextoDoPost, type PostConferido, postDaResposta, RespostaDoPost } from '../ai/social/post.js';
 import { baseDoPedidoDePost, contextoDoPost, FOTOS_NO_PEDIDO, mensagemDoPost, type PedidoDePostDoSocial, refDaFoto } from '../ai/social/post-contexto.js';
 import { PROMPT_SOCIAL_POST, SOCIAL, TAREFA_SOCIAL_POST, WORKFLOW_DO_SOCIAL_POST } from '../ai/social/prompt.js';
 import { activeTraceId, writeAudit } from '../audit/audit.js';
@@ -13,20 +15,26 @@ import { codigoDoMotivo, esperaDaIa, minutosAteATentativa } from '../avaliacoes/
 import { contaConectada } from '../connections/conectada.js';
 import { FLAG_DOS_STORIES } from '../connectors/meta/publicacao.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
+import { criacaoLigada, ITENS_NO_CALENDARIO } from '../conteudo/criacao-ia.js';
 import {
   aberturaDoLote,
   diaNoFuso,
   diasDaSemanaNoPlano,
+  FLAG_DO_VIDEO_MONTADO,
+  FOTOS_NA_MONTAGEM,
   FOTOS_NO_CARROSSEL_DA_PECA,
   type FormatoDaPeca,
   instanteLocal,
   itemParaOSocial,
+  MINUTOS_DE_ESPERA_DA_MONTAGEM,
   MINUTOS_DE_ESPERA_DA_PECA,
   mesmoProduto,
   midiaServe,
   nomeDaData,
+  nomeDoProdutoNoBanco,
   oQueDesligaAsPecas,
   PECAS_POR_VOLTA,
+  PEDIDO_DA_MONTAGEM,
   prazoDaFotoDaPeca,
   produtoCombina,
   RECORTE_DA_PECA,
@@ -35,22 +43,26 @@ import {
   somarDias,
   TENTATIVAS_DA_PECA,
   type TipoDaMidia,
+  textosDaMontagem,
   tipoQueOFormatoPede,
 } from '../conteudo/pecas.js';
+import { videosComTrechos } from '../conteudo/material.js';
+import { cortesDosTrechos, PEDIDO_DOS_TRECHOS, TITULO_DOS_TRECHOS, VIDEOS_NOS_TRECHOS, type VideoComTrechos } from '../conteudo/trechos-do-reels.js';
 import { currentTx } from '../context/request-context.js';
 import { marcaDoCriativo } from '../criativo/base.js';
 import { DATABASE } from '../database/database.module.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
 import {
-  CANAL_QUE_CONTA,
   fotosDeLadoNaEscolha,
   fotosDoGrupo,
   grupoDaFoto,
   itemNaJanelaDaR4,
+  montagemDoPlanoNaJanela,
   origemNaJanelaDaR4,
   postDoGrupo,
   postNaJanelaDaR4,
+  postQueConta,
 } from '../fotos/biblioteca.js';
 import { FLAG_VIDEOS } from '../fotos/fotos.service.js';
 import { umaPorGrupo } from '../fotos/qualidade.js';
@@ -59,6 +71,8 @@ import { type CanalDoPost, PROVEDOR_DO_CANAL } from '../posts/post-plano.js';
 import { PostsService } from '../posts/posts.service.js';
 import { achadosQueBarraramOPost, itensQueBarraramOPost } from '../posts/sugestoes-de-post.js';
 import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
+import { FLAG_DOS_MELHORES_MOMENTOS } from '../video/cortes-do-social.service.js';
+import { textoParaConferir, videosMontadosHoje } from '../video/video-montado.service.js';
 import { type JobScope, tenantFilter } from './outbox-publisher.js';
 import { diaParaOModelo } from './posts-sugeridos.service.js';
 
@@ -66,7 +80,10 @@ import { diaParaOModelo } from './posts-sugeridos.service.js';
 // worker: quem chama é o laço (`pecas-da-semana-loop.ts`). Duas partes:
 //   - abrir as semanas: para cada plano aprovado com a função `plano_conteudo` ligada, a semana cujo lote chegou a hora
 //     (5 dias antes da segunda; a semana que começa em menos de 5 dias, na aprovação) ganha a vez dela, uma vez só (o
-//     índice único da semana), e os itens aprovados dela passam a esperar a peça;
+//     índice único da semana), e os itens aprovados dela passam a esperar a peça. Com a função `criacao_ia` (PC13,
+//     D-PC-74), o plano ainda PROPOSTO também abre: todas as semanas que não passaram, de uma vez, como a semana da
+//     aprovação (a "Foto a produzir" até a véspera do item, às 14h), e os itens do calendário (proposto e trocado) passam
+//     a esperar a peça, pela mesma vez, na mesma ordem e com as mesmas esperas;
 //   - a vez de cada semana: as peças devidas, uma por vez, em três tempos, como os posts do Social media, para não segurar
 //     uma transação enquanto o modelo responde: 1) banco (transação curta da empresa): o item, a mídia, o prazo da "Foto a
 //     produzir" e as Fotos que servem; 2) o modelo, pelo gateway (sem transação), com o mesmo prompt, o mesmo contexto e a
@@ -75,7 +92,8 @@ import { diaParaOModelo } from './posts-sugeridos.service.js';
 //     funcionário em nome de quem aprovou o calendário) e o item ligado ao post, juntos.
 // O Story não leva texto (a Meta não leva legenda no Story): a peça dele é a mídia na hora do item, montada pelo código,
 // sem chamar o modelo. O custo de cada chamada vai ao plano (D-PC-29). Nada é publicado daqui: o post só sai com a
-// aprovação de uma pessoa, com a chave de acesso ou o código do app, no lote da semana ou sozinho.
+// aprovação de uma pessoa, com a chave de acesso ou o código do app, no lote da semana ou sozinho (com `criacao_ia`, também
+// no "Aprovar e agendar" do plano inteiro: `PlanoDeConteudoService.aprovarEAgendar`).
 
 const MINUTO_MS = 60_000;
 /** O canal do plano (`content_plan.channels`) como o post o chama: a Página do plano é o canal `facebook` do post. */
@@ -121,7 +139,17 @@ type ItemLido = {
   piece_status: string | null;
   photo_id: string | null;
   produced_photo_id: string | null;
+  /** A versão do item (o `updated_at`, em texto) lida no primeiro tempo: com `criacao_ia`, a gravação confere (PC13). */
+  versao: string;
+  /** O texto do post escrito pela pessoa na edição (PC14): a peça é montada com ele, sem o Social media. */
+  person_text: string | null;
+  /** A capa do Reels escolhida na edição (PC14): uma foto de Fotos ou um quadro do vídeo do item. */
+  cover_photo_id: string | null;
+  cover_offset_ms: number | null;
 };
+
+/** A capa do Reels escolhida na edição do item (PC14): a foto, ou o quadro do vídeo do item (`video`, o id dele). */
+type CapaDaPeca = { foto: string } | { quadroMs: number; video: string };
 
 /** O que vale para todas as peças da semana, lido no primeiro tempo. */
 type SemanaLida = {
@@ -136,15 +164,63 @@ type SemanaLida = {
   link: boolean;
   /** Em nome de quem o funcionário pede: quem aprovou o calendário (ou, sem ele na empresa, o dono). */
   emNomeDe: string;
-  marca: { nome: string; dossie: string; fatos: string; proibidas: string[]; concorrentes: string[] };
-  ligadas: { stories: boolean; videos: boolean };
+  /**
+   * A função `criacao_ia` ligada (PC13): a peça guarda a versão das regras de texto com que foi conferida, e o pedido
+   * dela espera a aprovação até a hora do item (a aprovação única vem depois do calendário inteiro, não em 72 horas).
+   */
+  criacao: boolean;
+  marca: { nome: string; dossie: string; fatos: string; proibidas: string[]; concorrentes: string[]; ofertas: string[] };
+  /**
+   * As funções da semana: os Stories, os vídeos, o vídeo montado (a R8: o Reels com foto vira o vídeo montado) e os
+   * melhores momentos (`video_momentos`, por cima do vídeo montado, como na rota da montagem: o Reels com os trechos).
+   */
+  ligadas: { stories: boolean; videos: boolean; montagem: boolean; momentos: boolean };
   devidos: string[];
+};
+
+/**
+ * O que a montagem do Reels sem vídeo do item decidiu (a R8; PC12, partes 1 e 2): a peça espera ou saiu (`fim`), o vídeo
+ * montado está pronto em Fotos (`video`, com `trechos` quando ele saiu dos trechos dos vídeos), a montagem não deu
+ * (`naoDeu`: o caminho do "sem vídeo que sirva") ou não é pedida (`semMontagem`, com o motivo: sem trechos que bastem e
+ * menos de 3 fotos que sirvam, ou nenhum texto que o Compliance deixa; o item segue como hoje).
+ */
+type Montagem = { fim: VezDaPeca } | { video: MidiaLida; trechos: boolean } | { naoDeu: true } | { semMontagem: string };
+
+/** O que a peça pede à fila do vídeo montado: os trechos dos vídeos (Z16) ou as fotos do produto (Z15). */
+type PedidoDaMontagem = {
+  template: string;
+  formato: string;
+  duracaoS: number;
+  midias: string[];
+  titulo: string;
+  chamada: string;
+  cortes: VideoCut[] | null;
+  /** Só números e códigos, para a trilha. */
+  auditoria: Record<string, unknown>;
 };
 
 type PecaLida =
   | { fim: VezDaPeca }
-  | { story: true; midia: MidiaLida; publicarEm: string; notas: string[] }
-  | { story: false; formato: FormatoDaPeca; publicarEm: string; pedido: PedidoDePostDoSocial; base: BaseDoPost; fotoDa: Map<string, MidiaLida>; substituta: boolean };
+  | { story: true; midia: MidiaLida; publicarEm: string; notas: string[]; versao: string }
+  | {
+      story: false;
+      formato: FormatoDaPeca;
+      publicarEm: string;
+      /** A versão do item lida no primeiro tempo (`ItemLido.versao`). */
+      versao: string;
+      pedido: PedidoDePostDoSocial;
+      base: BaseDoPost;
+      fotoDa: Map<string, MidiaLida>;
+      substituta: boolean;
+      /** O Reels sai com o vídeo montado (a R8): a nota `video_montado` na peça. */
+      montada: boolean;
+      /** O vídeo montado saiu dos trechos dos vídeos (Z16): a nota `video_trechos`, junto da `video_montado`. */
+      trechos: boolean;
+      /** O texto escrito pela pessoa na edição (PC14): com ele, a peça não chama o Social media. */
+      textoDaPessoa: string | null;
+      /** A capa do Reels escolhida na edição (PC14). */
+      capa: CapaDaPeca | null;
+    };
 
 /** O item saiu da espera enquanto a peça era montada (outra volta a tratou): o post não pode ficar. */
 class ForaDaFila extends Error {}
@@ -179,17 +255,25 @@ export async function fotosLivresDaPeca(
             where sp.tenant_id = f.tenant_id and sp.brand_id = f.brand_id
               and ${postDoGrupo(sql`sp`, sql`f.id`)}
               and ${postNaJanelaDaR4(sql`sp`, item.day, alvo.fuso)}
-              and exists (select 1 from liame.social_post_channel c where c.post_id = sp.id and c.status in ${CANAL_QUE_CONTA}))
+              and ${postQueConta(sql`sp`)})
          and not exists (
            select 1 from liame.content_plan_item o
-            where o.plan_id = ${alvo.planId} and o.id <> ${item.id} and o.status = 'aprovado' and o.piece_status is distinct from 'fora'
+            where o.plan_id = ${alvo.planId} and o.id <> ${item.id} and ${NO_CALENDARIO(sql`o`)} and o.piece_status is distinct from 'fora'
               and (o.photo_id in ${fotosDoGrupo(sql`f.id`)} or o.produced_photo_id in ${fotosDoGrupo(sql`f.id`)})
               and ${itemNaJanelaDaR4(sql`o`, item.day)})
+         and not ${montagemDoPlanoNaJanela(alvo.planId, item.id, sql`f.id`, item.day)}
          and not ${origemNaJanelaDaR4(sql`f.id`, item.day, alvo.fuso)}
        order by f.created_at desc, f.id desc
        limit ${limite}`)
   ).rows;
 }
+
+/**
+ * O item no calendário: o aprovado e, com a função `criacao_ia` (PC13: as peças com o calendário proposto), o proposto e o
+ * trocado. No calendário aprovado só há item aprovado ou tirado (a aprovação passa todos os que valem a `aprovado`): para
+ * ele, é o mesmo que `status = 'aprovado'`.
+ */
+const NO_CALENDARIO = (i: SQL): SQL => sql`${i}.status in ${[...ITENS_NO_CALENDARIO]}`;
 
 /** O fuso da loja do plano (a do plano, ou a primeira da marca), como o resto do plano de conteúdo lê. */
 const fusoDoPlano = (p: SQL): SQL => sql`coalesce(
@@ -227,7 +311,7 @@ export class PecasDaSemanaService {
           await tx.execute<Plano>(sql`
             select p.tenant_id, p.id as plan_id, p.brand_id
               from liame.content_plan p
-             where p.status = 'aprovado' and p.approved_at is not null
+             where ((p.status = 'aprovado' and p.approved_at is not null) or p.status = 'proposto')
                ${cursor ? sql`and (p.tenant_id, p.id) > (${cursor.tenant_id}::uuid, ${cursor.plan_id}::uuid)` : sql``}
                ${tenantFilter(scope, sql`p.tenant_id`)}
                and (select count(*) from liame.content_plan_week w where w.plan_id = p.id) < ((p.to_day - date_trunc('week', p.from_day)::date) / 7 + 1)
@@ -256,15 +340,22 @@ export class PecasDaSemanaService {
         select p.status, to_char(p.from_day, 'YYYY-MM-DD') as from_day, to_char(p.to_day, 'YYYY-MM-DD') as to_day, p.approved_at, ${fusoDoPlano(sql`p`)} as fuso
           from liame.content_plan p where p.id = ${alvo.planId} and p.tenant_id = ${alvo.tenantId}`)
     ).rows[0];
-    if (!p || p.status !== 'aprovado' || !p.approved_at) return 0;
-    const aprovadoEm = new Date(p.approved_at);
+    if (!p) return 0;
+    // O calendário proposto (PC13, D-PC-74): só com a função `criacao_ia`, as peças de TODAS as semanas nascem com ele.
+    const doProposto = p.status === 'proposto';
+    if (doProposto) {
+      if (!(await criacaoLigada(this.flags, { tenantId: alvo.tenantId }, alvo.brandId))) return 0;
+    } else if (p.status !== 'aprovado' || !p.approved_at) return 0;
+    const aprovadoEm = p.approved_at ? new Date(p.approved_at) : agora;
     const hoje = diaNoFuso(agora, p.fuso);
     const quando = agora.toISOString();
     let abertas = 0;
     for (const semana of semanasDoPlano(p.from_day, p.to_day)) {
       // A semana que já acabou não abre (a função ligada tarde, a rotina parada): nada dela sairia a tempo.
       if (somarDias(semana, 6) < hoje) continue;
-      const { primeira, abre } = aberturaDoLote(semana, aprovadoEm, p.fuso);
+      // No proposto, toda semana abre agora e como a da aprovação: a "Foto a produzir" de cada item vai até a véspera
+      // dele, às 14h (D-PC-24 revista), e não até a véspera de um lote que não existe mais.
+      const { primeira, abre } = doProposto ? { primeira: true, abre: agora } : aberturaDoLote(semana, aprovadoEm, p.fuso);
       if (abre.getTime() > agora.getTime()) continue;
       const r = await tx.execute<{ id: string }>(sql`
         insert into liame.content_plan_week (id, tenant_id, plan_id, week_start, first_week, status, next_attempt_at, created_at, updated_at)
@@ -276,7 +367,7 @@ export class PecasDaSemanaService {
       await tx.execute(sql`
         update liame.content_plan_item
            set piece_status = 'esperando', piece_next_at = ${quando}::timestamptz, updated_at = ${quando}::timestamptz
-         where plan_id = ${alvo.planId} and tenant_id = ${alvo.tenantId} and status = 'aprovado' and piece_status is null
+         where plan_id = ${alvo.planId} and tenant_id = ${alvo.tenantId} and ${NO_CALENDARIO(sql`content_plan_item`)} and piece_status is null
            and day between ${dias.de}::date and ${dias.ate}::date`);
       abertas += 1;
     }
@@ -356,19 +447,24 @@ export class PecasDaSemanaService {
     ).rows[0];
     if (!p) return { status: 'fora' };
     const dias = diasDaSemanaNoPlano(w.week_start, { de: p.from_day, ate: p.to_day });
+    const emUmaHora = new Date(agora.getTime() + MINUTOS_DE_ESPERA_DA_PECA * MINUTO_MS);
+    // A função `criacao_ia` (PC13): com ela, a semana do calendário ainda proposto prepara como a do aprovado.
+    const criacao = await criacaoLigada(this.flags, { tenantId: alvo.tenantId }, p.brand_id);
+    // O calendário proposto com a função desligada depois de a semana abrir: a semana espera (nada se perde); a função
+    // ligada de novo, ela continua. O plano recusado ou cancelado tira as peças na hora (`PlanoDeConteudoService.recusar`).
+    if (p.status === 'proposto' && !criacao) return this.esperarASemana(tx, alvo, 'criacao_ia_desligada', emUmaHora, agora);
     // O plano saiu de `aprovado` (o último dia passou) ou a marca foi arquivada: a semana acaba, e o que esperava sai.
-    if (p.status !== 'aprovado') return this.descartarASemana(tx, alvo, w.plan_id, dias, `plano_${codigoDoMotivo(p.status)}`.slice(0, 40), agora);
+    if (p.status !== 'aprovado' && p.status !== 'proposto') return this.descartarASemana(tx, alvo, w.plan_id, dias, `plano_${codigoDoMotivo(p.status)}`.slice(0, 40), agora);
     if (!p.viva) return this.descartarASemana(tx, alvo, w.plan_id, dias, 'marca_arquivada', agora);
 
     // A peça cuja hora chegou sem ela (a vez parada, as chaves desligadas): sai, com o motivo.
     await tx.execute(sql`
       update liame.content_plan_item
          set piece_status = 'fora', piece_reason = 'hora_passou', piece_next_at = null, piece_done_at = ${quando}::timestamptz, updated_at = ${quando}::timestamptz
-       where plan_id = ${w.plan_id} and tenant_id = ${alvo.tenantId} and status = 'aprovado' and piece_status in ('esperando', 'esperando_foto')
+       where plan_id = ${w.plan_id} and tenant_id = ${alvo.tenantId} and ${NO_CALENDARIO(sql`content_plan_item`)} and piece_status in ('esperando', 'esperando_foto')
          and day between ${dias.de}::date and ${dias.ate}::date
          and ((day + time_local)::timestamp at time zone ${p.fuso}) <= ${quando}::timestamptz`);
 
-    const emUmaHora = new Date(agora.getTime() + MINUTOS_DE_ESPERA_DA_PECA * MINUTO_MS);
     const marca = { tenantId: alvo.tenantId, brandId: p.brand_id };
     const desligado = await oQueDesligaAsPecas(tx, this.flags, marca);
     if (desligado) return this.esperarASemana(tx, alvo, desligado, emUmaHora, agora);
@@ -396,11 +492,12 @@ export class PecasDaSemanaService {
     if (!daMarca) return this.esperarASemana(tx, alvo, 'sem_dossie', emUmaHora, agora);
     const destino = await destinoDoPost(tx, alvo.tenantId, p.brand_id);
     const contexto = this.flags.context({ tenantId: alvo.tenantId, brandId: p.brand_id });
+    const montagem = await this.flags.isEnabled(FLAG_DO_VIDEO_MONTADO, contexto);
 
     const devidos = (
       await tx.execute<{ id: string }>(sql`
         select id from liame.content_plan_item
-         where plan_id = ${w.plan_id} and tenant_id = ${alvo.tenantId} and status = 'aprovado' and day between ${dias.de}::date and ${dias.ate}::date
+         where plan_id = ${w.plan_id} and tenant_id = ${alvo.tenantId} and ${NO_CALENDARIO(sql`content_plan_item`)} and day between ${dias.de}::date and ${dias.ate}::date
            and ((piece_status = 'esperando' and (piece_next_at is null or piece_next_at <= ${quando}::timestamptz))
                 or (piece_status = 'esperando_foto' and (produced_photo_id is not null or piece_next_at <= ${quando}::timestamptz)))
          order by day, time_local, position, id
@@ -417,8 +514,21 @@ export class PecasDaSemanaService {
       canais,
       link: destino.ok,
       emNomeDe: quem.user_id,
-      marca: { nome: daMarca.nome, dossie: daMarca.dossie, fatos: daMarca.fatos, proibidas: daMarca.proibidas, concorrentes: daMarca.concorrentes },
-      ligadas: { stories: await this.flags.isEnabled(FLAG_DOS_STORIES, contexto), videos: await this.flags.isEnabled(FLAG_VIDEOS, contexto) },
+      criacao,
+      marca: {
+        nome: daMarca.nome,
+        dossie: daMarca.dossie,
+        fatos: daMarca.fatos,
+        proibidas: daMarca.proibidas,
+        concorrentes: daMarca.concorrentes,
+        ofertas: daMarca.conteudo.offers.items,
+      },
+      ligadas: {
+        stories: await this.flags.isEnabled(FLAG_DOS_STORIES, contexto),
+        videos: await this.flags.isEnabled(FLAG_VIDEOS, contexto),
+        montagem,
+        momentos: montagem && (await this.flags.isEnabled(FLAG_DOS_MELHORES_MOMENTOS, contexto)),
+      },
       devidos,
     };
   }
@@ -439,7 +549,7 @@ export class PecasDaSemanaService {
                count(*) filter (where piece_status = 'barrada')::int as barradas,
                count(*) filter (where piece_status = 'falhou')::int as falharam
           from liame.content_plan_item
-         where plan_id = ${s.planId} and tenant_id = ${s.alvo.tenantId} and status = 'aprovado' and day between ${s.dias.de}::date and ${s.dias.ate}::date`)
+         where plan_id = ${s.planId} and tenant_id = ${s.alvo.tenantId} and ${NO_CALENDARIO(sql`content_plan_item`)} and day between ${s.dias.de}::date and ${s.dias.ate}::date`)
     ).rows[0]!;
     const chegou = c.esperando === 0;
     const acabou = chegou && c.foto === 0;
@@ -500,7 +610,10 @@ export class PecasDaSemanaService {
     // ---- 1. O banco: o item, a mídia, o prazo da foto e as Fotos que servem.
     const lida = await naTransacaoDaEmpresa<PecaLida>(this.banco(), quem, () => this.lerPeca(s, itemId, agora));
     if ('fim' in lida) return lida.fim;
-    if (lida.story) return this.gravar(s, itemId, { formato: 'story', midia: lida.midia, publicarEm: lida.publicarEm, textos: null, notas: lida.notas, usageId: null }, agora);
+    if (lida.story) return this.gravar(s, itemId, { formato: 'story', midia: lida.midia, publicarEm: lida.publicarEm, textos: null, notas: lida.notas, usageId: null, versao: lida.versao }, agora);
+    // O texto que a pessoa escreveu na edição (PC14): a IA nunca o reescreve. A peça é montada com ele, sem chamar o
+    // Social media (US$ 0), pela mesma conferência dos posts dele e o mesmo "Novo post"; a mídia é a do item.
+    if (lida.textoDaPessoa !== null) return this.comOTextoDaPessoa(s, itemId, lida, lida.textoDaPessoa, agora);
 
     // ---- 2. O Social media: o mesmo prompt, o mesmo contexto e a mesma conferência dos posts dele.
     let r: Awaited<ReturnType<AiGateway['structured']>>;
@@ -560,7 +673,46 @@ export class PecasDaSemanaService {
     return this.gravar(
       s,
       itemId,
-      { formato: lida.formato, midia, publicarEm: lida.publicarEm, textos: post.textos, notas: lida.substituta ? ['outra_foto'] : [], usageId: r.usageId },
+      {
+        formato: lida.formato,
+        versao: lida.versao,
+        midia,
+        publicarEm: lida.publicarEm,
+        textos: post.textos,
+        notas: [...(lida.substituta ? ['outra_foto'] : []), ...(lida.montada ? ['video_montado'] : []), ...(lida.trechos ? ['video_trechos'] : [])],
+        usageId: r.usageId,
+        capa: lida.capa,
+      },
+      agora,
+    );
+  }
+
+  /**
+   * A peça com o texto da pessoa (PC14): o mesmo texto em cada canal do post, conferido como o do Social media
+   * (`conferirTextoDoPost`, com a mesma base); barrou, a peça fica barrada como a dele. A mídia é a primeira da lista (a do
+   * item, quando ela serve). Nenhuma chamada de IA.
+   */
+  private comOTextoDaPessoa(s: SemanaLida, itemId: string, lida: Extract<PecaLida, { story: false }>, texto: string, agora: Date): Promise<VezDaPeca> {
+    const textos = s.canais.map((canal) => ({ canal, texto, conferencia: conferirTextoDoPost(texto, canal, lida.base) }));
+    const situacao = textos.some((t) => t.conferencia.situacao === 'barrou') ? 'barrou' : textos.some((t) => t.conferencia.situacao === 'aviso') ? 'aviso' : 'passou';
+    const primeira = lida.pedido.fotos[0];
+    const midia = primeira ? lida.fotoDa.get(primeira.ref) : undefined;
+    if (!primeira || !midia) return this.naItem(s, (tx) => this.pecaFora(tx, s, itemId, semMidiaQueSirva(lida.formato), agora));
+    const post: PostConferido = { foto: primeira.ref, textos, situacao };
+    if (situacao === 'barrou') return this.naItem(s, (tx) => this.pecaBarrada(tx, s, itemId, post, agora));
+    return this.gravar(
+      s,
+      itemId,
+      {
+        formato: lida.formato,
+        versao: lida.versao,
+        midia,
+        publicarEm: lida.publicarEm,
+        textos,
+        notas: [...(lida.substituta ? ['outra_foto'] : []), ...(lida.montada ? ['video_montado'] : []), ...(lida.trechos ? ['video_trechos'] : []), 'texto_da_pessoa'],
+        usageId: null,
+        capa: lida.capa,
+      },
       agora,
     );
   }
@@ -571,12 +723,13 @@ export class PecasDaSemanaService {
     const item = (
       await tx.execute<ItemLido>(sql`
         select id, to_char(day, 'YYYY-MM-DD') as day, to_char(time_local, 'HH24:MI') as time, format, pillar, idea, cta, product_code, date_ref,
-               status, piece_status, photo_id, produced_photo_id
+               status, piece_status, photo_id, produced_photo_id, updated_at::text as versao, person_text, cover_photo_id, cover_offset_ms
           from liame.content_plan_item
          where id = ${itemId} and tenant_id = ${s.alvo.tenantId} and plan_id = ${s.planId}
          for update`)
     ).rows[0];
-    if (!item || item.status !== 'aprovado' || (item.piece_status !== 'esperando' && item.piece_status !== 'esperando_foto')) return { fim: { status: 'ocupada' } };
+    const noCalendario = (ITENS_NO_CALENDARIO as readonly string[]).includes(item?.status ?? '');
+    if (!item || !noCalendario || (item.piece_status !== 'esperando' && item.piece_status !== 'esperando_foto')) return { fim: { status: 'ocupada' } };
     const publicarEm = instanteLocal(item.day, item.time, s.fuso);
     if (publicarEm.getTime() <= agora.getTime()) return { fim: await this.pecaFora(tx, s, itemId, 'hora_passou', agora) };
     if (item.format === 'story' && !s.ligadas.stories) return { fim: await this.pecaFora(tx, s, itemId, 'stories_desligados', agora) };
@@ -591,24 +744,73 @@ export class PecasDaSemanaService {
              where id in ${ids} and tenant_id = ${s.alvo.tenantId} and brand_id = ${s.brandId} and status = 'pronta' and removed_at is null`)
         ).rows
       : [];
-    const serve = (m: MidiaLida | undefined): m is MidiaLida => !!m && midiaServe(item.format, m.kind) && !(m.kind === 'video' && !s.ligadas.videos);
-    const propria = [item.photo_id, item.produced_photo_id].map((id) => lidas.find((m) => m.id === id)).find(serve) ?? null;
+    // A R8: com o vídeo montado ligado, a foto serve ao Reels (a peça monta o vídeo com ela e as do mesmo produto).
+    const serve = (m: MidiaLida | undefined): m is MidiaLida => !!m && midiaServe(item.format, m.kind, s.ligadas.montagem) && !(m.kind === 'video' && !s.ligadas.videos);
+    let propria = [item.photo_id, item.produced_photo_id].map((id) => lidas.find((m) => m.id === id)).find(serve) ?? null;
+    const produto = item.product_code ? await this.nomeDoProduto(tx, s.brandId, item.product_code, agora) : null;
     let candidatas: MidiaLida[] = [];
+    let montada = false;
+    let trechos = false;
+    let substituta = false;
+    let semVideoMontado = false;
+    let montagemTentada = false;
+    /**
+     * O vídeo montado pronto, ou nulo: a montagem não deu (o caminho do "sem vídeo que sirva", sem esperar o prazo: ninguém
+     * foi pedido a produzir) ou não foi pedida (sem trechos nem fotos que bastem, ou sem texto que passe: o item segue como
+     * hoje, e o Reels espera o vídeo até o prazo). A mesma leitura nos três pontos da ordem.
+     */
+    const daMontagem = (m: Exclude<Montagem, { fim: VezDaPeca }>): MidiaLida | null => {
+      montagemTentada = true;
+      if ('video' in m) {
+        montada = true;
+        trechos = m.trechos;
+        return m.video;
+      }
+      if ('naoDeu' in m) semVideoMontado = true;
+      else this.logger.log(`peça ${itemId}: o vídeo montado não foi pedido (${m.semMontagem})`);
+      return null;
+    };
+    // A ordem do Reels sem vídeo do item (PC12, parte 2; §18.3): (1) o vídeo de Fotos que serve, como hoje (o do item, o que
+    // chegou para "A produzir" e, passado o prazo, os livres que o Social media escolhe); (2) os trechos dos vídeos do mesmo
+    // produto, com `video_momentos`; (3) as fotos do produto montadas (a parte 1); (4) o "sem vídeo que sirva".
+    if (propria && item.format === 'reels' && propria.kind === 'foto_produto') {
+      // O Reels com foto (a R8): os trechos ou o vídeo com 3 a 8 fotos, pedido à fila do vídeo e esperado sem gastar tentativa.
+      const m = await this.montagem(tx, s, item, propria, produto, agora);
+      if ('fim' in m) return m;
+      propria = daMontagem(m);
+    }
     if (!propria) {
       // A "Foto a produzir" (ou o Reels sem vídeo): espera até o prazo (D-PC-24).
       const prazo = prazoDaFotoDaPeca(item.day, s.semana, s.primeira, s.fuso);
-      if (agora.getTime() < prazo.getTime()) return { fim: await this.pecaEsperandoFoto(tx, s, itemId, item.format === 'reels' ? 'video_a_produzir' : 'foto_a_produzir', prazo, agora) };
-      // O prazo passou: outra mídia de Fotos que sirva e esteja livre pela R4; sem nenhuma, o item sai.
-      candidatas = await this.livres(tx, s, item, tipoQueOFormatoPede(item.format), [], FOTOS_NO_PEDIDO);
-      if (!candidatas.length) return { fim: await this.pecaFora(tx, s, itemId, semMidiaQueSirva(item.format), agora) };
+      if (!semVideoMontado && agora.getTime() < prazo.getTime()) {
+        return { fim: await this.pecaEsperandoFoto(tx, s, itemId, item.format === 'reels' ? 'video_a_produzir' : 'foto_a_produzir', prazo, agora) };
+      }
+      substituta = true;
+      // O Reels de "A produzir" cujo prazo passou e que já pediu o vídeo montado: o pedido manda (espera, pronto ou não deu).
+      const doItem = item.format === 'reels' && !montagemTentada && s.ligadas.montagem ? await this.pedidoDoItem(tx, s, item, null, agora) : null;
+      if (doItem) {
+        if ('fim' in doItem) return doItem;
+        propria = daMontagem(doItem);
+      }
     }
-    const produto = item.product_code ? await this.nomeDoProduto(tx, s.brandId, item.product_code, agora) : null;
+    if (!propria) {
+      // O prazo passou: outra mídia de Fotos que sirva e esteja livre pela R4.
+      candidatas = await this.livres(tx, s, item, tipoQueOFormatoPede(item.format), [], FOTOS_NO_PEDIDO);
+      if (!candidatas.length && item.format === 'reels' && !montagemTentada && s.ligadas.montagem) {
+        // Nenhum vídeo livre: antes de o item sair, os trechos (2) e as fotos do produto do item (3), pela mesma montagem.
+        const m = await this.montagem(tx, s, item, null, produto, agora);
+        if ('fim' in m) return m;
+        propria = daMontagem(m);
+      }
+      // Sem nenhuma, o item sai.
+      if (!propria && !candidatas.length) return { fim: await this.pecaFora(tx, s, itemId, semVideoMontado ? 'montagem_nao_deu' : semMidiaQueSirva(item.format), agora) };
+    }
 
     if (item.format === 'story') {
       // O Story sem texto: a mídia do item ou, trocada, a primeira livre com o produto do item (sem produto, não há como saber).
       const midia = propria ?? candidatas.find((c) => produtoCombina(produto, c.product));
       if (!midia) return { fim: await this.pecaFora(tx, s, itemId, 'sem_foto_que_sirva', agora) };
-      return { story: true, midia, publicarEm: publicarEm.toISOString(), notas: propria ? [] : ['outra_foto'] };
+      return { story: true, midia, publicarEm: publicarEm.toISOString(), notas: propria ? [] : ['outra_foto'], versao: item.versao };
     }
     // A lista vai ao Social media com as do mesmo produto primeiro (ele escolhe pelo produto e pela descrição).
     const fotos = propria ? [propria] : [...candidatas.filter((c) => produtoCombina(produto, c.product)), ...candidatas.filter((c) => !produtoCombina(produto, c.product))];
@@ -625,7 +827,23 @@ export class PecasDaSemanaService {
         return { ref: refDaFoto(i), produto: f.product, descricao: f.description.trim() || null };
       }),
     };
-    return { story: false, formato: item.format, publicarEm: publicarEm.toISOString(), pedido, base: baseDoPedidoDePost(pedido, s.marca), fotoDa, substituta: !propria };
+    // A capa do Reels escolhida na edição (PC14): a foto de Fotos vale para qualquer vídeo; o quadro, só para o vídeo do item.
+    const capa: CapaDaPeca | null =
+      item.format !== 'reels' ? null : item.cover_photo_id ? { foto: item.cover_photo_id } : item.cover_offset_ms !== null && item.photo_id ? { quadroMs: Number(item.cover_offset_ms), video: item.photo_id } : null;
+    return {
+      story: false,
+      formato: item.format,
+      publicarEm: publicarEm.toISOString(),
+      versao: item.versao,
+      pedido,
+      base: baseDoPedidoDePost(pedido, s.marca),
+      fotoDa,
+      substituta,
+      montada,
+      trechos,
+      textoDaPessoa: item.person_text,
+      capa,
+    };
   }
 
   /** As mídias livres para a peça (`fotosLivresDaPeca`), com o plano e a marca da semana. */
@@ -633,15 +851,178 @@ export class PecasDaSemanaService {
     return fotosLivresDaPeca(tx, { tenantId: s.alvo.tenantId, brandId: s.brandId, planId: s.planId, fuso: s.fuso }, item, tipo, fora, limite);
   }
 
+  /**
+   * As fotos do mesmo produto para juntar à foto do item (o carrossel e o vídeo montado do Reels): a do item primeiro e as de
+   * Fotos com o mesmo produto escrito, livres pela R4 no dia do item, sem as que o plano deixa de lado, uma de cada grupo de
+   * quase iguais (nenhuma do grupo da do item; D-PC-37), até `max`. `semEditadas`: sem a foto editada pelo DMS Graph (o
+   * vídeo montado não a aceita, como a rota da montagem).
+   */
+  private async fotosDoMesmoProduto(tx: Tx, s: SemanaLida, item: Pick<ItemLido, 'id' | 'day'>, midia: MidiaLida, max: number, semEditadas = false): Promise<MidiaLida[]> {
+    const grupo = (await tx.execute<{ grupo: string | null }>(sql`select ${grupoDaFoto(sql`${midia.id}::uuid`)} as grupo`)).rows[0]?.grupo ?? null;
+    let livres = (await this.livres(tx, s, item, 'foto_produto', [midia.id], 100)).filter((f) => mesmoProduto(midia.product, f.product));
+    if (semEditadas && livres.length) {
+      const editadas = new Set(
+        (await tx.execute<{ id: string }>(sql`select id from liame.brand_photo where id in ${livres.map((f) => f.id)} and edited_at is not null`)).rows.map((l) => l.id),
+      );
+      livres = livres.filter((f) => !editadas.has(f.id));
+    }
+    return [midia, ...umaPorGrupo(livres, grupo ? [grupo] : []).slice(0, Math.max(0, max - 1))];
+  }
+
+  /**
+   * O Reels sem vídeo do item (a R8; PC12, partes 1 e 2; `plano-conteudo.md` §18.3): o vídeo montado pela fila do vídeo
+   * montado, na transação da peça (o item travado). `foto` é a foto do item (o Reels com foto); nula no "A produzir" cujo
+   * prazo passou sem nenhum vídeo livre (a foto sai do produto do item). Um pedido por item (o índice
+   * `video_montage_do_item`, 0190), pelo que ele já tem (`pedidoDoItem`) ou, sem pedido, na ordem:
+   *   - (2) com `video_momentos`, os melhores trechos dos vídeos do mesmo produto (`trechosDoProduto`), no modelo "Os melhores
+   *     momentos" em pé, 15 s, sem som, com as legendas por código conferidas pela régua dos cortes;
+   *   - (3) de 3 a 8 fotos (a do item primeiro e as do mesmo produto, livres pela R4, uma por grupo de quase iguais, sem a
+   *     editada), o modelo "Combo" do Liame em pé, 15 s, com as cores da marca (lidas na hora de montar), o título e a
+   *     chamada por código (o primeiro par que passa pelo Compliance);
+   *   - o pedido em nome de quem aprovou o calendário, no limite do dia da marca (cheio, espera a virada do dia, sem gastar
+   *     tentativa). Sem trechos nem fotos que bastem, não pede.
+   */
+  private async montagem(tx: Tx, s: SemanaLida, item: ItemLido, foto: MidiaLida | null, produto: string | null, agora: Date): Promise<Montagem> {
+    const doItem = await this.pedidoDoItem(tx, s, item, foto, agora);
+    if (doItem) return doItem;
+    const pedir = await this.oQueMontar(tx, s, item, foto, produto);
+    if ('semMontagem' in pedir) return pedir;
+    // O limite do dia da marca (o que não deu não conta): cheio, a peça espera a virada do dia, sem gastar tentativa.
+    const hoje = await videosMontadosHoje(tx, s.alvo.tenantId, s.brandId, agora);
+    if (hoje.used >= VIDEO_MONTAGE_LIMITS.perDay) return { fim: await this.pecaEsperando(tx, s, item.id, 'limite_de_videos', new Date(hoje.resets_at), agora) };
+    const id = uuidv7();
+    const r = await tx.execute<{ id: string }>(sql`
+      insert into liame.video_montage (id, tenant_id, brand_id, template, format, duration_s, media_ids, title, price_line, cta, cuts, with_logo, sound, requested_by,
+                                       plan_item_id, created_at, updated_at)
+      values (${id}, ${s.alvo.tenantId}, ${s.brandId}, ${pedir.template}, ${pedir.formato}, ${pedir.duracaoS},
+              ${`{${pedir.midias.join(',')}}`}::uuid[], ${pedir.titulo}, null, ${pedir.chamada}, ${pedir.cortes ? JSON.stringify(pedir.cortes) : null}::jsonb,
+              false, 'sem', ${s.emNomeDe}, ${item.id}, ${agora.toISOString()}::timestamptz, ${agora.toISOString()}::timestamptz)
+      on conflict (plan_item_id) where plan_item_id is not null do nothing
+      returning id`);
+    // Só números e códigos: os textos e as legendas ficam no pedido do vídeo.
+    if (r.rows.length) await this.auditar(tx, s, item.id, 'plano_conteudo.video_montado_pedido', { montage_id: id, ...pedir.auditoria, template: pedir.template });
+    return { fim: await this.pecaEsperando(tx, s, item.id, 'video_montando', new Date(agora.getTime() + MINUTOS_DE_ESPERA_DA_MONTAGEM * MINUTO_MS), agora) };
+  }
+
+  /**
+   * O pedido do vídeo montado que o item já tem, ou nulo sem pedido: na fila ou montando, a peça espera, sem gastar
+   * tentativa; pronto, com o vídeo em Fotos, o vídeo é a mídia do Reels; não deu (ou o vídeo saiu de Fotos), o caminho do
+   * "sem vídeo que sirva". O vídeo vai ao Social media com o produto e a descrição da primeira mídia do pedido (a foto do
+   * item, ou o primeiro vídeo dos trechos; o vídeo montado não tem os dele), ou com os da foto do item, se ela saiu de Fotos.
+   */
+  private async pedidoDoItem(tx: Tx, s: SemanaLida, item: Pick<ItemLido, 'id'>, foto: MidiaLida | null, agora: Date): Promise<Montagem | null> {
+    const pedido = (
+      await tx.execute<{ status: string; template: string; photo_id: string | null; video_em_fotos: boolean; product: string | null; description: string | null }>(sql`
+        select vm.status, vm.template, vm.photo_id,
+               exists (select 1 from liame.brand_photo f where f.id = vm.photo_id and f.kind = 'video' and f.status = 'pronta' and f.removed_at is null) as video_em_fotos,
+               m.product, m.description
+          from liame.video_montage vm
+          left join liame.brand_photo m on m.id = vm.media_ids[1] and m.status = 'pronta' and m.removed_at is null
+         where vm.plan_item_id = ${item.id} and vm.tenant_id = ${s.alvo.tenantId}`)
+    ).rows[0];
+    if (!pedido) return null;
+    if (pedido.status === 'na_fila' || pedido.status === 'montando') {
+      return { fim: await this.pecaEsperando(tx, s, item.id, 'video_montando', new Date(agora.getTime() + MINUTOS_DE_ESPERA_DA_MONTAGEM * MINUTO_MS), agora) };
+    }
+    if (pedido.status === 'pronto' && pedido.photo_id && pedido.video_em_fotos) {
+      const daMidia = pedido.description !== null;
+      return {
+        video: { id: pedido.photo_id, kind: 'video', product: daMidia ? pedido.product : (foto?.product ?? null), description: daMidia ? (pedido.description ?? '') : (foto?.description ?? '') },
+        trechos: pedido.template === PEDIDO_DOS_TRECHOS.template,
+      };
+    }
+    return { naoDeu: true };
+  }
+
+  /**
+   * O que pedir à fila, sem pedido no item: (2) os trechos (com `video_momentos`) ou (3) as fotos; nada, com o motivo. O
+   * motivo dos trechos que não deram fica no log (só o código), e o item segue para as fotos.
+   */
+  private async oQueMontar(tx: Tx, s: SemanaLida, item: ItemLido, foto: MidiaLida | null, produto: string | null): Promise<PedidoDaMontagem | { semMontagem: string }> {
+    const nomeDoProduto = produto ?? foto?.product ?? null;
+    if (s.ligadas.momentos) {
+      const videos = await this.trechosDoProduto(tx, s, item, foto, produto);
+      if (videos.length) {
+        const t = cortesDosTrechos(videos, { produto: nomeDoProduto, marca: s.marca.nome, chamada: item.cta }, s.marca.ofertas, s.marca);
+        if (t.ok) {
+          return {
+            template: PEDIDO_DOS_TRECHOS.template,
+            formato: PEDIDO_DOS_TRECHOS.format,
+            duracaoS: PEDIDO_DOS_TRECHOS.duration_s,
+            midias: t.mediaIds,
+            titulo: TITULO_DOS_TRECHOS,
+            chamada: '',
+            cortes: t.cortes,
+            auditoria: { videos: t.mediaIds.length, cortes: t.cortes.length },
+          };
+        }
+        this.logger.log(`peça ${item.id}: os trechos não deram (${t.motivo}${t.recusa ? `: ${t.recusa}` : ''})`);
+      }
+    }
+    const base = foto ?? (await this.fotoDoProduto(tx, s, item, produto));
+    if (!base) return { semMontagem: 'sem_foto_do_produto' };
+    if (foto) {
+      const editada = (await tx.execute<{ editada: boolean }>(sql`select edited_at is not null as editada from liame.brand_photo where id = ${foto.id}`)).rows[0]?.editada ?? true;
+      if (editada) return { semMontagem: 'foto_editada' };
+    }
+    const fotos = await this.fotosDoMesmoProduto(tx, s, item, base, FOTOS_NA_MONTAGEM.max, true);
+    if (fotos.length < FOTOS_NA_MONTAGEM.min) return { semMontagem: 'poucas_fotos' };
+    // Os textos do vídeo pelo Compliance, como os do vídeo da pessoa: o preço só o de uma oferta em vigor, as regras do
+    // Liame e o que a marca não diz. Os números não são conferidos aqui: o título é o nome do produto (um dado) e a chamada
+    // é a do item, que o calendário já conferiu contra o contexto do Estrategista.
+    const conferencia = baseDoPedido({ oferta: s.marca.ofertas.join('; '), instrucao: null }, s.marca);
+    const textos = textosDaMontagem({ produto: produto ?? base.product, marca: s.marca.nome, chamada: item.cta }).find((t) =>
+      conferirPeca(textoParaConferir(t), conferencia, 'pessoa').itens.every((i) => i.item === 'tamanho' || i.situacao !== 'barrou'),
+    );
+    if (!textos) return { semMontagem: 'texto_barrado' };
+    return {
+      template: PEDIDO_DA_MONTAGEM.template,
+      formato: PEDIDO_DA_MONTAGEM.format,
+      duracaoS: PEDIDO_DA_MONTAGEM.duration_s,
+      midias: fotos.map((f) => f.id),
+      titulo: textos.title,
+      chamada: textos.cta,
+      cortes: null,
+      auditoria: { fotos: fotos.length },
+    };
+  }
+
+  /**
+   * Os vídeos do mesmo produto com os trechos lidos, para o Reels com os trechos (Z16 por código): livres pela R4 no dia do
+   * item (a mesma `fotosLivresDaPeca`: o vídeo de onde sai o trecho descansa como o vídeo inteiro, e o que a montagem de
+   * outro item pediu fica preso), sem os que o plano deixa de lado, com o produto da foto do item (o mesmo escrito, como as
+   * fotos da montagem) ou, sem a foto, o do item; prontos para a montagem como a rota confere (não montados pelo Liame, sem
+   * edição, com 3 s ou mais) e com os trechos lidos (`videosComTrechos`, a mesma régua da conferência do material). Os
+   * mais novos primeiro, até 4, com os trechos de cada um.
+   */
+  private async trechosDoProduto(tx: Tx, s: SemanaLida, item: Pick<ItemLido, 'id' | 'day'>, foto: MidiaLida | null, produto: string | null): Promise<VideoComTrechos[]> {
+    const doProduto = (await this.livres(tx, s, item, 'video', [], 100)).filter((v) => (foto ? mesmoProduto(foto.product, v.product) : produtoCombina(produto, v.product)));
+    return videosComTrechos(
+      tx,
+      s.alvo.tenantId,
+      doProduto.map((v) => v.id),
+      VIDEOS_NOS_TRECHOS,
+    );
+  }
+
+  /**
+   * A foto que abre a montagem do "A produzir" sem foto (3): a primeira livre pela R4, sem edição, com o produto do item
+   * (sem o produto, não há como saber qual), na ordem de `fotosLivresDaPeca`.
+   */
+  private async fotoDoProduto(tx: Tx, s: SemanaLida, item: Pick<ItemLido, 'id' | 'day'>, produto: string | null): Promise<MidiaLida | null> {
+    if (!produto) return null;
+    const doProduto = (await this.livres(tx, s, item, 'foto_produto', [], 100)).filter((f) => produtoCombina(produto, f.product));
+    if (!doProduto.length) return null;
+    const editadas = new Set(
+      (await tx.execute<{ id: string }>(sql`select id from liame.brand_photo where id in ${doProduto.map((f) => f.id)} and edited_at is not null`)).rows.map((l) => l.id),
+    );
+    const base = doProduto.find((f) => !editadas.has(f.id));
+    return base ? { id: base.id, kind: base.kind, product: base.product, description: base.description } : null;
+  }
+
   /** O nome do produto pelo código do Regem (o mais recente nos pedidos da marca), para o Social media; nulo sem venda recente. */
-  private async nomeDoProduto(tx: Tx, brandId: string, codigo: string, agora: Date): Promise<string | null> {
-    const r = await tx.execute<{ name: string }>(sql`
-      select i.name from liame.order_item_fact i join liame.order_fact o on o.id = i.order_id
-       where o.brand_id = ${brandId} and i.product_external_id = ${codigo} and i.removed_at is null
-         and o.confirmed_at >= ${agora.toISOString()}::timestamptz - interval '90 days'
-       order by o.confirmed_at desc
-       limit 1`);
-    return r.rows[0]?.name?.trim() || null;
+  private nomeDoProduto(tx: Tx, brandId: string, codigo: string, agora: Date): Promise<string | null> {
+    return nomeDoProdutoNoBanco(tx, brandId, codigo, agora);
   }
 
   /**
@@ -652,7 +1033,7 @@ export class PecasDaSemanaService {
   private async gravar(
     s: SemanaLida,
     itemId: string,
-    g: { formato: FormatoDaPeca; midia: MidiaLida; publicarEm: string; textos: PostConferido['textos'] | null; notas: string[]; usageId: string | null },
+    g: { formato: FormatoDaPeca; midia: MidiaLida; publicarEm: string; textos: PostConferido['textos'] | null; notas: string[]; usageId: string | null; versao: string; capa?: CapaDaPeca | null },
     agora: Date,
   ): Promise<VezDaPeca> {
     const funcionario = { tenantId: s.alvo.tenantId, agentKey: SOCIAL.key, agentLabel: SOCIAL.name, emNomeDe: s.emNomeDe };
@@ -660,29 +1041,29 @@ export class PecasDaSemanaService {
       return await naTransacaoDaEmpresa<VezDaPeca>(this.banco(), { tenantId: s.alvo.tenantId, userId: null }, async () => {
         const tx = currentTx();
         const item = (
-          await tx.execute<{ id: string; day: string; piece_status: string | null }>(sql`
-            select id, to_char(day, 'YYYY-MM-DD') as day, piece_status from liame.content_plan_item
-             where id = ${itemId} and tenant_id = ${s.alvo.tenantId} and status = 'aprovado' for update`)
+          await tx.execute<{ id: string; day: string; piece_status: string | null; mudou: boolean }>(sql`
+            select id, to_char(day, 'YYYY-MM-DD') as day, piece_status, updated_at is distinct from ${g.versao}::timestamptz as mudou from liame.content_plan_item
+             where id = ${itemId} and tenant_id = ${s.alvo.tenantId} and ${NO_CALENDARIO(sql`content_plan_item`)} for update`)
         ).rows[0];
         if (!item || (item.piece_status !== 'esperando' && item.piece_status !== 'esperando_foto')) return { status: 'ocupada' };
+        // Com a função `criacao_ia` (PC13), o item pode mudar enquanto o modelo escreve (trocado, voltado, mudado pelo ajuste:
+        // `refazerPecaDoItem` põe a peça de novo em `esperando`): a peça do conteúdo de antes não fica; a próxima volta a faz
+        // com o de agora. Sem a função, como hoje.
+        if (s.criacao && item.mudou) return { status: 'ocupada' };
         const notas = [...g.notas];
         const canais = g.textos ? g.textos.map((t) => ({ channel: t.canal, text: t.texto })) : s.canais.map((c) => ({ channel: c }));
         let body: CreatePostRequest;
         if (g.formato === 'story') body = { brand_id: s.brandId, format: 'story', photo_id: g.midia.id, publish_at: g.publicarEm, channels: canais };
-        else if (g.formato === 'reels') body = { brand_id: s.brandId, photo_id: g.midia.id, publish_at: g.publicarEm, channels: canais };
+        else if (g.formato === 'reels') {
+          // A capa escolhida na edição (PC14), como o "Novo post" aceita (ele confere a foto, o tamanho e o quadro dentro do
+          // vídeo); o quadro só vale para o vídeo do item (o vídeo montado é outro).
+          const capa = g.capa && g.midia.kind === 'video' ? ('foto' in g.capa ? { cover_photo_id: g.capa.foto } : g.capa.video === g.midia.id ? { cover_offset_ms: g.capa.quadroMs } : {}) : {};
+          body = { brand_id: s.brandId, photo_id: g.midia.id, publish_at: g.publicarEm, channels: canais, ...capa };
+        }
         else {
           // O carrossel não leva duas quase iguais (PC3, parte 1; D-PC-37): nenhuma do grupo da foto do item, uma de cada grupo.
-          const grupoDaMidia =
-            g.formato === 'carrossel' ? ((await tx.execute<{ grupo: string | null }>(sql`select ${grupoDaFoto(sql`${g.midia.id}::uuid`)} as grupo`)).rows[0]?.grupo ?? null) : null;
-          const extras =
-            g.formato === 'carrossel'
-              ? umaPorGrupo(
-                  (await this.livres(tx, s, item, 'foto_produto', [g.midia.id], 100)).filter((f) => mesmoProduto(g.midia.product, f.product)),
-                  grupoDaMidia ? [grupoDaMidia] : [],
-                )
-              : [];
-          if (g.formato === 'carrossel' && extras.length + 1 >= FOTOS_NO_CARROSSEL_DA_PECA.min) {
-            const fotos = [g.midia, ...extras.slice(0, FOTOS_NO_CARROSSEL_DA_PECA.max - 1)];
+          const fotos = g.formato === 'carrossel' ? await this.fotosDoMesmoProduto(tx, s, item, g.midia, FOTOS_NO_CARROSSEL_DA_PECA.max) : [g.midia];
+          if (g.formato === 'carrossel' && fotos.length >= FOTOS_NO_CARROSSEL_DA_PECA.min) {
             body = { brand_id: s.brandId, items: fotos.map((f) => ({ photo_id: f.id })), publish_at: g.publicarEm, channels: canais };
           } else {
             // O carrossel sem outra foto do mesmo produto vira foto, com o motivo anotado.
@@ -692,13 +1073,23 @@ export class PecasDaSemanaService {
         }
         const feito = await this.posts.criarPeloFuncionario(funcionario, body, agora);
         const quando = agora.toISOString();
+        // Com a função `criacao_ia` (PC13): a peça guarda a versão das regras de texto com que foi conferida (o Story, sem
+        // texto, não tem), para a aprovação única e a conferência antes de publicar saberem se as regras mudaram depois.
+        const versaoDasRegras = s.criacao && g.textos ? REGRAS_DE_TEXTO_VERSAO : null;
         const r = await tx.execute(sql`
           update liame.content_plan_item
              set piece_status = 'pronta', piece_reason = null, piece_notes = ${notas.length ? `{${notas.join(',')}}` : null}::text[], post_id = ${feito.post},
-                 piece_next_at = null, piece_done_at = ${quando}::timestamptz, updated_at = ${quando}::timestamptz
+                 piece_next_at = null, piece_done_at = ${quando}::timestamptz, piece_rules_version = ${versaoDasRegras}, updated_at = ${quando}::timestamptz
            where id = ${itemId} and tenant_id = ${s.alvo.tenantId} and piece_status in ('esperando', 'esperando_foto')
           returning id`);
         if (!r.rows.length) throw new ForaDaFila();
+        // Com a função, o pedido da peça espera a aprovação até a hora do item, e não só as 72 horas de todo pedido: as
+        // peças do calendário inteiro nascem com ele, e a aprovação única vem depois (D-PC-76). Nunca encurta o prazo.
+        if (s.criacao) {
+          await tx.execute(sql`
+            update liame.action_request set expires_at = greatest(expires_at, ${g.publicarEm}::timestamptz), updated_at = ${quando}::timestamptz
+             where id = ${feito.pedido} and tenant_id = ${s.alvo.tenantId} and status = 'aguardando_aprovacao'`);
+        }
         // Só números e códigos: o texto da peça fica no post, não na trilha.
         await this.auditar(tx, s, itemId, 'plano_conteudo.peca_pronta', {
           post_id: feito.post,

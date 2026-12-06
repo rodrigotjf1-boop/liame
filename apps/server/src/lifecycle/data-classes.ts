@@ -223,7 +223,9 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   // cortes e as legendas escritas pela IA); quem pediu fica ligado. Os quadros não ficam aqui: saem do armazém no fim do pedido.
   video_cut_request: { class: 'PERSONAL', retention: 'com a marca (quem pediu fica ligado ao pedido; os quadros saem do armazém no fim do pedido)' },
   content_plan: { class: 'PERSONAL', retention: 'com a marca (quem pediu e quem aprovou ficam ligados ao plano)' },
-  content_plan_item: { class: 'INTERNAL', retention: 'com o plano' },
+  // O item do plano (PC5; migration 0193, PC14): desde a decisão de cada item, guarda dois textos livres da pessoa, o motivo
+  // da recusa (até 300 letras, só no item tirado; sai ao voltar o item) e o texto do post escrito na edição (até 2.200).
+  content_plan_item: { class: 'PERSONAL', retention: 'com o plano (o motivo da recusa e o texto escrito pela pessoa ficam com o item)' },
   // As partes do calendário enquanto o Estrategista monta, semana a semana (migration 0189): o período, o mix da parte, a
   // situação, os itens que passaram e o resumo (textos do Estrategista, como os de `content_plan_item`), o custo e a
   // chamada. Nenhum dado de pessoa.

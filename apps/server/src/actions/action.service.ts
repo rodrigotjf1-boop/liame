@@ -22,7 +22,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { activeTraceId, canonicalJson, sha256, writeAudit } from '../audit/audit.js';
-import { ConfirmacaoService } from '../auth/confirmacao.service.js';
+import { ConfirmacaoService, type ProvaDaPessoa } from '../auth/confirmacao.service.js';
 import { pessoasQuePodem } from '../auth/pessoa-pode.js';
 import { APP_CONFIG, type AppConfig } from '../config.js';
 import { PROVEDOR_PERFIL_GOOGLE as PROVEDOR_DO_PERFIL } from '../connectors/google-business/perfil-google.js';
@@ -1162,6 +1162,13 @@ export class ActionService {
     if (row.plan_hash !== input.plan_hash) {
       throw new AppProblem(409, 'plano-mudou', 'O plano mudou', 'O pedido foi alterado depois que você abriu. Confira o plano novo e aprove de novo.');
     }
+    // A peça de um calendário que ainda espera a aprovação, recusado, cancelado, ou de um item tirado dele (PC13: só com a
+    // função `criacao_ia` uma peça nasce assim) não sai por aqui: a aprovação é a única do plano, e o plano que saiu não
+    // vira post.
+    const fora = await this.pecaForaDoCalendario(tx, tenantId, [row]);
+    if (fora.has(row.id)) {
+      throw new AppProblem(409, 'peca-fora-do-calendario', 'Aprove pelo plano', 'Esta peça é de um calendário que ainda espera a aprovação, ou que saiu do caminho: ela se aprova pelo "Aprovar e agendar" do plano.');
+    }
     // Antes do código do app: quem não pode decidir este pedido não gasta um código nele.
     await this.exigirODono(tx, tenantId, auth, row, 'aprovar');
     // O plano de uma mensagem muda sozinho na plataforma: a pessoa aprova o de agora (A5, Y5). Antes do código do app,
@@ -1253,27 +1260,13 @@ export class ActionService {
     }
     await this.confirmacao.confirmar(tx, auth.userId, input);
 
-    for (const item of input.items) {
-      const row = porId.get(item.id)!;
-      await tx.execute(sql`
-        insert into liame.approval (id, tenant_id, action_request_id, plan_hash, approved_by, approver_role, approver_limit_micros, sufficient, method)
-        values (${uuidv7()}, ${tenantId}, ${row.id}, ${row.plan_hash}, ${auth.userId}, ${role}, ${limit}, true, 'totp')`);
-      const quando = await this.horaDeExecutar(tx, tenantId, row);
-      await tx.execute(sql`
-        update liame.action_request set status = 'aprovada', status_reason = null, next_attempt_at = ${quando ? quando.toISOString() : null}::timestamptz, updated_at = now()
-         where id = ${row.id}`);
-      await advance(tx, {
-        tenantId,
-        kind: 'acao',
-        subjectId: row.id,
-        steps: [
-          { name: 'aprovacao', status: 'concluido', output: { plan_hash: row.plan_hash, approved_by: auth.userId, lote: true } },
-          { name: 'execucao', status: 'aguardando' },
-        ],
-        run: 'em_andamento',
-      });
-      await emitEvent(tx, { tenantId, type: 'liame.action.approved', subject: row.id, data: { action_id: row.id, plan_hash: row.plan_hash } });
-    }
+    await this.registrarAprovacoes(
+      tx,
+      auth,
+      input.items.map((item) => porId.get(item.id)!),
+      { role, limit },
+      { lote: true },
+    );
     auditDetail({ after: { lote: input.items.map((i) => ({ id: i.id, plan_hash: i.plan_hash })) } });
     const aprovados = (await tx.execute<ActionRow>(sql`select * from liame.action_request where tenant_id = ${tenantId} and id in ${ids}`)).rows;
     const [approvals, flows, ap] = [await this.approvalsOf(tx, ids), await workflowOf(tx, 'acao', ids), await this.apresentacaoDe(tx, aprovados, veVendas(auth))];
@@ -1297,6 +1290,105 @@ export class ActionService {
        where p.tenant_id = ${tenantId} and p.action_id in ${doPost}
          and i.status = 'aprovado' and i.piece_status = 'pronta' and c.status = 'aprovado'`);
     return new Set(r.rows.map((l) => l.action_id));
+  }
+
+  /**
+   * Os pedidos de publicar post que são a peça de um item fora do calendário aprovado (PC13): o calendário ainda espera a
+   * aprovação (`proposto`), foi recusado ou cancelado, ou o item foi tirado dele. Só com a função `criacao_ia` uma peça
+   * nasce assim (sem ela, a peça só existe no calendário aprovado, e o item aprovado não é tirado): a trava não muda nada
+   * para quem não tem a função.
+   */
+  private async pecaForaDoCalendario(tx: Tx, tenantId: string, rows: ActionRow[]): Promise<Set<string>> {
+    const doPost = rows.filter((r) => r.tool === 'post_publicar').map((r) => r.id);
+    if (!doPost.length) return new Set();
+    const r = await tx.execute<{ action_id: string }>(sql`
+      select p.action_id from liame.social_post p
+        join liame.content_plan_item i on i.post_id = p.id and i.tenant_id = p.tenant_id
+        join liame.content_plan c on c.id = i.plan_id and c.tenant_id = i.tenant_id
+       where p.tenant_id = ${tenantId} and p.action_id in ${doPost}
+         and (c.status in ('proposto', 'recusado', 'cancelado') or i.status = 'tirado')`);
+    return new Set(r.rows.map((l) => l.action_id));
+  }
+
+  /** Registra a aprovação de cada pedido já conferido: a aprovação, a hora de sair, o fluxo e o evento (o lote e o plano). */
+  private async registrarAprovacoes(tx: Tx, auth: AuthContext, rows: readonly ActionRow[], quem: { role: string; limit: number | null }, marca: Record<string, boolean>): Promise<void> {
+    const tenantId = tenantOf(auth);
+    for (const row of rows) {
+      await tx.execute(sql`
+        insert into liame.approval (id, tenant_id, action_request_id, plan_hash, approved_by, approver_role, approver_limit_micros, sufficient, method)
+        values (${uuidv7()}, ${tenantId}, ${row.id}, ${row.plan_hash}, ${auth.userId}, ${quem.role}, ${quem.limit}, true, 'totp')`);
+      const quando = await this.horaDeExecutar(tx, tenantId, row);
+      await tx.execute(sql`
+        update liame.action_request set status = 'aprovada', status_reason = null, next_attempt_at = ${quando ? quando.toISOString() : null}::timestamptz, updated_at = now()
+         where id = ${row.id}`);
+      await advance(tx, {
+        tenantId,
+        kind: 'acao',
+        subjectId: row.id,
+        steps: [
+          { name: 'aprovacao', status: 'concluido', output: { plan_hash: row.plan_hash, approved_by: auth.userId, ...marca } },
+          { name: 'execucao', status: 'aguardando' },
+        ],
+        run: 'em_andamento',
+      });
+      await emitEvent(tx, { tenantId, type: 'liame.action.approved', subject: row.id, data: { action_id: row.id, plan_hash: row.plan_hash } });
+    }
+  }
+
+  /**
+   * "Aprovar e agendar N itens" (PC13; D-PC-76, §18.7): os pedidos das peças prontas de um plano, com uma confirmação só,
+   * pela MESMA confirmação do lote (`confirmacao.confirmar`: a chave de acesso ou o código do app). Quem chama
+   * (`PlanoDeConteudoService.aprovarEAgendar`) já travou o plano e os itens e conferiu o que é do plano; os motivos dele
+   * chegam em `errosAntes`. Aqui, cada pedido como no lote: espera a aprovação, o `plan_hash` é o que a pessoa viu e a
+   * pessoa basta sozinha. Tudo antes da confirmação: com um motivo, nada é aprovado, a confirmação não é gasta e volta 409
+   * `itens-recusados` com o motivo de cada item no caminho dele (`items.<posição>`). Os pedidos são travados em ordem de id.
+   */
+  async aprovarPecasDoPlano(
+    auth: AuthContext,
+    pedidos: ReadonlyArray<{ id: string; plan_hash: string; path: string }>,
+    prova: ProvaDaPessoa,
+    errosAntes: readonly FieldError[],
+  ): Promise<void> {
+    const tx = currentTx();
+    const tenantId = tenantOf(auth);
+    const ids = pedidos.map((p) => p.id);
+    const rows = ids.length ? (await tx.execute<ActionRow>(sql`select * from liame.action_request where tenant_id = ${tenantId} and id in ${ids} order by id for update`)).rows : [];
+    const porId = new Map(rows.map((r) => [r.id, r]));
+    const m = await tx.execute<{ role_key: string; approve_limit_micros: string | null }>(sql`
+      select role_key, approve_limit_micros from liame.membership
+       where tenant_id = ${tenantId} and user_id = ${auth.userId} and revoked_at is null`);
+    const role = m.rows[0]?.role_key ?? auth.roleKey ?? '';
+    const limit = micros(m.rows[0]?.approve_limit_micros ?? null);
+    const basta = (row: ActionRow) => role === 'dono' || (row.mode !== 'ESCALATE' && (limit === null || Number(row.reserved_micros) <= limit));
+    const errors: FieldError[] = [...errosAntes];
+    for (const p of pedidos) {
+      const row = porId.get(p.id);
+      const motivo = !row
+        ? 'pedido não encontrado nesta empresa'
+        : row.status !== 'aguardando_aprovacao'
+          ? 'não espera mais aprovação'
+          : row.plan_hash !== p.plan_hash
+            ? 'a peça mudou depois que você abriu: confira de novo'
+            : basta(row)
+              ? null
+              : 'precisa também do dono: aprove este pedido sozinho';
+      if (motivo) errors.push({ path: p.path, message: motivo });
+    }
+    if (errors.length) {
+      const posicao = (e: FieldError) => Number(e.path.split('.')[1] ?? 0);
+      errors.sort((a, b) => posicao(a) - posicao(b));
+      const quantos = errors.length === 1 ? 'Um item não pode ser aprovado assim' : `${errors.length} itens não podem ser aprovados assim`;
+      throw new AppProblem(409, 'itens-recusados', 'Nada foi agendado', `${quantos}: nenhum foi agendado, e a confirmação não foi usada. Confira os itens e aprove de novo.`, {}, errors);
+    }
+    if (!rows.length) return;
+    await this.confirmacao.confirmar(tx, auth.userId, prova);
+    await this.registrarAprovacoes(
+      tx,
+      auth,
+      pedidos.map((p) => porId.get(p.id)!),
+      { role, limit },
+      { plano_unico: true },
+    );
   }
 
   /**

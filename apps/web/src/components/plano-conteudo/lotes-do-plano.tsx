@@ -19,9 +19,11 @@ type Props = {
   podeAprovar: boolean;
   agora: Date;
   aoTentar: () => void;
+  /** A aprovação única (PC13, função `criacao_ia`): as peças de todas as semanas já vêm com o calendário proposto. */
+  aprovacaoUnica?: boolean;
 };
 
-export function LotesDoPlano({ plano, carga, podeAprovar, agora, aoTentar }: Props) {
+export function LotesDoPlano({ plano, carga, podeAprovar, agora, aoTentar, aprovacaoUnica = false }: Props) {
   let corpo;
   if (carga.tipo === 'carregando') {
     corpo = (
@@ -82,7 +84,9 @@ export function LotesDoPlano({ plano, carga, podeAprovar, agora, aoTentar }: Pro
             As peças, semana a semana
           </h2>
           <p className="card-sub">
-            O Social media prepara as peças de cada semana, e o lote chega 5 dias antes dela (na semana que começa em menos de 5 dias, em até 24 horas). Nada sai sem a aprovação, com a chave de acesso ou o código do app.
+            {aprovacaoUnica
+              ? 'O Social media faz as peças de todas as semanas junto com o calendário. Confira cada uma em "Ver as peças" e aprove de uma vez em "Aprovar e agendar", com a chave de acesso ou o código do app. Nada sai sem a aprovação.'
+              : 'O Social media prepara as peças de cada semana, e o lote chega 5 dias antes dela (na semana que começa em menos de 5 dias, em até 24 horas). Nada sai sem a aprovação, com a chave de acesso ou o código do app.'}
           </p>
         </div>
       </div>
