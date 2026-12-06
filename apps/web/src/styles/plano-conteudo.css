@@ -435,3 +435,9 @@
 .p51-checks li > span { min-width: 0; overflow-wrap: anywhere; }
 .p51-checks small { display: block; font-size: var(--text-xs); color: var(--text-muted); }
 .p51-parado { border-color: color-mix(in srgb, var(--danger) 50%, var(--border)); box-shadow: inset 3px 0 0 var(--danger); }
+/* a decisão de cada item (PC14, parte 2): a recusa na gaveta e o diálogo "Editar" */
+.p51-recusa { display: grid; gap: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--border); }
+.p51-recusa h3 { outline: none; }
+.p51-recusa textarea, .p51-editar textarea { width: 100%; max-width: 100%; resize: vertical; }
+.p51-editar fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.p51-recusa .campo-erro, .p51-editar .campo-erro, .p51-editar .dialogo-erro { overflow-wrap: anywhere; }

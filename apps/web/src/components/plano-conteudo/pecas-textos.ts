@@ -393,9 +393,14 @@ export function comAprovacaoUnica(r: Pick<ContentPlanPiecesResponse, 'plan_statu
   return false;
 }
 
-/** Os itens que vão no "Aprovar e agendar": a peça pronta, com o pedido esperando a aprovação e o hash que a tela mostrou, na ordem do plano. */
-export function pecasParaAgendar(weeks: readonly ContentPlanWeek[]): ContentPlanPiece[] {
-  return weeks.filter((w) => w.status !== 'descartada').flatMap((w) => w.pieces.filter((p) => pecaAprovavel(p) && p.scheduled_at === null));
+/**
+ * Os itens que vão no "Aprovar e agendar": a peça pronta, com o pedido esperando a aprovação e o hash que a tela mostrou, na
+ * ordem do plano. Com a decisão de cada item (PC14, parte 2), só os decididos (`decididos`: o aceito e o editado).
+ */
+export function pecasParaAgendar(weeks: readonly ContentPlanWeek[], decididos: ReadonlySet<string> | null = null): ContentPlanPiece[] {
+  return weeks
+    .filter((w) => w.status !== 'descartada')
+    .flatMap((w) => w.pieces.filter((p) => pecaAprovavel(p) && p.scheduled_at === null && (!decididos || decididos.has(p.item_id))));
 }
 
 /** O corpo de `POST /v1/content/plans/{id}/approve-and-schedule`: cada item com o `plan_hash` do pedido da peça que a tela mostrou, e a prova. */

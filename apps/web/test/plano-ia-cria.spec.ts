@@ -5,6 +5,27 @@ import { describe, expect, it } from 'vitest';
 import { AprovarEAgendar } from '@/components/plano-conteudo/aprovar-e-agendar';
 import { CalendarioConteudo } from '@/components/plano-conteudo/calendario-conteudo';
 import { type CargaDaConferencia, ConferenciaDoMaterial } from '@/components/plano-conteudo/conferencia-do-material';
+import {
+  aceitaveis,
+  avisoDaEdicao,
+  avisoDoAceitarTodos,
+  camposDoItem,
+  contaDaDecisao,
+  corpoDaEdicao,
+  corpoDaRecusa,
+  erroDaEdicao,
+  errosLocais,
+  foraPelaDecisao,
+  itensDecididos,
+  linhaDoQueLeva,
+  motivoDaRecusa,
+  NOME_DO_MOTIVO,
+  podeAceitar,
+  podeDesfazerAceite,
+  seloDaDecisao,
+  separarHashtags,
+} from '@/components/plano-conteudo/decisao-textos';
+import { DialogoEditar } from '@/components/plano-conteudo/dialogo-editar';
 import { GavetaDoItem } from '@/components/plano-conteudo/gaveta-do-item';
 import { LotesDoPlano } from '@/components/plano-conteudo/lotes-do-plano';
 import { PecasDaSemana } from '@/components/plano-conteudo/pecas-da-semana';
@@ -20,6 +41,7 @@ import {
   paradaNaConferencia,
   paradasDeHoje,
   pecasParaAgendar,
+  pecasPorItem,
   produtoDoParado,
   resultadoDeAgendar,
   situacaoDaPeca,
@@ -808,5 +830,348 @@ describe('as telas da aprovação única (PC13)', () => {
     expect(alvosQueFaltam(comParada)).toEqual([]);
     expect(gaveta(PECAS13[0]!)).not.toContain('A conferência de antes de publicar');
     expect(gaveta(null)).not.toContain('A conferência de antes de publicar');
+  });
+});
+
+// A decisão de cada item (P51; PC14, parte 2; só com a função `criacao_ia`, menos o motivo da recusa): o selo, aceitar e
+// desfazer, "Aceitar todos", recusar com o motivo, "Editar" e o "Aprovar e agendar" que leva só os aceitos e os editados.
+
+const MOTIVO = { reason: 'imagem_nao_ficou_boa', note: 'Saiu escura.' };
+const TEXTO_DA_PECA = 'Bateu a fome?\n\n#smash #burger';
+
+describe('a decisão de cada item: o que a tela escreve e manda (PC14, parte 2)', () => {
+  it('o selo da decisão e o motivo da recusa, como a pessoa lê', () => {
+    const base = ITENS13[0]!;
+    expect(seloDaDecisao(base)).toEqual({ rotulo: 'Sem decisão', classe: 'st--aguardando' });
+    expect(seloDaDecisao({ ...base, decision: 'aceito' })).toEqual({ rotulo: 'Aceito', classe: 'st--concluido' });
+    expect(seloDaDecisao({ ...base, decision: 'editado' })).toEqual({ rotulo: 'Editado por você', classe: 'st--info' });
+    expect(seloDaDecisao({ ...base, status: 'tirado', decision: null })).toEqual({ rotulo: 'Recusado', classe: 'st--espera' });
+    expect(motivoDaRecusa({ status: 'tirado', removal: MOTIVO })).toBe('A imagem não ficou boa: “Saiu escura.”');
+    expect(motivoDaRecusa({ status: 'tirado', removal: { reason: 'nao_combina_com_a_marca', note: null } })).toBe('Não combina com a marca');
+    expect(motivoDaRecusa({ status: 'tirado', removal: { reason: null, note: ' Saiu escura. ' } })).toBe('“Saiu escura.”');
+    // O código fora da lista não vira texto cru; o item de volta ao calendário não mostra motivo.
+    expect(motivoDaRecusa({ status: 'tirado', removal: { reason: 'codigo_novo', note: null } })).toBeNull();
+    expect(motivoDaRecusa({ status: 'proposto', removal: MOTIVO })).toBeNull();
+    expect(motivoDaRecusa({ status: 'tirado', removal: null })).toBeNull();
+    expect(Object.keys(NOME_DO_MOTIVO)).toHaveLength(5);
+  });
+
+  it('quem pode ser aceito e quem desfaz, com a régua do servidor; o "Aceitar todos" e o aviso dele', () => {
+    const livre = ITENS13[0]!;
+    const aceito = { ...livre, decision: 'aceito' };
+    expect(podeAceitar(livre, PECAS13[0]!)).toBe(true);
+    expect(podeAceitar(livre, PECAS13[2]!)).toBe(false); // esperando o material
+    expect(podeAceitar(livre, PECAS13[4]!)).toBe(false); // a peça sendo feita
+    expect(podeAceitar(livre, PECAS13[6]!)).toBe(false); // já agendada
+    expect(podeAceitar(livre, null)).toBe(false);
+    expect(podeAceitar(aceito, PECAS13[0]!)).toBe(false);
+    expect(podeAceitar({ ...livre, status: 'tirado' }, PECAS13[0]!)).toBe(false);
+    expect(podeDesfazerAceite(aceito, PECAS13[0]!)).toBe(true);
+    expect(podeDesfazerAceite(aceito, PECAS13[6]!)).toBe(false); // agendado: 409 item-agendado
+    expect(podeDesfazerAceite({ ...livre, decision: 'editado' }, PECAS13[0]!)).toBe(false); // 409 edicao-nao-desfaz
+    expect(aceitaveis(ITENS13, pecasPorItem([semana13()]))).toEqual([id(101), id(102)]);
+    expect(aceitaveis(ITENS13, null)).toEqual([]);
+    expect(avisoDoAceitarTodos(2)).toEqual({ titulo: '2 itens aceitos.', texto: 'Os que esperam material ou alteração ficam de fora.' });
+    expect(avisoDoAceitarTodos(1).titulo).toBe('1 item aceito.');
+  });
+
+  it('o "Aprovar e agendar" leva só os aceitos e os editados; o sem decisão e o recusado ficam de fora, contados', () => {
+    const itens = ITENS13.map((i, n) => (n === 1 ? { ...i, decision: 'aceito' } : n === 2 ? { ...i, status: 'tirado', removal: MOTIVO } : i));
+    const decididos = itensDecididos(itens);
+    expect([...decididos]).toEqual([id(102)]);
+    expect(pecasParaAgendar([semana13()], decididos).map((p) => p.item_id)).toEqual([id(102)]);
+    // Sem a decisão (a função desligada), como antes.
+    expect(pecasParaAgendar([semana13()]).map((p) => p.item_id)).toEqual([id(101), id(102)]);
+    expect(contaDaDecisao(pecasParaAgendar([semana13()]), itens)).toEqual({ aceitos: 1, editados: 0, semDecisao: 1, recusados: 1 });
+    expect(linhaDoQueLeva({ aceitos: 3, editados: 1 })).toBe('Leva 3 aceitos e 1 editado por você, com a peça pronta.');
+    expect(linhaDoQueLeva({ aceitos: 1, editados: 0 })).toBe('Leva 1 aceito, com a peça pronta.');
+    expect(linhaDoQueLeva({ aceitos: 0, editados: 2 })).toBe('Leva 2 editados por você, com a peça pronta.');
+    expect(foraPelaDecisao({ semDecisao: 2, recusados: 1 })).toEqual(['2 sem decisão', '1 recusado, que não sai']);
+    expect(foraPelaDecisao({ semDecisao: 0, recusados: 2 })).toEqual(['2 recusados, que não saem']);
+    expect(foraPelaDecisao({ semDecisao: 0, recusados: 0 })).toEqual([]);
+  });
+
+  it('"Editar" manda só o que mudou, com o content_hash; nada mudou, nada vai', () => {
+    const H = 'b'.repeat(64);
+    expect(separarHashtags(TEXTO_DA_PECA)).toEqual({ base: 'Bateu a fome?', hashtags: '#smash #burger' });
+    const base = camposDoItem(ITENS13[0]!, TEXTO_DA_PECA);
+    expect(base).toEqual({ day: '2026-12-01', time: '18:00', format: 'reels', photoId: id(900), texto: 'Bateu a fome?', hashtags: '#smash #burger', capa: 'video', quadroSeg: '', capaFotoId: null });
+    expect(corpoDaEdicao(base, base, H)).toBeNull();
+    expect(corpoDaEdicao(base, { ...base, texto: ' Bateu a fome? ' }, H)).toBeNull();
+    expect(corpoDaEdicao(base, { ...base, day: '2026-12-02', time: '19:30' }, H)).toEqual({ content_hash: H, day: '2026-12-02', time: '19:30' });
+    expect(corpoDaEdicao(base, { ...base, format: 'carrossel', photoId: id(905) }, H)).toEqual({ content_hash: H, format: 'carrossel', photo_id: id(905) });
+    // Só o texto: vai inteiro, com as hashtags de agora; só as hashtags: a lista; os dois: os dois.
+    expect(corpoDaEdicao(base, { ...base, texto: 'Hoje tem smash.' }, H)).toEqual({ content_hash: H, text: 'Hoje tem smash.\n\n#smash #burger' });
+    expect(corpoDaEdicao(base, { ...base, hashtags: '#smash' }, H)).toEqual({ content_hash: H, hashtags: ['#smash'] });
+    expect(corpoDaEdicao(base, { ...base, texto: 'Hoje tem smash.', hashtags: '#smash' }, H)).toEqual({ content_hash: H, text: 'Hoje tem smash.', hashtags: ['#smash'] });
+    // A capa do Reels: o quadro em milissegundos, a foto de Fotos, ou de volta à do vídeo (as duas nulas).
+    expect(corpoDaEdicao(base, { ...base, capa: 'quadro', quadroSeg: '2,5' }, H)).toEqual({ content_hash: H, cover_offset_ms: 2500 });
+    expect(corpoDaEdicao(base, { ...base, capa: 'foto', capaFotoId: id(906) }, H)).toEqual({ content_hash: H, cover_photo_id: id(906) });
+    const comCapa = camposDoItem({ ...ITENS13[0]!, cover_photo_id: id(906) }, null);
+    expect(comCapa.capa).toBe('foto');
+    expect(corpoDaEdicao(comCapa, { ...comCapa, capa: 'video' }, H)).toEqual({ content_hash: H, cover_photo_id: null, cover_offset_ms: null });
+    expect(camposDoItem({ ...ITENS13[0]!, cover_offset_ms: 1500 }, null)).toMatchObject({ capa: 'quadro', quadroSeg: '1.5' });
+    // Fora do Reels, a capa não vai.
+    const foto = camposDoItem(ITENS13[2]!, null);
+    expect(corpoDaEdicao(foto, { ...foto, capa: 'quadro', quadroSeg: '3' }, H)).toBeNull();
+  });
+
+  it('o que a tela barra antes de mandar: a hashtag, as 5, as 2.200 letras e a capa', () => {
+    const base = camposDoItem(ITENS13[0]!, TEXTO_DA_PECA);
+    expect(errosLocais(base)).toEqual({});
+    expect(errosLocais({ ...base, hashtags: 'smash' })).toEqual({ hashtags: 'Cada hashtag começa com # e não tem espaço.' });
+    expect(errosLocais({ ...base, hashtags: '#a #b #c #d #e #f' })).toEqual({ hashtags: 'Até 5 hashtags (R2).' });
+    expect(errosLocais({ ...base, texto: 'x'.repeat(2200) })).toEqual({ text: 'O texto vai até 2.200 letras.' });
+    expect(errosLocais({ ...base, texto: 'x'.repeat(2184) })).toEqual({});
+    expect(errosLocais({ ...base, capa: 'quadro', quadroSeg: '' })).toEqual({ cover_offset_ms: 'Diga o segundo do vídeo, de 0 a 900.' });
+    expect(errosLocais({ ...base, capa: 'foto' })).toEqual({ cover_photo_id: 'Escolha a foto da capa.' });
+    expect(errosLocais({ ...base, day: '', time: '' })).toEqual({ day: 'Escolha o dia.', time: 'Escolha a hora.' });
+  });
+
+  it('o aviso da edição salva e as recusas, campo a campo; a recusa com o motivo', () => {
+    expect(avisoDaEdicao({ changed: false, piece: null, unscheduled: false })).toBe('Nada mudou: o item já estava assim.');
+    expect(avisoDaEdicao({ changed: true, piece: 'com_o_seu_texto', unscheduled: true })).toBe(
+      'Salvo e conferido de novo: R1 a R8 e a conferência do texto. O item ficou como editado por você. A peça é montada de novo com o seu texto, sem a IA. O item saiu da agenda e volta para "Aprovar e agendar".',
+    );
+    expect(avisoDaEdicao({ changed: true, piece: 'refeita', unscheduled: false })).toBe('Salvo e conferido de novo: R1 a R8 e a conferência do texto. O item ficou como editado por você. A peça é feita de novo pelo Social media.');
+    const numero = 'O texto traz "R$ 9,90", um preço que não está no item nem em Minha marca. O preço vem do cardápio, em Minha marca (Produtos e Ofertas): escreva o valor de lá ou tire o número.';
+    const barrada = erroDaEdicao(
+      problema(422, 'edicao-barrada', 'A reconferência barrou 3 pontos; nada foi salvo.', {
+        errors: [
+          { path: 'text', message: numero },
+          { path: 'time', message: 'Fora da janela de 8h a 22h (R1).' },
+          { path: 'item', message: 'O plano já tem 3 posts neste dia (R2).' },
+        ],
+      }),
+    );
+    expect(barrada).toEqual({ topo: 'A reconferência barrou 3 pontos; nada foi salvo. O plano já tem 3 posts neste dia (R2).', campos: { text: numero, time: 'Fora da janela de 8h a 22h (R1).' }, reler: false });
+    const mudou = erroDaEdicao(problema(409, 'plano-mudou', 'O calendário mudou.'));
+    expect(mudou.reler).toBe(true);
+    expect(mudou.topo).toContain('O que você escreveu continua aqui');
+    expect(erroDaEdicao(problema(409, 'post-saindo', 'O post já foi.'))).toEqual({ topo: 'O post deste item já está saindo ou já saiu: a edição não muda mais nada. Nada foi salvo.', campos: {}, reler: true });
+    expect(erroDaEdicao(problema(500, 'erro-interno', 'Algo falhou.', { trace_id: 'abc' })).topo).toBe('Algo falhou. Código de rastreio: abc');
+    expect(corpoDaRecusa('', '   ')).toBeUndefined();
+    expect(corpoDaRecusa('imagem_nao_ficou_boa', ' Saiu escura. ')).toEqual({ reason: 'imagem_nao_ficou_boa', note: 'Saiu escura.' });
+    expect(corpoDaRecusa('codigo_novo', 'Outra coisa')).toEqual({ note: 'Outra coisa' });
+    expect(corpoDaRecusa('', 'a'.repeat(400))!.note).toHaveLength(300);
+  });
+});
+
+describe('as telas da decisão de cada item (PC14, parte 2)', () => {
+  const dDoPlano = (status: string, itens = ITENS13, creation_ai?: boolean): ContentPlanDetailResponse => ({
+    plan: plano({ status, approved_at: status === 'aprovado' ? local(2026, 11, 30, 11) : null }),
+    items: status === 'aprovado' ? itens.map((i) => ({ ...i, status: i.status === 'tirado' ? 'tirado' : 'aprovado' })) : itens,
+    content_hash: 'a'.repeat(64),
+    ...(creation_ai === undefined ? {} : { creation_ai }),
+  });
+  const calendario = (d: ContentPlanDetailResponse, extra: Partial<Parameters<typeof CalendarioConteudo>[0]> = {}) =>
+    sem(
+      renderToStaticMarkup(
+        createElement(ModoProvider, {
+          inicial: 'pro',
+          children: createElement(CalendarioConteudo, {
+            d,
+            hoje: HOJE13,
+            agora: AGORA13,
+            podeOperar: true,
+            podeAprovar: true,
+            nomesDosProdutos: new Map(),
+            semana: 1,
+            ocupado: null,
+            mudou: false,
+            erroDoPlano: null,
+            confirmando: null,
+            aberto: null,
+            trocando: null,
+            aoSemana: nada,
+            aoAbrir: nada,
+            aoTrocar: nada,
+            aoTirar: nada,
+            aoVoltar: nada,
+            aoAprovar: nada,
+            aoPerguntar: nada,
+            aoConfirmar: nada,
+            aoDesistir: nada,
+            ...extra,
+          }),
+        }),
+      ),
+    );
+  const comUnica = (status: string) => ({
+    pecas: { tipo: 'ok' as const, r: respostaDasPecas(status, [semana13()]) },
+    aprovacaoUnica: true,
+    temApp: true,
+    temChave: false,
+    campoCodigo: createRef<HTMLInputElement>(),
+    aoAgendar: async () => ({ ok: true as const }),
+  });
+  const acoes = { aoAceitar: nada, aoDesfazerAceite: nada, aoAceitarTodos: nada };
+  const ITENS = ITENS13.map((i, n) => (n === 1 ? { ...i, decision: 'aceito' } : n === 2 ? { ...i, status: 'tirado', removal: MOTIVO } : i));
+
+  it('com a função: o selo em cada item, "Aceitar" só no pronto sem decisão, "Desfazer o aceite", "Recusar" e "Aceitar todos (N)"', () => {
+    const html = calendario(dDoPlano('proposto', ITENS, true), { ...comUnica('proposto'), ...acoes });
+    expect(html).toContain(`<span class="st st--aguardando" data-p51-decisao="${id(101)}"><span class="dot"></span>Sem decisão</span>`);
+    expect(html).toContain(`<span class="st st--concluido" data-p51-decisao="${id(102)}"><span class="dot"></span>Aceito</span>`);
+    expect(html).toContain(`data-p51-aceitar="${id(101)}"`);
+    expect(html).not.toContain(`data-p51-aceitar="${id(102)}"`);
+    expect(html).not.toContain(`data-p51-aceitar="${id(104)}"`); // a peça sendo feita
+    expect(html).not.toContain(`data-p51-aceitar="${id(107)}"`); // já agendada
+    expect(html).toContain(`data-p51-desfazer-aceite="${id(102)}"`);
+    expect(html).toContain('Aceitar<span class="sr-only"> o item de 18:00</span>');
+    expect(html).toMatch(new RegExp(`data-p47-tirar="${id(101)}" aria-haspopup="dialog"[^>]*>.*?Recusar<span class="sr-only"> o item de 18:00</span>`));
+    expect(html).toContain('Ver e decidir<span class="sr-only"> o item de 18:00</span>');
+    expect(html).toContain('data-p51-aceitar-todos');
+    expect(html).toContain('Aceitar todos (1)</button>');
+    // O recusado: o selo, o motivo e "Desfazer a recusa".
+    expect(html).toContain(`<span class="st st--espera" data-p51-decisao="${id(103)}"><span class="dot"></span>Recusado</span>`);
+    expect(html).toContain(`data-p51-motivo="${id(103)}"`);
+    expect(html).toContain('<b>Motivo da recusa:</b> A imagem não ficou boa: “Saiu escura.”');
+    expect(html).toContain('Desfazer a recusa<span class="sr-only"> o item de 19:00</span>');
+    // "Aprovar e agendar" leva só o aceito; o sem decisão e o recusado ficam de fora, contados.
+    expect(html).toContain('Aprovar e agendar 1 item</h3>');
+    expect(html).toContain('Leva 1 aceito, com a peça pronta; confira as peças em “As peças, semana a semana”.');
+    expect(html).toContain('Ficam de fora e são aprovados depois, sozinhos ou juntos: 1 esperando material · 2 com a peça sendo feita · 1 sem decisão · 1 recusado, que não sai.');
+    expect(alvosQueFaltam(html)).toEqual([]);
+    expect(html).not.toMatch(/undefined|NaN|\[object Object\]/);
+  });
+
+  it('nada aceito: o bloco diz para aceitar ou editar; a faixa do "Aceitar todos" traz o "Desfazer"', () => {
+    const nenhum = calendario(dDoPlano('proposto', ITENS13, true), { ...comUnica('proposto'), ...acoes });
+    expect(nenhum).toContain('Nada pronto para agendar agora</h3>');
+    expect(nenhum).toContain('Esperam: 1 esperando material · 2 com a peça sendo feita · 2 sem decisão. Aceite ou edite os itens com a peça pronta: só eles entram aqui.');
+    expect(nenhum).toContain('Aceitar todos (2)');
+    const faixa = calendario(dDoPlano('proposto', ITENS, true), { ...comUnica('proposto'), ...acoes, desfazerAceites: { ...avisoDoAceitarTodos(2), aoDesfazer: nada } });
+    expect(faixa).toContain('2 itens aceitos.');
+    expect(faixa).toContain('Os que esperam material ou alteração ficam de fora.');
+    expect(faixa).toMatch(/data-p51-desfazer-todos[^>]*>.*?Desfazer<\/button>/);
+    // A ação que está indo: o botão espera a resposta, e os outros não mandam nada no meio.
+    const indo = calendario(dDoPlano('proposto', ITENS, true), { ...comUnica('proposto'), ...acoes, ocupado: `aceitar:${id(101)}` });
+    expect(indo).toMatch(new RegExp(`data-p51-aceitar="${id(101)}" disabled="" aria-busy="true">.*?Aceitando…`));
+    expect(indo).toMatch(/data-p51-aceitar-todos="true" disabled=""/);
+  });
+
+  it('no calendário aprovado, aceitar ainda vale; trocar e recusar, não (o servidor só tira no proposto)', () => {
+    const html = calendario(dDoPlano('aprovado', ITENS13, true), { ...comUnica('aprovado'), ...acoes });
+    expect(html).toContain(`data-p51-aceitar="${id(101)}"`);
+    expect(html).not.toContain('data-p47-tirar=');
+    expect(html).not.toContain('data-p47-trocar=');
+    // Quem só vê o plano não decide.
+    const soVe = calendario(dDoPlano('proposto', ITENS13, true), { ...comUnica('proposto'), ...acoes, podeOperar: false });
+    expect(soVe).toContain('data-p51-decisao=');
+    expect(soVe).not.toContain('data-p51-aceitar');
+  });
+
+  it('sem a função, o calendário fica igual, mesmo com as props e as decisões gravadas; só o motivo da recusa é novo', () => {
+    const base = calendario(dDoPlano('proposto'), comUnica('proposto'));
+    const comDecisoes = ITENS13.map((i, n) => (n === 0 ? { ...i, decision: 'aceito' } : n === 1 ? { ...i, decision: 'editado', text_by_person: true } : i));
+    const inertes = { ...acoes, desfazerAceites: { ...avisoDoAceitarTodos(2), aoDesfazer: nada } };
+    expect(calendario(dDoPlano('proposto', comDecisoes), { ...comUnica('proposto'), ...inertes })).toBe(base);
+    expect(calendario(dDoPlano('proposto', comDecisoes, false), { ...comUnica('proposto'), ...inertes })).toBe(base);
+    for (const marca of ['data-p51-decisao', 'data-p51-aceitar', 'Aceitar todos', 'Ver e decidir', 'Desfazer a recusa', 'sem decisão']) expect(base).not.toContain(marca);
+    expect(base).toContain('Aprovar e agendar 2 itens</h3>');
+    // O motivo guardado aparece no item tirado mesmo sem a função, com "Voltar ao calendário" de sempre.
+    const tirado = calendario(dDoPlano('proposto', ITENS13.map((i, n) => (n === 2 ? { ...i, status: 'tirado', removal: MOTIVO } : i))));
+    expect(tirado).toContain('<span class="st st--espera">Tirado do plano</span>');
+    expect(tirado).toContain('<b>Motivo da recusa:</b> A imagem não ficou boa: “Saiu escura.”');
+    expect(tirado).toContain('Voltar ao calendário<span class="sr-only"> o item de 19:00</span>');
+    expect(tirado).not.toContain('data-p51-decisao');
+  });
+
+  const gaveta = (extra: Partial<Parameters<typeof GavetaDoItem>[0]> = {}) =>
+    sem(
+      renderToStaticMarkup(
+        createElement(GavetaDoItem, {
+          item: ITENS13[0]!,
+          plano: plano(),
+          hoje: HOJE13,
+          nomesDosProdutos: new Map(),
+          podeMexer: true,
+          podeAprovar: true,
+          aoFechar: nada,
+          aoTrocar: nada,
+          aoTirar: nada,
+          aoVoltar: nada,
+          peca: PECAS13[0]!,
+          agora: AGORA13,
+          ...extra,
+        }),
+      ),
+    );
+  const recusar = async () => null;
+
+  it('a gaveta: o selo, "Aceitar", "Editar" por cima e a parte "Recusar e tirar do plano" com os 5 motivos e o contador', () => {
+    const decide = { decide: true, podeDecidir: true, podeAceitar: true, aoAceitar: nada, aoDesfazerAceite: nada, aoEditar: nada, aoRecusar: recusar };
+    const html = gaveta({ ...decide, recusar: true });
+    expect(html).toContain('data-p51-g-decisao="true"><span class="dot"></span>Sem decisão</span>');
+    expect(html).toContain('data-p51-g-aceitar');
+    expect(html).toMatch(/data-p51-g-editar="true" aria-haspopup="dialog" aria-expanded="false"/);
+    expect(html).toMatch(/<h3 id="[^"]+-rec-t" tabindex="-1">Recusar e tirar do plano<\/h3>/);
+    expect(html).toContain('O item sai do plano; dá para desfazer até aprovar. O motivo fica guardado no item.');
+    expect(html).toContain('>Sem motivo</option>');
+    for (const [codigo, nome] of Object.entries(NOME_DO_MOTIVO)) expect(html).toContain(`<option value="${codigo}">${nome}</option>`);
+    expect(html).toContain('Conte mais (opcional, até 300 letras)');
+    expect(html).toContain('maxLength="300"');
+    expect(html).toContain('0 de 300 letras');
+    expect(html).toContain('data-p51-confirma-recusa');
+    expect(html).toMatch(/data-p47-g-tirar="true" aria-expanded="true" aria-controls="[^"]+-rec"/);
+    expect(alvosQueFaltam(html)).toEqual([]);
+    // Fechada, a parte da recusa não aparece, e "Recusar" diz que abre.
+    const fechada = gaveta(decide);
+    expect(fechada).not.toContain('data-p51-recusa');
+    expect(fechada).toMatch(/data-p47-g-tirar="true" aria-expanded="false"[^>]*>.*?Recusar<\/button>/);
+    // O aceito: "Desfazer o aceite" no lugar do "Aceitar"; o editado não desfaz.
+    const aceito = gaveta({ ...decide, item: { ...ITENS13[0]!, decision: 'aceito' }, podeAceitar: false, podeDesfazer: true });
+    expect(aceito).toContain('Aceito</span>');
+    expect(aceito).toContain('data-p51-g-desfazer-aceite');
+    expect(aceito).not.toContain('data-p51-g-aceitar');
+    // O recusado: o motivo e "Desfazer a recusa"; sem "Editar".
+    const recusado = gaveta({ ...decide, item: { ...ITENS13[0]!, status: 'tirado', removal: MOTIVO }, podeAceitar: false });
+    expect(recusado).toContain('data-p51-g-motivo');
+    expect(recusado).toContain('A imagem não ficou boa: “Saiu escura.”');
+    expect(recusado).toMatch(/data-p47-g-voltar="true">.*?Desfazer a recusa<\/button>/);
+    expect(recusado).not.toContain('data-p51-g-editar');
+  });
+
+  it('a gaveta sem a função: igual a antes; com a recusa ligada, "Tirar" abre o motivo (a exceção)', () => {
+    const antes = gaveta();
+    expect(gaveta({ decide: false, ocupado: null })).toBe(antes);
+    expect(antes).not.toContain('p51-');
+    expect(antes).toMatch(/data-p47-g-tirar="true">.*?Tirar<\/button>/);
+    const comMotivo = gaveta({ aoRecusar: recusar });
+    expect(comMotivo).toMatch(/data-p47-g-tirar="true" aria-expanded="false"[^>]*>.*?Tirar<\/button>/);
+    expect(comMotivo).not.toContain('data-p51-g-decisao');
+    expect(gaveta({ aoRecusar: recusar, recusar: true })).toContain('Recusar e tirar do plano');
+  });
+
+  const editar = (i: ContentPlanItem, p: ContentPlanPiece | null) =>
+    sem(
+      renderToStaticMarkup(
+        createElement(DialogoEditar, { item: i, peca: p, plano: plano(), hash: 'a'.repeat(64), podeVerFotos: true, hoje: HOJE13, aoFechar: nada, aoSalvar: async () => ({ ok: true as const }) }),
+      ),
+    );
+
+  it('o diálogo "Editar": os campos do P51, cada rótulo ligado, o contador de 2.200 e a capa só no Reels', () => {
+    const html = editar(ITENS13[0]!, null);
+    expect(html).toContain('class="dialogo dialogo--largo p51-editar"');
+    expect(html).toContain('Editar · Reels de ter 01/12</h2>');
+    expect(html).toMatch(/type="date" id="[^"]+-dia" min="2026-12-01" max="2026-12-27" value="2026-12-01"/);
+    expect(html).toMatch(/type="time" id="([^"]+)-hora" aria-describedby="\1-hora-d" value="18:00"/);
+    expect(html).toContain('Horário da loja, entre 8h e 22h (R1).');
+    expect(html).toContain('<option value="reels" selected="">Reels</option>');
+    expect(html).toContain('Escolher outra de Fotos');
+    expect(html).toContain('0 de 2.200 letras. A peça ainda não foi feita: sem texto aqui, o Social media escreve.');
+    expect(html).toContain('0 de até 5, separadas por espaço (R2).');
+    expect(html).toContain('<legend>Capa do Reels</legend>');
+    expect(html).toMatch(/type="radio" id="[^"]+-capa-video" name="[^"]+" checked=""/);
+    expect(html).toContain('Salvar e conferir');
+    // Fora da edição (P51, as diferenças): o objetivo, o link, o corte e a chamada na arte.
+    for (const fora of ['Objetivo', 'Link', 'Chamada', 'Corte']) expect(html).not.toContain(`>${fora}`);
+    expect(html).not.toContain('aria-invalid');
+    expect(alvosQueFaltam(html)).toEqual([]);
+    expect(editar(ITENS13[2]!, null)).not.toContain('Capa do Reels');
+    expect(editar(ITENS13[0]!, PECAS13[0]!)).toContain('Abrindo o texto da peça…');
+    const story = editar(ITENS13[3]!, null);
+    expect(story).toContain('O Story sai sem texto.');
+    expect(story).toMatch(/<textarea class="input" id="[^"]+-texto" rows="6" disabled=""/);
   });
 });

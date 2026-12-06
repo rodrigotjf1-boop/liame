@@ -16,6 +16,7 @@ import { AprovarEAgendar } from './aprovar-e-agendar';
 import { BlocoDaCampanhaDoDestaque } from './campanha-do-destaque';
 import { CartaoCampanhasDoPlano } from './campanhas-do-plano';
 import { linhaDoPlano } from './campanhas-do-plano-textos';
+import { aceitaveis, contaDaDecisao, foraPelaDecisao, itensDecididos, linhaDoQueLeva, podeAceitar, podeDesfazerAceite } from './decisao-textos';
 import { ItemDoCalendario } from './item-do-calendario';
 import { type CargaDasPecas, LotesDoPlano } from './lotes-do-plano';
 import { escolhaEmPalavras, linhaDoMixAjustado } from './material-textos';
@@ -65,7 +66,9 @@ import {
 // página do ajuste (sem ele, a linha do último ajuste) e a faixa do fim do plano, que o detalhe do plano traz pronta (a
 // mesma regra da Atenção), com "Planejar as próximas semanas" para quem cria post. A aprovação única (PC13; P51; só com a
 // função `criacao_ia`): "Aprovar e agendar N itens" com a chave de acesso ou o código do app, a faixa do que foi agendado,
-// a faixa do item de hoje que parou na conferência antes de publicar e a etiqueta no item.
+// a faixa do item de hoje que parou na conferência antes de publicar e a etiqueta no item. A decisão de cada item (PC14,
+// parte 2; P51; também só com a função): "Aceitar todos (N)" no cabeçalho com a faixa do "Desfazer", o selo e os botões da
+// decisão em cada item, e o "Aprovar e agendar" que leva só os aceitos e os editados.
 
 export type AcaoDoCalendario = 'aprovar' | 'recusar' | 'cancelar';
 
@@ -134,6 +137,15 @@ type Props = {
   temChave?: boolean;
   campoCodigo?: RefObject<HTMLInputElement | null>;
   aoAgendar?: (prova: Prova) => Promise<Decisao>;
+  /**
+   * A decisão de cada item (PC14, parte 2; P51; com a função `criacao_ia`, que o detalhe traz em `creation_ai`): aceitar e
+   * desfazer o aceite na linha do item e "Aceitar todos (N)" no cabeçalho. Sem a função, nada disso aparece.
+   */
+  aoAceitar?: (id: string) => void;
+  aoDesfazerAceite?: (id: string) => void;
+  aoAceitarTodos?: () => void;
+  /** A faixa do "Aceitar todos", com o "Desfazer" que manda os ids que o servidor devolveu. */
+  desfazerAceites?: { titulo: string; texto: string; aoDesfazer: () => void } | null;
 };
 
 export function CalendarioConteudo(props: Props) {
@@ -169,10 +181,36 @@ export function CalendarioConteudo(props: Props) {
   const mostraAgendar = unica && podeAprovar && (proposto || p.status === 'aprovado') && !!semanasDasPecas && !!props.aoAgendar && !!props.campoCodigo;
   const parados = unica && semanasDasPecas ? paradasDeHoje(semanasDasPecas, hoje) : [];
   const itemPorId = new Map(d.items.map((i) => [i.id, i]));
+  // A decisão de cada item (PC14, parte 2): só com a função ligada para a marca. Aceitar e editar valem no calendário
+  // proposto e no aprovado (o servidor recusa fora deles, `plano-nao-editavel`); tirar e voltar, só no proposto.
+  const decide = unica && d.creation_ai === true;
+  const podeDecidir = decide && podeOperar && (proposto || p.status === 'aprovado');
+  const quantosAceitar = podeDecidir ? aceitaveis(d.items, pecaDoItem).length : 0;
+  const decididos = decide ? itensDecididos(d.items) : null;
+  const levadas = semanasDasPecas ? pecasParaAgendar(semanasDasPecas, decididos).slice(0, LIMITE_DE_AGENDAR) : [];
+  const decisaoDoAgendar = decide && semanasDasPecas ? { leva: linhaDoQueLeva(contaDaDecisao(levadas, d.items)), fora: foraPelaDecisao(contaDaDecisao(pecasParaAgendar(semanasDasPecas), d.items)) } : null;
 
   const faixas: ReactNode[] = [];
   if (props.agendou) {
     faixas.push(<Faixa key="agendou" tipo="acao" icone={<Icone nome="check-circle" />} titulo={props.agendou.titulo} texto={props.agendou.texto} />);
+  }
+  if (decide && props.desfazerAceites) {
+    const x = props.desfazerAceites;
+    faixas.push(
+      <Faixa
+        key="aceitou-todos"
+        tipo="acao"
+        icone={<Icone nome="check-circle" />}
+        titulo={x.titulo}
+        texto={x.texto}
+        acao={
+          <button className="btn btn--sm" type="button" data-p51-desfazer-todos onClick={x.aoDesfazer} disabled={ocupado !== null} aria-busy={ocupado === 'desfazer-todos' || undefined}>
+            <Icone nome="undo" pequeno />
+            {ocupado === 'desfazer-todos' ? 'Desfazendo…' : 'Desfazer'}
+          </button>
+        }
+      />,
+    );
   }
   for (const pc of parados) {
     const it = itemPorId.get(pc.item_id);
@@ -313,6 +351,12 @@ export function CalendarioConteudo(props: Props) {
             <span className="dot" />
             {situacao.rotulo}
           </span>
+          {quantosAceitar > 0 && props.aoAceitarTodos && (
+            <button className="btn btn--sm" type="button" data-p51-aceitar-todos onClick={props.aoAceitarTodos} disabled={ocupado !== null} aria-busy={ocupado === 'aceitar-todos' || undefined}>
+              <Icone nome="check" pequeno />
+              {ocupado === 'aceitar-todos' ? 'Aceitando…' : `Aceitar todos (${quantosAceitar})`}
+            </button>
+          )}
           {podeCancelar &&
             (confirmando === 'cancelar' ? (
               <ConfirmaNaLinha
@@ -403,7 +447,7 @@ export function CalendarioConteudo(props: Props) {
                             hoje={hoje}
                             nomesDosProdutos={nomesDosProdutos}
                             podeMexer={podeMexer}
-                            ocupado={ocupado === `tirar:${i.id}` ? 'tirar' : ocupado === `voltar:${i.id}` ? 'voltar' : null}
+                            ocupado={ocupadoDoItem(ocupado, i.id)}
                             aberto={aberto === i.id}
                             trocando={trocando === i.id}
                             aoAbrir={props.aoAbrir}
@@ -413,6 +457,15 @@ export function CalendarioConteudo(props: Props) {
                             resultado={props.resultados?.get(i.id) ?? null}
                             destaque={itensDoDestaque.has(i.id)}
                             parado={unica && !!pecaDoItem?.get(i.id) && paradaNaConferencia(pecaDoItem.get(i.id)!)}
+                            {...(decide
+                              ? {
+                                  decide: true,
+                                  podeAceitar: podeDecidir && podeAceitar(i, pecaDoItem?.get(i.id)),
+                                  podeDesfazer: podeDecidir && podeDesfazerAceite(i, pecaDoItem?.get(i.id)),
+                                  ...(props.aoAceitar ? { aoAceitar: props.aoAceitar } : {}),
+                                  ...(props.aoDesfazerAceite ? { aoDesfazerAceite: props.aoDesfazerAceite } : {}),
+                                }
+                              : {})}
                           />
                         ))}
                     </ul>
@@ -524,8 +577,9 @@ export function CalendarioConteudo(props: Props) {
         )}
         {mostraAgendar && semanasDasPecas && props.aoAgendar && props.campoCodigo && (
           <AprovarEAgendar
-            prontos={Math.min(pecasParaAgendar(semanasDasPecas).length, LIMITE_DE_AGENDAR)}
+            prontos={levadas.length}
             fora={deForaAntes(semanasDasPecas, agora)}
+            decisao={decisaoDoAgendar}
             recusados={props.recusados ?? []}
             temApp={!!props.temApp}
             temChave={!!props.temChave}
@@ -582,6 +636,13 @@ export function CalendarioConteudo(props: Props) {
       </div>
     </>
   );
+}
+
+/** A ação do item que está indo ("tirar:<id>", "aceitar:<id>"…), para o botão dele ficar ocupado. */
+function ocupadoDoItem(ocupado: string | null, id: string): 'tirar' | 'voltar' | 'aceitar' | 'desfazer' | null {
+  if (!ocupado?.endsWith(`:${id}`)) return null;
+  const acao = ocupado.slice(0, -(id.length + 1));
+  return acao === 'tirar' || acao === 'voltar' || acao === 'aceitar' || acao === 'desfazer' ? acao : null;
 }
 
 /** O resumo do plano: os números, o que o Estrategista propõe e, em "Ver detalhes" no Lite, o pedido inteiro. */

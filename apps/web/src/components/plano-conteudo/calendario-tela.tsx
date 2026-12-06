@@ -7,6 +7,7 @@ import type {
   ContentPlanDetailResponse,
   ContentPlanPiecesResponse,
   ContentPlanReportResponse,
+  EditContentPlanItemRequest,
   HighlightChoice,
 } from '@liame/contracts';
 import Link from 'next/link';
@@ -24,9 +25,11 @@ import { paraSeletor } from '@/lib/formato';
 import { useSessao } from '@/lib/sessao';
 import { ajusteQueEspera } from './ajuste-textos';
 import { CalendarioConteudo } from './calendario-conteudo';
+import { avisoDaEdicao, avisoDoAceitarTodos, erroDaEdicao, itensDecididos, podeAceitar, podeDesfazerAceite } from './decisao-textos';
+import { DialogoEditar, type ResultadoDaEdicao } from './dialogo-editar';
 import { DialogoPlanejar } from './dialogo-planejar';
 import { GavetaFotoQueChegou, useFotoQueChegou } from './foto-que-chegou';
-import { GavetaDoItem } from './gaveta-do-item';
+import { GavetaDoItem, type Recusar } from './gaveta-do-item';
 import { GavetaTrocar } from './gaveta-trocar';
 import type { CargaDasPecas } from './lotes-do-plano';
 import {
@@ -61,6 +64,11 @@ import { erroDaAcao, semanaInicial, semanasDoPlano, TROCAS_POR_PLANO } from './t
 // função, o servidor não devolve nenhuma, e a página segue como antes); "Aprovar e agendar N itens" manda cada item com o
 // `plan_hash` da peça na tela (`POST /v1/content/plans/:id/approve-and-schedule`), com a chave de acesso ou o código do app;
 // a recusa item a item (409 `itens-recusados`) vai à lista do bloco, e a página lê o plano e as peças de novo.
+// A decisão de cada item (PC14, parte 2; P51; com a função `criacao_ia` do detalhe, `creation_ai`): aceitar e desfazer o
+// aceite (`.../items/{itemId}/accept` e `/unaccept`), "Aceitar todos" (`.../items/accept-all`) com o "Desfazer" que manda os
+// ids devolvidos (`.../items/unaccept`), recusar com o motivo (`/remove` com `reason` e `note`; vale também sem a função,
+// pela gaveta) e "Editar" (`.../items/{itemId}/edit`, o diálogo por cima da gaveta). Uma ação por vez: o clique duplo não
+// manda duas vezes, e a resposta da ação vale como a leitura mais nova (V64).
 
 /** Enquanto alguma peça do plano com a aprovação única está sendo feita, as peças são lidas de novo a cada 30 segundos. */
 const RELER_PECAS_MS = 30_000;
@@ -115,6 +123,12 @@ export function CalendarioTela() {
   const [agendou, setAgendou] = useState<{ titulo: string; texto: string } | null>(null);
   const [recusados, setRecusados] = useState<ItemRecusado[]>([]);
   const [unicaVista, setUnicaVista] = useState<string | null>(null);
+  /** A decisão de cada item (PC14, parte 2): o item no diálogo "Editar", a gaveta que abriu na recusa e a faixa do "Aceitar todos". */
+  const [editando, setEditando] = useState<string | null>(null);
+  const [recusaAberta, setRecusaAberta] = useState<string | null>(null);
+  const [aceitouTodos, setAceitouTodos] = useState<{ titulo: string; texto: string; ids: string[] } | null>(null);
+  /** A ação de decisão que está indo segura as outras até a resposta (o clique duplo não manda duas vezes). */
+  const decisaoIndo = useRef(false);
   const campoCodigo = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
   const seqPecas = useRef(0);
@@ -144,6 +158,9 @@ export function CalendarioTela() {
     setAgendou(null);
     setRecusados([]);
     setUnicaVista(null);
+    setEditando(null);
+    setRecusaAberta(null);
+    setAceitouTodos(null);
   }
 
   const ler = useCallback(async (id: string, silencioso: boolean) => {
@@ -201,6 +218,8 @@ export function CalendarioTela() {
   if (d && pelaFuncao === undefined && unicaAgora && unicaVista !== d.plan.id) setUnicaVista(d.plan.id);
   const unica = !!d && usaAprovacaoUnica({ funcao: pelaFuncao, pelasPecas: unicaAgora, vistaNestePlano: unicaVista === d.plan.id, status: d.plan.status });
   const pecasPreparando = unica && cargaDasPecas?.tipo === 'ok' && cargaDasPecas.r.weeks.some(semanaPreparando);
+  // A decisão de cada item (PC14, parte 2): só com a função ligada para a marca (o detalhe diz, `creation_ai`).
+  const decide = unica && d?.creation_ai === true;
 
   useEffect(() => {
     if (!pecasPreparando || !planoId) return;
@@ -307,13 +326,15 @@ export function CalendarioTela() {
   });
 
   async function mudarItem(id: string, acao: 'tirar' | 'voltar') {
-    if (!d || ocupado) return;
+    if (!d || ocupado || decisaoIndo.current) return;
+    decisaoIndo.current = true;
     setOcupado(`${acao}:${id}`);
     const path = { id: d.plan.id, itemId: id };
     const r =
       acao === 'tirar'
         ? await chamar(() => api.POST('/v1/content/plans/{id}/items/{itemId}/remove', { params: { path } }))
         : await chamar(() => api.POST('/v1/content/plans/{id}/items/{itemId}/restore', { params: { path } }));
+    decisaoIndo.current = false;
     setOcupado(null);
     if (r.ok) {
       aplicar(r.data);
@@ -323,12 +344,137 @@ export function CalendarioTela() {
       // O botão clicado vira o outro ("Tirar" ↔ "Voltar ao calendário"): o foco vai para ele, na lista ou na gaveta.
       const naGaveta = aberto === id;
       focarEm.current = acao === 'tirar' ? (naGaveta ? '[data-p47-g-voltar]' : `[data-p47-voltar="${id}"]`) : naGaveta ? '[data-p47-g-tirar]' : `[data-p47-tirar="${id}"]`;
-      avisar(acao === 'tirar' ? 'Item tirado do calendário. Dá para voltar até aprovar.' : 'Item de volta ao calendário.');
+      // Com a decisão de cada item, voltar refaz a peça: o aceito volta sem decisão, o editado continua editado (PC14, parte 2).
+      const voltou = decide ? 'Recusa desfeita: o item volta ao plano e a peça é feita de novo. Confira e decida quando ela ficar pronta.' : 'Item de volta ao calendário.';
+      avisar(acao === 'tirar' ? 'Item tirado do calendário. Dá para voltar até aprovar.' : voltou);
       return;
     }
     const e = erroDaAcao(r.problema);
     avisar(e.texto, { tipo: 'perigo' });
     if (e.reler) disparar(ler(d.plan.id, true));
+  }
+
+  // A recusa com o motivo (PC14, parte 2), pela parte "Recusar e tirar do plano" da gaveta: o erro fica na parte da recusa.
+  const recusar: Recusar = async (id, corpo) => {
+    if (!d || ocupado || decisaoIndo.current) return 'Espere a ação que está indo terminar.';
+    decisaoIndo.current = true;
+    setOcupado(`recusar:${id}`);
+    const path = { id: d.plan.id, itemId: id };
+    const r = await chamar(() => api.POST('/v1/content/plans/{id}/items/{itemId}/remove', { params: { path }, ...(corpo ? { body: corpo } : {}) }));
+    decisaoIndo.current = false;
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data);
+      setMudou(false);
+      setRecusaAberta(null);
+      if (unica) disparar(lerPecas(d.plan.id, true));
+      focarEm.current = '[data-p47-g-voltar]';
+      avisar(decide ? 'Item recusado e tirado do plano. Dá para desfazer até aprovar.' : 'Item tirado do calendário. Dá para voltar até aprovar.');
+      return null;
+    }
+    const e = erroDaAcao(r.problema);
+    if (e.reler) disparar(ler(d.plan.id, true));
+    return e.texto;
+  };
+
+  // Aceitar e desfazer o aceite de um item (PC14, parte 2): o botão clicado vira o outro, e o foco vai para ele.
+  async function decidirItem(id: string, acao: 'aceitar' | 'desfazer') {
+    if (!d || ocupado || decisaoIndo.current) return;
+    decisaoIndo.current = true;
+    setOcupado(`${acao}:${id}`);
+    const path = { id: d.plan.id, itemId: id };
+    const r =
+      acao === 'aceitar'
+        ? await chamar(() => api.POST('/v1/content/plans/{id}/items/{itemId}/accept', { params: { path } }))
+        : await chamar(() => api.POST('/v1/content/plans/{id}/items/{itemId}/unaccept', { params: { path } }));
+    decisaoIndo.current = false;
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data);
+      setMudou(false);
+      const naGaveta = aberto === id;
+      focarEm.current = acao === 'aceitar' ? (naGaveta ? '[data-p51-g-desfazer-aceite]' : `[data-p51-desfazer-aceite="${id}"]`) : naGaveta ? '[data-p51-g-aceitar]' : `[data-p51-aceitar="${id}"]`;
+      avisar(acao === 'aceitar' ? 'Item aceito: ele entra no "Aprovar e agendar".' : 'Aceite desfeito: o item volta a esperar a sua decisão.');
+      return;
+    }
+    const e = erroDaAcao(r.problema);
+    avisar(e.texto, { tipo: 'perigo' });
+    disparar(ler(d.plan.id, true));
+    if (unica) disparar(lerPecas(d.plan.id, true));
+  }
+
+  // "Aceitar todos (N)" (P51): o servidor aceita numa instrução só e devolve os ids, que o "Desfazer" da faixa manda de volta.
+  async function aceitarTodos() {
+    if (!d || ocupado || decisaoIndo.current) return;
+    decisaoIndo.current = true;
+    setOcupado('aceitar-todos');
+    setAceitouTodos(null);
+    const r = await chamar(() => api.POST('/v1/content/plans/{id}/items/accept-all', { params: { path: { id: d.plan.id } } }));
+    decisaoIndo.current = false;
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data.detail);
+      setMudou(false);
+      if (r.data.items.length) {
+        setAceitouTodos({ ...avisoDoAceitarTodos(r.data.items.length), ids: r.data.items });
+        focarEm.current = '[data-p51-desfazer-todos]';
+      } else {
+        focarEm.current = 'titulo';
+        avisar('Nenhum item foi aceito: os que esperam material ou alteração ficam de fora, e os outros já têm decisão.');
+      }
+      return;
+    }
+    const e = erroDaAcao(r.problema);
+    avisar(e.texto, { tipo: 'perigo' });
+    disparar(ler(d.plan.id, true));
+  }
+
+  async function desfazerAceites() {
+    const lote = aceitouTodos;
+    if (!d || !lote || ocupado || decisaoIndo.current) return;
+    decisaoIndo.current = true;
+    setOcupado('desfazer-todos');
+    const r = await chamar(() => api.POST('/v1/content/plans/{id}/items/unaccept', { params: { path: { id: d.plan.id } }, body: { item_ids: lote.ids } }));
+    decisaoIndo.current = false;
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data.detail);
+      setMudou(false);
+      setAceitouTodos(null);
+      focarEm.current = 'titulo';
+      const n = r.data.items.length;
+      const voltaram = n === 1 ? '1 aceite desfeito' : `${n} aceites desfeitos`;
+      avisar(n === lote.ids.length ? `${voltaram}: os itens voltam a esperar a sua decisão.` : `${voltaram}; os outros já foram agendados ou mudaram e ficam como estão.`);
+      return;
+    }
+    const e = erroDaAcao(r.problema);
+    avisar(e.texto, { tipo: 'perigo' });
+    disparar(ler(d.plan.id, true));
+  }
+
+  // "Editar" (P51): manda só o que mudou, com o `content_hash` da tela. O calendário que mudou lê de novo e o diálogo fica
+  // com o que a pessoa digitou; a resposta da edição vale como a leitura mais nova.
+  async function editar(id: string, corpo: EditContentPlanItemRequest): Promise<ResultadoDaEdicao> {
+    if (!d || ocupado || decisaoIndo.current) return { ok: false, topo: 'Espere a ação que está indo terminar.', campos: {} };
+    decisaoIndo.current = true;
+    setOcupado(`editar:${id}`);
+    const planId = d.plan.id;
+    const r = await chamar(() => api.POST('/v1/content/plans/{id}/items/{itemId}/edit', { params: { path: { id: planId, itemId: id } }, body: corpo }));
+    decisaoIndo.current = false;
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data.detail);
+      setMudou(false);
+      if (unica) disparar(lerPecas(planId, true));
+      avisar(avisoDaEdicao(r.data));
+      return { ok: true };
+    }
+    const e = erroDaEdicao(r.problema);
+    if (e.reler) {
+      disparar(ler(planId, true));
+      if (unica) disparar(lerPecas(planId, true));
+    }
+    return { ok: false, topo: e.topo, campos: e.campos };
   }
 
   async function pedirAlternativas(id: string) {
@@ -394,13 +540,15 @@ export function CalendarioTela() {
   async function aprovarEAgendar(prova: Prova): Promise<Decisao> {
     if (!d || ocupado) return { ok: false, texto: 'Espere a ação que está indo terminar.', noCodigo: false };
     if (cargaDasPecas?.tipo !== 'ok') return { ok: false, texto: 'As peças ainda não foram lidas. Espere um instante e tente de novo.', noCodigo: false };
-    const enviadas = pecasParaAgendar(cargaDasPecas.r.weeks).slice(0, LIMITE_DE_AGENDAR);
-    if (!enviadas.length) return { ok: false, texto: 'Nenhum item está pronto para agendar agora.', noCodigo: false };
+    // Com a decisão de cada item (PC14, parte 2), só vão os aceitos e os editados; o servidor recusa o resto (`MOTIVO_SEM_DECISAO`).
+    const enviadas = pecasParaAgendar(cargaDasPecas.r.weeks, decide ? itensDecididos(d.items) : null).slice(0, LIMITE_DE_AGENDAR);
+    if (!enviadas.length) return { ok: false, texto: decide ? 'Nenhum item aceito ou editado está pronto para agendar agora. Aceite ou edite os itens com a peça pronta.' : 'Nenhum item está pronto para agendar agora.', noCodigo: false };
     const id = d.plan.id;
     setOcupado('agendar');
     setErroDoPlano(null);
     setRecusados([]);
     setAgendou(null);
+    setAceitouTodos(null);
     const r = await chamar(() => api.POST('/v1/content/plans/{id}/approve-and-schedule', { params: { path: { id } }, body: corpoDeAgendar(enviadas, prova) }));
     setOcupado(null);
     if (r.ok) {
@@ -543,7 +691,12 @@ export function CalendarioTela() {
         aoSemana={setSemana}
         aoAbrir={setAberto}
         aoTrocar={abrirTroca}
-        aoTirar={(id) => disparar(mudarItem(id, 'tirar'))}
+        aoTirar={(id) => {
+          // Com a decisão de cada item, "Recusar" abre a gaveta do item na parte da recusa (o motivo); sem ela, tira de um clique.
+          if (!decide) return disparar(mudarItem(id, 'tirar'));
+          setRecusaAberta(id);
+          setAberto(id);
+        }}
         aoVoltar={(id) => disparar(mudarItem(id, 'voltar'))}
         aoAprovar={() => disparar(aprovar())}
         aoPerguntar={(a) => {
@@ -589,6 +742,14 @@ export function CalendarioTela() {
         temChave={temChave}
         campoCodigo={campoCodigo}
         aoAgendar={aprovarEAgendar}
+        {...(decide && podeOperar
+          ? {
+              aoAceitar: (id: string) => disparar(decidirItem(id, 'aceitar')),
+              aoDesfazerAceite: (id: string) => disparar(decidirItem(id, 'desfazer')),
+              aoAceitarTodos: () => disparar(aceitarTodos()),
+              desfazerAceites: aceitouTodos ? { titulo: aceitouTodos.titulo, texto: aceitouTodos.texto, aoDesfazer: () => disparar(desfazerAceites()) } : null,
+            }
+          : {})}
       />
     );
   }
@@ -598,6 +759,14 @@ export function CalendarioTela() {
   const itemTrocando = d && trocando ? (d.items.find((i) => i.id === trocando) ?? null) : null;
   const itemDaFoto = d && foto.aberto ? (d.items.find((i) => i.id === foto.aberto) ?? null) : null;
   const podeMexer = podeOperar && d?.plan.status === 'proposto';
+  // Aceitar e editar valem no calendário proposto e no aprovado (tirar e voltar, só no proposto).
+  const podeDecidir = decide && podeOperar && (d?.plan.status === 'proposto' || d?.plan.status === 'aprovado');
+  const itemEditando = d && editando && podeDecidir ? (d.items.find((i) => i.id === editando && i.status !== 'tirado') ?? null) : null;
+  const pecaEditando = itemEditando && cargaDasPecas?.tipo === 'ok' ? (pecasPorItem(cargaDasPecas.r.weeks).get(itemEditando.id) ?? null) : null;
+  const ocupadoNaGaveta = (id: string): 'aceitar' | 'desfazer' | 'recusar' | 'voltar' | null => {
+    for (const a of ['aceitar', 'desfazer', 'recusar', 'voltar'] as const) if (ocupado === `${a}:${id}`) return a;
+    return null;
+  };
 
   return (
     <section aria-labelledby="h-plano">
@@ -616,10 +785,29 @@ export function CalendarioTela() {
           podeMexer={podeMexer}
           podeAprovar={podeAprovar}
           reserva={titulo}
-          aoFechar={() => setAberto(null)}
+          aoFechar={() => {
+            setAberto(null);
+            setRecusaAberta(null);
+            setEditando(null);
+          }}
           aoTrocar={abrirTroca}
           aoTirar={(id) => disparar(mudarItem(id, 'tirar'))}
           aoVoltar={(id) => disparar(mudarItem(id, 'voltar'))}
+          // A recusa com o motivo vale com a função ligada ou não (o servidor guarda o motivo sempre; PC14, parte 1).
+          {...(podeMexer ? { aoRecusar: recusar, recusar: recusaAberta === itemAberto.id } : {})}
+          ocupado={ocupadoNaGaveta(itemAberto.id)}
+          {...(decide
+            ? {
+                decide: true,
+                podeDecidir,
+                podeAceitar: podeDecidir && podeAceitar(itemAberto, pecaAberta),
+                podeDesfazer: podeDecidir && podeDesfazerAceite(itemAberto, pecaAberta),
+                aoAceitar: (id: string) => disparar(decidirItem(id, 'aceitar')),
+                aoDesfazerAceite: (id: string) => disparar(decidirItem(id, 'desfazer')),
+                aoEditar: (id: string) => setEditando(id),
+                editando: editando === itemAberto.id,
+              }
+            : {})}
           resultado={
             resultados?.get(itemAberto.id) && medidasDoPlano?.relatorio
               ? { entrada: resultados.get(itemAberto.id)!, limite: medidasDoPlano.relatorio.threshold_pct, agora }
@@ -627,6 +815,20 @@ export function CalendarioTela() {
           }
           peca={pecaAberta}
           agora={agora}
+        />
+      )}
+      {/* "Editar" abre por cima da gaveta (depois dela no DOM): o Esc fecha só o de cima. */}
+      {d && itemEditando && (
+        <DialogoEditar
+          key={`editar-${itemEditando.id}`}
+          item={itemEditando}
+          peca={pecaEditando}
+          plano={d.plan}
+          hash={d.content_hash}
+          podeVerFotos={podeVerFotos}
+          hoje={hoje}
+          aoFechar={() => setEditando(null)}
+          aoSalvar={(corpo) => editar(itemEditando.id, corpo)}
         />
       )}
       {d && planejando && podeOperar && (
