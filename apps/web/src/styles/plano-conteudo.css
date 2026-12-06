@@ -129,7 +129,9 @@
 
 /* "Foto a produzir" */
 .p47-produzir { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
-.p47-prod { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-4); align-items: start; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+/* A coluna da miniatura é a do protótipo (72 px; 64 px no estreito): com 56 px, "A produzir" partia no meio da palavra
+   ("produzi/r") de 320 a 600 px (a medida em 16 larguras, #645). */
+.p47-prod { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-4); align-items: start; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .p47-prod > * { min-width: 0; }
 .p47-prod-txt { display: grid; gap: 4px; font-size: var(--text-sm); }
 .p47-prod-txt > b { font-size: var(--text-base); font-weight: 600; overflow-wrap: anywhere; }
@@ -140,7 +142,7 @@
 .p47-prod-txt .p47-link:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
 .p47-prod-acoes { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; }
 @container p47card (max-width: 560px) {
-  .p47-prod { grid-template-columns: 56px minmax(0, 1fr); }
+  .p47-prod { grid-template-columns: 64px minmax(0, 1fr); }
   .p47-prod-acoes { grid-column: 1 / -1; justify-content: flex-start; }
 }
 
@@ -221,7 +223,9 @@
 .p47-passo output { min-width: 3ch; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .p47-mix-total { font-size: var(--text-sm); color: var(--text-muted); overflow-wrap: anywhere; }
 .p47-mix-total b { color: var(--text); font-weight: 600; }
-.p47-duas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+/* `align-items: start`: a coluna mais alta (a Hora com a dica e o erro, no "Editar") não estica a outra; sem ele, a linha da
+   grade cresce e o campo de data do lado vira uma caixa alta, longe do rótulo (a medida em 16 larguras, #645). */
+.p47-duas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); align-items: start; }
 @container p47gaveta (max-width: 400px) {
   .p47-mix-linha, .p47-duas { grid-template-columns: minmax(0, 1fr); }
 }
@@ -440,4 +444,9 @@
 .p51-recusa h3 { outline: none; }
 .p51-recusa textarea, .p51-editar textarea { width: 100%; max-width: 100%; resize: vertical; }
 .p51-editar fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+/* O Dia e a Hora empilham no estreito, como o `.datas` do protótipo P51 (≤ 420 px): o campo de data tem ~149 px de largura
+   mínima e, em 320 px, a coluna de 134 px o deixava passar da borda do campo (a medida em 16 larguras, #645). */
+@media (max-width: 420px) {
+  .p51-editar .p47-duas { grid-template-columns: minmax(0, 1fr); }
+}
 .p51-recusa .campo-erro, .p51-editar .campo-erro, .p51-editar .dialogo-erro { overflow-wrap: anywhere; }
