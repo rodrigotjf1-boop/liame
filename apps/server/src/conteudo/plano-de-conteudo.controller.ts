@@ -29,6 +29,7 @@ import {
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
@@ -224,6 +225,10 @@ export class PlanoDeConteudoController {
     description:
       'Tira o item do calendário que espera a aprovação (D-PC-23: sem limite, e se desfaz até aprovar). Devolve o plano com o calendário e o `content_hash` novo. Opcional (PC14, parte 1; vale com a função `criacao_ia` ligada ou não): o motivo da recusa, um dos códigos de `CONTENT_PLAN_REMOVAL_REASONS` em `reason`, e o texto da pessoa em `note` (até 300 letras, aparado; 400 acima, ou com o código fora da lista). O motivo fica no item (`removal` do detalhe), nunca vai a um modelo de IA e sai ao voltar o item. Sem corpo, como antes.',
   })
+  // O corpo é opcional (sem corpo, como antes da PC14): o `.optional()` do esquema não chega ao contrato, que marcava
+  // `requestBody.required: true` e o SDK gerado no CI cobrava o corpo da tela (ERR-279). O `@ApiBody` só leva o
+  // `required: false`; o esquema do corpo continua o do `@Body` (o gerador junta os dois).
+  @ApiBody({ required: false })
   @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
   @ApiBadRequestResponse({ standardSchema: ProblemDetails })
   @ApiForbiddenResponse({ standardSchema: ProblemDetails })
