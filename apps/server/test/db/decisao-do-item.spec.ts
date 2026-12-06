@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { ContentPlanPiecesResponse, type ContentPlanItem } from '@liame/contracts';
-import { createDatabase, type Database, runMigrations } from '@liame/database';
+import { createDatabase, type Database, runMigrations, withTenant } from '@liame/database';
 import { MockLanguageModelV4 } from 'ai/test';
+import { type SQL, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { BudgetService } from '../../src/actions/budget.service.js';
 import { CONNECTORS } from '../../src/actions/connectors.js';
@@ -18,6 +19,7 @@ import { diaNoFuso, instanteLocal, somarDias } from '../../src/conteudo/pecas.js
 import { MOTIVO_SEM_DECISAO } from '../../src/conteudo/plano-de-conteudo.service.js';
 import { currentTx } from '../../src/context/request-context.js';
 import { FlagService } from '../../src/flags/flag.service.js';
+import { postDoGrupo, postQueConta } from '../../src/fotos/biblioteca.js';
 import { ARMAZEM_DE_IMAGENS, type ArmazemNaMemoria } from '../../src/imagens/armazem.js';
 import { KillSwitchService } from '../../src/kill-switch/kill-switch.service.js';
 import { PostsService } from '../../src/posts/posts.service.js';
@@ -41,7 +43,9 @@ import { APP_URL, hasDb, OWNER_URL } from './env.js';
 //   - a edição: cada conferência barrando sem salvar nada (422 campo a campo), o caminho feliz de cada grupo, a peça com o
 //     texto da pessoa sem chamar o modelo, o item agendado que perde a aprovação sem publicar, a Meta que já recebeu, a
 //     corrida de duas edições e a repetição;
-//   - o produto com o nome das vendas na conferência antes de publicar; as regras novas da 0193.
+//   - o produto com o nome das vendas na conferência antes de publicar; as regras novas da 0193;
+//   - o post encerrado em Aprovações que deixa de prender a foto e a hora (ERR-280), e o plano da R4 com essa regra, no custo
+//     da condição de antes (ERR-282).
 // O relógio das peças é o da PC13 (a quinta-feira que vem às 10h no fuso da loja); as rotas usam o relógio de verdade, e os
 // dias do plano ficam todos depois dele.
 
@@ -615,6 +619,27 @@ describe.skipIf(!hasDb)('a decisão de cada item (PC14): aceitar, "Aceitar todos
       expect([nome, volta.status], JSON.stringify(volta.body)).toEqual([nome, 200]);
     }
   }, 180_000);
+
+  it('a regra do ERR-280 não muda o formato da R4 (ERR-282): o canal que conta vira junção, no custo da condição de antes', async () => {
+    // A R4 de uma foto (a 1ª parte de `ultimoUsoDaR4`, uma vez por foto da marca no pedido do calendário), com `postQueConta`
+    // e com a condição de antes da ERR-280 (só o canal e a situação), pelo papel da aplicação (a RLS ligada). Com o pedido em
+    // Aprovações dentro do `exists` do canal, o Postgres deixava de trocá-lo por uma junção: o post × o canal ficava só no
+    // filtro de um laço que lê os canais inteiros a cada post (160 vezes o custo; o CI do #645 passou dos 30 minutos).
+    const e = await empresa('Brasa Decisão Plano da R4');
+    const foto = sql`${randomUUID()}::uuid`;
+    const deAntes = sql`exists (select 1 from liame.social_post_channel c where c.post_id = p.id and c.status in ('aguardando', 'publicando', 'publicado'))`;
+    const plano = (conta: SQL) =>
+      withTenant(database.db, e.tenantId, async (tx) => {
+        const r = await tx.execute<{ 'QUERY PLAN': Array<{ Plan: { 'Total Cost': number } }> }>(
+          sql`explain (format json) select max(p.publish_at) from liame.social_post p where ${postDoGrupo(sql`p`, foto)} and ${conta}`,
+        );
+        return { custo: r.rows[0]!['QUERY PLAN'][0]!.Plan['Total Cost'], texto: JSON.stringify(r.rows) };
+      });
+    const agora = await plano(postQueConta(sql`p`));
+    const antes = await plano(deAntes);
+    expect(agora.texto).not.toMatch(/"Join Filter":"[^"]*\.id = c\.post_id/);
+    expect(agora.custo / antes.custo, `${agora.custo} contra ${antes.custo}`).toBeLessThan(2);
+  });
 
   // ---------------------------------------------------------------- a edição que vale
 

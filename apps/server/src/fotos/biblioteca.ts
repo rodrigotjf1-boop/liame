@@ -22,13 +22,27 @@ import { type AvisoDaQualidade, avisosDaQualidade, comoFoi, gruposDasQuaseIguais
  * que já estão no banco). O post sem pedido conta, como antes.
  */
 export function canalQueConta(c: SQL, p: SQL): SQL {
-  return sql`(${c}.status in ('publicando', 'publicado') or (${c}.status = 'aguardando' and not exists (
-      select 1 from liame.action_request a where a.id = ${p}.action_id and a.tenant_id = ${p}.tenant_id and a.status in ('cancelada', 'expirada', 'falhou'))))`;
+  return sql`(${c}.status in ('publicando', 'publicado') or (${c}.status = 'aguardando' and not ${pedidoDoPostTerminou(p)}))`;
 }
 
-/** O post `p` tem algum canal que conta como uso (`canalQueConta`): a condição única da R4 e da R2. */
+/** O pedido do post `p` em Aprovações terminou sem sair: recusado ou cancelado, vencido ou que falhou (ERR-280). */
+function pedidoDoPostTerminou(p: SQL): SQL {
+  return sql`exists (select 1 from liame.action_request a where a.id = ${p}.action_id and a.tenant_id = ${p}.tenant_id
+                      and a.status in ('cancelada', 'expirada', 'falhou'))`;
+}
+
+/**
+ * O post `p` tem algum canal que conta como uso (`canalQueConta`): a condição única da R4 e da R2. A mesma conta de
+ * `canalQueConta`, escrita para o Postgres trocar o `exists` do canal por uma junção (ERR-282): o `exists` fica só com o
+ * canal e a situação (como antes da ERR-280), e o pedido terminado vem à parte, só nos posts que passaram. Com o pedido
+ * dentro do `exists` (olhando o post de fora), o plano virou um laço post × canal inteiro a cada foto da R4 — 160 vezes o
+ * custo, o Estrategista de 3,9 s para 58 s no CI. Igual a `canalQueConta`: um canal `publicando`/`publicado` conta sempre;
+ * sem ele, o `aguardando` conta enquanto o pedido não terminou.
+ */
 export function postQueConta(p: SQL): SQL {
-  return sql`exists (select 1 from liame.social_post_channel c where c.post_id = ${p}.id and ${canalQueConta(sql`c`, p)})`;
+  return sql`(exists (select 1 from liame.social_post_channel c where c.post_id = ${p}.id and c.status in ('aguardando', 'publicando', 'publicado'))
+      and (${p}.action_id is null or not ${pedidoDoPostTerminou(p)}
+           or exists (select 1 from liame.social_post_channel c2 where c2.post_id = ${p}.id and c2.status in ('publicando', 'publicado'))))`;
 }
 
 /**
