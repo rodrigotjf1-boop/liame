@@ -19,17 +19,18 @@ env:
   NEXT_TELEMETRY_DISABLED: '1'
 
 jobs:
-  build-test:
-    name: build e testes
+  # Até 06/12/2026 era um job só, "build e testes": de 20 a 29 minutos, 18 deles no vitest do servidor (393 arquivos,
+  # ~1700 s somados, em 2 processos numa máquina de 4 núcleos). O limite foi de 20 para 30 (ERR-210) e de 30 para 40
+  # (V183), e o PR esperava meia hora. Agora são três que correm juntos: estas verificações, os testes do servidor em 4
+  # partes (cada uma com o seu Postgres) e o "build e testes", que só junta o resultado (o nome que as ferramentas de
+  # merge esperam). O tempo do CI passa a ser o da parte mais lenta.
+  verificacoes:
+    name: verificações (build, contrato, tipos, web, banco e evals)
     runs-on: ubuntu-24.04
-    # 30, não 20 (ERR-210): em novembro de 2026 o job verde da main levava de 19min43s a 19min57s, e o teste a mais
-    # de um PR (ou a máquina um pouco mais lenta) o cancelava no último passo, os evals, com os testes já verdes.
-    # 40, não 30 (V183, 06/12/2026): as verdes de 02 a 06/12 levaram de 20min14s a 23min47s, e a do #645 (7389e825)
-    # 28min47s, acima de 90% do limite, numa máquina ~1,4× mais lenta em todos os arquivos (o tempo de cada arquivo
-    # comparado com a verde anterior; os da frente, não). A folga se confere a cada PR que acrescenta testes: a
-    # duração das últimas verdes contra este limite (V183). Um job que de repente encosta no limite com os mesmos
-    # testes é defeito até prova em contrário (ERR-282): comparar o tempo de cada arquivo antes de subir o limite.
-    timeout-minutes: 40
+    # ~5 minutos. A folga se confere a cada PR que acrescenta testes: a duração das últimas verdes contra este limite
+    # (V183). Um job que de repente encosta no limite com os mesmos testes é defeito até prova em contrário (ERR-282):
+    # comparar o tempo de cada arquivo antes de subir o limite.
+    timeout-minutes: 20
 
     services:
       postgres:
@@ -120,8 +121,23 @@ jobs:
       - name: Checar tipos (inclui os testes)
         run: pnpm typecheck
 
-      - name: Testes, verificação das dependências e do rastreio
-        run: pnpm test
+      # O "pnpm test" do servidor é o vitest + a verificação das dependências + o rastreio. Aqui ficam as duas
+      # verificações; o vitest do servidor corre no job "testes do servidor", em partes. Este passo reprova se o script
+      # mudar sem este arquivo acompanhar (senão a peça nova não rodaria no CI).
+      - name: O script de teste do servidor é o que o CI reparte
+        run: |
+          esperado='vitest run && node --enable-source-maps dist/verify/deps.js && node --enable-source-maps dist/scripts/trace-check.js'
+          atual="$(node -p "require('./apps/server/package.json').scripts.test")"
+          test "$atual" = "$esperado" || { echo "::error::apps/server/package.json (scripts.test) mudou: acompanhe em .github/workflows/ci.yml (verificacoes e testes-servidor)"; exit 1; }
+
+      # Todo pacote com script de teste, menos o servidor (o webapp e o banco hoje; um pacote novo entra sozinho).
+      - name: Testes dos outros pacotes (webapp e banco)
+        run: pnpm -r --filter '!@liame/server' run test
+
+      - name: Verificação das dependências e do rastreio (servidor)
+        run: |
+          pnpm --filter @liame/server run deps-check
+          pnpm --filter @liame/server run trace-check
 
       # Evals (A3, I3, I9, I10c, I11c e I12b; A4, X6; A5, Y6; A6, Z6; evals/README.md): o caminho do promptfoo e o portão, com as respostas gravadas
       # nos casos, para cada tarefa. Sem chave de fornecedor e sem custo: prova que a resposta boa aprova e que a
@@ -151,6 +167,98 @@ jobs:
               exit 1
             fi
           done
+
+  testes-servidor:
+    name: testes do servidor (${{ matrix.parte }}/4)
+    runs-on: ubuntu-24.04
+    # ~6 minutos cada: um quarto dos ~1700 s de arquivos, em 2 processos, mais ~1,5 minuto de preparo. A folga se
+    # confere como no job das verificações (V183, ERR-282).
+    timeout-minutes: 20
+    strategy:
+      # Uma parte vermelha não cancela as outras: o PR vê de uma vez todos os arquivos que falham.
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+
+    services:
+      postgres:
+        # Mesmo major do Supabase (ADR-001). Banco descartável, só para testes; um por parte.
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      # Os mesmos papéis e senhas descartáveis do job das verificações.
+      ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      LIAME_OWNER_PASSWORD: liame_owner_ci
+      LIAME_APP_PASSWORD: liame_app_ci
+      TEST_DATABASE_URL_OWNER: postgresql://liame_owner:liame_owner_ci@localhost:5432/liame_test
+      TEST_DATABASE_URL: postgresql://liame_app:liame_app_ci@localhost:5432/liame_test
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Sem "version": usa o packageManager do package.json.
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Versão do Node (a do .nvmrc, a mesma das imagens)
+        run: |
+          node -v
+          test "$(node -v)" = "v$(cat .nvmrc)"
+
+      - name: Instalar dependências (lockfile congelado)
+        run: pnpm install --frozen-lockfile
+
+      - name: Papéis e banco de teste (mesmo bootstrap do ambiente local)
+        run: node packages/database/scripts/bootstrap.mjs --databases liame_test
+
+      - name: Chave mestra local do cofre, descartável, gerada nesta execução (ADR-011)
+        run: echo "LIAME_KEK_LOCAL=1:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+
+      # Os testes leem os pacotes do monorepo pelo dist (os "exports"); o dist do próprio servidor, nenhum.
+      - name: Build dos pacotes que o servidor usa
+        run: pnpm exec turbo run build --filter=@liame/server^...
+
+      - name: Migrations no banco de teste (mesmo executor da nuvem, ADR-018)
+        run: pnpm db:migrate:test
+
+      # O vitest reparte os arquivos pela quantidade, não pelo tempo: ~98 dos 393 em cada parte, e as 4 juntas são a
+      # suíte inteira. O arquivo mais pesado (do-seu-instagram, ~140 s) é o piso da parte em que cair.
+      - name: Testes do servidor (parte ${{ matrix.parte }} de 4)
+        working-directory: apps/server
+        env:
+          PARTE: ${{ matrix.parte }}
+        run: pnpm exec vitest run --shard="$PARTE/4"
+
+  build-test:
+    # O nome que as ferramentas de merge esperam. Junta as verificações e as 4 partes: verde só com todas verdes; uma
+    # parte vermelha, cancelada ou pulada reprova. "always()" para este job rodar (e reprovar) também nesses casos.
+    name: build e testes
+    needs: [verificacoes, testes-servidor]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: As verificações e as 4 partes dos testes do servidor passaram
+        env:
+          RESULTADOS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTADOS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTADOS" | jq -e 'to_entries | all(.value.result == "success")' > /dev/null
 
   seguranca:
     name: segurança e cadeia de suprimentos
