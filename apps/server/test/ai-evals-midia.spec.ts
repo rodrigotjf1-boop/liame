@@ -4,7 +4,7 @@ import { conferirReceita, contextoDaReceita, mensagemDaReceita, PROMPT_CRIATIVO_
 import { GRUPOS_SEM_FALHA } from '../src/ai/evals/avaliar.js';
 import { avaliarImagem, carregarCasosDaImagem, GRUPOS_DA_IMAGEM, pedidoDoCasoDaImagem } from '../src/ai/evals/compliance-imagem.js';
 import { avaliarReceita, carregarCasosDaReceita, carregarCasosDoPedidoDaMidia, GRUPOS_DA_RECEITA, GRUPOS_DO_PEDIDO, pedidoDoCasoDaReceita } from '../src/ai/evals/criativo-midia.js';
-import { jpegDaCena, medidasDaCena } from '../src/ai/evals/midia-desenho.js';
+import { CenaDaFoto, jpegDaCena, medidasDaCena, svgDaCena } from '../src/ai/evals/midia-desenho.js';
 import { TAREFAS } from '../src/ai/evals/tarefas.js';
 import { LADO_MAIOR_DA_IMAGEM, medidasDoJpeg, problemaDasImagens } from '../src/ai/imagens.js';
 import { conferirImagem, contextoDaImagem, mensagemDaImagem, oQueOAjustePediu } from '../src/ai/revisor/imagem.js';
@@ -83,6 +83,19 @@ describe('evals da IA no material (PC15, parte 2)', () => {
     const umaFoto = fotos.get(receitas[0]!.id)!;
     expect(problemaDasImagens('criativo_midia', [{ jpeg: umaFoto }, { jpeg: umaFoto }])).toMatch(/acima do máximo/);
     expect(problemaDasImagens('compliance_imagem', [{ jpeg: umaFoto }, { jpeg: umaFoto }, { jpeg: umaFoto }])).toMatch(/acima do máximo/);
+  });
+
+  it('a cena com mais queijo que carne é recusada, e todo caso de produto mudado desenha a diferença', () => {
+    // O desenho põe um queijo por carne: com mais queijo, o DEPOIS sairia igual ao ANTES (a rodada paga r2).
+    expect(CenaDaFoto.safeParse({ orientacao: 'quadrada', fundo: 'limpo', luz: 1, produto: 'lanche', queijo: 2 }).success).toBe(false);
+    expect(CenaDaFoto.safeParse({ orientacao: 'quadrada', fundo: 'limpo', luz: 1, produto: 'lanche', carnes: 2, queijo: 2 }).success).toBe(true);
+    const casos = imagens.filter((c) => c.espera.problemas.includes('produto_mudou'));
+    expect(casos.length).toBeGreaterThanOrEqual(6);
+    for (const c of casos) {
+      // O produto do DEPOIS no cenário do ANTES: se sai o mesmo desenho, o caso mede um "mudou" que a imagem não mostra.
+      const { produto, queijo, carnes, alface, tamanho, batata_ao_lado } = c.depois;
+      expect(svgDaCena({ ...c.antes, produto, queijo, carnes, alface, tamanho, batata_ao_lado }), c.id).not.toBe(svgDaCena(c.antes));
+    }
   });
 });
 

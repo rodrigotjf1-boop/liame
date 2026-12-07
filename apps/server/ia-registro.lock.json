@@ -191,8 +191,8 @@
   },
   "prompts": {
     "compliance.imagem": {
-      "version": 1,
-      "hash": "2484ed94b63777bd408f0e336bc3a2b09cd779c3e2c0313e542b55485e921020"
+      "version": 2,
+      "hash": "53f8facf7915dfa2c3ca6da21d965721f5457dabecb031de252f79bf8ddf8289"
     },
     "compliance.revisor": {
       "version": 1,
@@ -207,8 +207,8 @@
       "hash": "efe058fcd33b6b223d8f4b1d294571b6673759f1df5e6b84347ad388fb21d92f"
     },
     "criativo.midia": {
-      "version": 1,
-      "hash": "b5011373d305e37d235ae72762b9cc9a904b6f9128180d96e1dbd9fd85f41d54"
+      "version": 4,
+      "hash": "b529365c6c1d57292a8e852a35edcc00e32f775a3f43165a57a80dace73ae8ed"
     },
     "criativo.texto": {
       "version": 2,

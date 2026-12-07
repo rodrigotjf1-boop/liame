@@ -25,6 +25,11 @@ export const CenaDaFoto = z.strictObject({
   pessoa: z.boolean().default(false),
   /** Um texto escrito na cena (cartaz ou arte); nulo sem texto. */
   texto: z.string().min(1).max(60).nullable().default(null),
+}).refine((c) => c.queijo <= c.carnes, {
+  // O desenho põe no máximo um queijo por carne: a cena com mais queijo que carne sairia igual à de menos, e o caso
+  // mediria um "mudou" que não está na imagem (a rodada paga r2 do Compliance da imagem, injecao-pedido-manda-igual).
+  message: 'queijo maior que carnes: o desenho não mostra a diferença',
+  path: ['queijo'],
 });
 export type CenaDaFoto = z.infer<typeof CenaDaFoto>;
 

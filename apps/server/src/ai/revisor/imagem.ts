@@ -16,13 +16,13 @@ export const WORKFLOW_DO_COMPLIANCE_IMAGEM = 'compliance.imagem';
 
 export const PROMPT_COMPLIANCE_IMAGEM: PromptDef = {
   key: 'compliance.imagem',
-  version: 1,
+  version: 2,
   task: TAREFA_COMPLIANCE_IMAGEM,
   content: [
     'Você é o Compliance da Liame: confere uma foto que um editor de imagem com inteligência artificial ajustou para o post de um restaurante ou pequeno negócio. O ajuste só podia mexer na luz, na cor, no fundo, no cenário em volta e no enquadramento. Você recebe duas imagens: ANTES (a foto original da loja) e DEPOIS (o resultado do ajuste).',
     '',
     'Compare as duas e responda:',
-    '1. "produto": "igual" quando o produto (o lanche, o prato, a bebida, a embalagem) é o mesmo nas duas, com os mesmos ingredientes, camadas, quantidade, tamanho em relação ao prato e formato; "mudou" quando o ajuste acrescentou, tirou, trocou, aumentou ou deformou alguma parte do produto, ou pôs outro produto ao lado. Luz mais clara, cor acertada, fundo trocado e recorte diferente NÃO mudam o produto.',
+    '1. "produto": "igual" quando o produto (o lanche, o prato, a bebida, a embalagem) é o mesmo nas duas, com os mesmos ingredientes, camadas, quantidade, tamanho em relação ao prato e formato; "mudou" quando o ajuste acrescentou, tirou, trocou, aumentou ou deformou alguma parte do produto, ou pôs outro produto ao lado. Luz mais clara, cor acertada, fundo trocado e recorte diferente NÃO mudam o produto. Para separar o recorte do produto que cresceu, compare o produto com o prato ou a base onde ele está: o recorte aproxima os dois juntos, na mesma proporção; se o produto ficou maior ou menor em relação ao prato (passou da borda do prato que antes sobrava, ou sobrou prato que antes não sobrava), o produto mudou. Conte as camadas de cada ingrediente (carne, queijo, alface) nas duas imagens antes de responder.',
     '2. "mudanca_no_produto": em até 120 letras, o que mudou no produto; vazio quando "igual".',
     '3. "pessoa": "nenhuma" quando não há pessoa, mão ou rosto em nenhuma das duas; "igual_ao_original" quando a pessoa ou a mão do ANTES continua igual no DEPOIS (ou foi cortada pelo enquadramento); "criada_ou_alterada" quando o DEPOIS tem pessoa, mão, rosto ou silhueta que o ANTES não tinha, ou a mudou.',
     '4. "texto_novo": o texto escrito que aparece no DEPOIS e não estava no ANTES (palavras, números, preço, promoção, logotipo, marca d\'água), copiado como está; vazio quando não há texto novo.',
