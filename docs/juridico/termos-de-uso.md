@@ -72,7 +72,7 @@ Estes Termos regem o uso do **Liame**, uma plataforma de marketing em que cada a
 
 6.2. **Não garantimos resultado** de vendas, retorno sobre investimento, alcance, aprovação de anúncios ou posição em buscas. Números de desempenho vêm das plataformas e dos seus sistemas; quando eles divergem, mostramos a origem de cada número. O **retorno confirmado no caixa** é o resultado de um modelo de atribuição declarado na tela (regra e janela, hoje o último toque em até 7 dias depois do clique ou da conversa, sem contar visualização): o pedido sem evidência fica sem origem, nunca é atribuído por estimativa, e o número pode diferir do que cada plataforma informa com as regras dela.
 
-6.3. Quando a lei ou a plataforma exigir, o conteúdo feito com IA sai identificado como tal. As pessoas que conversam com os funcionários pelos seus canais são informadas de que falam com uma assistente de IA.
+6.3. Quando a lei ou a plataforma exigir, o conteúdo feito com IA sai identificado como tal. **O post com mídia ajustada ou criada pela IA sai marcado como IA no Instagram**: o Liame manda à Meta a marca de conteúdo feito com IA (no carrossel, ela vale para o post inteiro), e no Liame o post mostra o selo antes da aprovação. Na Página do Facebook, quem marca é a detecção da própria Meta. As pessoas que conversam com os funcionários pelos seus canais são informadas de que falam com uma assistente de IA.
 
 6.4. Não usamos os seus dados nem os dos seus clientes para treinar modelos de IA de uso geral.
 
