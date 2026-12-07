@@ -315,8 +315,10 @@ describe.skipIf(!hasDb)('os trechos de cada vídeo de Fotos (PC3, parte 4)', () 
     leitor.segurar = new Promise<void>((r) => {
       soltar = r;
     });
+    // A leitura DESTE vídeo (a do `v` já está na lista): esperar só "não vazia" deixava o DELETE correr contra a vez (ERR-285).
+    const lidosAntes = leitor.lidos.length;
     const andamento = vez(e, new Date(Date.now() + 1000));
-    while (!leitor.lidos.length) await new Promise((r) => setTimeout(r, 20));
+    while (leitor.lidos.length === lidosAntes) await new Promise((r) => setTimeout(r, 20));
     expect((await api.call('DELETE', `/v1/brand-photos/${w.id}`, { cookie: e.cookie })).status).toBe(204);
     soltar();
     expect(await andamento).toMatchObject({ foto: w.id, situacao: 'devolvido' });
