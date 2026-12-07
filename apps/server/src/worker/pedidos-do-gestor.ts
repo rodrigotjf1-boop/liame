@@ -5,6 +5,7 @@ import { ActionService } from '../actions/action.service.js';
 import { CONNECTORS } from '../actions/connectors.js';
 import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
 import { pessoaPode } from '../auth/pessoa-pode.js';
+import { contaConectada } from '../connections/conectada.js';
 import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
 import { GESTOR_DE_TRAFEGO } from '../equipe/membros.js';
@@ -25,7 +26,9 @@ import { proporAprovacoes, type ResultadoDasPropostas } from './autonomia-propos
 //     podendo pedir ações): o funcionário nunca pode mais do que quem o deixou pedir;
 //   - UMA tentativa por recomendação. O que não deu para pedir fica na recomendação, com o motivo, e a Atenção mostra:
 //     ele não tenta de novo sozinho.
-// Só roda para a empresa com a flag `modo_aprovacao` ligada. Nada é executado aqui.
+// Só roda para a empresa com a flag `modo_aprovacao` ligada. Nada é executado aqui. A recomendação da conta que a
+// plataforma recusou (o 401; achado A2) sai da vez sem tentativa gravada: o pedido não é feito, a plataforma não é
+// chamada, e a Atenção já avisa que a conta caiu.
 
 const ROTULO_DO_GESTOR = 'Gestor de tráfego';
 
@@ -68,7 +71,7 @@ export class PedidosDoGestor {
           select d.id, d.tool, d.provider, d.connected_account_id, (d.params->>'percent')::numeric::integer as percent,
                  c.external_id as campanha_externa, c.daily_budget_micros::text as verba_de_agora, a.currency as moeda
             from liame.shadow_decision d
-            join liame.connected_account a on a.id = d.connected_account_id and a.disconnected_at is null
+            join liame.connected_account a on a.id = d.connected_account_id and ${contaConectada('a')}
             join liame.campaign c on c.id = d.campaign_id
            where d.tenant_id = ${tenantId} and d.brand_id = ${brandId} and d.status = 'aberta' and d.decided_on = ${alvo.hoje}::date
              and d.human_action is null and d.request_attempted_at is null

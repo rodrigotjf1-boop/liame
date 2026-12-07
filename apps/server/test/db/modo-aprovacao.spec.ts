@@ -431,4 +431,29 @@ describe.skipIf(!hasDb)('modo Aprovação: o pedido feito pelo Gestor de tráfeg
     }
     expect(await pode(e.userId)).toBe(true);
   });
+
+  it('achado A2: a recomendação da conta que a Meta recusou (o 401) sai da vez, sem tentativa e sem ler a Meta; conectada de novo, ele pede', async () => {
+    await ligarModoAprovacao(e.tenantId, true);
+    await modos(e, TODAS_EM_APROVACAO);
+    const r = await campanha('orcamento_reduzir', { nome: 'Caiu de manhã' });
+    meta.chamadas.length = 0;
+    // O sincronizador gravou `desconectada` (a Meta recusou a autorização): a conta segue ligada, e a Atenção avisa.
+    await ownerQuery(`update liame.connected_account set status = 'desconectada' where id = $1`, [e.conta]);
+    try {
+      expect(await rodada()).toEqual({ pedidos: 0, semPedido: 0 });
+      // Nada de "não deu para pedir" gravado: a vez dela não foi gasta.
+      expect(await tentativa(r.recomendacao)).toEqual({ tentou: false, request_error: null, request_error_detail: null });
+      expect(await pedidosDa(r.recomendacao)).toEqual([]);
+      expect(meta.chamadasDe(r.id)).toEqual([]);
+    } finally {
+      await ownerQuery(`update liame.connected_account set status = 'ativa' where id = $1`, [e.conta]);
+    }
+
+    // Conectada de novo no mesmo dia: a recomendação de hoje vira o pedido dele, lido na Meta, como sempre.
+    expect((await rodada()).pedidos).toBeGreaterThanOrEqual(1);
+    const [pedido] = await pedidosDa(r.recomendacao);
+    expect(pedido).toMatchObject({ status: 'aguardando_aprovacao', actor_type: 'agent', agent_key: 'trafego' });
+    expect(meta.resumo(r.id)).toEqual(['ler']);
+    await api.call('POST', `/v1/actions/${pedido!.id}/cancel`, { cookie: e.cookie });
+  });
 });

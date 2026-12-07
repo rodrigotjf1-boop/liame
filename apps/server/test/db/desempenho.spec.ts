@@ -226,4 +226,52 @@ describe.skipIf(!hasDb)('como os anúncios rodaram (P23)', () => {
     const pedido = await api.call('POST', '/v1/results/delivery/refresh', { cookie: outra.cookie, body: { brand_id: brandId } });
     expect(pedido.status).toBe(404);
   });
+
+  it('achado A2: "Ler agora" não pede a leitura da conta que a plataforma recusou (o 401); só com ela, nenhuma conta está pronta', async () => {
+    // Uma empresa nova para cada caso: a vez do "Ler agora" é uma por empresa a cada 15 minutos.
+    async function empresaComContas(contas: Array<{ provider: 'meta_ads' | 'google_ads'; status: string }>): Promise<{ cookie: string; brandId: string; ids: string[] }> {
+      await resetIpRateLimits();
+      const s = await signupAndLogin(api, undefined, 'Hamburgueria que caiu');
+      await enableMfa(api, s.cookie);
+      const tenant = s.me.active_organization_id as string;
+      const marca = (await ownerQuery<{ id: string }>(`select id from liame.brand where tenant_id = $1 limit 1`, [tenant]))[0]!.id;
+      await ligarFlagDaEmpresa(api, 'desempenho_anuncios', tenant, true);
+      const ids: string[] = [];
+      for (const c of contas) {
+        const id = randomUUID();
+        ids.push(id);
+        await ownerQuery(
+          `insert into liame.connected_account (id, tenant_id, brand_id, provider, external_id, name, currency, timezone, status) values ($1, $2, $3, $4, $5, 'Conta', 'BRL', $6, $7)`,
+          [id, tenant, marca, c.provider, randomUUID(), FUSO, c.status],
+        );
+        // A leitura de todo dia: a próxima só amanhã.
+        await ownerQuery(
+          `insert into liame.sync_state (connected_account_id, dataset, tenant_id, expected_every_minutes, last_success_at, last_attempt_at, cursor)
+           values ($1, 'metricas', $2, 1440, now() - interval '3 hours', now() - interval '3 hours', jsonb_build_object('proxima', (now() + interval '21 hours')::text))`,
+          [id, tenant],
+        );
+      }
+      return { cookie: s.cookie, brandId: marca, ids };
+    }
+    const proximaDe = async (conta: string) =>
+      Date.parse((await ownerQuery<{ proxima: string }>(`select cursor->>'proxima' as proxima from liame.sync_state where connected_account_id = $1 and dataset = 'metricas'`, [conta]))[0]!.proxima);
+
+    // A Meta conectada e o Google que caiu: só a Meta é lida agora; a vez do Google fica como estava.
+    const duas = await empresaComContas([
+      { provider: 'meta_ads', status: 'ativa' },
+      { provider: 'google_ads', status: 'desconectada' },
+    ]);
+    const pedido = await api.call('POST', '/v1/results/delivery/refresh', { cookie: duas.cookie, body: { brand_id: duas.brandId } });
+    expect(pedido.status, JSON.stringify(pedido.body)).toBe(202);
+    expect(pedido.body.accounts).toBe(1);
+    expect(await proximaDe(duas.ids[0]!)).toBeLessThanOrEqual(Date.now());
+    expect(await proximaDe(duas.ids[1]!)).toBeGreaterThan(Date.now() + 20 * 3_600_000);
+
+    // Só a conta que caiu: o pedido entra, com nenhuma conta (a tela diz que nenhuma está pronta para ler), e nada anda.
+    const so = await empresaComContas([{ provider: 'meta_ads', status: 'desconectada' }]);
+    const sozinha = await api.call('POST', '/v1/results/delivery/refresh', { cookie: so.cookie, body: { brand_id: so.brandId } });
+    expect(sozinha.status, JSON.stringify(sozinha.body)).toBe(202);
+    expect(sozinha.body.accounts).toBe(0);
+    expect(await proximaDe(so.ids[0]!)).toBeGreaterThan(Date.now() + 20 * 3_600_000);
+  });
 });

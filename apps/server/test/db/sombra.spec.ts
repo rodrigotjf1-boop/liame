@@ -24,7 +24,7 @@ const FUSO = 'America/Sao_Paulo';
 /** 10:00 em Brasília do dia dado. */
 const manha = (dia: string) => new Date(`${dia}T13:00:00Z`);
 const DIA = '2026-09-15';
-const ID_NA_META = { c1: '1201', c2: '1202' } as const;
+const ID_NA_META = { c1: '1201', c2: '1202', c3: '1203' } as const;
 
 describe.skipIf(!hasDb)('sombra de verdade: recomenda, observa a pessoa e calcula o arrependimento (A3, I5)', () => {
   let api: TestApi;
@@ -76,18 +76,18 @@ describe.skipIf(!hasDb)('sombra de verdade: recomenda, observa a pessoa e calcul
     );
   }
 
-  /** Gasto da campanha num dia (a Meta entrega por anúncio). */
-  async function gastar(e: Empresa, campanha: 'c1' | 'c2', dia: string, reais: number): Promise<void> {
-    const anuncio = (await ownerQuery<{ id: string }>(`select id from liame.ad where connected_account_id = $1 and external_id = $2`, [e.meta, `a-${ID_NA_META[campanha]}`]))[0]!.id;
+  /** Gasto da campanha num dia (a Meta entrega por anúncio). A campanha "c3" é a da segunda conta (`outraConta`). */
+  async function gastar(e: Empresa, campanha: keyof typeof ID_NA_META, dia: string, reais: number): Promise<void> {
+    const anuncio = (await ownerQuery<{ id: string; conta: string }>(`select id, connected_account_id as conta from liame.ad where tenant_id = $1 and external_id = $2`, [e.tenantId, `a-${ID_NA_META[campanha]}`]))[0]!;
     await withTenant(database.db, e.tenantId, (tx) =>
-      gravarMetricas(tx, { tenantId: e.tenantId, brandId: e.brandId, syncRunId: null, sourceVersion: null, currency: 'BRL', timezone: FUSO, observedAt: new Date(`${dia}T23:59:00Z`), connectedAccountId: e.meta, provider: 'meta_ads' }, [
-        { level: 'ad', externalEntityId: `a-${ID_NA_META[campanha]}`, entityId: anuncio, metricDate: dia, metricName: 'spend', value: reais.toFixed(2) },
+      gravarMetricas(tx, { tenantId: e.tenantId, brandId: e.brandId, syncRunId: null, sourceVersion: null, currency: 'BRL', timezone: FUSO, observedAt: new Date(`${dia}T23:59:00Z`), connectedAccountId: anuncio.conta, provider: 'meta_ads' }, [
+        { level: 'ad', externalEntityId: `a-${ID_NA_META[campanha]}`, entityId: anuncio.id, metricDate: dia, metricName: 'spend', value: reais.toFixed(2) },
       ]),
     );
   }
 
   /** Pedidos confirmados no caixa às 20:00 do dia, cada um com o clique da campanha uma hora antes. */
-  async function vender(e: Empresa, campanha: 'c1' | 'c2', dia: string, quantos: number, receita: number, custo: number | null): Promise<void> {
+  async function vender(e: Empresa, campanha: keyof typeof ID_NA_META, dia: string, quantos: number, receita: number, custo: number | null): Promise<void> {
     const pedidos: PedidoLido[] = Array.from({ length: quantos }, (_, i) => ({
       externalId: `${campanha}-${dia}-${i}`,
       channel: 'cardapio',
@@ -346,6 +346,138 @@ describe.skipIf(!hasDb)('sombra de verdade: recomenda, observa a pessoa e calcul
       ['orcamento_aumentar', 'avaliada', 'nenhuma', 'sem_dado'],
     ]);
     expect(await tentativas()).toEqual(depoisDaRodada);
+  });
+
+  // ------------------------------------------------------------ a conta que a plataforma recusou (achado A2)
+
+  /** Uma segunda conta da Meta na marca, com a campanha "Almoço" (verba diária de R$ 30). */
+  async function outraConta(e: Empresa): Promise<{ conta: string; almoco: string }> {
+    const [conta, almoco, grupo, anuncio] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await ownerQuery(
+      `insert into liame.connected_account (id, tenant_id, brand_id, unit_id, provider, external_id, name, currency, timezone) values ($1, $2, $3, null, 'meta_ads', $4, 'CA - Almoço', 'BRL', $5)`,
+      [conta, e.tenantId, e.brandId, randomUUID(), FUSO],
+    );
+    await ownerQuery(
+      `insert into liame.campaign (id, tenant_id, connected_account_id, provider, external_id, name, status, daily_budget_micros) values ($1, $2, $3, 'meta_ads', $4, 'Almoço', 'ativa', 30000000)`,
+      [almoco, e.tenantId, conta, ID_NA_META.c3],
+    );
+    await ownerQuery(`insert into liame.ad_group (id, tenant_id, connected_account_id, campaign_id, provider, external_id, name, status) values ($1, $2, $3, $4, 'meta_ads', $5, 'Público', 'ativa')`, [
+      grupo,
+      e.tenantId,
+      conta,
+      almoco,
+      `g-${ID_NA_META.c3}`,
+    ]);
+    await ownerQuery(`insert into liame.ad (id, tenant_id, connected_account_id, ad_group_id, provider, external_id, name, status) values ($1, $2, $3, $4, 'meta_ads', $5, 'Vídeo', 'ativa')`, [
+      anuncio,
+      e.tenantId,
+      conta,
+      grupo,
+      `a-${ID_NA_META.c3}`,
+    ]);
+    return { conta, almoco };
+  }
+  /** A leitura da segunda conta: há duas horas, ou como pedir. */
+  async function lidaAOutra(e: Empresa, conta: string, agora: Date, haMinutos = 120): Promise<void> {
+    await ownerQuery(
+      `insert into liame.sync_state (connected_account_id, dataset, tenant_id, expected_every_minutes, last_success_at) values ($1, 'metricas', $2, 1440, $3)
+       on conflict (connected_account_id, dataset) do update set last_success_at = excluded.last_success_at`,
+      [conta, e.tenantId, new Date(agora.getTime() - haMinutos * 60_000).toISOString()],
+    );
+  }
+  /** O sincronizador grava `desconectada` quando a Meta recusa a autorização (o 401); a reconexão volta a `ativa`. */
+  const situacao = (conta: string, status: 'desconectada' | 'ativa') => ownerQuery(`update liame.connected_account set status = $2 where id = $1`, [conta, status]);
+  /** A semana da "Almoço" até a véspera: R$ 150 de gasto e R$ 40 de margem, o prejuízo forte da "Delivery noite". */
+  async function semanaDoAlmoco(e: Empresa): Promise<void> {
+    await gastar(e, 'c3', '2026-09-10', 75);
+    await gastar(e, 'c3', '2026-09-12', 75);
+    await vender(e, 'c3', '2026-09-12', 2, 40, 20);
+  }
+
+  it('achado A2: a conta que a Meta recusou sai da vez; a marca segue com a conectada, sem recomendação para a que caiu; conectada de novo, volta', async () => {
+    await resetIpRateLimits();
+    const e = await empresa();
+    const outra = await outraConta(e);
+    await semanaAntes(e);
+    await semanaDoAlmoco(e);
+    await lidas(e, manha(DIA));
+    // A Meta recusou a autorização da segunda conta há três dias: desde então ela não é lida.
+    await lidaAOutra(e, outra.conta, manha(DIA), 3 * 24 * 60);
+    await situacao(outra.conta, 'desconectada');
+
+    // A fonte parada da conta que caiu não segura a marca (antes: "dado velho" e nova tentativa a cada hora).
+    expect(await vez(e, manha(DIA))).toEqual([{ brandId: e.brandId, tenantId: e.tenantId, status: 'feito' }]);
+    expect((await decisoes(e)).map((x) => [x.campaign_id, x.tool])).toEqual([
+      [e.noite, 'campanha_pausar'],
+      [e.combo, 'orcamento_aumentar'],
+    ]);
+
+    // Conectada de novo e lida na manhã seguinte: a "Almoço" volta à rodada e ganha a recomendação dela.
+    const amanha = manha('2026-09-16');
+    await situacao(outra.conta, 'ativa');
+    await lidas(e, amanha);
+    await lidaAOutra(e, outra.conta, amanha);
+    expect(await vez(e, amanha)).toEqual([{ brandId: e.brandId, tenantId: e.tenantId, status: 'feito' }]);
+    const doAlmoco = (await decisoes(e)).filter((x) => x.campaign_id === outra.almoco);
+    expect(doAlmoco.map((x) => [x.tool, x.rule_key, x.decided_on, x.status])).toEqual([['campanha_pausar', 'prejuizo_forte', '2026-09-16', 'aberta']]);
+  });
+
+  it('achado A2: a recomendação aberta da conta que caiu espera (nem observada, nem avaliada) e segue quando ela volta; as da conta conectada andam', async () => {
+    await resetIpRateLimits();
+    const e = await empresa();
+    const outra = await outraConta(e);
+    await semanaAntes(e);
+    await semanaDoAlmoco(e);
+    await lidas(e, manha(DIA));
+    await lidaAOutra(e, outra.conta, manha(DIA));
+    await vez(e, manha(DIA));
+    const doAlmoco = async () => (await decisoes(e)).find((x) => x.campaign_id === outra.almoco)!;
+    const daNoite = async () => (await decisoes(e)).find((x) => x.campaign_id === e.noite)!;
+    expect(await doAlmoco()).toMatchObject({ tool: 'campanha_pausar', status: 'aberta' });
+
+    // A pessoa pausou as duas campanhas; a leitura da manhã do dia 16 viu as duas pausadas, e depois a Meta recusou a
+    // autorização da segunda conta.
+    await ownerQuery(`update liame.campaign set status = 'pausada' where id in ($1, $2)`, [e.noite, outra.almoco]);
+    await lidaAOutra(e, outra.conta, manha('2026-09-16'));
+    await situacao(outra.conta, 'desconectada');
+    await lidas(e, manha('2026-09-17'));
+    expect(await vez(e, manha('2026-09-17'))).toEqual([{ brandId: e.brandId, tenantId: e.tenantId, status: 'feito' }]);
+    expect(await daNoite()).toMatchObject({ status: 'aberta', human_action: 'pausou' });
+    expect(await doAlmoco()).toMatchObject({ status: 'aberta', human_action: null, agreement: null, discard_reason: null });
+
+    // Passada a janela: as da conta conectada são avaliadas; a da conta que caiu continua esperando.
+    await lidas(e, manha('2026-09-22'));
+    expect(await vez(e, manha('2026-09-22'))).toEqual([{ brandId: e.brandId, tenantId: e.tenantId, status: 'feito' }]);
+    expect((await decisoes(e)).filter((x) => x.campaign_id !== outra.almoco).map((x) => x.status)).toEqual(['avaliada', 'avaliada']);
+    expect(await doAlmoco()).toMatchObject({ status: 'aberta', human_action: null, regret_label: null });
+
+    // Conectada de novo e lida: a recomendação da "Almoço" vê a pausa e é avaliada, como as outras.
+    await situacao(outra.conta, 'ativa');
+    await lidas(e, manha('2026-09-23'));
+    await lidaAOutra(e, outra.conta, manha('2026-09-23'));
+    expect(await vez(e, manha('2026-09-23'))).toEqual([{ brandId: e.brandId, tenantId: e.tenantId, status: 'feito' }]);
+    expect(await doAlmoco()).toMatchObject({ status: 'avaliada', human_action: 'pausou', agreement: 'igual' });
+  });
+
+  it('achado A2: a conta que segue caída perde a recomendação aberta só pelo prazo, como a fonte parada', async () => {
+    await resetIpRateLimits();
+    const e = await empresa();
+    const outra = await outraConta(e);
+    await semanaAntes(e);
+    await semanaDoAlmoco(e);
+    await lidas(e, manha(DIA));
+    await lidaAOutra(e, outra.conta, manha(DIA));
+    await vez(e, manha(DIA));
+    await situacao(outra.conta, 'desconectada');
+
+    // 15 dias depois do primeiro dia de comparação, com a outra conta lida em dia: as dela são avaliadas, e a da conta
+    // que caiu sai da amostra com o motivo da fonte parada.
+    const tarde = manha('2026-10-07');
+    await lidas(e, tarde);
+    expect(await vez(e, tarde)).toEqual([{ brandId: e.brandId, tenantId: e.tenantId, status: 'feito' }]);
+    const d = await decisoes(e);
+    expect(d.filter((x) => x.campaign_id !== outra.almoco).map((x) => x.status)).toEqual(['avaliada', 'avaliada']);
+    expect(d.find((x) => x.campaign_id === outra.almoco)).toMatchObject({ status: 'descartada', discard_reason: 'sem dado em dia para comparar dentro do prazo' });
   });
 
   it('A3-4: a empresa só lê a sombra dela, e ninguém grava fora do escopo de sistema', async () => {

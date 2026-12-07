@@ -38,7 +38,6 @@ const MOSTRA = 'mostra a conta ligada (lista, aviso, relatório ou conferência 
 const GERENCIA = 'gerencia a própria ligação (ligar, desligar, reconectar): é o "ligada" de verdade';
 const SINCRONIZA = 'o sincronizador acha a conta que o laço reservou (o laço já conferiu "conectada") e grava o 401 sem tirá-la da lista';
 const ACHA_E_CONFERE = 'acha a conta ligada; a decisão de agir é `contaConectada` na mesma consulta (sem token, quem chama diz "conecte de novo")';
-const PENDENTE = 'PENDENTE (Meta e Google): age na plataforma com "ligada"; a plataforma recusa com 401 e a pessoa vê "conecte de novo". Migrar para `contaConectada` no próximo passo do achado A2';
 
 /** Arquivo (a partir de `src/`) → quantos usos de "ligada" e por quê. */
 const LISTA: Record<string, { usos: number; porque: string }> = {
@@ -90,19 +89,31 @@ const LISTA: Record<string, { usos: number; porque: string }> = {
     porque:
       `${MOSTRA}: a tela da verba, lida do que já está guardado — onde a escrita está ligada (a flag, conta a conta; o pedido na conta que caiu diz "conecte de novo"), a maior verba diária (a dica do teto por campanha) e o gasto do mês, que conta a conta que caiu (o gasto dela é real: tirá-la do teto deixaria passar aumento acima dele)`,
   },
-  'autonomia/autonomia.service.ts': { usos: 1, porque: PENDENTE },
+  'autonomia/autonomia.service.ts': {
+    usos: 1,
+    porque: `${MOSTRA}: a tela da autonomia lista cada conta e ação com sombra registrada, inclusive a da conta que caiu; aprovar ou voltar um modo é uma regra da política do Liame, não fala com a plataforma (as propostas da rotina já olham só a conta conectada)`,
+  },
   // As conversões ao Google: o laço e a passagem usam só `contaConectada` (fora da lista); a tela e a escolha, aqui.
   'conversoes/conversoes.service.ts': {
     usos: 3,
     porque: `${MOSTRA} (a conta que caiu sai como "sem permissão", autorize de novo); ler as conversões e escolher o destino: ${ACHA_E_CONFERE}`,
   },
-  'results/desempenho.service.ts': { usos: 1, porque: PENDENTE },
-  'worker/autonomia-propostas.ts': { usos: 2, porque: PENDENTE },
-  'worker/conferencia-do-gasto.ts': { usos: 1, porque: PENDENTE },
-  'worker/estrategista-agenda.ts': { usos: 1, porque: PENDENTE },
-  'worker/pedidos-do-gestor.ts': { usos: 1, porque: PENDENTE },
-  'worker/sombra-loop.ts': { usos: 1, porque: PENDENTE },
-  'worker/sombra.service.ts': { usos: 1, porque: PENDENTE },
+  // As rotinas da sombra: as propostas da autonomia, o pedido do Gestor de tráfego e o "Ler agora" usam só
+  // `contaConectada` (fora da lista); a rodada da sombra acha as campanhas das contas ligadas e decide pela conectada.
+  'worker/sombra.service.ts': {
+    usos: 1,
+    porque: `${ACHA_E_CONFERE}: a campanha da conta que caiu não é observada, avaliada nem recomendada (a recomendação aberta dela espera, e só o prazo a descarta); a que foi desligada de verdade sai da lista e é descartada`,
+  },
+  'worker/sombra-loop.ts': { usos: 1, porque: 'inscreve a marca na fila da sombra uma vez; cada rodada confere a conta conectada (`sombra.service`) e nada fala com a plataforma' },
+  'worker/estrategista-agenda.ts': {
+    usos: 1,
+    porque:
+      'a rotina de segunda abre a demanda da pauta da marca que usa anúncio; o Estrategista lê o que já está guardado e não executa nada (a conta que caiu aparece nos avisos e no frescor das fontes que ele lê)',
+  },
+  'worker/conferencia-do-gasto.ts': {
+    usos: 1,
+    porque: 'só confere o que a leitura de HOJE guardou (a conta que caiu não é lida, então não entra) e não escreve na plataforma: registra e avisa',
+  },
 };
 
 function usosNoCodigo(): Record<string, number> {

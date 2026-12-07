@@ -2,6 +2,7 @@ import { type Tx, uuidv7 } from '@liame/database';
 import { sql } from 'drizzle-orm';
 import { activeTraceId, writeAudit } from '../audit/audit.js';
 import { chaveDoPar, pedidosDecididos } from '../autonomia/pedidos-decididos.js';
+import { contaConectada } from '../connections/conectada.js';
 import { carregarPoliticas } from '../policy/policy.service.js';
 import {
   ACAO_DA_FERRAMENTA,
@@ -19,6 +20,8 @@ import type { AcaoSombra } from '../sombra/regras.js';
 // a empresa explícita em cada instrução. O sistema só PROPÕE (de Sombra para Sugerir, quando os cinco portões
 // passam); quem aprova é uma pessoa, pela rota `/v1/autonomy`. Desde a A4 (X3) há um segundo passo, de Sugerir para
 // Aprovação (`proporAprovacoes`), com os portões dos pedidos; ele só roda para a empresa com a flag `modo_aprovacao`.
+// Os dois passos olham só a conta conectada (achado A2): a que a plataforma recusou (o 401) sai da vez sem proposta,
+// retirada nem encerramento, e volta como estava quando for conectada de novo (a Atenção já avisa que ela caiu).
 
 type Retrato = {
   id: string;
@@ -52,7 +55,7 @@ export async function proporPromocoes(tx: Tx, alvo: { tenantId: string; brandId:
              r.agreement_rate::text as agreement_rate, r.worse_rate::text as worse_rate, r.regret_sum_micros::text as regret,
              r.confidence_avg::text as confidence_avg
         from liame.readiness_snapshot r join liame.connected_account a on a.id = r.connected_account_id
-       where r.tenant_id = ${alvo.tenantId} and r.brand_id = ${alvo.brandId} and r.computed_on = ${alvo.hoje}::date and a.disconnected_at is null
+       where r.tenant_id = ${alvo.tenantId} and r.brand_id = ${alvo.brandId} and r.computed_on = ${alvo.hoje}::date and ${contaConectada('a')}
        order by r.connected_account_id, r.tool`)
   ).rows;
   if (!retratos.length) return resultado;
@@ -133,7 +136,7 @@ export async function proporAprovacoes(
              r.agreement_rate::text as agreement_rate, r.worse_rate::text as worse_rate, r.regret_sum_micros::text as regret,
              r.confidence_avg::text as confidence_avg
         from liame.readiness_snapshot r join liame.connected_account a on a.id = r.connected_account_id
-       where r.tenant_id = ${alvo.tenantId} and r.brand_id = ${alvo.brandId} and a.disconnected_at is null
+       where r.tenant_id = ${alvo.tenantId} and r.brand_id = ${alvo.brandId} and ${contaConectada('a')}
        order by r.connected_account_id, r.tool, r.computed_on desc`)
   ).rows;
   if (!retratos.length) return resultado;

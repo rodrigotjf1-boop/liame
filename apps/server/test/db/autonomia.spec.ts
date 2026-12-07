@@ -61,14 +61,16 @@ describe.skipIf(!hasDb)('promoção de autonomia: proposta, decisão, política 
   }
 
   /** O retrato da prontidão do dia, como a sombra grava (em escopo de sistema). */
-  async function retrato(e: Empresa, dia: string, sinais: { tool?: string; amostra: number; falta?: string[] }): Promise<void> {
+  async function retrato(e: Empresa, dia: string, sinais: { tool?: string; amostra: number; falta?: string[]; conta?: string }): Promise<void> {
     await ownerQuery(
       `insert into liame.readiness_snapshot (id, tenant_id, brand_id, connected_account_id, tool, computed_on, rule_version, sample_size,
                                              agreement_rate, worse_rate, regret_sum_micros, confidence_avg, missing)
        values ($1, $2, $3, $4, $5, $6, 1, $7, 0.86, 0.05, -41200000, 0.760, $8)`,
-      [uuidv7(), e.tenantId, e.brandId, e.conta, sinais.tool ?? 'orcamento_reduzir', dia, sinais.amostra, sinais.falta ?? []],
+      [uuidv7(), e.tenantId, e.brandId, sinais.conta ?? e.conta, sinais.tool ?? 'orcamento_reduzir', dia, sinais.amostra, sinais.falta ?? []],
     );
   }
+  /** O sincronizador grava `desconectada` quando a Meta recusa a autorização (o 401; achado A2); a reconexão volta a `ativa`. */
+  const situacaoDaConta = (conta: string, status: 'desconectada' | 'ativa') => ownerQuery(`update liame.connected_account set status = $2 where id = $1`, [conta, status]);
 
   /** Uma recomendação em aberto da sombra, de hoje, com os números do retrato. */
   async function recomendacao(e: Empresa): Promise<void> {
@@ -566,5 +568,75 @@ describe.skipIf(!hasDb)('promoção de autonomia: proposta, decisão, política 
     expect((await api.call('POST', `/v1/autonomy/proposals/${proposta.id}/reject`, { cookie: gestor.cookie, body: {} })).status).toBe(403);
     expect((await api.call('POST', '/v1/autonomy/undo', { cookie: gestor.cookie, body: { connected_account_id: e.conta, tool: 'orcamento_reduzir' } })).status).toBe(403);
     expect((await reduzir(e)).proposal?.status).toBe('pendente');
+  });
+
+  // ------------------------------------------------------------ a conta que a plataforma recusou (achado A2)
+
+  const propostasPorConta = (e: Empresa) =>
+    ownerQuery<{ conta: string; to_mode: string; status: string }>(
+      `select connected_account_id as conta, to_mode, status from liame.autonomy_proposal where tenant_id = $1 order by created_at, id`,
+      [e.tenantId],
+    );
+
+  it('achado A2: de Sombra para Sugerir, a conta que a Meta recusou (o 401) sai da vez: nada é proposto nem retirado nela; conectada de novo, volta como estava', async () => {
+    const e = await empresa();
+    // Uma segunda conta da Meta na mesma marca, conectada, com o mesmo retrato.
+    const outra = randomUUID();
+    await ownerQuery(
+      `insert into liame.connected_account (id, tenant_id, brand_id, provider, external_id, name, currency, timezone) values ($1, $2, $3, 'meta_ads', $4, 'CA - Delivery', 'BRL', $5)`,
+      [outra, e.tenantId, e.brandId, `act_${randomUUID().slice(0, 8)}`, FUSO],
+    );
+    await retrato(e, '2026-09-22', { amostra: 31 });
+    await retrato(e, '2026-09-22', { amostra: 31, conta: outra });
+    await situacaoDaConta(e.conta, 'desconectada');
+
+    // Só a conta conectada é proposta; a tela continua mostrando a que caiu, sem proposta.
+    expect(await propor(e, '2026-09-22')).toEqual({ propostas: 1, retiradas: 0, encerradas: 0 });
+    expect(await propostasPorConta(e)).toEqual([{ conta: outra, to_mode: 'SUGGEST', status: 'pendente' }]);
+    const daQueCaiu = (await ver(e, e.brandId)).items.find((i) => i.connected_account_id === e.conta);
+    expect([daQueCaiu?.readiness?.sample_size, daQueCaiu?.proposal ?? null]).toEqual([31, null]);
+
+    // Conectada de novo, a proposta dela sai na rodada seguinte.
+    await situacaoDaConta(e.conta, 'ativa');
+    expect(await propor(e, '2026-09-22')).toEqual({ propostas: 1, retiradas: 0, encerradas: 0 });
+
+    // Caiu de novo, e no retrato seguinte a concordância caiu: a pendente dela não é retirada enquanto a conta está caída.
+    await situacaoDaConta(e.conta, 'desconectada');
+    await retrato(e, '2026-09-29', { amostra: 33, falta: ['concordancia'] });
+    expect(await propor(e, '2026-09-29')).toEqual({ propostas: 0, retiradas: 0, encerradas: 0 });
+    expect((await propostasPorConta(e)).find((p) => p.conta === e.conta)?.status).toBe('pendente');
+    expect(await auditoria(e, 'autonomia.retirar')).toEqual([]);
+    // Conectada de novo: a rotina retira, com o motivo de sempre.
+    await situacaoDaConta(e.conta, 'ativa');
+    expect(await propor(e, '2026-09-29')).toEqual({ propostas: 0, retiradas: 1, encerradas: 0 });
+    const depois = (await ver(e, e.brandId)).items.filter((i) => i.tool === 'orcamento_reduzir');
+    expect(depois.find((i) => i.connected_account_id === e.conta)?.proposal).toMatchObject({ status: 'retirada', reason: 'Os portões da prontidão deixaram de passar.' });
+    expect(depois.find((i) => i.connected_account_id === outra)?.proposal?.status).toBe('pendente');
+  });
+
+  it('achado A2: de Sugerir para Aprovação, a conta que caiu sai da vez: nada é proposto nem retirado nela; conectada de novo, volta como estava', async () => {
+    const { e, alvo } = await emSugerir();
+    try {
+      await ligarModoAprovacao(e.tenantId, true);
+      await ligarEscritaNaMeta(api, e.tenantId, true);
+      await semearPedidos(alvo, dez('executada'), 100);
+      await situacaoDaConta(e.conta, 'desconectada');
+      expect(await vezDaAprovacao(e)).toEqual(NADA);
+      expect((await propostasPorConta(e)).filter((p) => p.to_mode === 'APPROVAL')).toEqual([]);
+
+      await situacaoDaConta(e.conta, 'ativa');
+      expect(await vezDaAprovacao(e)).toEqual({ propostas: 1, retiradas: 0, encerradas: 0 });
+
+      // Caiu com a pendente, e a escrita na Meta foi desligada: a rotina não retira enquanto a conta está caída.
+      await situacaoDaConta(e.conta, 'desconectada');
+      await ligarEscritaNaMeta(api, e.tenantId, false);
+      expect(await vezDaAprovacao(e)).toEqual(NADA);
+      expect((await propostasPorConta(e)).filter((p) => p.to_mode === 'APPROVAL').map((p) => p.status)).toEqual(['pendente']);
+      await situacaoDaConta(e.conta, 'ativa');
+      expect(await vezDaAprovacao(e)).toEqual({ propostas: 0, retiradas: 1, encerradas: 0 });
+    } finally {
+      await ligarModoAprovacao(e.tenantId, false);
+      await ligarEscritaNaMeta(api, e.tenantId, false);
+    }
   });
 });
