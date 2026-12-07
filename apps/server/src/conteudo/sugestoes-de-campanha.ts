@@ -5,7 +5,7 @@ import {
   type NewCampaignInstagramKind,
   type NewCampaignObjective,
 } from '@liame/contracts';
-import { PALAVRAS_DO_POST } from '../campanhas/campanha-nova-plano.js';
+import { bloqueioDaLegenda, PALAVRAS_DO_POST } from '../campanhas/campanha-nova-plano.js';
 import { somarDias } from './pecas.js';
 import { chavesDoNome, textoComparavel } from './produtos.js';
 import { ALCANCE_MINIMO_DO_RANKING, MINIMO_POR_FORMATO } from './raio-x.js';
@@ -103,7 +103,7 @@ export const validadeDoPost = (publicado: string): string => new Date(Date.parse
 /**
  * A régua de "Impulsionar o que foi bem" (D-PC-57 e D-PC-58). `pedidos`: os pedidos confirmados pelo link de cada post
  * (pelo id do post no Instagram); `comCampanha`: os posts com uma campanha pedida, criando ou criada; `recusados`: os que a
- * Meta respondeu que não podem virar anúncio.
+ * Meta respondeu que não podem virar anúncio. O post com a legenda que cita bebida alcoólica fica de fora (D-A4-59).
  */
 export function reguaDoPost(e: {
   posts: readonly PostDaRegua[];
@@ -141,6 +141,8 @@ export function reguaDoPost(e: {
   for (const p of e.posts) {
     const kind = instagramKindForCampaign(p.kind);
     if (!kind || !naJanela(p.published_at, e.agora) || e.comCampanha.has(p.id) || e.recusados.has(p.id) || e.esperandoODestaque?.has(p.id)) continue;
+    // A legenda que cita bebida alcoólica não vira anúncio (D-A4-59): o post não vira sugestão.
+    if (bloqueioDaLegenda(p.caption)) continue;
     const rank = posicao.get(p.id) ?? null;
     const noTopo = lineRank !== null && rank !== null && rank <= lineRank;
     const pedidos = e.pedidos.get(p.id) ?? 0;

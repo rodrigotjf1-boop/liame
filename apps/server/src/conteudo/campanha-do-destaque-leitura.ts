@@ -111,6 +111,7 @@ type LinhaDoItem = {
   media_id: string | null;
   published_at: Date | string | null;
   instagram_kind: string | null;
+  caption: string | null;
   m_status: string | null;
   m_result: string | null;
   m_value: string | null;
@@ -129,7 +130,7 @@ export async function candidatosDaSemana(plano: PlanoDoDestaque, destaque: Desta
   const itens = (
     await tx.execute<LinhaDoItem>(sql`
       select i.id, to_char(i.day, 'YYYY-MM-DD') as day, to_char(i.time_local, 'HH24:MI') as time, i.format, i.pillar, i.metric, i.idea, i.product_code, i.post_id,
-             ch.external_id as media_id, ch.published_at, im.kind as instagram_kind,
+             ch.external_id as media_id, ch.published_at, im.kind as instagram_kind, im.caption,
              m.status as m_status, m.result as m_result, m.value::text as m_value, m.baseline::text as m_baseline, m.diff_pct::text as m_diff
         from liame.content_plan_item i
         left join liame.social_post_channel ch on ch.post_id = i.post_id and ch.tenant_id = i.tenant_id and ch.channel = 'instagram'
@@ -177,6 +178,7 @@ export async function candidatosDaSemana(plano: PlanoDoDestaque, destaque: Desta
       media_id: i.media_id,
       instagram_kind: i.instagram_kind,
       published_at: i.published_at ? new Date(i.published_at).toISOString() : null,
+      caption: i.caption,
       measure: i.m_status ? { status: i.m_status, result: i.m_result, value: num(i.m_value), baseline: num(i.m_baseline), diff_pct: num(i.m_diff) } : null,
       orders: temLink ? (p?.orders ?? 0) : null,
       revenue_micros: temLink ? Number(p?.revenue ?? 0n) : null,

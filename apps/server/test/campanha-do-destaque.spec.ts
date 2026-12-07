@@ -46,6 +46,7 @@ function cand(o: Partial<CandidatoDoDestaque> & { result?: string | null; diff?:
     revenue_micros: o.revenue_micros ?? 0,
     com_campanha: o.com_campanha ?? false,
     recusado: o.recusado ?? false,
+    caption: o.caption ?? 'Do pedido à mesa, o smash da casa.',
   };
 }
 
@@ -113,6 +114,16 @@ describe('como o melhor post é escolhido (D-PC-60)', () => {
     const video = cand({ format: 'reels', instagram_kind: 'video', result: 'acima', orders: 9 });
     expect(escolherODestaque([video], AGORA).linhas[0]!.verdict).toBe('nao_vira_anuncio');
     expect(escolherODestaque([video], AGORA).escolhido).toBeNull();
+  });
+
+  it('a legenda que cita bebida alcoólica não entra, mesmo acima e com mais pedidos (D-A4-59); a sem legenda entra', () => {
+    const chope = cand({ result: 'acima', orders: 10, caption: 'Smash e CHOPE gelado na sexta!' });
+    const reels = cand({ result: 'acima', orders: 2 });
+    const semLegenda = cand({ result: 'acima', orders: 1, caption: null });
+    const { escolhido, linhas } = escolherODestaque([chope, reels, semLegenda], AGORA);
+    expect(escolhido?.item_id).toBe(reels.item_id);
+    expect(linhas.find((l) => l.item_id === chope.item_id)?.verdict).toBe('legenda_com_bebida');
+    expect(linhas.find((l) => l.item_id === semLegenda.item_id)).toMatchObject({ verdict: 'entra', position: 2 });
   });
 
   it('empate: mais pedidos confirmados ganha, mesmo com a diferença menor', () => {
@@ -271,6 +282,24 @@ describe('a campanha do destaque nas sugestões', () => {
     const e = { posts, pedidos: new Map<string, number>(), comCampanha: new Set<string>(), recusados: new Set<string>(), agora };
     expect(reguaDoPost(e).candidatos.map((c) => c.id)).toContain('17990001');
     expect(reguaDoPost({ ...e, esperandoODestaque: new Set(['17990001']) }).candidatos.map((c) => c.id)).not.toContain('17990001');
+  });
+
+  it('o post com bebida alcoólica na legenda não vira "Impulsionar o que foi bem" (D-A4-59); o mesmo post sem ela vira', () => {
+    const agora = new Date('2026-12-03T15:00:00Z');
+    const posts: PostDaRegua[] = Array.from({ length: 30 }, (_, i) => ({
+      id: `1781${i}`,
+      kind: 'foto',
+      caption: '',
+      published_at: new Date(agora.getTime() - (8 + i) * 86_400_000).toISOString(),
+      reach: 1000,
+      shares: 1 + (i % 10),
+      saved: 0,
+      metrics_read_at: agora.toISOString(),
+    }));
+    const bem = { id: '17990002', kind: 'reels', published_at: new Date(agora.getTime() - 50 * 3_600_000).toISOString(), reach: 1000, shares: 40, saved: 0, metrics_read_at: agora.toISOString() };
+    const e = { pedidos: new Map<string, number>(), comCampanha: new Set<string>(), recusados: new Set<string>(), agora };
+    expect(reguaDoPost({ ...e, posts: [...posts, { ...bem, caption: 'Smash duplo saindo da chapa.' }] }).candidatos.map((c) => c.id)).toContain('17990002');
+    expect(reguaDoPost({ ...e, posts: [...posts, { ...bem, caption: 'Smash duplo e uma Heineken bem gelada.' }] }).candidatos.map((c) => c.id)).not.toContain('17990002');
   });
 });
 

@@ -213,7 +213,7 @@ describe.skipIf(!hasDb)('as sugestões de campanha do plano (PC9, parte 2)', () 
   const pedir = (e: Cenario, media: string, extra: Record<string, unknown> = {}) =>
     api.call('POST', '/v1/new-campaigns', {
       cookie: e.cookie,
-      body: { brand_id: e.brandId, instagram_media_id: media, unit_id: e.unitId, name: 'Foto · impulsionar', objective: 'alcance', radius_km: 5, daily_budget_micros: 6_000_000, ...extra },
+      body: { brand_id: e.brandId, instagram_media_id: media, unit_id: e.unitId, name: 'Foto · impulsionar', objective: 'alcance', radius_km: 5, daily_budget_micros: 6_000_000, media_confirmation: 'sem_bebida', ...extra },
     });
   const pedidoDe = async (id: string) =>
     (await ownerQuery<{ status: string; plan_hash: string; before_state: Record<string, unknown> }>(`select status, plan_hash, before_state from liame.action_request where id = $1`, [id]))[0]!;
@@ -382,6 +382,27 @@ describe.skipIf(!hasDb)('as sugestões de campanha do plano (PC9, parte 2)', () 
     await ownerQuery(`update liame.instagram_media set shares = 0 where media_id = $1`, [p2]);
     expect((await pedir(e, p2, { suggestion_id: s2 })).body).toMatchObject({ code: 'sugestao-nao-passa' });
     expect(await ownerQuery(`select 1 from liame.ad_campaign_new where instagram_media_id = $1`, [p2])).toHaveLength(0);
+  }, 120_000);
+
+  it('a bebida alcoólica na legenda (D-A4-59): a rotina não sugere o post; a sugestão aberta cuja legenda mudou mostra por quê e não vira pedido', async () => {
+    const e = await cenario('Sugestões · bebida');
+    await antigos(e);
+    const comChope = await post(e, { horas: 30, envios: 20, legenda: 'Smash e CHOPE gelado na sexta.' });
+    const semBebida = await post(e, { horas: 40, envios: 19, legenda: 'Smash duplo na chapa.' });
+    await rodar(e);
+    expect((await sugestoes(e)).some((x) => x.instagram_media_id === comChope)).toBe(false);
+    const sugestao = await deQuem(e, semBebida);
+    expect(sugestao.status).toBe('aberta');
+    expect((await ler(e)).items.find((i) => i.post?.id === semBebida)?.post?.ad_block).toBeNull();
+
+    // A legenda mudou no Instagram depois que a sugestão abriu: a lista diz por quê, e "Usar a sugestão" não vira pedido.
+    await ownerQuery(`update liame.instagram_media set caption = $2 where media_id = $1`, [semBebida, 'Smash duplo e uma caipirinha.']);
+    expect((await ler(e)).items.find((i) => i.post?.id === semBebida)?.post?.ad_block).toEqual({ reason: 'legenda_com_bebida', words: ['caipirinha'] });
+    meta.reels.set(semBebida, true);
+    const r = await pedir(e, semBebida, { suggestion_id: sugestao.id });
+    expect([r.status, r.body.code, (r.body.errors as Array<{ path: string }> | undefined)?.[0]?.path]).toEqual([422, 'legenda-com-bebida', 'instagram_media_id']);
+    expect(await ownerQuery(`select 1 from liame.ad_campaign_new where instagram_media_id = $1`, [semBebida])).toHaveLength(0);
+    expect((await deQuem(e, semBebida)).status).toBe('aberta');
   }, 120_000);
 
   it('a Meta que não deixa o post virar anúncio: a campanha fica marcada, o cartão mostra, e a sugestão não volta', async () => {

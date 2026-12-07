@@ -16,8 +16,9 @@ const Razao = z.string().regex(/^-?[0-9]+\.[0-9]{2}$/);
  * Um post do destaque na régua da escolha (D-PC-60): o item do calendário (o formato, o dia, a hora, a ideia e a métrica),
  * o post que saiu (o id e o tipo na leitura do Instagram), a medida de 48 horas da PC8 (`measure_status` e `result`: o
  * selo, `acima`, `na_media`, `abaixo`, `sem_media` ou `sem_numero`; o número, a base e a diferença em %), os pedidos
- * confirmados pelo link e a receita, e o veredito em código (`escolhido`, `entra`, `story`, `nao_vira_anuncio`, `nao_saiu`,
- * `medindo`, o selo, `com_campanha`, `meta_recusou` ou `fora_da_janela`; V23) com a posição de quem entra.
+ * confirmados pelo link e a receita, e o veredito em código (`escolhido`, `entra`, `story`, `nao_vira_anuncio`,
+ * `legenda_com_bebida` — a legenda cita bebida alcoólica, D-A4-59 —, `nao_saiu`, `medindo`, o selo, `com_campanha`,
+ * `meta_recusou` ou `fora_da_janela`; V23) com a posição de quem entra.
  */
 export const HighlightCandidate = z.strictObject({
   item_id: z.uuid(),

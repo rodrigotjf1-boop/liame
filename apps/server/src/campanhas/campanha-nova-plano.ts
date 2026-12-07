@@ -1,6 +1,7 @@
-import { instagramKindForCampaign, type NewCampaignInstagramKind } from '@liame/contracts';
+import { captionWordSpans, instagramKindForCampaign, type NewCampaignInstagramKind } from '@liame/contracts';
 import { z } from 'zod';
 import { REGRAS } from '../links/construtor.js';
+import { bebidasAlcoolicas } from '../policy/anuncio.js';
 import { BairroDaCampanha, bairrosEscritos, lugaresDoRaio, lugaresDosBairros, MAXIMO_DE_BAIRROS } from './bairros-da-campanha.js';
 
 // A campanha nova na Meta, criada pausada (A4, X5, parte 1; P10 aprovado em 05/10/2026; D-A4-31, D-A4-35, D-A4-40 e
@@ -193,6 +194,44 @@ export const PALAVRAS_DO_POST: Record<TipoDoPost, { o: string; este: string; out
 
 /** A primeira letra em maiúscula ("O Reels", "A foto"). */
 export const comMaiuscula = (t: string): string => t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1);
+
+/**
+ * A legenda do post que cita bebida alcoólica (D-A4-59, a parte 0 do anúncio de bebida, aprovada pelo dono em
+ * 07/12/2026): o anúncio a partir de um post usa a legenda como está, sem lugar para a cláusula de advertência, e o post
+ * não vira anúncio, com o anúncio de bebida ligado ou não. O mesmo detector do Criativo (`policy/anuncio.ts`, D-A4-34).
+ * Nulo quando a legenda não cita; senão, o motivo em código e as palavras achadas (o `ad_block` do contrato).
+ */
+export function bloqueioDaLegenda(legenda: string | null | undefined): { reason: 'legenda_com_bebida'; words: string[] } | null {
+  const palavras = bebidasAlcoolicas(legenda ?? '');
+  return palavras.length ? { reason: 'legenda_com_bebida', words: palavras.slice(0, 20) } : null;
+}
+
+/**
+ * O motivo em palavras, com o tipo do post (V121) e as palavras como foram escritas na legenda, na ordem em que aparecem
+ * (até 5): "Este Reels não vira anúncio: a legenda cita bebida alcoólica (“Chope”). O anúncio a partir de um post…".
+ */
+export function legendaComBebida(tipo: TipoDoPost | null, legenda: string, palavras: readonly string[]): string {
+  const escritas = new Map<string, string>();
+  for (const t of captionWordSpans(legenda, palavras)) if (!escritas.has(t.word)) escritas.set(t.word, legenda.slice(t.start, t.end));
+  const citadas = [...(escritas.size ? escritas.values() : palavras)]
+    .slice(0, 5)
+    .map((p) => `“${p}”`)
+    .join(', ');
+  const este = tipo ? PALAVRAS_DO_POST[tipo].este : 'este post';
+  return `${comMaiuscula(este)} não vira anúncio: a legenda cita bebida alcoólica (${citadas}). O anúncio a partir de um post usa a legenda como está, sem lugar para a cláusula de advertência.`;
+}
+
+/**
+ * A recusa do pedido sem a confirmação de que a mídia não mostra bebida alcoólica (D-A4-59; as palavras do P53): a foto
+ * ou o vídeo de Fotos, o post do Instagram (com o gênero dele, V121) ou a mídia de cada criativo do teste. A tela diz o
+ * mesmo antes de mandar (`campanha-nova-textos.ts` e `teste-de-criativo-textos.ts`).
+ */
+export function semConfirmacaoDaMidia(midia: 'foto' | 'video' | 'criativos', post: TipoDoPost | null = null): string {
+  if (post) return `Confirme o que ${PALAVRAS_DO_POST[post].o} mostra. Se ${post === 'foto' ? 'ela' : 'ele'} mostra bebida, escolha outro post.`;
+  if (midia === 'criativos') return 'Confirme o que a foto ou o vídeo de cada criativo mostra. Se algum mostra bebida, escolha outra foto ou outro vídeo.';
+  if (midia === 'video') return 'Confirme o que o vídeo mostra. Se ele mostra bebida, escolha outro vídeo.';
+  return 'Confirme o que a foto mostra. Se ela mostra bebida, escolha outra foto.';
+}
 
 /**
  * O plano da ferramenta `campanha_criar`: a campanha nova pedida vira criada (pausada). O que já foi criado, recusado

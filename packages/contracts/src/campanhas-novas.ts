@@ -49,6 +49,16 @@ export type NewCampaignInstagramKind = (typeof NEW_CAMPAIGN_INSTAGRAM_KINDS)[num
 export const instagramKindForCampaign = (kind: string): NewCampaignInstagramKind | null =>
   (NEW_CAMPAIGN_INSTAGRAM_KINDS as readonly string[]).includes(kind) ? (kind as NewCampaignInstagramKind) : null;
 
+export const MEDIA_CONFIRMATIONS = ['sem_bebida'] as const;
+/**
+ * O que a pessoa confirma sobre a foto, o vídeo ou o post do anúncio (D-A4-59, a parte 0 do anúncio de bebida, aprovada
+ * pelo dono em 07/12/2026): `sem_bebida`, a mídia não mostra bebida alcoólica (nem copo, garrafa ou lata de bebida, nem
+ * alguém bebendo). O Liame não vê o que a foto mostra: a confirmação é da pessoa e fica na auditoria do pedido. Vale na
+ * campanha nova e no teste de criativo. Enum só no pedido (V23): a peça de bebida (X10) acrescenta a confirmação dela.
+ */
+export const MediaConfirmation = z.enum(MEDIA_CONFIRMATIONS);
+export type MediaConfirmation = z.infer<typeof MediaConfirmation>;
+
 /**
  * A campanha nova sai de uma de duas origens, nunca das duas: a peça aprovada em Criativos com uma foto ou um vídeo de
  * Fotos (`piece_id` e `media_id`), ou um post já publicado no Instagram da Página (`instagram_media_id`): o Reels (A4,
@@ -100,6 +110,12 @@ export const CreateNewCampaignRequest = z
      * origem e o porquê, como estavam, no pedido e na campanha. Opcional: sem ela, o pedido de sempre.
      */
     suggestion_id: z.uuid().optional(),
+    /**
+     * A pessoa confirma que a foto, o vídeo ou o post não mostra bebida alcoólica (`sem_bebida`; D-A4-59). Opcional no
+     * schema, para não apertar o pedido de antes (V97); sem ela, o pedido é recusado (422 `midia-sem-confirmacao`). Fica na
+     * auditoria do pedido.
+     */
+    media_confirmation: MediaConfirmation.optional(),
   })
   .refine(
     (b) =>

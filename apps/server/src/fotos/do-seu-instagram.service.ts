@@ -1,6 +1,7 @@
 import { INSTAGRAM_MEDIA_LIMIT, type InstagramMedia, type InstagramMediaResponse } from '@liame/contracts';
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
+import { bloqueioDaLegenda } from '../campanhas/campanha-nova-plano.js';
 import { contaConectada } from '../connections/conectada.js';
 import { PROVEDOR_INSTAGRAM } from '../connectors/meta/publicacao.js';
 import { type AuthContext, currentTx } from '../context/request-context.js';
@@ -129,6 +130,8 @@ export class DoSeuInstagramService {
       },
       metrics_read_at: p.metrics_read_at ? iso(p.metrics_read_at) : null,
       bring: estados ? trazerDoPost(estados.get(p.media_id)) : null,
+      // A legenda que cita bebida alcoólica não vira anúncio (D-A4-59): a gaveta da campanha diz antes de pedir.
+      ad_block: bloqueioDaLegenda(p.caption),
     }));
     const contar = (fn: (s: string) => boolean) => items.filter((i) => i.bring && fn(i.bring.status)).length;
     return {
