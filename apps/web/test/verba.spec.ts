@@ -329,7 +329,7 @@ describe('Verba do mês: o selo e as faixas do topo', () => {
         tipo: 'atencao',
         icone: 'clock',
         titulo: 'A Meta não foi lida hoje: a última leitura é de ontem, 06:12',
-        texto: 'O gasto da Meta abaixo vale até 27/09; o dia 28 entra na previsão pelo ritmo. O Liame tenta ler de novo sozinho. Enquanto isso, um pedido novo continua lendo a campanha na Meta na hora.',
+        texto: 'O gasto da Meta abaixo vale até 27/09; o dia 28 entra na previsão pelo ritmo. O Liame tenta ler de novo sozinho. Enquanto isso, com a conta conectada, um pedido novo continua lendo a campanha na Meta na hora.',
         acao: 'contas',
       },
     ]);
@@ -1131,11 +1131,11 @@ describe('Verba do mês: onde o Liame muda campanhas (A5 · Y3)', () => {
     const texto = (v: BudgetMonthResponse) => avisosDaVerba(v, AGORA)[0]!.texto;
     expect(texto(atrasada('google_ads', true))).toBe('O gasto do Google abaixo vale até 27/09; o dia 28 entra na previsão pelo ritmo. O Liame tenta ler de novo sozinho. Enquanto isso, um pedido novo continua lendo a campanha no Google na hora.');
     expect(texto(atrasada('google_ads', false))).toBe('O gasto do Google abaixo vale até 27/09; o dia 28 entra na previsão pelo ritmo. O Liame tenta ler de novo sozinho.');
-    expect(texto(atrasada('meta_ads', true))).toContain('um pedido novo continua lendo a campanha na Meta na hora.');
+    expect(texto(atrasada('meta_ads', true))).toContain('Enquanto isso, com a conta conectada, um pedido novo continua lendo a campanha na Meta na hora.');
     // Com a escrita na Meta desligada, a tela não promete pedido.
     expect(texto(atrasada('meta_ads', false))).not.toContain('pedido novo');
     // Sem o servidor dizer, vale o de sempre (a Meta com a frase).
-    expect(texto(atrasada('meta_ads', undefined))).toContain('um pedido novo continua lendo a campanha na Meta na hora.');
+    expect(texto(atrasada('meta_ads', undefined))).toContain('Enquanto isso, com a conta conectada, um pedido novo continua lendo a campanha na Meta na hora.');
   });
 });
 
