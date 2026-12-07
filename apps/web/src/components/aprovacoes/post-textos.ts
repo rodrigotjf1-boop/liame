@@ -1,5 +1,17 @@
 import type { ActionResponse } from '@liame/contracts';
-import { ANTECEDENCIA_MINIMA_MIN, DIAS_DE_ANTECEDENCIA, ehDia, instanteNoFuso, NO_CANAL, noFuso, podeTentarDeNovo, quando, situacaoDoPost, situacaoNaTela } from '@/components/agenda/textos';
+import {
+  ANTECEDENCIA_MINIMA_MIN,
+  DIAS_DE_ANTECEDENCIA,
+  ehDia,
+  instanteNoFuso,
+  NO_CANAL,
+  NOME_DO_CANAL,
+  noFuso,
+  podeTentarDeNovo,
+  quando,
+  situacaoDoPost,
+  situacaoNaTela,
+} from '@/components/agenda/textos';
 import { ehCarrossel } from '@/components/agenda/carrossel-do-post';
 import { ehStory } from '@/components/agenda/story-do-post';
 import { ehPostComVideo, PREPARANDO, SEM_PREPARO, videoSemPreparo } from '@/components/agenda/video-do-post';
@@ -42,8 +54,8 @@ export function situacaoDoApagar(a: AcaoDePost): string {
 }
 const ETIQUETA_DO_APAGAR: Record<string, string> = { apagando: 'Apagando das redes', apagado: 'Apagado das redes', em_parte: 'Apagado em parte', nao_apagou: 'Não apagou' };
 
-/** O canal da nova tentativa, pelo provedor do pedido (a conta do canal que não saiu). */
-const CANAL_DO_PROVEDOR: Record<string, string> = { instagram: 'instagram', facebook_page: 'facebook' };
+/** O canal da nova tentativa, pelo provedor do pedido (a conta do canal que não saiu; o Perfil no Google, A6, Z5). */
+const CANAL_DO_PROVEDOR: Record<string, string> = { instagram: 'instagram', facebook_page: 'facebook', google_business: 'google' };
 
 /** O começo do motivo do pedido trocado por um novo quando a hora do post mudou (A6, Z5d, parte 3; D-A6-55). */
 const HORA_MUDADA = 'hora mudada para ';
@@ -93,9 +105,9 @@ export function ondeSai(post: Pick<Post, 'channels'>): string {
   return n.length <= 1 ? (n[0] ?? '') : `${n.slice(0, -1).join(', ')} e ${n.at(-1)}`;
 }
 
-/** "Instagram · Página do Facebook": os canais, na linha da lista. */
+/** "Instagram · Página do Facebook · Perfil no Google": os canais, na linha da lista. */
 export function canaisDaLista(post: Pick<Post, 'channels'>): string {
-  return post.channels.map((c) => (c.channel === 'instagram' ? 'Instagram' : c.channel === 'facebook' ? 'Página do Facebook' : c.channel)).join(' · ');
+  return post.channels.map((c) => NOME_DO_CANAL[c.channel] ?? c.channel).join(' · ');
 }
 
 /**
@@ -125,7 +137,11 @@ export function postApresentado(a: AcaoDePost, agora: Date): PedidoApresentado {
     };
   }
   if (ehNovaTentativa(a)) {
-    const no = NO_CANAL[CANAL_DO_PROVEDOR[a.provider] ?? ''] ?? 'no canal que faltou';
+    // Com o post no ar em algum canal, os que ainda faltam (com o Perfil no Google, podem ser dois, que tentam juntos);
+    // senão (o vídeo sem preparo a tempo), o da conta do pedido, como antes.
+    const noAr = post.channels.some((c) => c.status === 'publicado');
+    const faltam = noAr ? post.channels.filter((c) => c.status !== 'publicado' && c.status !== 'apagado' && c.status !== 'cancelado').map((c) => NO_CANAL[c.channel] ?? c.channel) : [];
+    const no = faltam.length > 1 ? `${faltam.slice(0, -1).join(', ')} e ${faltam.at(-1)}` : (NO_CANAL[CANAL_DO_PROVEDOR[a.provider] ?? ''] ?? 'no canal que faltou');
     return {
       titulo: `De novo ${no}: post de ${quando}`,
       resumo: `A nova tentativa manda o mesmo post aprovado só ${no}, sem o código do app: o texto, a foto e o canal são os que a aprovação cobriu.`,
@@ -206,7 +222,7 @@ export function resultadoDoPost(a: AcaoDePost, agora: Date): ResultadoDoPost {
   const aprovacao = [...a.approvals].reverse().find((x) => x.current_plan && x.sufficient) ?? a.approvals.at(-1) ?? null;
   // A hora da aprovação também no fuso da empresa, como a do post.
   const quem = aprovacao ? `Aprovado por ${aprovacao.approver_name} às ${noFuso(new Date(aprovacao.created_at), post.timezone).hora}.` : 'Aprovado.';
-  const quantos = post.channels.length > 1 ? `nos ${post.channels.length === 2 ? 'dois' : String(post.channels.length)} canais` : ondeSai(post);
+  const quantos = post.channels.length > 1 ? `nos ${post.channels.length === 2 ? 'dois' : post.channels.length === 3 ? 'três' : String(post.channels.length)} canais` : ondeSai(post);
   if (ehApagarDasRedes(a)) return resultadoDoApagar(a, agora);
   if (ehHoraMudada(a)) {
     return { tom: '', icone: 'clock', titulo: 'Hora mudada.', texto: 'Este pedido foi trocado por um novo, com a hora nova, aprovado de novo com o código do app. O post segue no pedido novo.' };
@@ -238,7 +254,13 @@ export function resultadoDoPost(a: AcaoDePost, agora: Date): ResultadoDoPost {
           : `Saiu exatamente ${ehPostComVideo(post) ? 'o texto, o vídeo e a capa aprovados' : ehCarrossel(post) ? 'o texto e as fotos aprovados, na ordem' : 'o texto e a foto aprovados'}. Veja abaixo em cada canal.`,
       };
     case 'em_parte':
-      return { tom: 'falha', icone: 'alert', titulo: 'Saiu em parte.', texto: 'Um canal não saiu; no outro, o post está no ar. Veja abaixo o motivo.' };
+      return {
+        tom: 'falha',
+        icone: 'alert',
+        titulo: 'Saiu em parte.',
+        // Com o Perfil no Google (A6, Z5), o post pode ter três canais.
+        texto: post.channels.length > 2 ? 'Em algum canal o post não saiu; em outro, está no ar. Veja abaixo o motivo de cada um.' : 'Um canal não saiu; no outro, o post está no ar. Veja abaixo o motivo.',
+      };
     case 'nao_saiu':
       // O vídeo que a Meta não terminou de preparar (P37; D-A6-76): "Tentar de novo" manda o mesmo, sem o código.
       if (videoSemPreparo(post, (c) => podeTentarDeNovo(c, agora))) return { tom: 'falha', icone: 'alert', titulo: SEM_PREPARO.titulo, texto: SEM_PREPARO.texto };

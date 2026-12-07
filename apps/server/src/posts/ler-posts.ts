@@ -128,7 +128,7 @@ export async function lerPosts(tx: Tx, tenantId: string, filtro: SQL, prefixoDaR
       from liame.social_post_channel ch
       left join liame.connected_account a on a.id = ch.connected_account_id
      where ch.tenant_id = ${tenantId} and ch.post_id in ${p.rows.map((x) => x.id)}
-     order by ch.post_id, case ch.channel when 'instagram' then 0 else 1 end`);
+     order by ch.post_id, array_position(array['instagram', 'facebook', 'google']::text[], ch.channel), ch.channel`);
   const canaisDo = new Map<string, LinhaDoCanal[]>();
   for (const l of c.rows) canaisDo.set(l.post_id, [...(canaisDo.get(l.post_id) ?? []), l]);
   // O pedido de apagar das redes mais novo de cada post do Liame (A6, Z5d, parte 6; D-A6-57), com o nome de quem pediu.

@@ -16,7 +16,7 @@ import {
   textoComparavel,
   versaoDaAvaliacao,
 } from '../src/actions/avaliacao-plano.js';
-import { CONNECTORS } from '../src/actions/connectors.js';
+import { ConectorDoPerfilGoogle, CONNECTORS } from '../src/actions/connectors.js';
 import { avaliacaoDoRecurso, perfilAvaliacaoConnector, recursoDaAvaliacao, recusaDoPerfil } from '../src/actions/perfil-avaliacao.js';
 import { PlanoRecusado, TOOLS } from '../src/actions/tools.js';
 import { ErroConector } from '../src/connectors/cliente-http.js';
@@ -96,7 +96,12 @@ describe('avaliacao_responder: o registro e o conector (A6 · Z2)', () => {
   });
 
   it('o conector de ação: a flag de escrita própria, sem verba de mídia, e o recurso é a avaliação guardada no Liame', () => {
-    expect(CONNECTORS.google_business).toBe(perfilAvaliacaoConnector);
+    // Desde o post no Perfil (A6, Z5), a loja responde por dois recursos: a avaliação segue pelo conector dela, e a flag do
+    // provedor continua a da resposta (o post pede as dele; ver test/post-no-perfil.spec.ts).
+    const perfil = CONNECTORS.google_business;
+    expect(perfil).toBeInstanceOf(ConectorDoPerfilGoogle);
+    expect((perfil as ConectorDoPerfilGoogle).de(recursoDaAvaliacao(ID))).toBe(perfilAvaliacaoConnector);
+    expect(perfil).toMatchObject({ provider: 'google_business', writeFlag: 'perfil_google_write', requiresSpendLimits: false });
     expect(perfilAvaliacaoConnector).toMatchObject({ provider: 'google_business', writeFlag: 'perfil_google_write', requiresSpendLimits: false });
     expect(recursoDaAvaliacao(ID)).toBe(`avaliacao:${ID}`);
     expect(avaliacaoDoRecurso(`avaliacao:${ID.toUpperCase()}`)).toBe(ID);
@@ -128,9 +133,16 @@ describe('avaliacao_responder: o registro e o conector (A6 · Z2)', () => {
     expect(apagar.ownerOnly).toBeUndefined();
     expect(apagar.params.safeParse({}).success).toBe(true);
     expect(apagar.params.safeParse({ texto: TEXTO }).success).toBe(false);
-    // Só as duas ferramentas de avaliação existem neste provedor, e só a de apagar nasce como volta (fora das avaliações,
-    // só apagar o post das redes, A6, Z5d, parte 6).
-    expect(Object.values(TOOLS).filter((t) => t.providers.includes('google_business')).map((t) => t.name)).toEqual(['avaliacao_responder', 'avaliacao_apagar_resposta']);
+    // Neste provedor, as duas ferramentas de avaliação e, desde o post no Perfil (A6, Z5), as três do post (publicar, tentar
+    // de novo e apagar); só a de apagar a resposta nasce como volta entre as de avaliação (fora delas, só apagar o post das
+    // redes, A6, Z5d, parte 6).
+    expect(Object.values(TOOLS).filter((t) => t.providers.includes('google_business')).map((t) => t.name)).toEqual([
+      'avaliacao_responder',
+      'avaliacao_apagar_resposta',
+      'post_publicar',
+      'post_tentar_de_novo',
+      'post_apagar',
+    ]);
     // A pausa da campanha nova (A4, X5, parte 3; e no Google, A5, Y9, parte 5a) só existe como a volta da ativação.
     expect(Object.values(TOOLS).filter((t) => t.onlyAsUndo).map((t) => t.name)).toEqual([
       'campanha_nova_pausar',

@@ -12,8 +12,11 @@ import { directNoInstagramConnector, directNoMessengerConnector } from './direct
 import { conversaDoRecurso } from './direct-plano.js';
 import { googleAnunciosConnector } from './google-anuncios.js';
 import { metaAnunciosConnector } from './meta-anuncios.js';
+import { FLAG_DOS_POSTS } from '../connectors/meta/publicacao.js';
+import { FLAG_PERFIL_GOOGLE } from '../connectors/google-business/perfil-google.js';
+import { postDoRecurso } from '../posts/post-plano.js';
 import { perfilAvaliacaoConnector } from './perfil-avaliacao.js';
-import { postNaPaginaConnector, postNoInstagramConnector } from './post-publicacao.js';
+import { postNaPaginaConnector, postNoInstagramConnector, postNoPerfilConnector } from './post-publicacao.js';
 import { regemCupomConnector } from './regem-cupom.js';
 import { regemcastMensagemConnector } from './regemcast-mensagem.js';
 import { ritmoDaSemanaConnector } from './ritmo-da-semana.js';
@@ -80,6 +83,12 @@ export interface Connector {
    * Sem isto, a mesma autorização cobre ler e mudar (no Google Ads, o escopo é um só).
    */
   readonly needsWriteAuthorization?: boolean;
+  /**
+   * As flags de escrita de um recurso, todas ligadas, quando o provedor responde por recursos com flags diferentes (A6,
+   * Z5: na loja do Perfil no Google, o post pede a dos posts e a do Perfil; a resposta à avaliação, a dela). Sem isto,
+   * vale a `writeFlag` para todos os recursos. Quem confere usa `flagsDeEscrita`.
+   */
+  writeFlagsFor?(resourceId: string): readonly string[];
   read(tx: Tx, ref: ResourceRef): Promise<ReadResult | null>;
   /**
    * A mesma leitura em duas partes, para quem não quer segurar a transação enquanto espera a plataforma (a rota
@@ -99,6 +108,15 @@ export interface Connector {
    * uso da plataforma, fora do ar) sobe como `ErroConector`: quem executa adia a ação, em vez de insistir.
    */
   apply(tx: Tx, ref: ResourceRef, desired: ResourceState, expectedVersion: number, options?: ApplyOptions): Promise<ApplyResult>;
+}
+
+/**
+ * As flags de escrita que o pedido deste recurso pede, todas ligadas (o trilho confere no pedido, na conferência do
+ * sistema e na execução): as do recurso, quando o conector as separa; senão, a do provedor.
+ */
+export function flagsDeEscrita(connector: Connector, resourceId: string | null): readonly string[] {
+  if (connector.writeFlagsFor) return connector.writeFlagsFor(resourceId ?? '');
+  return connector.writeFlag ? [connector.writeFlag] : [];
 }
 
 export class SandboxConnector implements Connector {
@@ -158,6 +176,47 @@ export class ConectorPorRecurso implements Connector {
     if (comentarioDoRecurso(resourceId)) return this.doComentario;
     if (this.doDirect && conversaDoRecurso(resourceId)) return this.doDirect;
     return this.doPost;
+  }
+
+  read(tx: Tx, ref: ResourceRef): Promise<ReadResult | null> {
+    return this.de(ref.resourceId).read(tx, ref);
+  }
+
+  apply(tx: Tx, ref: ResourceRef, desired: ResourceState, expectedVersion: number, options?: ApplyOptions): Promise<ApplyResult> {
+    return this.de(ref.resourceId).apply(tx, ref, desired, expectedVersion, options);
+  }
+}
+
+/**
+ * A loja do Perfil no Google (provedor `google_business`) responde por dois recursos (A6, Z5): o post da marca
+ * (`post:<id>`, o terceiro canal do post) e a resposta a uma avaliação (o resto, A6, Z2), escolhidos pelo recurso do
+ * pedido. A flag do provedor (`writeFlag`) continua a da resposta à avaliação (`perfil_google_write`): é ela que a Verba,
+ * a Autonomia, a Atenção e as opções do pedido leem por provedor, e nada disso muda. O post pede as dele, as duas ligadas:
+ * a dos posts (`social_write`) e a do Perfil (`perfil_google`), pela `writeFlagsFor`.
+ */
+export class ConectorDoPerfilGoogle implements Connector {
+  readonly provider: string;
+  readonly writeFlag: string | null;
+  readonly requiresSpendLimits: boolean;
+
+  constructor(
+    private readonly doPost: Connector,
+    private readonly daAvaliacao: Connector,
+    /** As flags do post no Perfil, todas ligadas. */
+    private readonly flagsDoPost: readonly string[],
+  ) {
+    this.provider = daAvaliacao.provider;
+    this.writeFlag = daAvaliacao.writeFlag;
+    this.requiresSpendLimits = daAvaliacao.requiresSpendLimits;
+  }
+
+  /** O conector do recurso: o do post para `post:<id>`, o da resposta à avaliação para o resto. */
+  de(resourceId: string): Connector {
+    return postDoRecurso(resourceId) ? this.doPost : this.daAvaliacao;
+  }
+
+  writeFlagsFor(resourceId: string): readonly string[] {
+    return postDoRecurso(resourceId) ? this.flagsDoPost : flagsDeEscrita(this.daAvaliacao, resourceId);
   }
 
   read(tx: Tx, ref: ResourceRef): Promise<ReadResult | null> {
@@ -254,7 +313,9 @@ export const CONNECTORS: Record<string, Connector> = {
   // A5, Y5: o pedido de mensagem de WhatsApp. Só com a flag de escrita `whatsapp_campaign` ligada para a empresa.
   regemcast: regemcastMensagemConnector,
   // A6, Z2: a resposta a uma avaliação do perfil no Google. Só com a flag de escrita `perfil_google_write` ligada.
-  google_business: perfilAvaliacaoConnector,
+  // A6, Z5 (07/12/2026): o post da marca na loja do Perfil (`post:<id>`), o terceiro canal do post, pelo mesmo provedor.
+  // Só com as flags `social_write` (a dos posts) e `perfil_google` (a do Perfil) ligadas.
+  google_business: new ConectorDoPerfilGoogle(postNoPerfilConnector, perfilAvaliacaoConnector, [FLAG_DOS_POSTS, FLAG_PERFIL_GOOGLE]),
   // A6, Z5b: o post da marca, pelo provedor da conta do primeiro canal (o Instagram ou a Página). Só com a flag de
   // escrita `social_write` ligada. O Instagram publica desde a parte 2; a Página é a parte 3 (o post com ela recusa).
   // A6, Z11, parte 2: o comentário de um post da marca (responder, ocultar e mostrar), na mesma conta, pelo recurso

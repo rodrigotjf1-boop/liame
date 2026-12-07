@@ -27,7 +27,9 @@ import { avisoDasFaixas, canalNoStory, dicaDaMidiaDoStory, emPeNoStory, type For
 import {
   CANAIS_DO_LIAME,
   CANAIS_DO_PACOTE,
+  CANAL_DO_PERFIL,
   campoDaRecusa,
+  canaisDoLiame,
   conferirNovo,
   contaDoCanal,
   DO_TEXTO,
@@ -36,10 +38,13 @@ import {
   type ErrosDoNovo,
   ehDoPacote,
   formatoDaPrevia,
+  fotoPequenaParaOPerfil,
   instanteNoFuso,
   LIMITE_DO_TEXTO,
   NOME_DO_CANAL,
   type NovoPost,
+  ondeVaiInteira,
+  perfilForaDoNovo,
   quadroDoRecorte,
   quando,
   somaDias,
@@ -72,6 +77,9 @@ import {
 // 2; sem protótipo próprio, nos padrões desta gaveta e no P47): com a função `plano_conteudo`, "O post leva" ganha
 // Carrossel; de 2 a 10 fotos das Fotos, na ordem, com o recorte de cada uma na proporção da primeira; só no Instagram e
 // na Página, sem Story e sem o pacote. Cada recusa do servidor vai ao campo dela (a de uma foto, à foto daquele lugar).
+// O Perfil no Google (A6, Z5; P19): o terceiro canal do Liame, só quando o servidor o manda na lista (a marca com a loja
+// do Perfil e a função ligada); leva o post com uma foto (fora do Story, do vídeo e do carrossel, com o porquê), o texto
+// até 1.500 caracteres, a foto de pelo menos 250 px e 10 KB, e o link do post no botão "Pedir online".
 
 /** O que o novo post leva: a foto, o vídeo ou o carrossel (PC7, parte 2). */
 type MidiaDoNovo = MidiaDoPost | 'carrossel';
@@ -141,11 +149,13 @@ export function GavetaNovoPost({
   const primeiroCampo = useRef<HTMLButtonElement>(null);
   const fecharBt = useRef<HTMLButtonElement>(null);
   const corpo = useRef<HTMLDivElement>(null);
-  const contas = Object.fromEntries(CANAIS_DO_LIAME.map((c) => [c, contaDoCanal(canais.find((x) => x.channel === c)?.accounts ?? [])]));
+  // Os canais do Liame desta marca: o Perfil no Google só quando o servidor o manda (A6, Z5).
+  const doLiame = canaisDoLiame(canais);
+  const contas = Object.fromEntries(doLiame.map((c) => [c, contaDoCanal(canais.find((x) => x.channel === c)?.accounts ?? [])]));
   const { ref, fechar, devolverFoco } = useDialogo({ focoInicial: fotos?.length ? primeiroCampo : fecharBt, reserva });
   const [novo, setNovo] = useState<NovoPost>(() => ({
     foto: null,
-    canais: CANAIS_DO_LIAME.filter((c) => contas[c]?.conta),
+    canais: doLiame.filter((c) => contas[c]?.conta),
     textos: Object.fromEntries(ORDEM.map((c) => [c, ''])),
     dia: pauta?.dia ?? somaDias(hoje, 1),
     hora: '19:00',
@@ -183,16 +193,19 @@ export function GavetaNovoPost({
     setErros((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'carrossel' && !k.startsWith('carrossel-'))));
   }
 
-  /** Post ou Story (P41): a escolha recomeça; no Story, só os canais do Liame que estão conectados. */
+  /**
+   * Post ou Story (P41): a escolha recomeça; no Story, só os canais do Liame que estão conectados, sem o Perfil no Google
+   * (A6, Z5: lá, o post leva uma foto).
+   */
   function mudarFormato(f: FormatoDoNovo) {
     if (f === formatoDoPost) return;
     setFormatoDoPost(f);
     setMidia('foto');
     setCarrossel([]);
     setCapa({ modo: 'quadro', quadro: QUADRO_DO_MEIO });
-    const doLiame: string[] = CANAIS_DO_LIAME.filter((c) => contas[c]?.conta);
-    const ficam = novo.canais.filter((c) => doLiame.includes(c));
-    mudar({ foto: null, recorte: 50, canais: f === 'story' ? (ficam.length ? ficam : doLiame) : novo.canais });
+    const noStory = doLiame.filter((c) => contas[c]?.conta && c !== CANAL_DO_PERFIL);
+    const ficam = novo.canais.filter((c) => noStory.includes(c));
+    mudar({ foto: null, recorte: 50, canais: f === 'story' ? (ficam.length ? ficam : noStory) : novo.canais });
     setErros({});
   }
 
@@ -211,9 +224,11 @@ export function GavetaNovoPost({
     setMidia(m);
     setCarrossel([]);
     setCapa({ modo: 'quadro', quadro: QUADRO_DO_MEIO });
-    const doLiame: string[] = CANAIS_DO_LIAME.filter((c) => contas[c]?.conta);
-    const ficam = novo.canais.filter((c) => !ehDoPacote(c));
-    mudar({ foto: null, recorte: 50, ...(m === 'carrossel' ? { canais: ficam.length ? ficam : doLiame } : {}) });
+    // O vídeo e o carrossel não saem no Perfil no Google (A6, Z5): ele sai dos canais, com o porquê na linha dele.
+    const semPerfil = m === 'foto' ? novo.canais : novo.canais.filter((c) => c !== CANAL_DO_PERFIL);
+    const conectados = doLiame.filter((c) => contas[c]?.conta && c !== CANAL_DO_PERFIL);
+    const ficam = semPerfil.filter((c) => !ehDoPacote(c));
+    mudar({ foto: null, recorte: 50, canais: m === 'carrossel' ? (ficam.length ? ficam : conectados) : semPerfil });
     setErros((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !['foto', 'capa', 'midia', 'carrossel'].includes(k) && !k.startsWith('carrossel-'))));
   }
 
@@ -283,6 +298,9 @@ export function GavetaNovoPost({
       const falta = erroDoCarrossel(doCarrossel.length);
       if (falta) e.carrossel = falta;
     }
+    // O Perfil no Google (A6, Z5): a foto pequena demais para ele (o servidor confere de novo, com o tamanho do arquivo).
+    const pequena = foto && !story && novo.canais.includes(CANAL_DO_PERFIL) ? fotoPequenaParaOPerfil(foto) : null;
+    if (pequena && !e.foto) e.foto = pequena;
     setErros(e);
     if (Object.keys(e).length) return focarErro(e);
     setEnviando(true);
@@ -311,7 +329,7 @@ export function GavetaNovoPost({
           publish_at: instanteNoFuso(novo.dia, novo.hora, fuso).toISOString(),
           ...(quadro ? { crop_pos: novo.recorte } : {}),
           ...(video && !soPacote ? capaNoPedido(capa, video) : {}),
-          channels: canaisNaOrdem.map((c) => ({ channel: c as 'instagram' | 'facebook' | 'tiktok' | 'youtube', text: (novo.textos[c] ?? '').trim() })),
+          channels: canaisNaOrdem.map((c) => ({ channel: c as 'instagram' | 'facebook' | 'google' | 'tiktok' | 'youtube', text: (novo.textos[c] ?? '').trim() })),
             },
       }),
     );
@@ -354,16 +372,20 @@ export function GavetaNovoPost({
   const limite = LIMITE_DO_TEXTO[abaAtual] ?? 0;
   const tamanho = (novo.textos[abaAtual] ?? '').length;
   const erroTexto = erros[`texto-${abaAtual}`];
-  const algumCanal = CANAIS_DO_LIAME.some((c) => contas[c]?.conta);
+  const algumCanal = doLiame.some((c) => contas[c]?.conta);
+  // O Perfil no Google marcado com a foto pequena demais para ele (A6, Z5): o aviso aparece antes de mandar.
+  const fotoPequena = foto && !story && novo.canais.includes(CANAL_DO_PERFIL) ? fotoPequenaParaOPerfil(foto) : null;
 
   /** A linha de um canal: a caixa de marcar, o nome e a conta (ou por que não dá). O canal do pacote não tem conta. */
   const caixaDoCanal = (c: string) => {
     const { conta, fora } = contas[c] ?? { conta: null, fora: null };
+    // O Perfil no Google (A6, Z5): fora do Story, do vídeo e do carrossel, com o porquê.
+    const foraDoPerfil = c === CANAL_DO_PERFIL ? perfilForaDoNovo({ story, midia }) : null;
     // O vídeo (A6, Z10): o canal diz o formato (Reels; na Página, o vídeo comum; no YouTube, o deitado não é Shorts), e o
     // Instagram não leva o vídeo maior que o Reels aceita como está enquanto a cópia reduzida não fica pronta (Z10, 3b).
-    const noStory = story ? canalNoStory(c, escolhida) : null;
-    const noVideo = midia === 'video' && !story ? canalNoVideo(c, video) : null;
-    const semVideo = noStory ? Boolean(noStory.fora) : midia === 'video' && c === 'instagram' && video !== null && !cabeNoInstagram(video);
+    const noStory = story && !foraDoPerfil ? canalNoStory(c, escolhida) : null;
+    const noVideo = midia === 'video' && !story && !foraDoPerfil ? canalNoVideo(c, video) : null;
+    const semVideo = Boolean(foraDoPerfil) || (noStory ? Boolean(noStory.fora) : midia === 'video' && c === 'instagram' && video !== null && !cabeNoInstagram(video));
     return (
       <div key={c} className={`po-canal${fora || semVideo ? ' po-canal--fora' : ''}`}>
         <label>
@@ -381,9 +403,10 @@ export function GavetaNovoPost({
         </label>
         {conta && <span className="campo-dica">{conta.name}</span>}
         {fora && <span className="campo-dica">{fora}</span>}
+        {!fora && foraDoPerfil && <span className="campo-dica">{foraDoPerfil}</span>}
         {!fora && noVideo && <span className="campo-dica">{noVideo.dica}</span>}
         {!fora && noStory && <span className="campo-dica">{noStory.fora ?? noStory.dica}</span>}
-        {!fora && comCarrossel && <span className="campo-dica">{dicaDoCanalNoCarrossel(c, primeiraDoCarrossel ? proporcaoDoCarrossel : null)}</span>}
+        {!fora && !foraDoPerfil && comCarrossel && <span className="campo-dica">{dicaDoCanalNoCarrossel(c, primeiraDoCarrossel ? proporcaoDoCarrossel : null)}</span>}
       </div>
     );
   };
@@ -565,6 +588,12 @@ export function GavetaNovoPost({
                 <span>{avisoDasFaixas(foto)}</span>
               </p>
             )}
+            {fotoPequena && !erros.foto && (
+              <p className="po-aviso">
+                <Icone nome="info" pequeno />
+                <span>{fotoPequena}</span>
+              </p>
+            )}
             {erros.foto && (
               <span className="campo-erro" id={`${ids}-foto-erro`}>
                 {erros.foto}
@@ -579,7 +608,7 @@ export function GavetaNovoPost({
               O Liame publica, depois de aprovado
             </p>
             <div className="po-canais" role="group" aria-labelledby={`${ids}-liame-t`}>
-              {CANAIS_DO_LIAME.map(caixaDoCanal)}
+              {doLiame.map(caixaDoCanal)}
             </div>
             {!algumCanal && podeVerContas && (
               <Link className="btn btn--sm" href="/contas">
@@ -687,13 +716,7 @@ export function GavetaNovoPost({
               />
               <span className="campo-dica" id={`${ids}-recorte-d`}>
                 A foto é {formato === 'alta' ? 'mais alta' : 'mais larga'} do que o Instagram aceita: lá, sai o que está no quadro.
-                {novo.canais.includes('facebook') && novo.canais.some(ehDoPacote)
-                  ? ' Na Página e no pacote, a foto vai inteira.'
-                  : novo.canais.includes('facebook')
-                    ? ' Na Página, a foto vai inteira.'
-                    : novo.canais.some(ehDoPacote)
-                      ? ' No pacote, a foto vai inteira.'
-                      : ''}
+                {ondeVaiInteira(novo.canais)}
               </span>
             </div>
           )}
@@ -816,6 +839,7 @@ export function GavetaNovoPost({
                   texto={(novo.textos[abaAtual] ?? '').trim() || '…'}
                   foto={foto}
                   recorte={quadro ? novo.recorte : null}
+                  botao={postLink?.ok !== false}
                 />
               )}
             </section>

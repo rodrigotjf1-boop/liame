@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import type { ActionRow } from '../actions/action.service.js';
 import { BudgetService } from '../actions/budget.service.js';
 import { recursoDoComentario } from '../actions/comentario-na-rede.js';
-import { type ApplyResult, CONNECTORS } from '../actions/connectors.js';
+import { type ApplyResult, CONNECTORS, flagsDeEscrita } from '../actions/connectors.js';
 import { type DecisaoJaTomada, saiPorDecisaoJaTomada, TOOLS } from '../actions/tools.js';
 import { writeAudit } from '../audit/audit.js';
 import { conversaDoRecurso, FERRAMENTA_DO_DIRECT_AUTOMATICO } from '../actions/direct-plano.js';
@@ -237,8 +237,9 @@ export class ActionExecutor {
     if (!approvalId && !(await this.autoApproved(row))) return { status: 'bloqueada', reason: 'sem aprovação válida para o plano atual' };
     const connector = CONNECTORS[row.provider];
     if (!connector) return { status: 'falhou', reason: `provedor ${row.provider} sem connector` };
-    if (connector.writeFlag) {
-      const on = await this.flags.isEnabled(connector.writeFlag, this.flags.context({ tenantId: row.tenant_id, brandId: row.brand_id, accountId: row.account_id }));
+    // As flags do conector para o recurso, todas ligadas (A6, Z5: o post no Perfil no Google pede a dos posts e a do Perfil).
+    for (const flag of flagsDeEscrita(connector, row.resource_id)) {
+      const on = await this.flags.isEnabled(flag, this.flags.context({ tenantId: row.tenant_id, brandId: row.brand_id, accountId: row.account_id }));
       if (!on) return { status: 'bloqueada', reason: `escrita em ${row.provider} desligada` };
     }
     // A flag da ferramenta, além da do conector (A6, Z11: responder e ocultar comentários).

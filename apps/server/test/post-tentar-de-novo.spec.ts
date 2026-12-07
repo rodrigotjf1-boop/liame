@@ -90,7 +90,15 @@ describe('o plano da nova tentativa (a ferramenta post_tentar_de_novo)', () => {
 
   it('a ferramenta: direta para uma pessoa, só pela rota do post, com a trava do post_publicar; o plano recusado vira PlanoRecusado', () => {
     const t = TOOLS.post_tentar_de_novo!;
-    expect(t).toMatchObject({ name: 'post_tentar_de_novo', risk: 'R2', providers: ['instagram', 'facebook_page'], directByPerson: true, onlyAsRetry: true, travaTambem: 'post_publicar' });
+    // Os provedores dos canais do post: o Instagram, a Página e, desde a Z5 (07/12/2026), a loja do Perfil no Google.
+    expect(t).toMatchObject({
+      name: 'post_tentar_de_novo',
+      risk: 'R2',
+      providers: ['instagram', 'facebook_page', 'google_business'],
+      directByPerson: true,
+      onlyAsRetry: true,
+      travaTambem: 'post_publicar',
+    });
     expect(t.alwaysApproval).toBeUndefined();
     expect(() => t.plan({ outra: 'coisa' }, {})).toThrow(PlanoRecusado);
   });

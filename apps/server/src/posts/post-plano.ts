@@ -23,22 +23,46 @@ export function postDoRecurso(resourceId: string): string | null {
   return UUID.test(id) ? id.toLowerCase() : null;
 }
 
-/** Os canais onde o Liame publica nesta fase (D-A6-12: TikTok e YouTube só no pacote pronto; o Threads, depois). */
-export const CANAIS_DO_POST = ['instagram', 'facebook'] as const;
+/**
+ * Os canais onde o Liame publica nesta fase (D-A6-12: TikTok e YouTube só no pacote pronto): o Instagram, a Página do
+ * Facebook e, desde 07/12/2026, o Perfil da Empresa no Google (a loja do Perfil ligada à marca; A6, Z5). O Threads fica de
+ * fora: pede uma autorização nova da Meta (o caso de uso do Threads no app e a análise do app).
+ */
+export const CANAIS_DO_POST = ['instagram', 'facebook', 'google'] as const;
 export type CanalDoPost = (typeof CANAIS_DO_POST)[number];
+export const ehCanalDoPost = (c: string): c is CanalDoPost => (CANAIS_DO_POST as readonly string[]).includes(c);
+
+/**
+ * Os canais da Meta (o Instagram e a Página): os únicos do Story, do vídeo, do carrossel, dos comentários e do funcionário
+ * de Social media (Z6), que segue propondo o post só neles (o contexto do agente não mudou com o Google).
+ */
+export const CANAIS_DA_META = ['instagram', 'facebook'] as const;
+export type CanalDaMeta = (typeof CANAIS_DA_META)[number];
+
+/** O canal do Perfil da Empresa no Google: só o post com uma foto (sem Story, vídeo nem carrossel). */
+export const CANAL_DO_PERFIL = 'google' as const;
 
 /** O provedor da conta ligada de cada canal (A6 · Z5a): é também o provedor do pedido no trilho. */
-export const PROVEDOR_DO_CANAL: Record<CanalDoPost, string> = { instagram: 'instagram', facebook: 'facebook_page' };
+export const PROVEDOR_DO_CANAL: Record<CanalDoPost, string> = { instagram: 'instagram', facebook: 'facebook_page', google: 'google_business' };
 
-/** O nome do canal nas frases, com a preposição dele (V121): "no Instagram", "na Página do Facebook". */
-const NO_CANAL: Record<CanalDoPost, string> = { instagram: 'no Instagram', facebook: 'na Página do Facebook' };
-const DO_CANAL: Record<CanalDoPost, string> = { instagram: 'do Instagram', facebook: 'da Página do Facebook' };
+/** O nome do canal nas frases, com a preposição dele (V121): "no Instagram", "na Página do Facebook", "no Perfil no Google". */
+export const NO_CANAL: Record<CanalDoPost, string> = { instagram: 'no Instagram', facebook: 'na Página do Facebook', google: 'no Perfil no Google' };
+export const DO_CANAL: Record<CanalDoPost, string> = { instagram: 'do Instagram', facebook: 'da Página do Facebook', google: 'do Perfil no Google' };
 
 /**
  * O limite do texto de cada canal: a legenda do Instagram, até 2.200 caracteres (base §2.2, 21/10/2026); a Página do
- * Facebook não escreve limite na referência da foto, e o Liame põe o dele (decisão técnica D-A6-34).
+ * Facebook não escreve limite na referência da foto, e o Liame põe o dele (decisão técnica D-A6-34); o Perfil no Google
+ * também não escreve o limite do `summary` na referência (reconferida em 07/12/2026) [NC], e o Liame fica no pior caso,
+ * os 1.500 caracteres que o post tem na tela do próprio Google [S].
  */
-export const LIMITE_DO_TEXTO: Record<CanalDoPost, number> = { instagram: 2200, facebook: 10000 };
+export const LIMITE_DO_TEXTO: Record<CanalDoPost, number> = { instagram: 2200, facebook: 10000, google: 1500 };
+
+/**
+ * A foto do post no Perfil no Google (a referência do `MediaItem`, reconferida em 07/12/2026: "all photos must measure a
+ * minimum of 250px on the short edge, with a file size of at least 10240 bytes"). O máximo não está escrito [NC]: a cópia
+ * do Liame (JPEG, lado maior até 2.048 px, ADR-021) é a que vai.
+ */
+export const FOTO_DO_PERFIL = { menorLadoPx: 250, minimoBytes: 10_240 } as const;
 
 /**
  * Os canais do pacote pronto (A6, Z8; D-A6-12 e D-A6-25; P22): o Liame monta o texto, a foto e a hora, e quem publica é a
@@ -80,6 +104,13 @@ export const CanalNoEstado = z.object({
   conta: z.string().nullable(),
   texto: z.string(),
   situacao: SituacaoDoCanal,
+  /**
+   * Só no canal do Perfil no Google (D-A6-16): o link do botão "Pedir online" (`callToAction` `ORDER`), o link só deste
+   * post (o mesmo que vai no fim do texto da Página); nulo quando o post nasceu sem link (ele sai sem o botão). Nos
+   * canais da Meta a chave não existe, e o estado deles é o mesmo de antes (o pedido aprovado não muda de plano). Entra no
+   * hash do plano: o botão que sai é o aprovado.
+   */
+  botao: z.string().max(2000).nullable().optional(),
 });
 export type CanalNoEstado = z.infer<typeof CanalNoEstado>;
 
@@ -153,6 +184,8 @@ export function planoDoPost(before: unknown): PlanoDoPost {
   const e = lido.data;
   const semMidia = midiaFora(e);
   if (semMidia) return { ok: false, motivo: semMidia };
+  const foraDoPerfil = formatoForaDoPerfil(e);
+  if (foraDoPerfil) return { ok: false, motivo: foraDoPerfil };
   if (e.canais.some((c) => c.situacao !== 'aguardando')) return { ok: false, motivo: JA_SAIU };
   for (const c of e.canais) {
     if (!c.conta) return { ok: false, motivo: contaFora(c.canal) };
@@ -176,6 +209,19 @@ function recusaDoTexto(e: EstadoDoPost, c: CanalNoEstado): string | null {
   if (c.texto.trim().length === 0) return `O texto ${NO_CANAL[c.canal]} está vazio.`;
   if (c.texto.length > LIMITE_DO_TEXTO[c.canal]) return `O texto ${NO_CANAL[c.canal]} passa de ${LIMITE_DO_TEXTO[c.canal].toLocaleString('pt-BR')} caracteres.`;
   return null;
+}
+
+/** O Perfil no Google leva o post com uma foto: o Story, o vídeo e o carrossel ficam nos canais da Meta. */
+export const PERFIL_SO_COM_UMA_FOTO =
+  'O Perfil no Google leva o post com uma foto: o Story, o vídeo e o carrossel saem só no Instagram e na Página do Facebook. Tire o Perfil no Google deste post, ou faça um post com uma foto.';
+
+/**
+ * O post vai ao Perfil no Google num formato que ele não leva (o Story, o vídeo ou o carrossel)? A frase de por que não,
+ * ou nula. Função pura.
+ */
+export function formatoForaDoPerfil(e: Pick<EstadoDoPost, 'canais' | 'formato' | 'video' | 'itens'>): string | null {
+  if (!e.canais.some((c) => c.canal === CANAL_DO_PERFIL)) return null;
+  return e.formato === 'story' || e.video !== undefined || e.itens !== undefined ? PERFIL_SO_COM_UMA_FOTO : null;
 }
 
 const FOTO_APAGADA = 'A foto deste post foi apagada nas Fotos: o post não sai. Faça um post novo com outra foto.';
@@ -248,13 +294,13 @@ export function novaTentativa(pedido: string | null, canais: readonly CanalParaT
     if (ate.getTime() <= agora.getTime()) return { ok: false, motivo: 'passou_o_prazo' };
     return { ok: true, canal: faltam[0]!.canal, canais: faltam.map((c) => c.canal), ate };
   }
-  // Com dois canais e um no ar, falta um; o motivo dele decide.
-  const falta = faltam[0]!;
-  if (faltam.length > 1 || falta.pedePostNovo) return { ok: false, motivo: 'pede_post_novo' };
+  // Com algum canal no ar, os que faltam (um ou, com o Perfil no Google, dois) tentam juntos; o motivo de cada um decide:
+  // se algum pede um post novo, tentar de novo não adianta para o conjunto (a aprovação vale para o conjunto, D-A6-7).
+  if (faltam.some((c) => c.pedePostNovo)) return { ok: false, motivo: 'pede_post_novo' };
   const saiuEm = Math.min(...sairam.map((c) => c.publicadoEm?.getTime() ?? agora.getTime()));
   const ate = new Date(saiuEm + HORAS_PARA_TENTAR_DE_NOVO * 3_600_000);
   if (ate.getTime() <= agora.getTime()) return { ok: false, motivo: 'passou_o_prazo' };
-  return { ok: true, canal: falta.canal, canais: [falta.canal], ate };
+  return { ok: true, canal: faltam[0]!.canal, canais: faltam.map((c) => c.canal), ate };
 }
 
 /**
@@ -270,11 +316,14 @@ export function planoDeTentarDeNovo(before: unknown): PlanoDoPost {
   const e = lido.data;
   const semMidia = midiaFora(e);
   if (semMidia) return { ok: false, motivo: semMidia };
+  const foraDoPerfil = formatoForaDoPerfil(e);
+  if (foraDoPerfil) return { ok: false, motivo: foraDoPerfil };
   const faltam = e.canais.filter((c) => c.situacao === 'aguardando');
   const sairam = e.canais.filter((c) => c.situacao === 'publicado');
-  const umQueFalta = sairam.length > 0 && faltam.length === 1 && sairam.length + faltam.length === e.canais.length;
+  // Algum canal no ar e todos os outros de volta à espera (um, ou dois com o Perfil no Google).
+  const osQueFaltam = sairam.length > 0 && faltam.length > 0 && sairam.length + faltam.length === e.canais.length;
   const videoSemPreparo = e.video !== undefined && sairam.length === 0 && faltam.length === e.canais.length;
-  if (!umQueFalta && !videoSemPreparo) return { ok: false, motivo: SEM_O_QUE_TENTAR };
+  if (!osQueFaltam && !videoSemPreparo) return { ok: false, motivo: SEM_O_QUE_TENTAR };
   for (const c of faltam) {
     if (!c.conta) return { ok: false, motivo: contaFora(c.canal) };
     const doTexto = recusaDoTexto(e, c);

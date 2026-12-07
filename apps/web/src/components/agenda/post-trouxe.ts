@@ -3,6 +3,9 @@ import type { NomeIcone } from '@/components/ui/icone';
 import { inteiro, reaisDeMicros } from '@/lib/formato';
 import { ddmm, NOME_DO_CANAL, noFuso, somaDias } from './textos';
 
+/** Os canais do post do Liame que levam o link do post: a Página e o Perfil no Google (A6, Z5); o Instagram não (D-A6-22). */
+const CANAIS_COM_LINK = ['facebook', 'google'];
+
 // O que o post trouxe, na gaveta do post da Agenda (mockups/prototipo-post-trouxe.html, A6 · P33, aprovado pelo dono em
 // 01/11/2026; D-A6-53): primeiro os pedidos que vieram pelo link do post (o resultado; a mesma conta de Resultados, P32),
 // depois os números de cada rede, como apoio, com a hora da leitura e o motivo quando faltam. Os números de uma rede não
@@ -63,6 +66,8 @@ export type OQueTrouxe = {
   redes: RedeDoPost[];
   /** No pacote: os números da rede o Liame não lê (quem publica é a pessoa). */
   semLeitura: string | null;
+  /** No post: a rede em que ele saiu e cujos números o Liame ainda não lê (o Perfil no Google, A6, Z5); nula nas outras. */
+  foraDaLeitura?: string | null;
   /** A permissão de ler ou a conta da rede falta: "Abrir Contas conectadas". */
   conectar: boolean;
   /** O que os números são, e até quando o Liame lê; nula no pacote. */
@@ -71,7 +76,13 @@ export type OQueTrouxe = {
 
 const emFrase = (partes: string[]) => (partes.length > 1 ? `${partes.slice(0, -1).join(', ')} e ${partes.at(-1)}` : (partes[0] ?? ''));
 
-function pedidosPeloLink(post: PostResponse, pacote: boolean, saiuHoje: string | null): PedidosDoPost {
+/** Onde o link do post fica em cada canal que o leva: no fim do texto da Página; no Perfil no Google, no botão (A6, Z5). */
+const ONDE_FICA_O_LINK: Record<string, string> = { facebook: 'no fim do texto da Página', google: 'no botão “Pedir online” do Perfil no Google' };
+/** O link do post em cada canal que o leva, na frase dos pedidos: "pelo link do post na Página do Facebook". */
+const LINK_NO_CANAL: Record<string, string> = { facebook: 'pelo link do post na Página do Facebook', google: 'pelo botão “Pedir online” do Perfil no Google' };
+
+/** `saiuCom`: os canais que levam o link e saíram (a Página, o Perfil no Google), na ordem do post; vazio no pacote. */
+function pedidosPeloLink(post: PostResponse, pacote: boolean, saiuHoje: string | null, saiuCom: readonly string[] = ['facebook']): PedidosDoPost {
   const p = post.link_orders ?? null;
   if (!post.link || !p) {
     return { tipo: 'sem-link', texto: `${pacote ? 'Este pacote saiu' : 'Este post saiu'} sem o link do cardápio: nenhum pedido pelo link.` };
@@ -83,11 +94,11 @@ function pedidosPeloLink(post: PostResponse, pacote: boolean, saiuHoje: string |
   if (!p.orders) {
     const sub = pacote
       ? 'O link está na bio. O pedido que chegar por ele aparece aqui.'
-      : `${saiuHoje ? `O post saiu hoje, às ${saiuHoje}. ` : ''}O link está no fim do texto da Página. O pedido que chegar por ele aparece aqui e em Resultados.`;
+      : `${saiuHoje ? `O post saiu hoje, às ${saiuHoje}. ` : ''}O link está ${emFrase(saiuCom.map((c) => ONDE_FICA_O_LINK[c] ?? c))}. O pedido que chegar por ele aparece aqui e em Resultados.`;
     return { tipo: 'zero', sub: `${sub}${anuncio}` };
   }
   const um = p.orders === 1;
-  const onde = pacote ? 'pelo link da bio deste pacote' : 'pelo link do post na Página do Facebook';
+  const onde = pacote ? 'pelo link da bio deste pacote' : saiuCom.length === 1 ? (LINK_NO_CANAL[saiuCom[0]!] ?? 'pelo link do post') : 'pelo link do post';
   return {
     tipo: 'com',
     n: plural(p.orders, 'pedido', 'pedidos'),
@@ -167,18 +178,29 @@ export function oQueOPostTrouxe(post: PostResponse, agora: Date, fuso: string): 
   }
   if (post.status !== 'publicado' && post.status !== 'em_parte') return null;
   const saiuNos = post.channels.filter((c) => c.status === 'publicado' && c.published_at);
-  const pagina = post.channels.find((c) => c.channel === 'facebook');
-  const paginaSaiu = pagina?.status === 'publicado';
+  // Os canais que levam o link do post: a Página (no fim do texto) e o Perfil no Google (no botão "Pedir online"; A6, Z5).
+  const comLink = post.channels.filter((c) => CANAIS_COM_LINK.includes(c.channel));
+  const saiuComLink = comLink.filter((c) => c.status === 'publicado');
   let pedidos: PedidosDoPost;
-  if (!pagina) {
+  if (!comLink.length) {
     pedidos = { tipo: 'sem-link', texto: 'No Instagram, a legenda não tem link que abre: o pedido deste post não vem pelo link. Os números da rede, abaixo, mostram a atenção que ele teve.' };
-  } else if (!paginaSaiu) {
-    pedidos = { tipo: 'sem-link', texto: 'O link do post ia no fim do texto da Página, que não saiu: nenhum pedido pelo link. Se a Página sair em “Tentar de novo”, o link vai junto.' };
+  } else if (!saiuComLink.length) {
+    pedidos =
+      comLink.length === 1 && comLink[0]!.channel === 'facebook'
+        ? { tipo: 'sem-link', texto: 'O link do post ia no fim do texto da Página, que não saiu: nenhum pedido pelo link. Se a Página sair em “Tentar de novo”, o link vai junto.' }
+        : {
+            tipo: 'sem-link',
+            texto: `O link do post ia ${emFrase(comLink.map((c) => ONDE_FICA_O_LINK[c.channel] ?? c.channel))}, ${comLink.length === 1 ? 'que não saiu' : 'que não saíram'}: nenhum pedido pelo link. Se ${comLink.length === 1 ? 'ele sair' : 'saírem'} em “Tentar de novo”, o link vai junto.`,
+          };
   } else {
-    const saiuPagina = pagina.published_at ? noFuso(new Date(pagina.published_at), fuso) : null;
-    pedidos = pedidosPeloLink(post, false, saiuPagina && saiuPagina.dia === hoje ? saiuPagina.hora : null);
+    // A hora em que o link foi ao ar: a do primeiro canal com o link que saiu.
+    const primeiro = saiuComLink.map((c) => c.published_at).filter((x): x is string => typeof x === 'string').sort()[0];
+    const saiu = primeiro ? noFuso(new Date(primeiro), fuso) : null;
+    pedidos = pedidosPeloLink(post, false, saiu && saiu.dia === hoje ? saiu.hora : null, saiuComLink.map((c) => c.channel));
   }
   const redes = saiuNos.filter((c) => LIDOS.includes(c.channel)).map((c) => redeDoPost(c, agora, fuso, hoje));
+  // Os números do Perfil no Google o Liame ainda não lê (A6, Z5; a leitura é a Z7).
+  const semNumeros = saiuNos.filter((c) => !LIDOS.includes(c.channel)).map((c) => `do ${NOME_DO_CANAL[c.channel] ?? c.channel}`);
   const primeiraSaida = saiuNos.map((c) => new Date(c.published_at!).getTime()).sort((a, b) => a - b)[0];
   const fim = primeiraSaida !== undefined ? noFuso(new Date(primeiraSaida + DIAS_DE_LEITURA * DIA_MS), fuso).dia : null;
   const acabou = primeiraSaida !== undefined && agora.getTime() > primeiraSaida + DIAS_DE_LEITURA * DIA_MS;
@@ -188,6 +210,7 @@ export function oQueOPostTrouxe(post: PostResponse, agora: Date, fuso: string): 
     pedidos,
     redes,
     semLeitura: null,
+    foraDaLeitura: semNumeros.length ? `Os números ${emFrase(semNumeros)} o Liame ainda não lê.` : null,
     conectar: redes.some((r) => r.falta?.atencao),
     nota: fim
       ? `Os números são da rede e servem de apoio: mostram a atenção que o post teve; o resultado é o pedido. Não se somam entre as redes e não entram em Resultados nem no retorno dos anúncios. ${

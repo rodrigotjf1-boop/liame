@@ -10,7 +10,7 @@ import type { Frase, Trecho } from './textos';
 const plural = (n: number, um: string, varios: string) => `${inteiro(n)} ${n === 1 ? um : varios}`;
 const negrito = (t: string): Trecho => ({ t, b: true });
 
-const REDES: Record<string, string> = { facebook: 'Página do Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube' };
+const REDES: Record<string, string> = { facebook: 'Página do Facebook', instagram: 'Instagram', google: 'Perfil no Google', tiktok: 'TikTok', youtube: 'YouTube' };
 
 /** A rede do link do post, em palavras ("Página do Facebook", "TikTok"); a que a tela não conhece vai como veio. */
 export function redeDoPost(channel: string): string {
@@ -90,8 +90,12 @@ export function doPost(o: OrderOrigin): o is OrderOrigin & { post: PostDoPedido 
   return !!o.post && o.attribution.status === 'sem_origem' && !o.attribution.counted && o.attribution.reason === 'link_do_post';
 }
 
-/** Onde o link do post estava: no fim do texto da Página ou na bio da rede do pacote. */
+/**
+ * Onde o link do post estava: no fim do texto da Página, no botão "Pedir online" do Perfil no Google (A6, Z5) ou na bio
+ * da rede do pacote.
+ */
 export function ondeEstavaOLink(p: Pick<PostDoPedido, 'kind' | 'channel'>): string {
   if (p.kind === 'pacote') return `na bio do ${redeDoPost(p.channel)}`;
+  if (p.channel === 'google') return 'no botão “Pedir online” do Perfil no Google';
   return p.channel === 'facebook' ? 'no fim do texto da Página' : `no post do ${redeDoPost(p.channel)}`;
 }

@@ -683,6 +683,7 @@ export {
   CAROUSEL_LIMITS,
   CreatePostItem,
   CreatePostRequest,
+  GOOGLE_POST_PHOTO_LIMITS,
   PACKAGE_CHANNELS,
   PackageChannel,
   POST_CHANNELS,

@@ -4,7 +4,7 @@ import type { ActionResponse, BrandPhoto, BrandResponse, BudgetMonthResponse, Pl
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { deOndeSai, NO_CANAL, podeTentarDeNovo } from '@/components/agenda/textos';
+import { avisoDeTentarDeNovo, deOndeSai, podeTentarDeNovo } from '@/components/agenda/textos';
 import { SEM_PREPARO, videoSemPreparo } from '@/components/agenda/video-do-post';
 import { GavetaPedir } from '@/components/pedir/gaveta-pedir';
 import { destinoInicial } from '@/components/shell/inicio';
@@ -540,7 +540,7 @@ export function AprovacoesTela() {
     }
     // O vídeo que a Meta não terminou de preparar: a nova tentativa vale para os canais que faltam (P37).
     avisar(
-      videoSemPreparo(acao.post, (c) => podeTentarDeNovo(c, new Date())) ? SEM_PREPARO.deNovo : `Tentando de novo ${NO_CANAL[canal] ?? canal}: o mesmo post aprovado, só no canal que faltou.`,
+      videoSemPreparo(acao.post, (c) => podeTentarDeNovo(c, new Date())) ? SEM_PREPARO.deNovo : avisoDeTentarDeNovo(acao.post, canal),
     );
     await carregar();
     focarOTitulo();

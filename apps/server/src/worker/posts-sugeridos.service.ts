@@ -19,7 +19,7 @@ import { FlagService } from '../flags/flag.service.js';
 import { destinoDoPost } from '../posts/link-do-post.js';
 import { fusoDaEmpresa } from '../posts/ler-posts.js';
 import { ehNadaNovo, itensDaPauta } from '../posts/pauta.js';
-import { type CanalDoPost, CANAIS_DO_POST, PROVEDOR_DO_CANAL } from '../posts/post-plano.js';
+import { type CanalDaMeta, CANAIS_DA_META, PROVEDOR_DO_CANAL } from '../posts/post-plano.js';
 import { PostsService } from '../posts/posts.service.js';
 import {
   abrirVezDoPost,
@@ -332,9 +332,9 @@ export class PostsSugeridosService {
     const contas = await tx.execute<{ provider: string; n: number }>(sql`
       select a.provider, count(*)::int as n from liame.connected_account a
        where a.tenant_id = ${alvo.tenantId} and a.brand_id = ${s.brand_id} and ${contaConectada('a')}
-         and a.provider in ${CANAIS_DO_POST.map((c) => PROVEDOR_DO_CANAL[c])}
+         and a.provider in ${CANAIS_DA_META.map((c) => PROVEDOR_DO_CANAL[c])}
        group by a.provider`);
-    const canais: CanalDoPost[] = CANAIS_DO_POST.filter((c) => contas.rows.some((l) => l.provider === PROVEDOR_DO_CANAL[c] && l.n === 1));
+    const canais: CanalDaMeta[] = CANAIS_DA_META.filter((c) => contas.rows.some((l) => l.provider === PROVEDOR_DO_CANAL[c] && l.n === 1));
     if (!canais.length) return this.esperar(tx, alvo, 'sem_canal', emUmaHora, agora);
 
     // As Fotos prontas da marca, as mais novas primeiro: de cada uma, só o produto e a descrição vão ao modelo.

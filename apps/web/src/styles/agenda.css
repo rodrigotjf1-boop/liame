@@ -220,6 +220,8 @@ a.ag-post { text-decoration: none; }
 
 /* ===== A6 · Z7 · O link do post (P19 e P22): destacado no fim do texto da Página; o da bio, na gaveta do pacote ===== */
 .po-link { color: var(--link); font-weight: 600; overflow-wrap: anywhere; }
+/* A6 · Z5 · O Perfil no Google (P19): o link do post vai no botão "Pedir online", abaixo do texto. */
+.po-botao-google { justify-self: start; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 14px; border-radius: var(--radius-full); border: 1px solid var(--border-strong); font-size: var(--text-sm); font-weight: 600; color: var(--link); overflow-wrap: anywhere; }
 .pk-link { flex-wrap: wrap; align-items: center; }
 .pk-link > span:not(.sr-only) { flex: 1 1 240px; }
 .pk-link > .btn { flex: none; margin-left: auto; }

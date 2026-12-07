@@ -38,17 +38,23 @@ import {
   VIDEO_EM_PREPARO,
   videoJaNaPagina,
 } from '../connectors/meta/publicacao.js';
+import { FLAG_PERFIL_GOOGLE } from '../connectors/google-business/perfil-google.js';
 import { conferirAntesDePublicar, pecaAgendadaDoPost } from '../conteudo/criacao-ia.js';
 import { chaveDaMiniatura, chaveDoRecorteDoItem, chaveDoRecorteDoPost, recorteDoInstagram } from '../fotos/conferencia.js';
 import { type ArquivoDoInstagram, arquivoDoInstagram } from '../fotos/versao-do-instagram.js';
 import { VALIDADE_DO_ENDERECO_S } from '../fotos/fotos.service.js';
 import { type ArmazemDeImagens, FalhaDoArmazem } from '../imagens/armazem.js';
+import { linkComRastreio } from '../links/construtor.js';
 import {
+  type CanalDaMeta,
   type CanalDoPost,
+  CANAIS_DA_META,
   CANAIS_DO_POST,
   canaisParaTirar,
+  ehCanalDoPost,
   type EstadoDoPost,
   horaLocal,
+  PERFIL_SO_COM_UMA_FOTO,
   postDoRecurso,
   PROVEDOR_DO_CANAL,
   querApagar,
@@ -56,10 +62,20 @@ import {
   recusaNaHoraDeSair,
   type SituacaoDoCanal,
 } from '../posts/post-plano.js';
+import { ORIGEM_DO_LINK_NO_PERFIL } from '../posts/link-do-post.js';
 import { postComMidiaDeIa } from '../posts/midia-de-ia.js';
 import { PRIMEIRA_LEITURA_MIN } from '../posts/numeros-do-post.js';
 import { cabeNaProporcao, type ProporcaoDoCarrossel, recortarNaProporcao, recortarParaOInstagram } from '../posts/recorte.js';
 import type { ApplyOptions, ApplyResult, Connector, ReadResult, ResourceRef } from './connectors.js';
+import {
+  apagarNoPerfil,
+  corpoDoPostNoPerfil,
+  type DependenciasDoPerfil,
+  lojaNoCaminho,
+  postJaNoPerfil,
+  postsRecentesDoPerfil,
+  publicarNoPerfil,
+} from './post-no-perfil.js';
 import type { ResourceState } from './tools.js';
 
 // O post da marca pelo Action Service (A6, Z5b; `plano-a6.md` D-A6-3, D-A6-7 e D-A6-8): publicar o post que uma pessoa
@@ -95,7 +111,13 @@ import type { ResourceState } from './tools.js';
 // autorização (`me/accounts`, com as tarefas de quem autorizou: publicar pede `CREATE_CONTENT`) e a foto inteira com a
 // legenda (`POST /{página}/photos`, até 4 MB). Uma vez só: antes de publicar, as fotos da Página (a mesma legenda desde
 // a criação do post é a desta tentativa); depois de uma tentativa sem resposta, sem essa lista não publica de novo.
-// Os tokens saem do cofre (ou da Meta) só na hora de chamar e nunca vão para log, estado ou auditoria.
+// O Perfil da Empresa no Google (A6, Z5, 07/12/2026; base §2.2, reconferida em 07/12/2026; `post-no-perfil.ts`): a loja do
+// Perfil ligada à marca (provedor `google_business`), com o acesso do Google da autorização dela, a foto inteira pelo
+// endereço assinado e o texto (`localPosts`), e o botão "Pedir online" (`ORDER`) com o link só do post (D-A6-16). Uma vez
+// só, como na Página: depois de uma tentativa, os posts da loja antes de publicar (o mesmo texto desde a criação do post);
+// sem essa lista, depois de uma tentativa sem resposta, não publica de novo. O post que o Google recusa pela política dele
+// (`REJECTED`) fica como não saiu, com o motivo. Só o post com uma foto: o Story, o vídeo e o carrossel ficam na Meta.
+// Os tokens saem do cofre (ou da Meta, ou do Google) só na hora de chamar e nunca vão para log, estado ou auditoria.
 //
 // O carrossel (PC7, parte 1; base §2.2, reconferida em 28/11/2026): de 2 a 10 fotos. No Instagram, um contêiner para
 // cada foto (recortada na proporção do carrossel, a da primeira) e o do carrossel com a legenda, conferido e publicado como
@@ -139,6 +161,14 @@ export type DependenciasDoPost = {
    * que a R7 do calendário lê. O Liame ainda não lê o cardápio (a R7 de hoje recebe nula e não barra); sem ela, nula.
    */
   produtosAVenda?: (tx: Tx, alvo: { tenantId: string; brandId: string }) => Promise<ReadonlySet<string> | null>;
+  /** O Perfil da Empresa no Google (A6, Z5): o acesso, o cliente e o endereço. Sem ele, o post não sai lá ("não disponível"). */
+  perfil?: DependenciasDoPerfil;
+  /**
+   * A função ligada para a conta de um canal (A6, Z5: a `perfil_google`, na loja do Perfil). O trilho confere as flags da
+   * conta do pedido; a do Perfil, quando ele não é o primeiro canal, é conferida aqui, na hora de mexer nele. Sem ela (os
+   * testes que não a ligam), ligada.
+   */
+  funcaoLigada?: (alvo: { tenantId: string; brandId: string; accountId: string; flag: string }) => Promise<boolean>;
 };
 
 /**
@@ -174,20 +204,36 @@ const ESPERA_DA_COTA_MS = 60 * 60_000;
 const RECENTES = 25;
 
 /** A frase de cada canal: o que não saiu, e onde. */
-const NAO_SAIU: Record<CanalDoPost, string> = { instagram: 'O post não saiu no Instagram.', facebook: 'O post não saiu na Página do Facebook.' };
-const NO_CANAL: Record<CanalDoPost, string> = { instagram: 'no Instagram', facebook: 'na Página do Facebook' };
+const NAO_SAIU: Record<CanalDoPost, string> = {
+  instagram: 'O post não saiu no Instagram.',
+  facebook: 'O post não saiu na Página do Facebook.',
+  google: 'O post não saiu no Perfil no Google.',
+};
+const NO_CANAL: Record<CanalDoPost, string> = { instagram: 'no Instagram', facebook: 'na Página do Facebook', google: 'no Perfil no Google' };
+/** A rede como sujeito da frase (V121). */
+const A_REDE: Record<CanalDoPost, string> = { instagram: 'O Instagram', facebook: 'A Página do Facebook', google: 'O Google' };
 const SEM_ACESSO = (c: CanalDoPost) =>
-  `A Meta recusou o acesso desta conta (a autorização foi revogada ou venceu). Conecte a Meta de novo em Contas conectadas. ${NAO_SAIU[c]}`;
+  c === 'google'
+    ? `O Google recusou a autorização desta loja (ela foi revogada ou venceu). Conecte o Google de novo em Contas conectadas. ${NAO_SAIU.google}`
+    : `A Meta recusou o acesso desta conta (a autorização foi revogada ou venceu). Conecte a Meta de novo em Contas conectadas. ${NAO_SAIU[c]}`;
 const SEM_PERMISSAO: Record<CanalDoPost, string> = {
   instagram: `A Meta não deixou o Liame publicar neste Instagram: a permissão de publicar não está concedida, ou a conta deixou de ser profissional. Conecte a Meta de novo em Contas conectadas e confirme a permissão de publicar. ${NAO_SAIU.instagram}`,
   facebook: `A Meta não deixou o Liame publicar nesta Página: a permissão de publicar não está concedida, ou quem autorizou não pode criar conteúdo nela. Conecte a Meta de novo em Contas conectadas com uma pessoa que administra a Página. ${NAO_SAIU.facebook}`,
+  google: `O Google não deixou o Liame publicar por esta loja: a conta do Google que autorizou não cuida mais do perfil, ou o perfil não está verificado. Autorize de novo em Contas conectadas, com a conta que cuida do perfil. ${NAO_SAIU.google}`,
 };
-const FOTO_RECUSADA = (c: CanalDoPost) => `${c === 'instagram' ? 'O Instagram' : 'A Página do Facebook'} não aceitou a foto deste post. ${NAO_SAIU[c]} Faça um post novo com outra foto.`;
-const NAO_ACEITOU = (c: CanalDoPost) => `${c === 'instagram' ? 'O Instagram' : 'A Página do Facebook'} não aceitou o post. ${NAO_SAIU[c]}`;
+const FOTO_RECUSADA = (c: CanalDoPost) => `${A_REDE[c]} não aceitou a foto deste post. ${NAO_SAIU[c]} Faça um post novo com outra foto.`;
+const NAO_ACEITOU = (c: CanalDoPost) => `${A_REDE[c]} não aceitou o post. ${NAO_SAIU[c]}`;
 const SEM_ARQUIVO = (c: CanalDoPost) => `O arquivo da foto deste post não está mais guardado no Liame. ${NAO_SAIU[c]} Faça um post novo.`;
+// O Perfil no Google (A6, Z5, 07/12/2026): o post que o Google recusou pela política de conteúdo dele (`REJECTED`), e a
+// tentativa sem resposta que não deu para conferir (a lista dos posts da loja recusada).
+const RECUSADO_PELO_GOOGLE = `O Google recusou o post pela política de conteúdo dele. ${NAO_SAIU.google} Faça um post novo, com outro texto ou outra foto.`;
+const SEM_CONFERIR_NO_PERFIL =
+  'Uma tentativa anterior pode ter publicado este post no Perfil no Google, e o Google não deixou o Liame conferir. Para não publicar duas vezes, o Liame não tentou de novo: confira no Perfil e, se o post não estiver lá, faça um post novo.';
+const PERFIL_FORA_DO_AMBIENTE = `O post no Perfil no Google não está disponível neste ambiente. ${NAO_SAIU.google}`;
+const PERFIL_DESLIGADO = `A função do Perfil no Google está desligada para esta empresa. ${NAO_SAIU.google} Com ela ligada de novo, use "Tentar de novo".`;
+const PERFIL_DESLIGADO_AO_APAGAR = `A função do Perfil no Google está desligada para esta empresa: o Liame não mexe no Perfil. Ligue a função de novo, ou apague direto no Perfil. O post continua no Perfil no Google.`;
 // O carrossel (PC7, parte 1): o que não sai, e onde.
-const FOTO_DO_CARROSSEL_RECUSADA = (c: CanalDoPost) =>
-  `${c === 'instagram' ? 'O Instagram' : 'A Página do Facebook'} não aceitou uma das fotos deste carrossel. ${NAO_SAIU[c]} Faça um post novo com outras fotos.`;
+const FOTO_DO_CARROSSEL_RECUSADA = (c: CanalDoPost) => `${A_REDE[c]} não aceitou uma das fotos deste carrossel. ${NAO_SAIU[c]} Faça um post novo com outras fotos.`;
 const SEM_ARQUIVO_DO_CARROSSEL = (c: CanalDoPost) => `O arquivo de uma das fotos deste carrossel não está mais guardado no Liame. ${NAO_SAIU[c]} Faça um post novo.`;
 const FOTO_GRANDE_NO_CARROSSEL = `Uma das fotos deste carrossel passa de 4 MB, o limite da Página do Facebook. ${NAO_SAIU.facebook}`;
 const PAGINA_FORA = `A autorização da Meta não alcança mais esta Página. Conecte a Meta de novo em Contas conectadas. ${NAO_SAIU.facebook}`;
@@ -198,14 +244,20 @@ const SUMIU = 'Este post não está mais no Liame.';
 const FORA_DO_AMBIENTE = 'A publicação nas redes não está disponível neste ambiente.';
 
 // Apagar das redes (Z5d, parte 6; D-A6-57): o que não sai do ar, e onde o post continua.
-const CONTINUA: Record<CanalDoPost, string> = { instagram: 'O post continua no Instagram.', facebook: 'O post continua na Página do Facebook.' };
-const DO_CANAL: Record<CanalDoPost, string> = { instagram: 'do Instagram', facebook: 'da Página do Facebook' };
-const A_REDE: Record<CanalDoPost, string> = { instagram: 'O Instagram', facebook: 'A Página do Facebook' };
+const CONTINUA: Record<CanalDoPost, string> = {
+  instagram: 'O post continua no Instagram.',
+  facebook: 'O post continua na Página do Facebook.',
+  google: 'O post continua no Perfil no Google.',
+};
+const DO_CANAL: Record<CanalDoPost, string> = { instagram: 'do Instagram', facebook: 'da Página do Facebook', google: 'do Perfil no Google' };
 const SEM_ACESSO_AO_APAGAR = (c: CanalDoPost) =>
-  `A Meta recusou o acesso desta conta (a autorização foi revogada ou venceu). Conecte a Meta de novo em Contas conectadas, ou apague direto na rede. ${CONTINUA[c]}`;
+  c === 'google'
+    ? `O Google recusou a autorização desta loja (ela foi revogada ou venceu). Conecte o Google de novo em Contas conectadas, ou apague direto no Perfil. ${CONTINUA.google}`
+    : `A Meta recusou o acesso desta conta (a autorização foi revogada ou venceu). Conecte a Meta de novo em Contas conectadas, ou apague direto na rede. ${CONTINUA[c]}`;
 const SEM_PERMISSAO_DE_APAGAR: Record<CanalDoPost, string> = {
   instagram: `A Meta não deixou o Liame apagar neste Instagram: a autorização não tem a permissão de apagar posts. Conecte a Meta de novo em Contas conectadas e confirme a permissão de apagar, ou apague direto no Instagram. ${CONTINUA.instagram}`,
   facebook: `A Meta não deixou o Liame apagar nesta Página: a permissão não está concedida, ou quem autorizou não pode apagar posts nela. Conecte a Meta de novo em Contas conectadas com uma pessoa que administra a Página, ou apague direto na Página. ${CONTINUA.facebook}`,
+  google: `O Google não deixou o Liame apagar por esta loja: a conta do Google que autorizou não cuida mais do perfil. Autorize de novo em Contas conectadas, com a conta que cuida do perfil, ou apague direto no Perfil. ${CONTINUA.google}`,
 };
 const NAO_DEIXOU = (c: CanalDoPost) => `${A_REDE[c]} não deixou apagar o post. ${CONTINUA[c]}`;
 const NAO_ACHOU = (c: CanalDoPost) => `${A_REDE[c]} não achou este post para apagar: ele pode já ter sido apagado direto na rede. Confira ${NO_CANAL[c]}.`;
@@ -216,9 +268,9 @@ const STORY_SEM_O_ID = 'O Liame não guardou o endereço deste Story no Instagra
 const PAGINA_FORA_AO_APAGAR = `A autorização da Meta não alcança mais esta Página. Conecte a Meta de novo em Contas conectadas, ou apague direto na Página. ${CONTINUA.facebook}`;
 
 // O vídeo (A6, Z10, parte 3a; D-A6-69): o que não sai, e onde.
-const VIDEO_RECUSADO = (c: CanalDoPost) => `${c === 'instagram' ? 'O Instagram' : 'A Página do Facebook'} não aceitou o vídeo deste post. ${NAO_SAIU[c]} Faça um post novo com outro vídeo.`;
+const VIDEO_RECUSADO = (c: CanalDoPost) => `${A_REDE[c]} não aceitou o vídeo deste post. ${NAO_SAIU[c]} Faça um post novo com outro vídeo.`;
 /** O Story (A6, Z13; D-A6-128): a mídia fora dos limites da Meta para o Story. */
-const STORY_GRANDE: Record<CanalDoPost, string> = {
+const STORY_GRANDE: Record<CanalDaMeta, string> = {
   instagram: `O Story do Instagram aceita a foto até 8 MB e o vídeo de até 60 segundos e 100 MB. ${NAO_SAIU.instagram} Faça um Story novo com outra mídia.`,
   facebook: `O Story da Página aceita a foto até 10 MB e o vídeo de até 90 segundos. ${NAO_SAIU.facebook} Faça um Story novo com outra mídia.`,
 };
@@ -229,7 +281,7 @@ const SEM_COPIA_DO_INSTAGRAM = `Este vídeo passa do que o Instagram aceita (at�
  * A Meta não terminou o vídeo em 5 minutos (D-A6-69). No Instagram, nada saiu (o Liame só publica o contêiner pronto); na
  * Página, a Meta já recebeu o vídeo e pode publicá-lo sozinha depois: "Tentar de novo" confere antes de mandar de novo.
  */
-const SEM_PREPARO: Record<CanalDoPost, string> = {
+const SEM_PREPARO: Record<CanalDaMeta, string> = {
   instagram: `A Meta não terminou de preparar o vídeo em 5 minutos. ${NAO_SAIU.instagram} Use "Tentar de novo".`,
   facebook:
     'A Meta não terminou de publicar o vídeo na Página do Facebook em 5 minutos: ele pode aparecer lá daqui a pouco. Use "Tentar de novo": o Liame confere na Página antes de mandar de novo.',
@@ -247,6 +299,8 @@ export function pedeUmPostNovo(erro: string | null): boolean {
     erro === FOTO_GRANDE ||
     erro === FOTO_GRANDE_NO_CARROSSEL ||
     erro === SEM_CONFERIR ||
+    erro === SEM_CONFERIR_NO_PERFIL ||
+    erro === RECUSADO_PELO_GOOGLE ||
     CANAIS_DO_POST.some(
       (c) =>
         erro === FOTO_RECUSADA(c) ||
@@ -261,7 +315,7 @@ export function pedeUmPostNovo(erro: string | null): boolean {
 
 /** O canal não saiu porque a Meta não terminou o vídeo a tempo (A6, Z10; D-A6-69): "Tentar de novo" vale mesmo sem nenhum canal no ar. */
 export function naoTerminouDePreparar(erro: string | null): boolean {
-  return erro !== null && CANAIS_DO_POST.some((c) => erro === SEM_PREPARO[c]);
+  return erro !== null && CANAIS_DA_META.some((c) => erro === SEM_PREPARO[c]);
 }
 
 type LinhaDoPost = {
@@ -303,6 +357,12 @@ type LinhaDoPost = {
   carousel_aspect: string | null;
   // A mídia que a IA mexeu (PC15, parte 1): `postComMidiaDeIa`.
   midia_de_ia: boolean | null;
+  // O link do post (D-A6-16 e D-A6-46): o botão "Pedir online" do Perfil no Google (A6, Z5).
+  link_destino: string | null;
+  link_origem: string | null;
+  link_meio: string | null;
+  link_campanha: string | null;
+  link_codigo: string | null;
 };
 type LinhaDoCanal = { channel: string; conta: string | null; body: string; status: string };
 /** Uma foto do carrossel como a execução a lê (PC7, parte 1). */
@@ -381,7 +441,14 @@ export function comAMarcaDeIa(corpo: Record<string, string>, ia: boolean): Recor
   return ia ? { ...corpo, is_ai_generated: 'true' } : corpo;
 }
 
-const ehCanal = (c: string): c is CanalDoPost => (CANAIS_DO_POST as readonly string[]).includes(c);
+/**
+ * O botão "Pedir online" do Perfil no Google (D-A6-16): o link só deste post, montado como na criação e na Agenda, com o
+ * mesmo código (`lk`) do link gravado e a origem do Perfil (`google`), também no post que leva a Página; nulo sem link.
+ */
+function botaoDoPost(post: Pick<LinhaDoPost, 'link_destino' | 'link_origem' | 'link_meio' | 'link_campanha' | 'link_codigo'>): string | null {
+  if (!post.link_destino || !post.link_origem || !post.link_meio || !post.link_codigo) return null;
+  return linkComRastreio(post.link_destino, { utmSource: ORIGEM_DO_LINK_NO_PERFIL, utmMedium: post.link_meio, utmCampaign: post.link_campanha, codigo: post.link_codigo });
+}
 
 /** O estado do post como o trilho o vê; nulo quando o post não é desta empresa (ou o recurso não é um post). */
 export async function lerEstadoDoPost(tx: Tx, tenantId: string, resourceId: string): Promise<PostLido | null> {
@@ -395,24 +462,27 @@ export async function lerEstadoDoPost(tx: Tx, tenantId: string, resourceId: stri
            f.has_cover as video_tem_capa, f.cover_version as video_capa_versao, p.cover_photo_id, p.cover_sha256, p.cover_version, p.cover_offset_ms,
            (cf.status = 'pronta' and cf.removed_at is null and cf.sha256 = p.cover_sha256) as capa_foto_pronta, cf.object_key as capa_foto_chave,
            p.format, f.instagram_status, f.instagram_bytes, f.instagram_width, f.instagram_height, p.carousel_aspect,
-           ${postComMidiaDeIa(sql`p`)} as midia_de_ia
+           ${postComMidiaDeIa(sql`p`)} as midia_de_ia,
+           tl.destination_url as link_destino, tl.utm_source as link_origem, tl.utm_medium as link_meio, tl.utm_campaign as link_campanha, tl.code as link_codigo
       from liame.social_post p
       join liame.organization o on o.id = p.tenant_id
       left join liame.brand_photo f on f.id = p.photo_id
       left join liame.brand_photo cf on cf.id = p.cover_photo_id and cf.kind = 'foto_produto'
+      left join liame.tracking_link tl on tl.post_id = p.id and tl.tenant_id = p.tenant_id and tl.kind = 'post'
      where p.id = ${id} and p.tenant_id = ${tenantId}`);
   const post = p.rows[0];
   if (!post) return null;
   // A conta só vale se ainda está conectada (ligada e sem a recusa da plataforma: é o que vale para agir) à marca do
-  // post, com o provedor do canal (a Página, o Instagram).
+  // post, com o provedor do canal (a Página, o Instagram, a loja do Perfil no Google). Os canais na ordem do post.
   const c = await tx.execute<LinhaDoCanal>(sql`
     select ch.channel, a.id as conta, ch.body, ch.status
       from liame.social_post_channel ch
       left join liame.connected_account a
         on a.id = ch.connected_account_id and ${contaConectada('a')} and a.brand_id = ${post.brand_id}
-       and a.provider = case ch.channel when 'instagram' then ${PROVEDOR_DO_CANAL.instagram} else ${PROVEDOR_DO_CANAL.facebook} end
+       and a.provider = case ch.channel when 'instagram' then ${PROVEDOR_DO_CANAL.instagram} when 'facebook' then ${PROVEDOR_DO_CANAL.facebook}
+                                        when 'google' then ${PROVEDOR_DO_CANAL.google} end
      where ch.post_id = ${id} and ch.tenant_id = ${tenantId}
-     order by case ch.channel when 'instagram' then 0 else 1 end`);
+     order by array_position(array['instagram', 'facebook', 'google']::text[], ch.channel), ch.channel`);
   const fuso = post.fuso ?? 'America/Sao_Paulo';
   const hora = new Date(post.publish_at);
   const pronta = Boolean(post.photo_id && post.foto_pronta);
@@ -422,7 +492,16 @@ export async function lerEstadoDoPost(tx: Tx, tenantId: string, resourceId: stri
     recorte: post.crop_pos,
     hora: hora.toISOString(),
     hora_local: horaLocal(hora, fuso),
-    canais: c.rows.filter((l) => ehCanal(l.channel)).map((l) => ({ canal: l.channel as CanalDoPost, conta: l.conta, texto: l.body, situacao: l.status as SituacaoDoCanal })),
+    canais: c.rows
+      .filter((l): l is LinhaDoCanal & { channel: CanalDoPost } => ehCanalDoPost(l.channel))
+      .map((l) => ({
+        canal: l.channel,
+        conta: l.conta,
+        texto: l.body,
+        situacao: l.status as SituacaoDoCanal,
+        // O botão "Pedir online" só no canal do Perfil no Google (D-A6-16); os canais da Meta seguem sem a chave.
+        ...(l.channel === 'google' ? { botao: botaoDoPost(post) } : {}),
+      })),
   };
   // O post com vídeo (A6, Z10, parte 3a): a chave `video` só existe nele, e o de foto segue com o estado de antes.
   const video = post.media === 'video' ? videoDoPost(post) : null;
@@ -533,6 +612,8 @@ type CanalLido = {
   conta: string;
   postagem: string | null;
   tentado: boolean;
+  /** Só na loja do Perfil no Google: a conta do Google dela (`accounts/N`), que vai no caminho do endereço. */
+  perfil: string | null;
 };
 
 /** As situações em que o canal ainda pode sair (o que já saiu, não saiu ou foi cancelado fica como está). */
@@ -587,7 +668,8 @@ export class PostPublicacaoConnector implements Connector {
       if (!AINDA_SAI.has(canal.situacao)) continue;
       try {
         if (canal.canal === 'instagram') await this.noInstagram(tx, ref, lido, deps);
-        else await this.naPagina(tx, ref, lido, deps);
+        else if (canal.canal === 'facebook') await this.naPagina(tx, ref, lido, deps);
+        else await this.noPerfil(tx, ref, lido, deps);
       } catch (err) {
         if (!(err instanceof CanalNaoSaiu)) throw err;
         falhas.push(err.message);
@@ -627,7 +709,7 @@ export class PostPublicacaoConnector implements Connector {
   private async lerCanal(tx: Tx, ref: ResourceRef, post: PostLido, canal: CanalDoPost): Promise<CanalLido | null> {
     const c = await tx.execute<CanalLido>(sql`
       select ch.id, ch.status, ch.container_id, ch.body, a.external_id, a.credential_secret_id, a.id as conta, ch.external_id as postagem,
-             (ch.attempted_at is not null) as tentado
+             (ch.attempted_at is not null) as tentado, a.provider_attributes->>'conta' as perfil
         from liame.social_post_channel ch
         join liame.connected_account a on a.id = ch.connected_account_id and a.tenant_id = ch.tenant_id
        where ch.post_id = ${post.estado.post} and ch.tenant_id = ${ref.tenantId} and ch.channel = ${canal}
@@ -678,6 +760,20 @@ export class PostPublicacaoConnector implements Connector {
     return credencial.access_token;
   }
 
+  /** A função do Perfil (`perfil_google`) ligada para a loja do canal; sem quem confira (os testes que não ligam), ligada. */
+  private async perfilLigado(ref: ResourceRef, post: PostLido, canal: CanalLido, deps: DependenciasDoPost): Promise<boolean> {
+    if (!deps.funcaoLigada) return true;
+    return deps.funcaoLigada({ tenantId: ref.tenantId, brandId: post.marca, accountId: canal.conta, flag: FLAG_PERFIL_GOOGLE });
+  }
+
+  /** O acesso do Google da loja do Perfil, a partir da autorização guardada dela (a mesma das avaliações). */
+  private async acessoDoPerfil(tx: Tx, secretId: string | null, deps: DependenciasDoPost, perfil: DependenciasDoPerfil): Promise<string> {
+    const guardada = secretId ? await deps.lerSegredo(tx, secretId) : null;
+    const credencial = guardada ? (JSON.parse(guardada) as CredencialGuardada) : null;
+    if (!credencial || credencial.tipo !== 'google') throw new ErroConector('autenticacao', PROVEDOR_DO_CANAL.google, 'autorização revogada ou ausente');
+    return perfil.acesso(credencial.refresh_token);
+  }
+
   /** As versões registradas das capacidades que o canal usa. */
   private async versoes(deps: DependenciasDoPost, capacidades: readonly CapacidadeDoPost[]): Promise<Partial<Record<CapacidadeDoPost, string>>> {
     const v: Partial<Record<CapacidadeDoPost, string>> = {};
@@ -723,20 +819,32 @@ export class PostPublicacaoConnector implements Connector {
     if (!motivo) throw err;
     if (err instanceof ErroConector) {
       // O que a Meta disse fica no registro, para quem cuida do produto; a pessoa lê a frase em português.
-      this.logger.warn(`post ${post.estado.post}: a Meta recusou ${NO_CANAL[canal]} (${err.tipo}, HTTP ${err.status ?? '?'}, código ${err.codigoProvider ?? '?'}): ${err.message}`);
+      this.logger.warn(
+        `post ${post.estado.post}: ${canal === 'google' ? 'o Google' : 'a Meta'} recusou ${NO_CANAL[canal]} (${err.tipo}, HTTP ${err.status ?? '?'}, código ${err.codigoProvider ?? '?'}): ${err.message}`,
+      );
     }
     await this.naoSaiu(tx, ref, post, linha, motivo, deps);
     throw new CanalNaoSaiu(motivo);
   }
 
-  private async publicado(tx: Tx, ref: ResourceRef, post: PostLido, canal: string, externo: string | null, permalink: string | null, deps: DependenciasDoPost): Promise<void> {
+  private async publicado(
+    tx: Tx,
+    ref: ResourceRef,
+    post: PostLido,
+    canal: string,
+    externo: string | null,
+    permalink: string | null,
+    deps: DependenciasDoPost,
+    o: { semNumeros?: boolean } = {},
+  ): Promise<void> {
     await tx.execute(sql`
       update liame.social_post_channel
          set status = 'publicado', external_id = ${externo}, permalink = ${permalink}, error = null, preparing_since = null,
              published_at = coalesce(published_at, now()), attempted_at = coalesce(attempted_at, now()), updated_at = now(),
              -- A primeira leitura dos números, uma hora depois de sair (A6, Z7, parte c; D-A6-51). O Story não tem leitura
-             -- (D-A6-130: os números dele ficam para depois, e ele sai do ar em 24 horas).
-             metrics_next_at = ${post.story ? sql`null` : sql`coalesce(metrics_next_at, now() + make_interval(mins => ${PRIMEIRA_LEITURA_MIN}))`}
+             -- (D-A6-130: os números dele ficam para depois, e ele sai do ar em 24 horas); o post no Perfil no Google
+             -- também não (os números dele são da Z7, fora desta entrega).
+             metrics_next_at = ${post.story || o.semNumeros ? sql`null` : sql`coalesce(metrics_next_at, now() + make_interval(mins => ${PRIMEIRA_LEITURA_MIN}))`}
        where id = ${canal}`);
     await this.limparRecorte(tx, ref, post, deps);
   }
@@ -974,7 +1082,7 @@ export class PostPublicacaoConnector implements Connector {
    * minuto (o adiamento do vídeo, que o executor não dobra nem conta); depois disso, o canal não sai nesta tentativa, com
    * a frase do "Tentar de novo". Devolve o erro para quem chama lançar.
    */
-  private async preparoDoVideo(tx: Tx, canal: string, qual: CanalDoPost): Promise<Error> {
+  private async preparoDoVideo(tx: Tx, canal: string, qual: CanalDaMeta): Promise<Error> {
     const r = await tx.execute<{ passou: boolean | null }>(sql`
       update liame.social_post_channel set preparing_since = coalesce(preparing_since, now()), updated_at = now()
        where id = ${canal}
@@ -1095,6 +1203,77 @@ export class PostPublicacaoConnector implements Connector {
         return await this.recusaDoCanal(tx, ref, post, 'facebook', canal.id, new CanalNaoSaiu(frase), deps);
       }
       return await this.recusaDoCanal(tx, ref, post, 'facebook', canal.id, err, deps);
+    }
+  }
+
+  // ---- O Perfil da Empresa no Google (A6, Z5) ---------------------------------------------------------------------------
+
+  /**
+   * O post na loja do Perfil no Google (base §2.2, reconferida em 07/12/2026; `post-no-perfil.ts`): a foto inteira pelo
+   * endereço assinado, o texto e, com o link do post, o botão "Pedir online" (`ORDER`, D-A6-16), com o acesso do Google
+   * da autorização da loja. Uma vez só, como na Página: a tentativa fica anotada antes do pedido (só o canal que ainda
+   * sai, travado), e a seguinte procura o post pelo texto entre os posts da loja (desde a criação do post no Liame, sem os
+   * que outros canais já guardaram, ERR-206); sem essa lista, depois de uma tentativa sem resposta, não arrisca publicar
+   * de novo. O que o Google recusa pela política dele (`REJECTED`) fica como não saiu, com o motivo; o que ele aceitou
+   * (`LIVE`, ou `PROCESSING` enquanto confere) fica publicado, com o endereço na busca do Google. Os números não são lidos
+   * (Z7).
+   */
+  private async noPerfil(tx: Tx, ref: ResourceRef, post: PostLido, deps: DependenciasDoPost): Promise<void> {
+    const canal = await this.canal(tx, ref, post, 'google', deps);
+    if (!AINDA_SAI.has(canal.status as SituacaoDoCanal)) return;
+    try {
+      const perfil = deps.perfil;
+      if (!perfil) throw new CanalNaoSaiu(PERFIL_FORA_DO_AMBIENTE);
+      // O plano já recusa o Story, o vídeo e o carrossel no Perfil (`formatoForaDoPerfil`): aqui, a mesma régua.
+      if (post.story || post.video || post.itens) throw new CanalNaoSaiu(PERFIL_SO_COM_UMA_FOTO);
+      // A função do Perfil, na conta da loja (o trilho conferiu as da conta do pedido, que pode ser a de outro canal).
+      if (!(await this.perfilLigado(ref, post, canal, deps))) throw new CanalNaoSaiu(PERFIL_DESLIGADO);
+      const loja = lojaNoCaminho(canal.perfil, canal.external_id);
+      const token = await this.acessoDoPerfil(tx, canal.credential_secret_id, deps, perfil);
+
+      // 1. A tentativa anterior pode ter publicado sem a resposta chegar: o post já está na loja? Só depois de uma
+      // tentativa deste canal (a hora dela fica guardada): sem ela, nada deste post está no Perfil.
+      if (canal.tentado) {
+        let recentes: unknown = null;
+        try {
+          recentes = await postsRecentesDoPerfil(perfil, token, loja);
+        } catch (err) {
+          // Sem a lista: depois de uma tentativa sem resposta, não arrisca publicar de novo; a tentativa que terminou com
+          // um motivo conhecido (a que voltou para a espera pelo "Tentar de novo"), publica.
+          if (!(err instanceof ErroConector) || (err.tipo !== 'permissao' && err.tipo !== 'definitivo')) throw err;
+          if (canal.status === 'publicando') throw new CanalNaoSaiu(SEM_CONFERIR_NO_PERFIL);
+        }
+        const jaSaiu = postJaNoPerfil(recentes, loja, canal.body, post.criadoEm, await this.daOutroPost(tx, ref.tenantId, 'google', canal.external_id, canal.id));
+        if (jaSaiu) {
+          if (jaSaiu.situacao === 'REJECTED') throw new CanalNaoSaiu(RECUSADO_PELO_GOOGLE);
+          return await this.publicado(tx, ref, post, canal.id, jaSaiu.nome, jaSaiu.endereco, deps, { semNumeros: true });
+        }
+      }
+
+      // 2. A foto inteira, pelo endereço assinado (o Google busca na hora). O que vai é a cópia do Liame que a loja aprovou.
+      const foto = post.foto;
+      if (!foto) throw new CanalNaoSaiu(SEM_ARQUIVO('google'));
+      let imagem: string;
+      try {
+        imagem = await deps.armazem.enderecoDeLeitura(foto.chave, VALIDADE_DO_ENDERECO_S);
+      } catch (err) {
+        if (err instanceof FalhaDoArmazem && err.semArquivo) throw new CanalNaoSaiu(SEM_ARQUIVO('google'));
+        throw err;
+      }
+
+      // 3. A tentativa fica anotada antes do pedido, só no canal que ainda sai (gravação condicional, com a linha travada).
+      const pegou = await tx.execute<{ id: string }>(sql`
+        update liame.social_post_channel set status = 'publicando', attempted_at = now(), error = null, updated_at = now()
+         where id = ${canal.id} and status in ('aguardando', 'publicando')
+        returning id`);
+      if (!pegou.rows[0]) return;
+      const botao = post.estado.canais.find((c) => c.canal === 'google')?.botao ?? null;
+      const feito = await publicarNoPerfil(perfil, token, loja, corpoDoPostNoPerfil(canal.body, imagem, botao));
+      if (!feito) throw new CanalNaoSaiu(NAO_ACEITOU('google'));
+      if (feito.situacao === 'REJECTED') throw new CanalNaoSaiu(RECUSADO_PELO_GOOGLE);
+      await this.publicado(tx, ref, post, canal.id, feito.nome, feito.endereco, deps, { semNumeros: true });
+    } catch (err) {
+      return await this.recusaDoCanal(tx, ref, post, 'google', canal.id, err, deps);
     }
   }
 
@@ -1417,7 +1596,8 @@ export class PostPublicacaoConnector implements Connector {
     for (const canal of noAr) {
       try {
         if (canal.canal === 'instagram') await this.apagarDoInstagram(tx, ref, lido, deps);
-        else await this.apagarDaPagina(tx, ref, lido, deps);
+        else if (canal.canal === 'facebook') await this.apagarDaPagina(tx, ref, lido, deps);
+        else await this.apagarDoPerfil(tx, ref, lido, deps);
       } catch (err) {
         if (!(err instanceof CanalNaoApagou)) throw err;
         falhas.push(err.message);
@@ -1466,7 +1646,9 @@ export class PostPublicacaoConnector implements Connector {
               : NAO_DEIXOU(canal)
             : null;
     if (!motivo) throw err;
-    this.logger.warn(`post ${post.estado.post}: a Meta não deixou apagar ${NO_CANAL[canal]} (${err.tipo}, HTTP ${err.status ?? '?'}, código ${err.codigoProvider ?? '?'}): ${err.message}`);
+    this.logger.warn(
+      `post ${post.estado.post}: ${canal === 'google' ? 'o Google' : 'a Meta'} não deixou apagar ${NO_CANAL[canal]} (${err.tipo}, HTTP ${err.status ?? '?'}, código ${err.codigoProvider ?? '?'}): ${err.message}`,
+    );
     throw new CanalNaoApagou(motivo);
   }
 
@@ -1520,6 +1702,30 @@ export class PostPublicacaoConnector implements Connector {
       this.recusaAoApagar(post, 'facebook', err);
     }
   }
+
+  /**
+   * O Perfil no Google (base §2.2, reconferida em 07/12/2026: `DELETE …/localPosts/{p}`, corpo vazio na volta), com o
+   * acesso do Google da loja. O post que já não está lá ("Returns NOT_FOUND if the local post does not exist") conta como
+   * apagado, como a resposta à avaliação que já não existe (Z2): o resultado é o mesmo, o post fora do Perfil.
+   */
+  private async apagarDoPerfil(tx: Tx, ref: ResourceRef, post: PostLido, deps: DependenciasDoPost): Promise<void> {
+    const canal = await this.canalParaApagar(tx, ref, post, 'google', deps);
+    if (canal.status !== 'publicado') return;
+    try {
+      const perfil = deps.perfil;
+      if (!perfil) throw new CanalNaoApagou(`O post no Perfil no Google não está disponível neste ambiente. ${CONTINUA.google}`);
+      if (!(await this.perfilLigado(ref, post, canal, deps))) throw new CanalNaoApagou(PERFIL_DESLIGADO_AO_APAGAR);
+      // Só o post desta loja: o nome guardado tem de estar debaixo dela.
+      const loja = lojaNoCaminho(canal.perfil, canal.external_id);
+      const postagem = canal.postagem;
+      if (!postagem || !postagem.startsWith(`${loja}/localPosts/`)) throw new CanalNaoApagou(SEM_O_POST('google'));
+      const token = await this.acessoDoPerfil(tx, canal.credential_secret_id, deps, perfil);
+      await apagarNoPerfil(perfil, token, postagem);
+      await this.apagado(tx, canal.id, postagem);
+    } catch (err) {
+      this.recusaAoApagar(post, 'google', err);
+    }
+  }
 }
 
 const recusado = (mensagem: string): ApplyResult => ({ ok: false, reason: 'recusado', mensagem });
@@ -1546,6 +1752,11 @@ export function recusaDaRede(err: unknown, canal: CanalDoPost): string | null {
   return NAO_ACEITOU(canal);
 }
 
-/** Um para cada provedor do pedido do post: o do Instagram e o da Página (a conta do primeiro canal). */
+/**
+ * Um para cada provedor do pedido do post: o do Instagram, o da Página e o da loja do Perfil no Google (a conta do
+ * primeiro canal). O do Perfil divide o provedor `google_business` com a resposta às avaliações: o registro manda o
+ * recurso `post:` para ele (`ConectorDoPerfilGoogle`, em `connectors.ts`).
+ */
 export const postNoInstagramConnector = new PostPublicacaoConnector(PROVEDOR_DO_CANAL.instagram);
 export const postNaPaginaConnector = new PostPublicacaoConnector(PROVEDOR_DO_CANAL.facebook);
+export const postNoPerfilConnector = new PostPublicacaoConnector(PROVEDOR_DO_CANAL.google);

@@ -32,7 +32,7 @@ import { acordarLeiturasDaMarca } from '../marca/leituras-na-fila.js';
 import { diaNoFuso, somarDias } from '../cobranca/vida.js';
 import { FLAG_DOS_POSTS } from '../connectors/meta/publicacao.js';
 import { ehNadaNovo, itensDaPauta } from '../posts/pauta.js';
-import { CANAIS_DO_POST, PROVEDOR_DO_CANAL } from '../posts/post-plano.js';
+import { CANAIS_DA_META, PROVEDOR_DO_CANAL } from '../posts/post-plano.js';
 import { FLAG_DOS_POSTS_SUGERIDOS } from '../posts/sugestoes-de-post.js';
 import { REGRAS_VERSAO } from '../sombra/regras.js';
 import { atividadeDoMembro, DIAS_DA_ATIVIDADE } from './atividade.js';
@@ -555,7 +555,7 @@ export class EquipeService {
     const tx = currentTx();
     const rede = await tx.execute(sql`
       select 1 from liame.connected_account a
-       where a.brand_id = ${brandId} and a.provider in ${CANAIS_DO_POST.map((c) => PROVEDOR_DO_CANAL[c])} and ${contaConectada('a')} limit 1`);
+       where a.brand_id = ${brandId} and a.provider in ${CANAIS_DA_META.map((c) => PROVEDOR_DO_CANAL[c])} and ${contaConectada('a')} limit 1`);
     const foto = await tx.execute(
       sql`select 1 from liame.brand_photo f where f.brand_id = ${brandId} and f.status = 'pronta' and f.removed_at is null and f.kind = 'foto_produto' limit 1`,
     );

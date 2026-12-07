@@ -37,7 +37,7 @@ import { actionMatches, evaluatePolicy, type LoadedPolicy, rateLimitsFor } from 
 import { PolicyService } from '../policy/policy.service.js';
 import { currentTraceparent, inSpan } from '../observability/trace.js';
 import { fusoDaEmpresa, lerPosts, postComCanalSaindo } from '../posts/ler-posts.js';
-import { postDoRecurso, PROVEDOR_DO_CANAL } from '../posts/post-plano.js';
+import { CANAIS_DA_META, postDoRecurso, PROVEDOR_DO_CANAL } from '../posts/post-plano.js';
 import { alvoDaRecomendacao, direcaoDaRecomendacao, type FalhaDaLigacao } from '../sombra/pedido.js';
 import type { AcaoSombra } from '../sombra/regras.js';
 import { advance, workflowOf } from '../workflow/workflow.js';
@@ -55,7 +55,7 @@ import { EstadoDaAvaliacao, ParametrosDaResposta, resumoDoTexto } from './avalia
 import { BudgetService, estadoNaResposta } from './budget.service.js';
 import { comentarioDoRecurso } from './comentario-na-rede.js';
 import { EstadoDoComentario, foraDoLote, ParametrosDaRespostaAoComentario, resumoDoComentario } from './comentario-plano.js';
-import { CONNECTORS, type Connector, type ReadResult, type ResourceRef } from './connectors.js';
+import { CONNECTORS, type Connector, flagsDeEscrita, type ReadResult, type ResourceRef } from './connectors.js';
 import { problemaDaLeitura, recursoNaoEncontrado } from './leitura-na-plataforma.js';
 import { avisoDeMensagemLiberada, EstadoDaMensagem } from './mensagem-plano.js';
 import { avaliacaoDoRecurso } from './perfil-avaliacao.js';
@@ -159,8 +159,13 @@ const FERRAMENTAS_DE_RESPOSTA_DO_FUNCIONARIO: readonly string[] = ['avaliacao_re
 /** A legenda do post no pedido de comentário: até este tanto de caracteres (o resto vira reticências). */
 const LEGENDA_NO_PEDIDO_DE_COMENTARIO = 280;
 
-/** Os provedores do pedido de post (o da conta do primeiro canal: o Instagram ou a Página). */
+/**
+ * Os provedores do pedido de post (o da conta do primeiro canal: o Instagram, a Página ou, desde a Z5, a loja do Perfil
+ * no Google, que divide o provedor com a resposta às avaliações: o recurso `post:` separa).
+ */
 const PROVEDORES_DO_POST: readonly string[] = Object.values(PROVEDOR_DO_CANAL);
+/** Os provedores com comentários (a Meta: o Instagram e a Página). */
+const PROVEDORES_COM_COMENTARIOS: readonly string[] = CANAIS_DA_META.map((c) => PROVEDOR_DO_CANAL[c]);
 
 /** O id do post de um pedido de post; nulo nos outros pedidos. */
 function postDoPedido(row: Pick<ActionRow, 'provider' | 'resource_id'>): string | null {
@@ -169,7 +174,7 @@ function postDoPedido(row: Pick<ActionRow, 'provider' | 'resource_id'>): string 
 
 /** O id do comentário (na rede) de um pedido sobre um comentário; nulo nos outros pedidos. */
 function comentarioDoPedido(row: Pick<ActionRow, 'provider' | 'resource_id'>): string | null {
-  return PROVEDORES_DO_POST.includes(row.provider) ? comentarioDoRecurso(row.resource_id) : null;
+  return PROVEDORES_COM_COMENTARIOS.includes(row.provider) ? comentarioDoRecurso(row.resource_id) : null;
 }
 
 /** O retrato da mensagem, como a resposta o mostra (sem o plano do disparo, que é de cada pedido). */
@@ -848,7 +853,7 @@ export class ActionService {
     await this.assertNotStopped(tx, target);
     // A trava de outra ferramenta que também para esta (A6, Z5d: a do `post_publicar` para a nova tentativa do post).
     if (tool.travaTambem) await this.assertNotStopped(tx, { ...target, tool: tool.travaTambem });
-    await this.assertWriteEnabled(quem, connector, brandId, input.account_id, tool);
+    await this.assertWriteEnabled(quem, connector, brandId, input.account_id, input.resource_id, tool);
 
     const params = this.parseParams(tool, input.params);
     // O que só o funcionário de IA preenche (A6, Z6: as sugestões de resposta) não vem no pedido de uma pessoa.
@@ -1091,8 +1096,9 @@ export class ActionService {
       await conferido();
       return { resultado: 'fora' };
     }
-    // A flag do conector e a da ferramenta (A6, Z11: o comentário), as duas ligadas.
-    for (const flag of [connector.writeFlag, tool.flag]) {
+    // As flags do conector para o recurso (A6, Z5: o post no Perfil no Google pede duas) e a da ferramenta (A6, Z11: o
+    // comentário), todas ligadas.
+    for (const flag of [...flagsDeEscrita(connector, row.resource_id), tool.flag]) {
       if (flag && !(await this.flags.isEnabled(flag, this.flags.context({ tenantId, brandId: row.brand_id, accountId: row.account_id })))) {
         await conferido();
         return { resultado: 'desligada' };
@@ -1600,10 +1606,20 @@ export class ActionService {
     }
   }
 
-  private async assertWriteEnabled(quem: Solicitante, connector: Connector, brandId: string | null, accountId: string, tool?: ToolDefinition): Promise<void> {
+  private async assertWriteEnabled(
+    quem: Solicitante,
+    connector: Connector,
+    brandId: string | null,
+    accountId: string,
+    resourceId: string,
+    tool?: ToolDefinition,
+  ): Promise<void> {
     const contexto = this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId, accountId });
-    if (connector.writeFlag && !(await this.flags.isEnabled(connector.writeFlag, contexto))) {
-      throw new AppProblem(403, 'escrita-desligada', 'Escrita desligada', `A escrita em ${connector.provider} não está liberada para esta conta.`);
+    // As flags do conector para o recurso, todas ligadas (A6, Z5: o post no Perfil no Google pede a dos posts e a do Perfil).
+    for (const flag of flagsDeEscrita(connector, resourceId)) {
+      if (!(await this.flags.isEnabled(flag, contexto))) {
+        throw new AppProblem(403, 'escrita-desligada', 'Escrita desligada', `A escrita em ${connector.provider} não está liberada para esta conta.`);
+      }
     }
     // A flag da ferramenta, além da do conector (A6, Z11: responder e ocultar comentários).
     if (tool?.flag && !(await this.flags.isEnabled(tool.flag, contexto))) {

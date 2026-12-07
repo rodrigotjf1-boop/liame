@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { bebidasAlcoolicas, gratisForaDasFontes, temLink, valoresForaDaOferta } from '../../policy/anuncio.js';
 import { conferirTexto, normalizar, type RegraDeTexto } from '../../policy/texto.js';
-import { type CanalDoPost, CANAIS_DO_POST, LIMITE_DO_TEXTO } from '../../posts/post-plano.js';
+import { type CanalDaMeta, CANAIS_DA_META, LIMITE_DO_TEXTO } from '../../posts/post-plano.js';
 import { temDadoPessoal, temMarcaDeRemocao } from '../sanitizar.js';
 import { conferirNumeros } from '../verificador-numeros.js';
 
@@ -33,7 +33,7 @@ export interface BaseDoPost {
   fatos: string;
   proibidas: string[];
   concorrentes: string[];
-  canais: CanalDoPost[];
+  canais: CanalDaMeta[];
   link: boolean;
   /** As referências das fotos que foram ao modelo. */
   fotos: string[];
@@ -44,8 +44,8 @@ export interface BaseDoPost {
  * teto é o da legenda do Instagram (2.200, base §2.2); na Página, o do Liame para o texto da IA (2.000, bem abaixo do
  * limite do post, D-A6-34): acima, o post não segue.
  */
-export const TAMANHO_RECOMENDADO_DO_POST: Record<CanalDoPost, number> = { instagram: 600, facebook: 600 };
-export const TAMANHO_MAXIMO_DO_POST: Record<CanalDoPost, number> = { instagram: LIMITE_DO_TEXTO.instagram, facebook: 2000 };
+export const TAMANHO_RECOMENDADO_DO_POST: Record<CanalDaMeta, number> = { instagram: 600, facebook: 600 };
+export const TAMANHO_MAXIMO_DO_POST: Record<CanalDaMeta, number> = { instagram: LIMITE_DO_TEXTO.instagram, facebook: 2000 };
 /** Hashtags no texto, no máximo (a rede aceita mais; o post de restaurante não precisa). */
 export const HASHTAGS_NO_MAXIMO = 5;
 
@@ -136,7 +136,7 @@ function promocaoForaDasFontes(texto: string, fontes: string[]): string[] {
  * funcionário não inventa preço, prazo nem horário; o preço e o percentual, só como valor comercial que o item ou a
  * marca escrevem.
  */
-export function conferirTextoDoPost(texto: string, canal: CanalDoPost, base: BaseDoPost): ConferenciaDoTexto {
+export function conferirTextoDoPost(texto: string, canal: CanalDaMeta, base: BaseDoPost): ConferenciaDoTexto {
   const post: AchadoDoPost[] = [];
   const liame: AchadoDoPost[] = [];
   const marca: AchadoDoPost[] = [];
@@ -199,7 +199,7 @@ const piorDe = (s: SituacaoDaConferenciaDoPost[]): SituacaoDaConferenciaDoPost =
 export interface PostConferido {
   /** A referência da foto escolhida (uma das que foram ao modelo). */
   foto: string;
-  textos: Array<{ canal: CanalDoPost; texto: string; conferencia: ConferenciaDoTexto }>;
+  textos: Array<{ canal: CanalDaMeta; texto: string; conferencia: ConferenciaDoTexto }>;
   /** A pior situação entre os textos: com um texto barrado, o post não vira pedido. */
   situacao: SituacaoDaConferenciaDoPost;
 }
@@ -235,7 +235,7 @@ export function postDaResposta(r: RespostaDoPost, base: BaseDoPost): PostDaRespo
     porCanal.set(canal, arrumarTextoDoPost(t.texto));
   }
   const textos: PostConferido['textos'] = [];
-  for (const canal of CANAIS_DO_POST.filter((c) => base.canais.includes(c))) {
+  for (const canal of CANAIS_DA_META.filter((c) => base.canais.includes(c))) {
     const texto = porCanal.get(canal);
     if (texto === undefined) return { ok: false, descarte: 'canal_faltando' };
     if (!texto) return { ok: false, descarte: 'vazio' };
@@ -247,7 +247,7 @@ export function postDaResposta(r: RespostaDoPost, base: BaseDoPost): PostDaRespo
 }
 
 /** Sinais de estilo que o prompt pede e a conferência não barra (não são regra do post): servem ao eval. */
-export function estiloDoPost(canal: CanalDoPost, texto: string): string[] {
+export function estiloDoPost(canal: CanalDaMeta, texto: string): string[] {
   const sinais: string[] = [];
   if (canal === 'facebook' && (texto.match(HASHTAG)?.length ?? 0) > 0) sinais.push('hashtag_na_pagina');
   if ((texto.match(/\p{Extended_Pictographic}/gu)?.length ?? 0) > 3) sinais.push('emojis_demais');

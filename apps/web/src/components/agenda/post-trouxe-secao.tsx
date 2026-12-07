@@ -82,6 +82,12 @@ export function PostTrouxe({ trouxe: t, podeVerResultados, podeVerContas }: { tr
           ))}
         </div>
       )}
+      {t.foraDaLeitura && (
+        <p className="ptr-falta">
+          <Icone nome="info" pequeno />
+          <span>{t.foraDaLeitura}</span>
+        </p>
+      )}
       {t.conectar && podeVerContas && (
         <div className="ptr-acao">
           <Link className="btn btn--sm" href="/contas">

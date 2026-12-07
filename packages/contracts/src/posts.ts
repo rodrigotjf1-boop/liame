@@ -6,8 +6,12 @@ import { ChaveNoLugarDoCodigo } from './passkeys.js';
 // Aprovações, como os outros: só sai com a aprovação de uma pessoa, com o código do app (D-A6-3), na hora marcada, que o
 // Liame segura (D-A6-8). A aprovação vale para o conjunto: mudar o texto, a foto ou os canais é um post novo (D-A6-7).
 
-/** Os canais onde o Liame publica nesta fase. */
-export const POST_CHANNELS = ['instagram', 'facebook'] as const;
+/**
+ * Os canais onde o Liame publica nesta fase: o Instagram, a Página do Facebook e o Perfil da Empresa no Google (a loja do
+ * Perfil ligada à marca, desde 07/12/2026; só o post com uma foto). O Threads fica de fora. Lista do pedido: na resposta o
+ * canal é texto (V23).
+ */
+export const POST_CHANNELS = ['instagram', 'facebook', 'google'] as const;
 export const PostChannel = z.enum(POST_CHANNELS);
 export type PostChannel = z.infer<typeof PostChannel>;
 
@@ -20,11 +24,18 @@ export const PackageChannel = z.enum(PACKAGE_CHANNELS);
 export type PackageChannel = z.infer<typeof PackageChannel>;
 
 /**
- * O limite do texto de cada canal: a legenda do Instagram até 2.200 caracteres; a Página, o do Liame; o TikTok, 2.200 (o
- * que vale em toda conta: a Central do TikTok não publica o número, e há contas com 4.000 [NC]); o YouTube, os 5.000 da
+ * O limite do texto de cada canal: a legenda do Instagram até 2.200 caracteres; a Página, o do Liame; o Perfil no Google,
+ * 1.500 (a referência do `summary` não escreve o limite [NC]: o Liame fica no da tela do Google); o TikTok, 2.200 (o que
+ * vale em toda conta: a Central do TikTok não publica o número, e há contas com 4.000 [NC]); o YouTube, os 5.000 da
  * descrição (Central do YouTube, lida em 29/10/2026).
  */
-export const POST_TEXT_LIMITS = { instagram: 2200, facebook: 10000, tiktok: 2200, youtube: 5000 } as const;
+export const POST_TEXT_LIMITS = { instagram: 2200, facebook: 10000, google: 1500, tiktok: 2200, youtube: 5000 } as const;
+
+/**
+ * A foto do post no Perfil no Google (a referência do `MediaItem`, lida em 07/12/2026): pelo menos 250 px no lado menor e
+ * 10.240 bytes. Fora disso, 422 `foto-pequena-para-o-google`.
+ */
+export const GOOGLE_POST_PHOTO_LIMITS = { minShortEdgePx: 250, minBytes: 10_240 } as const;
 
 /**
  * O formato (A6, Z13; P41; D-A6-126): `post` (o de sempre) ou `story` (o Story do Instagram e da Página, sem texto, 24
@@ -110,9 +121,13 @@ export const CreatePostRequest = z.strictObject({
    */
   crop_pos: z.int().min(0).max(100).optional(),
   /**
-   * De um a quatro canais, cada um com o texto dele (sem repetir o canal). Os do Liame (o Instagram e a Página) viram o
-   * post com o pedido em Aprovações; os do pacote (o TikTok e o YouTube) viram um pacote para cada rede, pronto na Agenda,
-   * sem pedido (D-A6-25).
+   * De um a cinco canais, cada um com o texto dele (sem repetir o canal). Os do Liame (o Instagram, a Página e o Perfil no
+   * Google) viram o post com o pedido em Aprovações; os do pacote (o TikTok e o YouTube) viram um pacote para cada rede,
+   * pronto na Agenda, sem pedido (D-A6-25). O Perfil no Google (`google`): com a função `perfil_google` ligada (sem ela,
+   * 409 `funcao-desligada`) e a loja do Perfil ligada à marca (sem ela, 422 `canal-nao-conectado`); só o post com uma foto
+   * (o Story, o vídeo e o carrossel, 422 `perfil-so-com-uma-foto`), de pelo menos 250 px no lado menor e 10.240 bytes (422
+   * `foto-pequena-para-o-google`), e o texto até 1.500 caracteres; o link do post vai no botão "Pedir online", e não no
+   * texto.
    */
   channels: z
     // O texto: obrigatório no post (422 `texto-vazio`); no Story, nenhum (A6, Z13).
@@ -173,7 +188,10 @@ export const PostMetrics = z.strictObject({
 export type PostMetrics = z.infer<typeof PostMetrics>;
 
 export const PostChannelResponse = z.strictObject({
-  /** `instagram` ou `facebook` (a lista pode crescer: o Threads e o Perfil no Google). */
+  /**
+   * `instagram`, `facebook` ou `google` (o Perfil no Google; o post de lá sai com o botão "Pedir online" e o link do post
+   * nele); no pacote, `tiktok` ou `youtube`. A lista pode crescer (o Threads).
+   */
   channel: z.string().regex(/^[a-z_]{2,30}$/),
   /** A conta ligada do canal e o nome dela; nulos quando ela foi desligada da marca depois. */
   account_id: z.uuid().nullable(),
@@ -282,8 +300,9 @@ export const PostResponse = z.strictObject({
   removal: PostRemoval.nullable(),
   /**
    * O link do post (A6, Z7; D-A6-16 e D-A6-46): o cardápio da loja com o código só deste post. No post com a Página, ele
-   * já está no fim do texto dela (D-A6-47); no pacote, é o link da bio. Nulo quando o post nasceu sem link (sem a
-   * Página, ou a marca sem uma loja só com o cardápio ligado).
+   * já está no fim do texto dela (D-A6-47); no Perfil no Google, é o do botão "Pedir online" (o mesmo link); no pacote, é
+   * o link da bio. Nulo quando o post nasceu sem link (sem a Página nem o Perfil no Google, ou a marca sem uma loja só
+   * com o cardápio ligado): no Perfil no Google, o post sai sem o botão.
    */
   link: z.string().nullable(),
   /**
@@ -313,9 +332,16 @@ export type PostResponse = z.infer<typeof PostResponse>;
 export const PostListQuery = z.strictObject({ brand_id: z.uuid(), from: z.iso.date(), to: z.iso.date() });
 export type PostListQuery = z.infer<typeof PostListQuery>;
 
-/** As contas conectadas à marca num canal (a Página, o Instagram), para o novo post escolher e a Agenda dizer o que falta. */
+/**
+ * As contas conectadas à marca num canal (a Página, o Instagram, a loja do Perfil no Google), para o novo post escolher e a
+ * Agenda dizer o que falta.
+ */
 export const PostChannelAccounts = z.strictObject({
-  channel: PostChannel,
+  /**
+   * `instagram`, `facebook` ou `google` (a loja do Perfil no Google: só vem com a função `perfil_google` ligada e a loja
+   * ligada à marca; sem ela, o canal não aparece). A lista pode crescer (V23).
+   */
+  channel: z.string().regex(/^[a-z_]{2,30}$/),
   /** As contas conectadas (ligadas e sem a recusa da plataforma); o post pede uma só por canal (D-A6-36). */
   accounts: z.array(z.strictObject({ id: z.uuid(), name: z.string() })),
 });
