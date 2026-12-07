@@ -17,10 +17,12 @@ import { BlocoDaCampanhaDoDestaque } from './campanha-do-destaque';
 import { CartaoCampanhasDoPlano } from './campanhas-do-plano';
 import { linhaDoPlano } from './campanhas-do-plano-textos';
 import { aceitaveis, contaDaDecisao, foraPelaDecisao, itensDecididos, linhaDoQueLeva, podeAceitar, podeDesfazerAceite } from './decisao-textos';
+import { andamentoDasContas } from './contas-de-referencia-textos';
 import { ItemDoCalendario } from './item-do-calendario';
 import { type CargaDasPecas, LotesDoPlano } from './lotes-do-plano';
 import { escolhaEmPalavras, linhaDoMixAjustado } from './material-textos';
 import { OQueOPlanoCobre } from './o-que-o-plano-cobre';
+import { PadraoDoNicho } from './padrao-do-nicho';
 import {
   avisoDoParado,
   deForaAntes,
@@ -251,7 +253,7 @@ export function CalendarioConteudo(props: Props) {
         tipo="acao"
         icone={<span className="girando" />}
         titulo="O Estrategista está montando o calendário"
-        texto={`${nomeDoObjetivo(p.objective)}, ${periodoEmPalavras(p)}. Leva alguns minutos. Esta página lê de novo sozinha; você também pode sair e voltar depois.`}
+        texto={`${nomeDoObjetivo(p.objective)}, ${periodoEmPalavras(p)}. Leva alguns minutos. Esta página lê de novo sozinha; você também pode sair e voltar depois.${p.reference_accounts?.length ? ` ${andamentoDasContas(p.reference_accounts, d.niche)}` : ''}`}
       />,
     );
   } else if (p.status === 'falhou') {
@@ -392,7 +394,7 @@ export function CalendarioConteudo(props: Props) {
             </span>
           </p>
         )}
-        <ResumoDoPlano d={d} valem={valem.length} contagem={contagemDosFormatos(valem)} produzir={produzir.length} custo={custo} campanhas={campanhas?.campaigns ?? null} />
+        <ResumoDoPlano d={d} agora={agora} valem={valem.length} contagem={contagemDosFormatos(valem)} produzir={produzir.length} custo={custo} campanhas={campanhas?.campaigns ?? null} />
         {campanhas && (campanhas.campaigns.count > 0 || hoje >= p.from) && <CartaoCampanhasDoPlano s={campanhas.campaigns} fuso={campanhas.timezone} de={p.from} />}
         {props.sugestoes}
         {pecas && <LotesDoPlano plano={p} carga={pecas} podeAprovar={podeAprovar} agora={agora} aoTentar={props.aoTentarPecas ?? (() => {})} aprovacaoUnica={unica} />}
@@ -656,6 +658,7 @@ function ocupadoDoItem(ocupado: string | null, id: string): 'tirar' | 'voltar' |
 /** O resumo do plano: os números, o que o Estrategista propõe e, em "Ver detalhes" no Lite, o pedido inteiro. */
 function ResumoDoPlano({
   d,
+  agora,
   valem,
   contagem,
   produzir,
@@ -663,6 +666,7 @@ function ResumoDoPlano({
   campanhas,
 }: {
   d: ContentPlanDetailResponse;
+  agora: Date;
   valem: number;
   contagem: string;
   produzir: number;
@@ -682,6 +686,7 @@ function ResumoDoPlano({
     ['Quantos de cada formato', mixEmPalavras(p.mix)],
     ['Teto por dia', tetoEmPalavras(p.daily_cap)],
     ['O material que falta', escolhaEmPalavras(p.material_choice)],
+    ...(p.reference_accounts?.length ? [['Contas de referência', p.reference_accounts.map((c) => `@${c}`).join(', ')] as [string, string]] : []),
   ];
   // "O que o plano cobre" (P51; PC12, parte 2): o "de → para" do mix ajustado ao material.
   const mixAjustado = linhaDoMixAjustado(p.mix_changes);
@@ -747,6 +752,8 @@ function ResumoDoPlano({
           </span>
         </p>
       )}
+      {/* O padrão do nicho (PC16, parte 1): só no plano pedido com contas de referência. */}
+      {d.niche && <PadraoDoNicho nicho={d.niche} agora={agora} />}
       <div id="p47-pedido" hidden={!mostraPro}>
         <h3 className="p47-sub-t">O pedido</h3>
         <dl className="p47-item-linhas">

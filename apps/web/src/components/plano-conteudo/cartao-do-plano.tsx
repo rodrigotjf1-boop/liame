@@ -1,6 +1,6 @@
 'use client';
 
-import type { ContentPlan, ContentPlansResponse } from '@liame/contracts';
+import type { ContentPlan, ContentPlanNiche, ContentPlansResponse } from '@liame/contracts';
 import Link from 'next/link';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { ddmm } from '@/components/agenda/textos';
@@ -11,6 +11,7 @@ import { useAgora } from '@/lib/agora';
 import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import { quandoComHora } from '@/lib/formato';
+import { andamentoDasContas } from './contas-de-referencia-textos';
 import { DialogoPlanejar } from './dialogo-planejar';
 import { CartaoSugestoes } from './sugestoes-de-campanha';
 import { type EstadoDoCartao, estadoDoCartao, fraseDoProposto, linhaDoUltimo, nomeDoObjetivo, periodoEmPalavras } from './textos';
@@ -18,7 +19,8 @@ import { type EstadoDoCartao, estadoDoCartao, fraseDoProposto, linhaDoUltimo, no
 // O cartão do plano de conteúdo na Agenda (P47, estados 4, 10, 11, 12 e 17; D-PC-1, D-PC-19 e D-PC-20): sem plano, o
 // botão "Planejar conteúdo"; o Estrategista montando; o calendário esperando a aprovação, que leva à página do calendário;
 // o aprovado; o pedido que falhou, com o motivo e "Pedir de novo". Lê `GET /v1/content/plans` da marca aberta. Com a função
-// `plano_conteudo` desligada pela Liame, o cartão não aparece e a Agenda fica como sempre foi.
+// `plano_conteudo` desligada pela Liame, o cartão não aparece e a Agenda fica como sempre foi. Com contas de referência no
+// plano montando (PC16, parte 1), a linha do andamento da leitura delas, pelo detalhe do plano.
 
 /** Enquanto o Estrategista monta, a lista é lida de novo a cada 30 segundos (a fila dele roda a cada minuto). */
 const RELER_MONTANDO_MS = 30_000;
@@ -98,6 +100,23 @@ export function CartaoDoPlano({ brandId, hoje, podeOperar, podeAprovar, podeVerM
     return () => clearInterval(t);
   }, [montando, brandId, ler]);
 
+  // O andamento das contas de referência (PC16, parte 1): só no plano montando que tem contas, o detalhe dele é lido junto
+  // com a lista (a cada leitura dela); só a resposta mais nova vale (V64).
+  const comContas = estado?.tipo === 'montando' && estado.plano.reference_accounts?.length ? estado.plano.id : null;
+  const [nicho, setNicho] = useState<{ plano: string; n: ContentPlanNiche | null } | null>(null);
+  useEffect(() => {
+    if (!comContas) return;
+    let vale = true;
+    disparar(
+      chamar(() => api.GET('/v1/content/plans/{id}', { params: { path: { id: comContas } } })).then((r) => {
+        if (vale && r.ok) setNicho({ plano: comContas, n: r.data.niche ?? null });
+      }),
+    );
+    return () => {
+      vale = false;
+    };
+  }, [comContas, dados]);
+
   // O foco vai ao título do cartão quando o estado muda por ação da pessoa (pediu, cancelou): depois do desenho (V27).
   useEffect(() => {
     if (focarCancelar.current && cancelando === null) {
@@ -168,6 +187,7 @@ export function CartaoDoPlano({ brandId, hoje, podeOperar, podeAprovar, podeVerM
           setCancelando(null);
         }}
         sugestoes={sugestoes && sugestoes.marca === brandId ? sugestoes.n : 0}
+        nicho={comContas && nicho?.plano === comContas ? nicho.n : null}
       />
       {/* Sem plano em andamento, as sugestões de campanha ficam na própria Agenda (D-PC-52). */}
       {estado.tipo !== 'aprovado' && <CartaoSugestoes key={`sugestoes-${brandId}`} brandId={brandId} hoje={hoje} reserva={reserva} />}
@@ -179,6 +199,8 @@ export function CartaoDoPlano({ brandId, hoje, podeOperar, podeAprovar, podeVerM
           vigente={vigente}
           base={pedido.base}
           podeVerMarca={podeVerMarca}
+          criacaoIa={dados?.creation_ai === true}
+          ultimo={dados?.plans[0] ?? null}
           reserva={reserva}
           aoFechar={() => setPedido(null)}
           aoPedir={pediu}
@@ -201,10 +223,12 @@ type PropsDaVista = {
   aoDesistir?: () => void;
   /** As sugestões de campanha abertas (PC9, parte 2): com alguma, a linha no cartão do plano aprovado. */
   sugestoes?: number;
+  /** A leitura das contas de referência do plano montando (PC16, parte 1), pelo detalhe; nula antes dele. */
+  nicho?: ContentPlanNiche | null;
 };
 
 /** O cartão já com o estado (também para os testes). */
-export function CartaoDoPlanoVista({ estado, podeOperar, podeAprovar, agora, titulo, pedindo = false, cancelando = null, aoPlanejar, aoCancelar, aoDesistir, sugestoes = 0 }: PropsDaVista) {
+export function CartaoDoPlanoVista({ estado, podeOperar, podeAprovar, agora, titulo, pedindo = false, cancelando = null, aoPlanejar, aoCancelar, aoDesistir, sugestoes = 0, nicho = null }: PropsDaVista) {
   const botaoPlanejar = (rotulo: string, primario: boolean, base: ContentPlan | null = null) =>
     podeOperar ? (
       <button className={`btn btn--sm${primario ? ' btn--primary' : ''}`} type="button" aria-haspopup="dialog" aria-expanded={pedindo} onClick={() => aoPlanejar?.(base)}>
@@ -277,6 +301,12 @@ export function CartaoDoPlanoVista({ estado, podeOperar, podeAprovar, agora, tit
             <Icone nome="clock" pequeno />
             <span>{quemPediu(p)}</span>
           </p>
+          {p.reference_accounts?.length ? (
+            <p className="p47-nota" data-p51-contas-andamento>
+              <Icone nome="search" pequeno />
+              <span>{andamentoDasContas(p.reference_accounts, nicho)}</span>
+            </p>
+          ) : null}
           {vigenteLinha(estado.vigente)}
         </>
       );

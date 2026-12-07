@@ -874,6 +874,8 @@ export function CalendarioTela() {
           vigente={d.plan}
           base={null}
           podeVerMarca={podeVerMarca}
+          criacaoIa={d.creation_ai === true}
+          ultimo={d.plan}
           reserva={titulo}
           aoFechar={() => setPlanejando(false)}
           aoPedir={() => {
