@@ -524,7 +524,7 @@ export const CONTENT_PLAN_GOAL_SITUATIONS = ['no_caminho', 'abaixo', 'acima'] as
  * fazem sentido) e, nos pedidos pelo link, a falta da base.
  */
 export const CONTENT_PLAN_GOAL_NO_PROPOSAL = ['sem_instagram', 'duas_contas', 'menos_de_4_semanas', 'sem_posts_nas_4_semanas', 'sem_serie_de_4_semanas', 'sem_crescimento', 'sem_base_de_pedidos'] as const;
-const Meta = z.strictObject({ metric: z.enum(CONTENT_PLAN_GOAL_METRICS), target: z.number().positive().max(1_000_000) });
+const Meta = z.strictObject({ metric: z.enum(CONTENT_PLAN_GOAL_METRICS), target: z.number().min(0.01).max(1_000_000) }); // V21: .min, nunca .positive() (ERR-013)
 /** A média das 4 semanas completas antes do pedido, na conta da métrica (a base da proposta, guardada no pedido). */
 const BaseDaMeta = z.strictObject({ value: z.number(), from: Dia, to: Dia });
 /** A meta como o plano guarda: a métrica, o alvo e a base de quando foi pedido (nula sem a base ou no pedido de antes). */

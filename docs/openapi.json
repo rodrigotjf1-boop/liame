@@ -150466,8 +150466,7 @@
                       },
                       "target": {
                         "type": "number",
-                        "minimum": 0,
-                        "exclusiveMinimum": true,
+                        "minimum": 0.01,
                         "maximum": 1000000
                       }
                     },
