@@ -379,7 +379,7 @@ describe.skipIf(!hasDb)('conector do Perfil da Empresa no Google (leitura; A6 ·
     ]);
   });
 
-  it('Z2: o registro tem a leitura de uma avaliação e a única escrita, e a flag de escrita nasce desligada, sem regra', async () => {
+  it('Z2: o registro tem a leitura de uma avaliação e a escrita da resposta (e, desde a Z5, o post da loja), e a flag de escrita nasce desligada, sem regra', async () => {
     const { ownerQuery } = await import('../helpers/api.js');
     // A ordem é a dos bytes (`collate "C"`): a colação do banco muda de máquina para máquina, e numa delas o sublinhado
     // não conta (`reviews` vem antes de `review_state`).
@@ -388,6 +388,8 @@ describe.skipIf(!hasDb)('conector do Perfil da Empresa no Google (leitura; A6 ·
     );
     expect(capacidades.map((c) => [c.capability, c.api_version, c.read, c.write])).toEqual([
       ['accounts', 'v1', true, false],
+      // A6, Z5 (0195): o post da loja (publicar, listar e apagar), pelo trilho, com as flags dos posts e do Perfil.
+      ['local_posts', 'v4', true, true],
       ['locations', 'v1', true, false],
       ['performance_daily', 'v1', true, false],
       ['review_reply', 'v4', false, true],

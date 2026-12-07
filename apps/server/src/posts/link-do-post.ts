@@ -8,7 +8,8 @@ import { cardapioValido, codigoDoPost, linkComRastreio, TAMANHO_CODIGO } from '.
 // Regem da loja da marca, quando ela tem uma loja só com o cardápio ligado e essa loja não diz receber os pedidos online
 // por outra plataforma (Links e cupons; 04/11/2026: o post mandava o cliente ao cardápio que a loja não usa, ERR-201).
 // Na Página, o link vai no fim do texto, já
-// na criação (D-A6-47); no pacote, é o link da bio. O motor de atribuição não conta o clique nele como anúncio (D-A6-48).
+// na criação (D-A6-47); no Perfil no Google, no botão "Pedir online" (A6, Z5); no pacote, é o link da bio. O motor de
+// atribuição não conta o clique nele como anúncio (D-A6-48).
 
 /**
  * Por que o post nasce sem link: nenhuma loja da marca com o cardápio ligado, mais de uma (a escolha não existe), ou a
@@ -18,12 +19,18 @@ export type SemLinkDoPost = 'sem_cardapio' | 'varias_lojas' | 'outra_plataforma'
 
 export type DestinoDoPost = { ok: true; unitId: string; url: string } | { ok: false; motivo: SemLinkDoPost };
 
-/** A origem e o meio do link do post em cada rede (o `utm_source`; o meio é sempre `social`). */
-const ORIGEM_DO_LINK: Record<string, string> = { facebook: 'facebook', tiktok: 'tiktok', youtube: 'youtube' };
+/**
+ * A origem e o meio do link do post em cada rede (o `utm_source`; o meio é sempre `social`). Um link só por post: no
+ * post com a Página e o Perfil no Google, a origem é a da Página (o mesmo link nos dois).
+ */
+const ORIGEM_DO_LINK: Record<string, string> = { facebook: 'facebook', google: 'google', tiktok: 'tiktok', youtube: 'youtube' };
 export const MEIO_DO_LINK_DO_POST = 'social';
 export const CAMPANHA_DO_LINK_DO_POST = 'post';
 
-/** As redes em que o post leva o link: a Página (no fim do texto) e os pacotes (a bio). O Instagram não (D-A6-22). */
+/**
+ * As redes em que o post leva o link: a Página (no fim do texto), o Perfil no Google (no botão "Pedir online", A6, Z5;
+ * D-A6-16) e os pacotes (a bio). O Instagram não (D-A6-22).
+ */
 export const CANAIS_COM_LINK: readonly string[] = Object.keys(ORIGEM_DO_LINK);
 
 /** Quantas vezes tentar um código novo, na colisão rara com o de outro link (como nos links de campanha). */

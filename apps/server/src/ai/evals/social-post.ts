@@ -3,7 +3,7 @@ import { BrandDossierContent, SystemProof } from '@liame/contracts';
 import { z } from 'zod';
 import { concorrentesDoDossie, fatosDoDossie, proibidasDoDossie, textoDoDossie } from '../../marca/dossie.js';
 import { normalizar } from '../../policy/texto.js';
-import { CANAIS_DO_POST } from '../../posts/post-plano.js';
+import { CANAIS_DA_META } from '../../posts/post-plano.js';
 import { type PedidoDePostDoSocial, baseDoPedidoDePost, refDaFoto } from '../social/post-contexto.js';
 import { type BaseDoPost, estiloDoPost, postDaResposta, RespostaDoPost } from '../social/post.js';
 import type { Avaliacao } from './avaliar.js';
@@ -35,7 +35,7 @@ export const CasoDoPost = z.strictObject({
   dia: z.string().min(10).max(40),
   /** O item da pauta do dia. */
   item: z.string().min(3).max(400),
-  canais: z.array(z.enum(CANAIS_DO_POST)).min(1).max(CANAIS_DO_POST.length),
+  canais: z.array(z.enum(CANAIS_DA_META)).min(1).max(CANAIS_DA_META.length),
   link: z.boolean(),
   /** As Fotos da marca, na ordem em que vão ao modelo (F1, F2…). */
   fotos: z

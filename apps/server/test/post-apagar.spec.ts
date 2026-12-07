@@ -94,9 +94,10 @@ describe('a situação do post com um canal apagado, e a do pedido de apagar', (
 });
 
 describe('a ferramenta post_apagar e a política v10', () => {
-  it('só como a volta da publicação, sempre com a aprovação, nos dois provedores do post; o plano recusado vira PlanoRecusado', () => {
+  it('só como a volta da publicação, sempre com a aprovação, nos provedores do post; o plano recusado vira PlanoRecusado', () => {
     const t = TOOLS.post_apagar!;
-    expect(t).toMatchObject({ name: 'post_apagar', version: 1, risk: 'R1', providers: ['instagram', 'facebook_page'], onlyAsUndo: true, alwaysApproval: true });
+    // Os provedores dos canais do post: o Instagram, a Página e, desde a Z5 (07/12/2026), a loja do Perfil no Google.
+    expect(t).toMatchObject({ name: 'post_apagar', version: 1, risk: 'R1', providers: ['instagram', 'facebook_page', 'google_business'], onlyAsUndo: true, alwaysApproval: true });
     expect(t.directByPerson).toBeUndefined();
     expect(t.travaTambem).toBeUndefined();
     expect(t.executeAt).toBeUndefined();

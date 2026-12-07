@@ -1024,7 +1024,9 @@ export const TOOLS: Record<string, ToolDefinition> = {
   // O post da marca (A6, Z5b; P19). O estado do recurso é o post como o Liame o guarda (`posts/post-plano.ts`): a foto
   // pelo resumo do arquivo, o recorte, a hora e cada canal com o texto. A aprovação vale para o conjunto (D-A6-7) e o
   // pedido aprovado espera a hora marcada no trilho (D-A6-8). Sem a flag de escrita `social_write`, nenhum pedido chega
-  // a esta ferramenta.
+  // a esta ferramenta. A6, Z5 (07/12/2026): o Perfil no Google é o terceiro canal (o provedor `google_business`, quando a
+  // loja do Perfil é o primeiro canal do post, com a flag `perfil_google` também ligada). A descrição das três
+  // ferramentas do post não mudou (ela entra no hash do registro da IA, e mudar pede a v2): ver o relatório da Z5.
   post_publicar: {
     name: 'post_publicar',
     version: 1,
@@ -1033,7 +1035,7 @@ export const TOOLS: Record<string, ToolDefinition> = {
       'Publica o post da marca nos canais escolhidos (o Instagram e a Página do Facebook), com a foto e o texto que a pessoa aprova, na hora marcada. O post é público e sai em nome da empresa; apagar depois não desfaz quem já viu.',
     // Fala em público em nome da empresa, e quem viu não "desvê": sempre com a aprovação de uma pessoa (D-A6-3).
     risk: 'R2',
-    providers: ['instagram', 'facebook_page'],
+    providers: ['instagram', 'facebook_page', 'google_business'],
     compensation: 'apagar_o_post_das_redes',
     alwaysApproval: true,
     params: NoParams,
@@ -1069,7 +1071,7 @@ export const TOOLS: Record<string, ToolDefinition> = {
     description:
       'Publica de novo o post aprovado no canal em que ele não saiu (o mesmo texto e a mesma foto), quando ele já saiu no outro canal. O post é público e sai em nome da empresa.',
     risk: 'R2',
-    providers: ['instagram', 'facebook_page'],
+    providers: ['instagram', 'facebook_page', 'google_business'],
     compensation: 'apagar_o_post_das_redes',
     directByPerson: true,
     onlyAsRetry: true,
@@ -1100,7 +1102,7 @@ export const TOOLS: Record<string, ToolDefinition> = {
       'Apaga das redes o post da marca que o Liame publicou, em cada canal em que ele está no ar (o Instagram e a Página do Facebook). Apagar não se desfaz, e quem já viu o post, viu.',
     // Tira do ar o que a própria empresa publicou: não gasta, não envia e não fala com ninguém. A aprovação vem do P19.
     risk: 'R1',
-    providers: ['instagram', 'facebook_page'],
+    providers: ['instagram', 'facebook_page', 'google_business'],
     compensation: 'sem_volta_pelo_liame',
     alwaysApproval: true,
     onlyAsUndo: true,

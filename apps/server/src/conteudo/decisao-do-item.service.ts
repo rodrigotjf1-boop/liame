@@ -11,7 +11,7 @@ import { AppProblem, type FieldError } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
 import { aindaConferindo, usoQuePrendeAFoto } from '../fotos/biblioteca.js';
 import { FLAG_VIDEOS } from '../fotos/fotos.service.js';
-import type { CanalDoPost } from '../posts/post-plano.js';
+import type { CanalDaMeta } from '../posts/post-plano.js';
 import { destinoDoPost } from '../posts/link-do-post.js';
 import { diaParaOModelo } from '../worker/posts-sugeridos.service.js';
 import { type ItemDoAjuste, type Mix, mixComOFormato } from './ajuste.js';
@@ -420,13 +420,13 @@ export class DecisaoDoItemService {
     i: ItemTravado,
     dia: string,
     agora: Date,
-  ): Promise<{ base: BaseDoPost; canais: CanalDoPost[] }> {
+  ): Promise<{ base: BaseDoPost; canais: CanalDaMeta[] }> {
     const tx = currentTx();
     const marca = await marcaDoCriativo(brandId, plano.fuso, agora);
     const produto = i.product_code ? await nomeDoProdutoNoBanco(tx, brandId, i.product_code, agora) : null;
     const destino = await destinoDoPost(tx, auth.tenantId!, brandId);
     const doPlano = (await tx.execute<{ channels: string[] }>(sql`select channels from liame.content_plan where id = ${plano.id}`)).rows[0]?.channels ?? [];
-    const canais: CanalDoPost[] = ['instagram', ...(doPlano.includes('pagina') ? (['facebook'] as const) : [])];
+    const canais: CanalDaMeta[] = ['instagram', ...(doPlano.includes('pagina') ? (['facebook'] as const) : [])];
     return {
       canais,
       base: {

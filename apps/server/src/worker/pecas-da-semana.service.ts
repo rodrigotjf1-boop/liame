@@ -67,7 +67,7 @@ import {
 import { FLAG_VIDEOS } from '../fotos/fotos.service.js';
 import { umaPorGrupo } from '../fotos/qualidade.js';
 import { destinoDoPost } from '../posts/link-do-post.js';
-import { type CanalDoPost, PROVEDOR_DO_CANAL } from '../posts/post-plano.js';
+import { type CanalDaMeta, PROVEDOR_DO_CANAL } from '../posts/post-plano.js';
 import { PostsService } from '../posts/posts.service.js';
 import { achadosQueBarraramOPost, itensQueBarraramOPost } from '../posts/sugestoes-de-post.js';
 import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
@@ -97,7 +97,7 @@ import { diaParaOModelo } from './posts-sugeridos.service.js';
 
 const MINUTO_MS = 60_000;
 /** O canal do plano (`content_plan.channels`) como o post o chama: a Página do plano é o canal `facebook` do post. */
-const CANAL_DO_PLANO: Readonly<Record<string, CanalDoPost>> = { instagram: 'instagram', pagina: 'facebook' };
+const CANAL_DO_PLANO: Readonly<Record<string, CanalDaMeta>> = { instagram: 'instagram', pagina: 'facebook' };
 
 export type DonoDaSemana = { tenantId: string; id: string };
 
@@ -160,7 +160,7 @@ type SemanaLida = {
   primeira: boolean;
   fuso: string;
   dias: { de: string; ate: string };
-  canais: CanalDoPost[];
+  canais: CanalDaMeta[];
   link: boolean;
   /** Em nome de quem o funcionário pede: quem aprovou o calendário (ou, sem ele na empresa, o dono). */
   emNomeDe: string;
@@ -475,7 +475,7 @@ export class PecasDaSemanaService {
        where a.tenant_id = ${alvo.tenantId} and a.brand_id = ${p.brand_id} and ${contaConectada('a')}
          and a.provider in ${Object.values(PROVEDOR_DO_CANAL)}
        group by a.provider`);
-    const doPlano = [...new Set(p.channels.map((c) => CANAL_DO_PLANO[c]).filter((c): c is CanalDoPost => c !== undefined))];
+    const doPlano = [...new Set(p.channels.map((c) => CANAL_DO_PLANO[c]).filter((c): c is CanalDaMeta => c !== undefined))];
     const canais = (['instagram', 'facebook'] as const).filter((c) => doPlano.includes(c) && contas.rows.some((l) => l.provider === PROVEDOR_DO_CANAL[c] && l.n === 1));
     if (!canais.includes('instagram')) return this.esperarASemana(tx, alvo, 'sem_canal', emUmaHora, agora);
 

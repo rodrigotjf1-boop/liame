@@ -1,16 +1,23 @@
 import type { Database } from '@liame/database';
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config.js';
+import { acessoGoogle } from '../connections/oauth.js';
 import { ClienteConector } from '../connectors/cliente-http.js';
 import { enderecosDasPlataformas } from '../connectors/enderecos.js';
+import { BALDE_DO_PERFIL_GOOGLE } from '../connectors/google-business/conector-perfil-google.js';
 import { versaoRegistrada } from '../connectors/tipos.js';
 import { DATABASE } from '../database/database.module.js';
+import { FlagService } from '../flags/flag.service.js';
 import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens } from '../imagens/armazem.js';
 import { KillSwitchService } from '../kill-switch/kill-switch.service.js';
 import { VaultService } from '../vault/vault.service.js';
 import { comentarioNaPaginaConnector, comentarioNoInstagramConnector, type DependenciasDoComentario } from './comentario-na-rede.js';
 import { type DependenciasDoDirect, directNoInstagramConnector, directNoMessengerConnector } from './direct-na-rede.js';
-import { type DependenciasDoPost, postNaPaginaConnector, postNoInstagramConnector } from './post-publicacao.js';
+import type { DependenciasDoPerfil } from './post-no-perfil.js';
+import { type DependenciasDoPost, postNaPaginaConnector, postNoInstagramConnector, postNoPerfilConnector } from './post-publicacao.js';
+
+/** A cota do Perfil é do projeto, para todas as empresas: o post espera pouco por uma ficha e, sem ela, sobe como limite. */
+const ESPERA_PELA_COTA_DO_PERFIL_MS = 2_000;
 
 /**
  * Liga o connector do post da marca (A6, Z5b) ao cofre, ao cliente HTTP, ao endereço da Graph API, ao registro de
@@ -26,6 +33,7 @@ export class EscritaPosts implements OnModuleInit {
     private readonly vault: VaultService,
     @Inject(ARMAZEM_DE_IMAGENS) private readonly armazem: ArmazemDeImagens,
     private readonly travas: KillSwitchService,
+    private readonly flags: FlagService,
   ) {}
 
   onModuleInit(): void {
@@ -48,8 +56,31 @@ export class EscritaPosts implements OnModuleInit {
         return t ? `${t.level}: ${t.reason}` : null;
       },
     };
-    postNoInstagramConnector.ligar(deps);
-    postNaPaginaConnector.ligar(deps);
+    // O post na loja do Perfil no Google (A6, Z5): o acesso do Google pela autorização da loja (como nas avaliações), o
+    // cliente com o balde do projeto (a cota do Perfil é uma só para todas as empresas) e a versão registrada da
+    // capacidade `local_posts` (migration 0195). A função do Perfil (`perfil_google`) é conferida na conta da loja.
+    const perfil: DependenciasDoPerfil = {
+      acesso: (refreshToken) => acessoGoogle(this.config, this.config.oauth.google?.tokenUrl ?? '', refreshToken),
+      cliente: () =>
+        new ClienteConector(database.db, {
+          enderecos: enderecosDasPlataformas(this.config.plataformas, this.config.produtos),
+          balde: BALDE_DO_PERFIL_GOOGLE,
+          tentativas: 1,
+          esperaMaximaMs: ESPERA_PELA_COTA_DO_PERFIL_MS,
+        }),
+      base: this.config.plataformas.perfilGoogle.avaliacoes,
+      versao: () => versaoRegistrada(database.db, 'google_business', 'local_posts'),
+    };
+    // Os três conectores do post com o Perfil: o pedido vai pelo provedor do primeiro canal (o Instagram, a Página ou a
+    // loja do Perfil), e quem o executa publica em todos os canais do post, o Google também.
+    const doPost: DependenciasDoPost = {
+      ...deps,
+      perfil,
+      funcaoLigada: (alvo) => this.flags.isEnabled(alvo.flag, this.flags.context({ tenantId: alvo.tenantId, brandId: alvo.brandId, accountId: alvo.accountId })),
+    };
+    postNoInstagramConnector.ligar(doPost);
+    postNaPaginaConnector.ligar(doPost);
+    postNoPerfilConnector.ligar(doPost);
     // O comentário de um post da marca (A6, Z11, parte 2), na mesma conta e pelo mesmo cofre. O tempo limite é o da
     // leitura que tem uma pessoa esperando (o pedido); a execução usa o do cliente.
     const doComentario: DependenciasDoComentario = {

@@ -14,6 +14,7 @@ import { ActionService, PREFIXO_RECUSA } from '../actions/action.service.js';
 import { naoTerminouDePreparar, pedeUmPostNovo } from '../actions/post-publicacao.js';
 import { contaConectada } from '../connections/conectada.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
+import { FLAG_PERFIL_GOOGLE } from '../connectors/google-business/perfil-google.js';
 import { CAPA_DO_REELS_BYTES, FLAG_DOS_POSTS, FLAG_DOS_STORIES, STORY_DA_PAGINA, STORY_DO_INSTAGRAM } from '../connectors/meta/publicacao.js';
 import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
 import { AppProblem } from '../errors/problems.js';
@@ -29,15 +30,18 @@ import {
   type CanalDoPost,
   CANAIS_DO_PACOTE,
   CANAIS_DO_POST,
+  CANAL_DO_PERFIL,
   DIAS_DE_ANTECEDENCIA,
   dentroDaJanela,
   ehCanalDoPacote,
+  FOTO_DO_PERFIL,
   horaLocal,
   LIMITE_DO_PACOTE,
   LIMITE_DO_TEXTO,
   type NovaTentativa,
   novaTentativa,
   PEDIDO_AINDA_SAI,
+  PERFIL_SO_COM_UMA_FOTO,
   PROVEDOR_DO_CANAL,
   recursoDoPost,
   STORY_SO_NA_PAGINA,
@@ -80,7 +84,21 @@ export const ACAO_MUDAR_A_HORA = 'posts.mudar_a_hora';
 export const ACAO_APAGAR_DAS_REDES = 'posts.apagar_das_redes';
 
 /** O canal na frase, com a preposição dele (V121). */
-const DO_CANAL: Record<string, string> = { instagram: 'do Instagram', facebook: 'da Página', tiktok: 'do TikTok', youtube: 'do YouTube' };
+const DO_CANAL: Record<string, string> = { instagram: 'do Instagram', facebook: 'da Página', google: 'do Perfil no Google', tiktok: 'do TikTok', youtube: 'do YouTube' };
+
+/**
+ * A conta de cada canal do Liame, nas frases da recusa (V121): o que ligar quando falta, e o que sobra quando há mais de
+ * uma. No Perfil no Google, a conta é a loja do Perfil ligada à marca (A6, Z5).
+ */
+const LIGUE_O_CANAL: Record<CanalDoPost, string> = { instagram: 'o Instagram', facebook: 'a Página do Facebook', google: 'a loja do Perfil no Google' };
+const DUAS_CONTAS: Record<CanalDoPost, string> = {
+  instagram: 'A marca tem mais de uma conta do Instagram ligada.',
+  facebook: 'A marca tem mais de uma conta da Página do Facebook ligada.',
+  google: 'A marca tem mais de uma loja do Perfil no Google ligada.',
+};
+
+/** A foto que o Perfil no Google não aceita (a referência do `MediaItem`, reconferida em 07/12/2026). */
+const FOTO_PEQUENA_PARA_O_PERFIL = `O Perfil no Google aceita a foto com pelo menos ${FOTO_DO_PERFIL.menorLadoPx} px no lado menor e 10 KB. Escolha outra foto, ou tire o Perfil no Google deste post.`;
 /** O período da Agenda vai até este tanto de dias. */
 export const DIAS_DA_AGENDA = 62;
 /** Quanto vale o endereço da foto do pacote: o bastante para o clique baixar (o bucket recusa mais de 10 minutos). */
@@ -157,7 +175,7 @@ const diaEHora = (instante: Date, fuso: string): string =>
   new Intl.DateTimeFormat('pt-BR', { timeZone: fuso, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(instante);
 
 /** O canal na frase, com a preposição de lugar (V121). */
-const NO_CANAL: Record<string, string> = { instagram: 'no Instagram', facebook: 'na Página do Facebook' };
+const NO_CANAL: Record<string, string> = { instagram: 'no Instagram', facebook: 'na Página do Facebook', google: 'no Perfil no Google' };
 
 /** Por que não dá para "Tentar de novo" (A6, Z5d; D-A6-54): 409, com o código e a frase de cada motivo. */
 function semNovaTentativa(motivo: Exclude<NovaTentativa, { ok: true }>['motivo'], saiu?: string, falta?: string): AppProblem {
@@ -198,6 +216,11 @@ export class PostsService {
 
   private ligada(quem: Quem, brandId: string): Promise<boolean> {
     return this.flags.isEnabled(FLAG_DOS_POSTS, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId }));
+  }
+
+  /** A função do Perfil no Google (A6, Z5), além da dos posts: sem ela, o post não vai ao Perfil, e o canal não aparece. */
+  private perfilLigado(quem: Quem, brandId: string): Promise<boolean> {
+    return this.flags.isEnabled(FLAG_PERFIL_GOOGLE, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId }));
   }
 
   /** A função dos Stories (A6, Z13; D-A6-126), além da dos posts: sem ela, o post não sai como Story. */
@@ -379,6 +402,11 @@ export class PostsService {
     const doPacote = body.channels
       .filter((c): c is { channel: CanalDoPacote; text?: string } => ehCanalDoPacote(c.channel))
       .sort((a, b) => CANAIS_DO_PACOTE.indexOf(a.channel) - CANAIS_DO_PACOTE.indexOf(b.channel));
+    // O Perfil no Google (A6, Z5): com a função dele (`perfil_google`), além da dos posts.
+    const comPerfil = canais.includes(CANAL_DO_PERFIL);
+    if (comPerfil && !(await this.perfilLigado(quem, body.brand_id))) {
+      throw new AppProblem(409, 'funcao-desligada', 'Função desligada', 'O Perfil no Google não está ligado para esta empresa.');
+    }
     // O carrossel (PC7, parte 1): as fotos em `items`, no lugar de `photo_id` (uma das duas), com a função
     // `plano_conteudo`; é post (não Story), só nos canais do Liame, sem capa e com o recorte de cada foto.
     const story = body.format === 'story';
@@ -451,6 +479,12 @@ export class PostsService {
       midia = lida;
     }
     const ehVideo = midia.kind === 'video';
+    // O Perfil no Google leva só o post com uma foto (o Story, o vídeo e o carrossel ficam na Meta), e a foto com pelo
+    // menos 250 px no lado menor e 10 KB (a referência do `MediaItem`, reconferida em 07/12/2026).
+    if (comPerfil && (story || carrossel || ehVideo)) throw recusa('perfil-so-com-uma-foto', 'O Perfil leva uma foto', PERFIL_SO_COM_UMA_FOTO, 'channels');
+    if (comPerfil && (Math.min(Number(midia.width), Number(midia.height)) < FOTO_DO_PERFIL.menorLadoPx || Number(midia.bytes) < FOTO_DO_PERFIL.minimoBytes)) {
+      throw recusa('foto-pequena-para-o-google', 'Foto pequena para o Google', FOTO_PEQUENA_PARA_O_PERFIL, 'photo_id');
+    }
     const comInstagram = canais.includes('instagram');
     let recorte: number | null = null;
     let capa: Capa = SEM_CAPA;
@@ -503,11 +537,8 @@ export class PostsService {
     const contaDo = new Map<CanalDoPost, string>();
     for (const c of ordenados) {
       const achadas = contas.rows.filter((r) => r.provider === PROVEDOR_DO_CANAL[c.channel]);
-      const nome = c.channel === 'instagram' ? 'o Instagram' : 'a Página do Facebook';
-      if (achadas.length === 0) throw recusa('canal-nao-conectado', 'Canal não conectado', `Ligue ${nome} da marca em Contas conectadas.`, 'channels');
-      if (achadas.length > 1) {
-        throw recusa('canal-com-duas-contas', 'Mais de uma conta', `A marca tem mais de uma conta ${c.channel === 'instagram' ? 'do Instagram' : 'da Página do Facebook'} ligada. Deixe uma só ligada em Contas conectadas.`, 'channels');
-      }
+      if (achadas.length === 0) throw recusa('canal-nao-conectado', 'Canal não conectado', `Ligue ${LIGUE_O_CANAL[c.channel]} da marca em Contas conectadas.`, 'channels');
+      if (achadas.length > 1) throw recusa('canal-com-duas-contas', 'Mais de uma conta', `${DUAS_CONTAS[c.channel]} Deixe uma só ligada em Contas conectadas.`, 'channels');
       contaDo.set(c.channel, achadas[0]!.id);
     }
 
@@ -543,10 +574,20 @@ export class PostsService {
           insert into liame.social_post (id, tenant_id, brand_id, photo_id, photo_sha256, crop_pos, publish_at, created_by)
           values (${id}, ${quem.tenantId}, ${body.brand_id}, ${midia.id}, ${midia.sha256}, ${recorte}, ${hora.toISOString()}, ${quem.userId})`);
       }
-      // Com a Página e o cardápio da loja, o link do post nasce com ele e vai no fim do texto da Página: é o que vai para
-      // Aprovações e o que sai (D-A6-47).
-      if (canais.includes('facebook') && destino?.ok) {
-        linkDoPost = await criarLinkDoPost(tx, { tenantId: quem.tenantId, brandId: body.brand_id, postId: id, canal: 'facebook', destino, nome: nomeDoLink('Página do Facebook'), userId: quem.userId });
+      // Com a Página (ou o Perfil no Google) e o cardápio da loja, o link do post nasce com ele: na Página, no fim do texto
+      // (D-A6-47); no Perfil, no botão "Pedir online" (D-A6-16). Um link só por post: o mesmo nos dois, com a origem da
+      // Página quando ela está no post. É o que vai para Aprovações e o que sai.
+      const canalDoLink = canais.includes('facebook') ? 'facebook' : comPerfil ? CANAL_DO_PERFIL : null;
+      if (canalDoLink && destino?.ok) {
+        linkDoPost = await criarLinkDoPost(tx, {
+          tenantId: quem.tenantId,
+          brandId: body.brand_id,
+          postId: id,
+          canal: canalDoLink,
+          destino,
+          nome: nomeDoLink(canalDoLink === 'facebook' ? 'Página do Facebook' : 'Perfil no Google'),
+          userId: quem.userId,
+        });
       }
       const linhas = ordenados.map((c) => ({
         id: uuidv7(),
@@ -694,7 +735,7 @@ export class PostsService {
       await tx.execute<{ id: string; channel: string; connected_account_id: string | null; status: string; error: string | null; published_at: Date | null; attempted_at: Date | null }>(sql`
         select id, channel, connected_account_id, status, error, published_at, attempted_at from liame.social_post_channel
          where post_id = ${id} and tenant_id = ${quem.tenantId}
-         order by case channel when 'instagram' then 0 else 1 end
+         order by array_position(array['instagram', 'facebook', 'google']::text[], channel), channel
            for update`)
     ).rows;
     const decisao = novaTentativa(
@@ -716,6 +757,11 @@ export class PostsService {
       throw semNovaTentativa(decisao.motivo, outro, falta);
     }
     const voltam = canais.filter((c) => decisao.canais.includes(c.channel));
+    // O Perfil no Google (A6, Z5) volta só com a função dele ligada, como no novo post: o pedido novo pode ir pelo
+    // provedor da Página, que não confere a flag do Perfil, e o canal sairia de novo com o mesmo motivo.
+    if (voltam.some((c) => c.channel === CANAL_DO_PERFIL) && !(await this.perfilLigado(quem, p.brand_id))) {
+      throw new AppProblem(409, 'funcao-desligada', 'Função desligada', 'O Perfil no Google não está ligado para esta empresa: ligue a função para tentar de novo.');
+    }
     for (const c of voltam) {
       if (!c.connected_account_id) {
         throw recusa('canal-nao-conectado', 'Canal não conectado', `A conta ${DO_CANAL[c.channel as CanalDoPost]} deste post não está mais ligada à marca: conecte de novo em Contas conectadas.`, 'channels');
@@ -767,7 +813,7 @@ export class PostsService {
       await tx.execute<{ channel: string; connected_account_id: string | null; status: string }>(sql`
         select channel, connected_account_id, status from liame.social_post_channel
          where post_id = ${id} and tenant_id = ${quem.tenantId}
-         order by case channel when 'instagram' then 0 else 1 end
+         order by array_position(array['instagram', 'facebook', 'google']::text[], channel), channel
            for update`)
     ).rows;
     if (p.pedido !== 'aprovada' || p.ferramenta !== 'post_publicar' || !p.action_id || canais.some((c) => c.status !== 'aguardando')) {
@@ -837,7 +883,7 @@ export class PostsService {
       await tx.execute<{ channel: string; connected_account_id: string | null; status: string; no_ar_ha_um_dia: boolean }>(sql`
         select channel, connected_account_id, status, published_at <= now() - interval '24 hours' as no_ar_ha_um_dia from liame.social_post_channel
          where post_id = ${id} and tenant_id = ${quem.tenantId}
-         order by case channel when 'instagram' then 0 else 1 end
+         order by array_position(array['instagram', 'facebook', 'google']::text[], channel), channel
            for update`)
     ).rows;
     const story = p.format === 'story';
@@ -984,7 +1030,7 @@ export class PostsService {
     return {
       enabled: true,
       timezone: fuso,
-      channels: await this.contasDosCanais(quem.tenantId, q.brand_id),
+      channels: await this.contasDosCanais(quem, q.brand_id),
       items,
       post_link: destino.ok ? { ok: true, reason: null } : { ok: false, reason: destino.motivo },
       // A pauta e as datas comerciais em cada dia (A6, Z5d, parte 5; D-A6-20 e D-A6-56).
@@ -1016,18 +1062,23 @@ export class PostsService {
 
   /**
    * As contas conectadas à marca em cada canal do post (ligadas e sem a recusa da plataforma: as que valem para agir),
-   * na ordem em que o Liame publica: o novo post escolhe entre elas, e a Agenda diz o que falta conectar.
+   * na ordem em que o Liame publica: o novo post escolhe entre elas, e a Agenda diz o que falta conectar. O Perfil no
+   * Google (A6, Z5) só aparece com a função dele ligada e com uma loja do Perfil ligada à marca: sem a loja, o canal não
+   * aparece (o Instagram e a Página aparecem sempre, para dizer o que falta conectar).
    */
-  private async contasDosCanais(tenantId: string, brandId: string): Promise<PostListResponse['channels']> {
+  private async contasDosCanais(quem: Quem, brandId: string): Promise<PostListResponse['channels']> {
     const r = await currentTx().execute<{ id: string; name: string; provider: string }>(sql`
       select a.id, a.name, a.provider from liame.connected_account a
-       where a.tenant_id = ${tenantId} and a.brand_id = ${brandId} and ${contaConectada('a')}
+       where a.tenant_id = ${quem.tenantId} and a.brand_id = ${brandId} and ${contaConectada('a')}
          and a.provider in ${CANAIS_DO_POST.map((c) => PROVEDOR_DO_CANAL[c])}
        order by a.name collate "C", a.id`);
-    return CANAIS_DO_POST.map((channel) => ({
+    const canais = CANAIS_DO_POST.map((channel) => ({
       channel,
       accounts: r.rows.filter((l) => l.provider === PROVEDOR_DO_CANAL[channel]).map((l) => ({ id: l.id, name: l.name })),
     }));
+    const doPerfil = canais.find((c) => c.channel === CANAL_DO_PERFIL);
+    const comPerfil = doPerfil !== undefined && doPerfil.accounts.length > 0 && (await this.perfilLigado(quem, brandId));
+    return comPerfil ? canais : canais.filter((c) => c.channel !== CANAL_DO_PERFIL);
   }
 
   /** Os posts que casam com o filtro, com os canais (a leitura que o pedido em Aprovações também usa). */

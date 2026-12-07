@@ -1,4 +1,4 @@
-import type { CanalDoPost } from '../../posts/post-plano.js';
+import type { CanalDaMeta } from '../../posts/post-plano.js';
 import type { BaseDoPost } from './post.js';
 
 // O que o Social media recebe além do prompt fixo, nos posts (A6, Z6, os posts, parte 1; D-A6-58 e D-A6-59), montado
@@ -25,7 +25,7 @@ export interface PedidoDePostDoSocial {
   /** O item da pauta do dia, como está no plano aprovado (até 140 caracteres). */
   item: string;
   /** Os canais em que o post sai (os do Liame com a conta conectada e a permissão de publicar), na ordem do post. */
-  canais: readonly CanalDoPost[];
+  canais: readonly CanalDaMeta[];
   /**
    * O post leva o link do cardápio só dele (D-A6-46): na Página, o sistema põe o link no fim do texto; no Instagram, a
    * legenda não tem link que abre, e o texto chama para o link da bio (D-A6-22). Sem a loja com o cardápio, não leva.
@@ -42,10 +42,10 @@ export const FOTOS_NO_PEDIDO = 40;
  * O tamanho que o prompt pede em cada canal (abaixo do recomendado da conferência, porque o modelo conta caracteres com
  * folga): um texto de post que se lê sem "ver mais". O limite da rede fica na conferência.
  */
-export const TAMANHO_PEDIDO: Record<CanalDoPost, number> = { instagram: 500, facebook: 500 };
+export const TAMANHO_PEDIDO: Record<CanalDaMeta, number> = { instagram: 500, facebook: 500 };
 
 /** O nome de cada canal no contexto, com a preposição (V121). */
-const CANAL: Record<CanalDoPost, string> = { instagram: 'o Instagram', facebook: 'a Página do Facebook' };
+const CANAL: Record<CanalDaMeta, string> = { instagram: 'o Instagram', facebook: 'a Página do Facebook' };
 
 /** Sem os sinais que poderiam fechar as marcas da mensagem antes da hora, e numa linha só. */
 const semMarcas = (t: string) => t.replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim();
