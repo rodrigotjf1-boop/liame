@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { gravarAvaliacoes } from '../avaliacoes/perfil-store.js';
 import { DATASET_AVALIACOES } from '../avaliacoes/sincronizador-do-perfil.js';
+import { contaConectada } from '../connections/conectada.js';
 import type { CredencialGuardada } from '../connections/oauth.js';
 import { ErroConector } from '../connectors/cliente-http.js';
 import type { AlvoDaAvaliacao, ConectorPerfilGoogle } from '../connectors/google-business/conector-perfil-google.js';
@@ -107,16 +108,21 @@ export class PerfilAvaliacaoConnector implements Connector {
   private async preparar(tx: Tx, ref: ResourceRef, deps: DependenciasDaRespostaNoPerfil): Promise<Preparada | null> {
     const id = avaliacaoDoRecurso(ref.resourceId);
     if (!id || !UUID.test(ref.accountId)) return null;
-    const c = await tx.execute<Conta>(sql`
-      select a.id, a.tenant_id, a.brand_id, a.external_id, a.provider_attributes ->> 'conta' as conta, a.credential_secret_id
+    // A loja ligada, com a marca de conectada (achado A2 do Hub DMS): a que o Google recusou (401) não age.
+    const c = await tx.execute<Conta & { conectada: boolean }>(sql`
+      select a.id, a.tenant_id, a.brand_id, a.external_id, a.provider_attributes ->> 'conta' as conta, a.credential_secret_id,
+             ${contaConectada('a')} as conectada
         from liame.connected_account a
        where a.id = ${ref.accountId} and a.tenant_id = ${ref.tenantId} and a.provider = ${PROVIDER} and a.disconnected_at is null`);
-    const conta = c.rows[0];
-    if (!conta) return null;
+    const achada = c.rows[0];
+    if (!achada) return null;
+    const { conectada, ...conta } = achada;
     const r = await tx.execute<{ external_id: string }>(sql`
       select external_id from liame.profile_review where id = ${id} and connected_account_id = ${conta.id} and tenant_id = ${ref.tenantId}`);
     const guardadaNoLiame = r.rows[0];
     if (!guardadaNoLiame) return null;
+    // Nem a autorização é lida, nem o Google é chamado: o pedido termina como a recusa de credencial de sempre.
+    if (!conectada) throw new ErroConector('autenticacao', PROVIDER, 'a loja foi desconectada: o Google recusou a autorização');
     if (!conta.conta) throw new ErroConector('definitivo', PROVIDER, 'a loja não tem a conta do Perfil guardada: ligue a loja de novo');
     const guardada = conta.credential_secret_id ? await deps.lerSegredo(tx, conta.credential_secret_id) : null;
     const credencial = guardada ? (JSON.parse(guardada) as CredencialGuardada) : null;

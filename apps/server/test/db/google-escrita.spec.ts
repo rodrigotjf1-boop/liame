@@ -356,4 +356,26 @@ describe.skipIf(!hasDb)('escrita no Google Ads: o conector (A5 · Y2)', () => {
     expect(google.chamadasDe(revogada.cliente)).toHaveLength(0);
     expect(google.campanhas.get(c.id)!.status).toBe('ENABLED');
   });
+
+  it('conta ligada e desconectada (o 401 da leitura diária): nem a leitura nem a escrita chamam o Google, a recusa é a de credencial; a conectada ao lado segue (achado A2)', async () => {
+    // A conta que caiu: continua ligada e com a autorização no cofre (o sincronizador só grava o status no 401).
+    const caiu = await empresaComGoogle(api, database, { nome: 'Hamburgueria que caiu' });
+    const c = google.novaCampanha(caiu.cliente);
+    await campanhaLida(caiu, c);
+    const { estado, versao } = await estadoDe(caiu, c);
+    await ownerQuery(`update liame.connected_account set status = 'desconectada' where id = $1`, [caiu.conta]);
+    google.chamadas.length = 0;
+    google.renovacoes = 0;
+
+    await expect(ler(caiu, c)).rejects.toMatchObject({ name: 'ErroConector', tipo: 'autenticacao' });
+    const r = await aplicar(caiu, c, { ...estado, status: 'pausado' }, versao);
+    expect(r).toEqual({ ok: false, reason: 'recusado', mensagem: 'O Google recusou o acesso desta conta (a autorização foi revogada ou venceu). Conecte o Google de novo em Contas conectadas.' });
+    expect(google.chamadasDe(caiu.cliente)).toHaveLength(0);
+    expect(google.renovacoes).toBe(0);
+    expect(google.campanhas.get(c.id)!.status).toBe('ENABLED');
+
+    // A conectada ao lado segue lendo no Google.
+    const outra = await campanha(e);
+    expect((await estadoDe(e, outra)).estado).toMatchObject({ id: outra.id });
+  });
 });

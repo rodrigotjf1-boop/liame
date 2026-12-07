@@ -326,6 +326,29 @@ describe.skipIf(!hasDb)('responder a uma avaliação do Google pelo trilho (A6 �
     expect(google.respostasGravadas()).toEqual([]);
   });
 
+  it('loja ligada e desconectada (o 401 da leitura): o pedido novo diz "conecte de novo" e o aprovado termina na recusa de credencial, sem chamar o Google; a conectada ao lado publica (achado A2)', async () => {
+    const { e, ids } = await empresa('Mister Burgers Caiu Depois', [avaliacao('rev-5', 'FIVE', 2), avaliacao('rev-4', 'FOUR', 3)]);
+    const p = await pedir(dono(e), e, ids.get('rev-5')!, TEXTO);
+    expect((await aprovar(dono(e), p.body)).body.status).toBe('aprovada');
+    // Depois da aprovação, o Google recusou a autorização na leitura: a loja continua ligada (e com o segredo no cofre).
+    await ownerQuery(`update liame.connected_account set status = 'desconectada' where id = $1`, [e.contaId]);
+    google.vistos.length = 0;
+
+    const novo = await pedir(dono(e), e, ids.get('rev-4')!, TEXTO);
+    expect([novo.status, novo.body.code]).toEqual([409, 'conta-desconectada']);
+    await ciclo(e);
+    expect(await ver(e, p.body.id)).toMatchObject({ status: 'falhou', status_reason: 'O Google recusou a autorização desta loja. Conecte o Google de novo em Contas conectadas. Nada foi publicado.' });
+    expect(google.vistos).toEqual([]);
+
+    // A loja conectada ao lado publica no mesmo Google.
+    const ok = await empresa('Casa Brasa Conectada', [avaliacao('rev-7', 'FIVE', 2)]);
+    const q = await pedir(dono(ok.e), ok.e, ok.ids.get('rev-7')!, TEXTO);
+    expect((await aprovar(dono(ok.e), q.body)).body.status).toBe('aprovada');
+    await ciclo(ok.e);
+    expect((await ver(ok.e, q.body.id)).status).toBe('executada');
+    expect(google.respostasGravadas()).toHaveLength(1);
+  });
+
   it('parte c: o pedido leva a avaliação para a tela (o texto vem do que o Liame guarda), e a tela Avaliações sabe da resposta que espera', async () => {
     const { e, ids } = await empresa('Mister Burgers Resposta na Tela', [avaliacao('rev-5', 'FIVE', 2), avaliacao('rev-1', 'ONE', 3), avaliacao('rev-4', 'FOUR', 4)]);
     const [id5, id1] = [ids.get('rev-5')!, ids.get('rev-1')!];

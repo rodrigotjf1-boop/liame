@@ -76,11 +76,20 @@ const LISTA: Record<string, { usos: number; porque: string }> = {
   'avaliacoes/avisos-do-perfil.ts': { usos: 2, porque: MOSTRA },
   'worker/revisao-semanal-loop.ts': { usos: 1, porque: `${MOSTRA}: a revisão da semana por e-mail` },
   'worker/relatorio-mensal-loop.ts': { usos: 1, porque: `${MOSTRA}: o relatório do mês, lido do que já está guardado, na tela e por e-mail` },
-  'actions/budget.service.ts': { usos: 3, porque: PENDENTE },
-  'actions/google-anuncios.ts': { usos: 1, porque: PENDENTE },
-  'actions/meta-anuncios.ts': { usos: 1, porque: PENDENTE },
-  'actions/opcoes-do-pedido.service.ts': { usos: 2, porque: PENDENTE },
-  'actions/perfil-avaliacao.ts': { usos: 1, porque: PENDENTE },
+  // Achado A2, o passo dos 22 usos (07/12/2026): os conectores de anúncio e do Perfil e a gaveta do pedido acham a conta
+  // ligada e não agem com a que a plataforma recusou (a recusa de credencial de sempre, sem chamar a plataforma).
+  'actions/meta-anuncios.ts': { usos: 1, porque: ACHA_E_CONFERE },
+  'actions/google-anuncios.ts': { usos: 1, porque: ACHA_E_CONFERE },
+  'actions/perfil-avaliacao.ts': { usos: 1, porque: ACHA_E_CONFERE },
+  'actions/opcoes-do-pedido.service.ts': {
+    usos: 2,
+    porque: `a gaveta do pedido: ${ACHA_E_CONFERE}; e "onde dá para pedir" mostra a campanha da conta que caiu, como a da conexão só de leitura (o botão abre a gaveta com o "conecte de novo", e o pedido que espera continua à vista)`,
+  },
+  'actions/budget.service.ts': {
+    usos: 3,
+    porque:
+      `${MOSTRA}: a tela da verba, lida do que já está guardado — onde a escrita está ligada (a flag, conta a conta; o pedido na conta que caiu diz "conecte de novo"), a maior verba diária (a dica do teto por campanha) e o gasto do mês, que conta a conta que caiu (o gasto dela é real: tirá-la do teto deixaria passar aumento acima dele)`,
+  },
   'autonomia/autonomia.service.ts': { usos: 1, porque: PENDENTE },
   'conversoes/conversoes-google.ts': { usos: 1, porque: PENDENTE },
   'conversoes/conversoes.service.ts': { usos: 3, porque: PENDENTE },
