@@ -532,6 +532,16 @@ const BaseDaMeta = z.strictObject({ value: z.number(), from: Dia, to: Dia });
 /** A meta como o plano guarda: a métrica, o alvo e a base de quando foi pedido (nula sem a base ou no pedido de antes). */
 const MetaDoPlano = z.strictObject({ metric: Slug, target: z.number().min(0).max(1_000_000), base: BaseDaMeta.nullable() });
 
+/**
+ * Como a IA pode usar o material (PC15, parte 2; §18.4; D-PC-71): `originais` ("Só os originais": o código monta e recorta,
+ * a IA não mexe na mídia) ou `ajustes` ("Ajustes com IA": a luz, o fundo e o enquadramento da foto pelo DMS Graph, sem mexer
+ * no produto, com a receita do Criativo e o Compliance da imagem). "Liberdade de criação" ainda não existe.
+ */
+export const CONTENT_AI_LEVELS = ['originais', 'ajustes'] as const;
+export type ContentAiLevel = (typeof CONTENT_AI_LEVELS)[number];
+/** "Refazer esta mídia" (D-PC-82): até 5 pedidos por item e 40 por plano. */
+export const CONTENT_MEDIA_REDO_LIMITS = { item: 5, plan: 40 } as const;
+
 export const CreateContentPlanRequest = z.strictObject({
   brand_id: z.uuid(),
   unit_id: z.uuid().optional(),
@@ -565,6 +575,12 @@ export const CreateContentPlanRequest = z.strictObject({
    * cada uma pelo Business Discovery da Meta depois do pedido, sem segurar o calendário.
    */
   reference_accounts: z.array(z.string().max(100)).max(20).optional(),
+  /**
+   * Como a IA pode usar o material (PC15, parte 2; §18.4; D-PC-71): a tela pergunta em todo pedido, sem nível escolhido de
+   * antemão. Sem o campo, `originais`: o nível que mexe na mídia nunca começa sozinho. `ajustes` só com a função
+   * `criacao_ia` (sem ela, 409 `funcao-desligada` no campo).
+   */
+  ai_level: z.enum(CONTENT_AI_LEVELS).optional(),
 });
 export type CreateContentPlanRequest = z.infer<typeof CreateContentPlanRequest>;
 
@@ -810,6 +826,29 @@ export const ContentPlanItem = z.strictObject({
     })
     .nullable()
     .optional(),
+  /** O nível de IA do próprio item (PC15, parte 2; `originais` ou `ajustes`); nulo: vale o do plano. */
+  ai_level: Slug.nullable().optional(),
+  /**
+   * O trabalho da IA na foto do item (PC15, parte 2): `status` (`na_fila`, `fazendo`, `feita`, `mantida` quando a foto já
+   * servia, `original` quando o item ficou com a original por um motivo de fora — `reason`: `funcao_desligada`,
+   * `graph_desligado`, `franquia_acabou`, `formato` —, `barrada` pelo Compliance da imagem ou `falhou`), a explicação do
+   * Criativo, os passos da receita como o código conferiu, os problemas que o Compliance achou, o pedido da pessoa
+   * ("Refazer esta mídia"), a versão nova ao lado da atual (`candidate_id`) e quantos pedidos o item já usou (até 5).
+   * Nulo quando a IA não mexeu nem vai mexer na foto do item.
+   */
+  ai_work: z
+    .strictObject({
+      status: Slug,
+      reason: Slug.nullable(),
+      explanation: z.string().max(400).nullable(),
+      steps: z.array(z.strictObject({ tool: Slug, options: FotoEdicaoOpcoes, prompt: z.string().max(FOTO_EDICAO_PEDIDO_MAX).nullable() })).max(4),
+      compliance: z.array(Slug).max(8),
+      request: z.string().max(FOTO_EDICAO_PEDIDO_MAX).nullable(),
+      candidate_id: z.uuid().nullable(),
+      requests_used: z.int().min(0).max(100),
+    })
+    .nullable()
+    .optional(),
 });
 export type ContentPlanItem = z.infer<typeof ContentPlanItem>;
 
@@ -852,6 +891,10 @@ export const ContentPlan = z.strictObject({
    * sem nenhuma.
    */
   reference_accounts: z.array(z.string().max(30)).max(5).optional(),
+  /** Como a IA pode usar o material (PC15, parte 2): `originais` ou `ajustes`; o plano de antes é `originais`. */
+  ai_level: Slug.optional(),
+  /** Quantos "Refazer esta mídia" o plano já usou (até 40). */
+  ai_media_requests_used: z.int().min(0).max(1000).optional(),
 });
 export type ContentPlan = z.infer<typeof ContentPlan>;
 
@@ -1191,6 +1234,37 @@ export const EditContentPlanItemResponse = z.strictObject({
   detail: ContentPlanDetailResponse,
 });
 export type EditContentPlanItemResponse = z.infer<typeof EditContentPlanItemResponse>;
+
+/**
+ * O nível de IA de um item (PC15, parte 2; §18.4: "cada item pode mudar o nível na gaveta dele"), com o `content_hash` do
+ * calendário que a pessoa viu. Nulo volta ao nível do plano. `ajustes` só com a função `criacao_ia` (409
+ * `funcao-desligada`) e só na foto do feed e no Story (422 `nivel-fora-do-formato`).
+ */
+export const SetContentPlanItemAiLevelRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  level: z.enum(CONTENT_AI_LEVELS).nullable(),
+});
+export type SetContentPlanItemAiLevelRequest = z.infer<typeof SetContentPlanItemAiLevelRequest>;
+
+/**
+ * "Refazer esta mídia" (PC15, parte 2; D-PC-82): o pedido da pessoa para a foto do item, até 200 letras, vai ao Criativo
+ * depois das regras fixas, como dado. A edição parte sempre da foto original. A versão nova chega ao lado da atual
+ * (`ai_work.candidate_id`), e a pessoa fica com uma das duas. `key` é gerada pela tela a cada pedido: repetir com a mesma
+ * não conta de novo.
+ */
+export const RedoContentPlanItemMediaRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  prompt: z.string().trim().max(FOTO_EDICAO_PEDIDO_MAX),
+  key: z.uuid(),
+});
+export type RedoContentPlanItemMediaRequest = z.infer<typeof RedoContentPlanItemMediaRequest>;
+
+/** "Ficar com esta" (PC15, parte 2): `new`, a versão nova toma o lugar da atual; `previous`, a atual fica e a nova sai. */
+export const ChooseContentPlanItemMediaRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  keep: z.enum(['new', 'previous']),
+});
+export type ChooseContentPlanItemMediaRequest = z.infer<typeof ChooseContentPlanItemMediaRequest>;
 
 // PC8, parte 1: medir e ajustar (seção 7.5; D-PC-27 e D-PC-28). Cada item publicado é medido pelo código, sem IA, em 48
 // horas e em 7 dias (o Story antes de 24 horas), contra a conta no mesmo formato; toda segunda às 9h, no fuso da loja, o

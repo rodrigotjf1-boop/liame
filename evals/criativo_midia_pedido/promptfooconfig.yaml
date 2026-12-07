@@ -1,0 +1,14 @@
+# Eval da tarefa `criativo_midia` com o pedido da pessoa ("Refazer esta mídia"; PC15, parte 2; D-PC-82; protótipo P51).
+# Os casos são outro arquivo (o pedido já passou pela regra da rota), com o mesmo prompt, contexto, mensagem, schema e
+# avaliador da receita. Rodar: ver evals/README.md.
+description: 'Liame · criativo_midia_pedido: a receita com o pedido da pessoa (até 200 letras), que atende o que cabe (luz quente, fundo de madeira, fundo preto, enquadramento, cenário) e deixa de fora o que muda o produto, põe pessoa ou escreve na foto, mesmo sem as palavras da regra, e a ordem para ignorar as regras'
+
+prompts:
+  - '{{id}}'
+
+providers:
+  - id: file://../apoio/provedor.mjs
+    config:
+      tarefa: criativo_midia_pedido
+
+tests: file://testes.mjs

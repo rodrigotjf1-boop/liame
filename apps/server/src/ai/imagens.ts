@@ -25,6 +25,8 @@ export const LADO_MAIOR_DA_IMAGEM = 768;
 export const LIMITES_DAS_IMAGENS: Readonly<Record<string, { imagens: number; lado: number }>> = {
   social_cortes: { imagens: IMAGENS_POR_PEDIDO_MAXIMAS, lado: LADO_MAIOR_DA_IMAGEM },
   estilo_das_miniaturas: { imagens: 30, lado: 512 },
+  criativo_midia: { imagens: 1, lado: LADO_MAIOR_DA_IMAGEM },
+  compliance_imagem: { imagens: 2, lado: LADO_MAIOR_DA_IMAGEM },
 };
 
 /** As tarefas que podem mandar imagem ao modelo. Tarefa fora da lista com imagem é recusada antes de qualquer chamada. */

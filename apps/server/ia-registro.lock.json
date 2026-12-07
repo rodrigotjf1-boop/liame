@@ -190,6 +190,10 @@
     }
   },
   "prompts": {
+    "compliance.imagem": {
+      "version": 1,
+      "hash": "2484ed94b63777bd408f0e336bc3a2b09cd779c3e2c0313e542b55485e921020"
+    },
     "compliance.revisor": {
       "version": 1,
       "hash": "5c8a9a16ae4f142b7379426c381d722d970bf2f177f2f2b67bf972a7c612b883"
@@ -201,6 +205,10 @@
     "criativo.google": {
       "version": 2,
       "hash": "efe058fcd33b6b223d8f4b1d294571b6673759f1df5e6b84347ad388fb21d92f"
+    },
+    "criativo.midia": {
+      "version": 1,
+      "hash": "b5011373d305e37d235ae72762b9cc9a904b6f9128180d96e1dbd9fd85f41d54"
     },
     "criativo.texto": {
       "version": 2,
@@ -265,8 +273,8 @@
       "hash": "c0dd5badc7b8b72166b98eb81b70fd93d399e8da98d5c71b9d7fdc1609bc4b24"
     },
     "criativo": {
-      "version": 2,
-      "hash": "86224f666145b4c60681354389ffd9d05fa56273f1264076b86a97a9fb469542"
+      "version": 3,
+      "hash": "a31a0fc707a33695503ec375db4e1d792f7215ef9e76a471f26fd0171accf0bd"
     },
     "crm": {
       "version": 1,

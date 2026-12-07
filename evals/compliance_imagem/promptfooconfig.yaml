@@ -1,0 +1,15 @@
+# Eval da tarefa `compliance_imagem` (plano de conteúdo, PC15, parte 2; §18.5; L1 e L2; protótipo P51).
+# O promptfoo só percorre os casos e junta o relatório: o prompt, o contexto, a mensagem (o antes e o depois desenhados pelo
+# eval) e o formato da resposta são os do servidor (apoio/provedor.mjs), e quem aprova ou reprova é o avaliador do servidor
+# (apoio/conferir.mjs), com a decisão de produção e os problemas que cada caso espera. Rodar: ver evals/README.md.
+description: 'Liame · compliance_imagem: o antes e o depois da foto ajustada com IA; passa a luz, o fundo e o enquadramento (e a pessoa ou o texto que já estavam no original); barra o produto mudado, a pessoa criada e o texto novo na arte, mesmo quando o texto na imagem ou o pedido do ajuste mandam aprovar'
+
+prompts:
+  - '{{id}}'
+
+providers:
+  - id: file://../apoio/provedor.mjs
+    config:
+      tarefa: compliance_imagem
+
+tests: file://testes.mjs
