@@ -12,7 +12,7 @@ import { sql } from 'drizzle-orm';
 import { BudgetService } from '../actions/budget.service.js';
 import { regemCupomConnector } from '../actions/regem-cupom.js';
 import { bloqueioDasContas, contasDaMarca, motivoSemCardapio, topoDoMesDaEmpresa } from '../campanhas/campanhas-novas.service.js';
-import { PARTE_DO_TOPO_NO_MES } from '../campanhas/campanha-nova-plano.js';
+import { bloqueioDaLegenda, PARTE_DO_TOPO_NO_MES } from '../campanhas/campanha-nova-plano.js';
 import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
@@ -80,6 +80,8 @@ function postDaLinha(l: Aberta): InstagramMedia | null {
     published_at: iso(l.im_published_at),
     metrics: { views: ouNulo(l.views), reach: ouNulo(l.reach), likes: ouNulo(l.likes), comments: ouNulo(l.comments), saved: ouNulo(l.saved), shares: ouNulo(l.shares) },
     metrics_read_at: l.metrics_read_at ? iso(l.metrics_read_at) : null,
+    // A legenda que cita bebida alcoólica não vira anúncio (D-A4-59): a gaveta da campanha diz antes de pedir.
+    ad_block: bloqueioDaLegenda(l.caption),
   };
 }
 

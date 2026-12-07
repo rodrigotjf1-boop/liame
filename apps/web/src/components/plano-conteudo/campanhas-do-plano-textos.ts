@@ -168,6 +168,9 @@ export function vereditoEmPalavras(c: HighlightCandidate, linhas: readonly Highl
       return 'Não: o post não saiu no Instagram';
     case 'nao_vira_anuncio':
       return 'Não: este tipo de post não vira campanha';
+    // D-A4-59: a legenda vai como está no anúncio, sem lugar para a cláusula de advertência.
+    case 'legenda_com_bebida':
+      return 'Não: a legenda cita bebida alcoólica';
     case 'com_campanha':
       return 'Não: já tem campanha';
     case 'meta_recusou':

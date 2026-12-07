@@ -1,9 +1,12 @@
+import { captionWordSpans } from '@liame/contracts';
 import { describe, expect, it } from 'vitest';
 import { postNaoPode, postSaiu } from '../src/actions/campanha-nova-na-meta.js';
 import {
+  bloqueioDaLegenda,
   campanhaNovaDoRecurso,
   type EstadoDaCampanhaNova,
   fimDoDia,
+  legendaComBebida,
   MELHORIAS_DO_CRIATIVO,
   PALAVRAS_DO_POST,
   parametrosDaCampanha,
@@ -16,11 +19,13 @@ import {
   planoDePausar,
   rastreioDoAnuncio,
   recursoDaCampanhaNova,
+  semConfirmacaoDaMidia,
   tipoDoPostNoEstado,
   tipoQueViraAnuncio,
   verbaNaMenorUnidade,
 } from '../src/campanhas/campanha-nova-plano.js';
 import { tipoDaPublicacao } from '../src/fotos/do-seu-instagram.js';
+import { bebidasAlcoolicas } from '../src/policy/anuncio.js';
 
 // A4 · X5, parte 1, sem rede e sem banco: o plano da ferramenta `campanha_criar` e os parâmetros de cada objeto na Meta,
 // pela referência reconferida em 11/11/2026 (D-A4-40): o objetivo de cada destino, a verba no conjunto sem dividir, o
@@ -294,5 +299,59 @@ describe('a campanha por bairros (R6, parte 3; D-RG-53 e D-RG-54)', () => {
     expect(planoDaCampanhaNova(estado({ raio_km: null, bairros: null })).ok).toBe(false);
     // O bairro fora da régua (o círculo de 1 a 3 km, o código de 10 algarismos) não vira plano.
     expect(planoDaCampanhaNova(estado({ raio_km: null, bairros: [{ ...bairros[1]!, raio_km: 4 }] })).ok).toBe(false);
+  });
+});
+
+describe('a bebida alcoólica na campanha a partir de um post (D-A4-59, a parte 0 do anúncio de bebida)', () => {
+  it('a legenda: o mesmo detector do Criativo; a legenda sem bebida passa; a palavra inteira, com acento, maiúsculas e espaços seguidos', () => {
+    // A legenda sem bebida (o suco, o refri, o "ginásio" e a "vinheta" não são bebida alcoólica pela palavra inteira).
+    for (const legenda of ['Smash duplo saindo da chapa. Peça pelo link da bio.', 'Suco natural, refri e o ginásio do bairro na vinheta.', '', null, undefined]) {
+      expect(bloqueioDaLegenda(legenda)).toBeNull();
+    }
+    const legenda = 'Smash + CHOPP  gelado 🍺 e Caipirinha de limão. Long   Neck no balde!';
+    expect(bloqueioDaLegenda(legenda)).toEqual({ reason: 'legenda_com_bebida', words: bebidasAlcoolicas(legenda) });
+    expect(bloqueioDaLegenda(legenda)!.words).toEqual(['chopp', 'caipirinha', 'long neck']);
+    // Até 20 palavras (o limite do contrato), sem repetir.
+    const muitas = 'cerveja chope vinho espumante champanhe prosecco caipirinha caipiroska drink whisky vodka gin cachaça tequila licor conhaque sangria mojito margarita negroni aperol heineken';
+    expect(bloqueioDaLegenda(muitas)!.words).toHaveLength(20);
+    expect(bloqueioDaLegenda('Cerveja, cerveja e CERVEJA')!.words).toEqual(['cerveja']);
+  });
+
+  it('onde as palavras estão na legenda (o contrato): a palavra como foi escrita, com acento e os espaços seguidos; a palavra inteira', () => {
+    const legenda = 'Long  Neck e Cachaça! Gin? ginásio';
+    expect(captionWordSpans(legenda, ['long neck', 'cachaca', 'gin'])).toEqual([
+      { start: 0, end: 10, word: 'long neck' },
+      { start: 13, end: 20, word: 'cachaca' },
+      { start: 22, end: 25, word: 'gin' },
+    ]);
+    expect(legenda.slice(0, 10)).toBe('Long  Neck');
+    expect(legenda.slice(13, 20)).toBe('Cachaça');
+    // A palavra que não está na legenda, a vazia e a repetida na lista: nada a mais.
+    expect(captionWordSpans('Smash duplo', ['cerveja', ''])).toEqual([]);
+    expect(captionWordSpans('vinho e Vinho', ['vinho', 'vinho'])).toEqual([
+      { start: 0, end: 5, word: 'vinho' },
+      { start: 8, end: 13, word: 'vinho' },
+    ]);
+  });
+
+  it('o motivo com o tipo do post e as palavras como foram escritas, na ordem da legenda, até 5', () => {
+    const legenda = 'Smash + CHOPP gelado, Chopp de novo e vinho';
+    expect(legendaComBebida('reels', legenda, bloqueioDaLegenda(legenda)!.words)).toBe(
+      'Este Reels não vira anúncio: a legenda cita bebida alcoólica (“CHOPP”, “vinho”). O anúncio a partir de um post usa a legenda como está, sem lugar para a cláusula de advertência.',
+    );
+    expect(legendaComBebida('foto', 'Cerveja gelada', ['cerveja'])).toMatch(/^Esta foto não vira anúncio: a legenda cita bebida alcoólica \(“Cerveja”\)\. /);
+    expect(legendaComBebida('carrossel', 'Vinho tinto', ['vinho'])).toMatch(/^Este carrossel não vira anúncio: /);
+    expect(legendaComBebida(null, 'Vinho tinto', ['vinho'])).toMatch(/^Este post não vira anúncio: /);
+    const seis = 'cerveja, vinho, gin, vodka, tequila e licor';
+    expect(legendaComBebida('reels', seis, bloqueioDaLegenda(seis)!.words)).toContain('(“cerveja”, “vinho”, “gin”, “vodka”, “tequila”)');
+  });
+
+  it('a recusa sem a confirmação da mídia, com as palavras do P53: a foto, o vídeo, o post de cada tipo e os criativos do teste', () => {
+    expect(semConfirmacaoDaMidia('foto')).toBe('Confirme o que a foto mostra. Se ela mostra bebida, escolha outra foto.');
+    expect(semConfirmacaoDaMidia('video')).toBe('Confirme o que o vídeo mostra. Se ele mostra bebida, escolha outro vídeo.');
+    expect(semConfirmacaoDaMidia('criativos')).toBe('Confirme o que a foto ou o vídeo de cada criativo mostra. Se algum mostra bebida, escolha outra foto ou outro vídeo.');
+    expect(semConfirmacaoDaMidia('video', 'reels')).toBe('Confirme o que o Reels mostra. Se ele mostra bebida, escolha outro post.');
+    expect(semConfirmacaoDaMidia('foto', 'foto')).toBe('Confirme o que a foto mostra. Se ela mostra bebida, escolha outro post.');
+    expect(semConfirmacaoDaMidia('foto', 'carrossel')).toBe('Confirme o que o carrossel mostra. Se ele mostra bebida, escolha outro post.');
   });
 });

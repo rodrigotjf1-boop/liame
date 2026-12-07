@@ -644,6 +644,8 @@ export {
   BrandVideoSegment,
   BrandVideoSegmentsResponse,
   BrandVideoUploadResponse,
+  type CaptionWordSpan,
+  captionWordSpans,
   CreateBrandVideoRequest,
   fitsInstagramReels,
   INSTAGRAM_MEDIA_LIMIT,
@@ -823,6 +825,8 @@ export {
 } from './direct.js';
 export {
   CreateNewCampaignRequest,
+  MEDIA_CONFIRMATIONS,
+  MediaConfirmation,
   NEW_CAMPAIGN_OBJECTIVES,
   NEW_CAMPAIGN_STATUSES,
   NewCampaignAudienceQuery,

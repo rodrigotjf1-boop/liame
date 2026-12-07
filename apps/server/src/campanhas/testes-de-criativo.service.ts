@@ -15,6 +15,7 @@ import { PolicyService } from '../policy/policy.service.js';
 import { tetoDaVerba } from '../policy/teto-da-verba.js';
 import { destinoDoPost } from '../posts/link-do-post.js';
 import { type BairroDaCampanha, lugaresDoRaio, lugaresDosBairros } from './bairros-da-campanha.js';
+import { semConfirmacaoDaMidia } from './campanha-nova-plano.js';
 import { bloqueioDasContas, CampanhasNovasService, conflito, contasDaMarca, motivoSemCardapio, recusa, textoDoPublicoPequeno, textoDoPublicoPequenoNosBairros } from './campanhas-novas.service.js';
 import { publicoSuficiente } from './publico-no-raio.js';
 import { DIAS_DO_TESTE_DE_CRIATIVO, type LetraDoTeste } from './teste-contas.js';
@@ -235,6 +236,11 @@ export class TestesDeCriativoService {
         cupom: braco.coupon_code,
       });
     }
+    // A pessoa confirma que a foto ou o vídeo de cada criativo não mostra bebida alcoólica (D-A4-59): o Liame não vê o que
+    // a foto mostra. A confirmação vai para a auditoria do pedido.
+    if (body.media_confirmation !== 'sem_bebida') {
+      throw recusa('midia-sem-confirmacao', 'Confirme o que a mídia mostra', semConfirmacaoDaMidia('criativos'), 'media_confirmation');
+    }
 
     // A conta de anúncios da Meta e a Página da marca (D-A4-35): uma de cada.
     const { anuncios, paginas } = await contasDaMarca(tx, quem.tenantId, body.brand_id);
@@ -423,6 +429,8 @@ export class TestesDeCriativoService {
         radius_km: body.radius_km ?? null,
         districts: body.districts ?? null,
         daily_budget_micros: body.daily_budget_micros,
+        // O que a pessoa confirmou sobre as mídias (D-A4-59): o Liame não vê o que a foto mostra.
+        media_confirmation: body.media_confirmation,
         action_id: pedido,
       },
     });

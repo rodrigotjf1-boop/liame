@@ -2,11 +2,13 @@ import type { Tx } from '@liame/database';
 import { Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import {
+  bloqueioDaLegenda,
   campanhaNovaDoRecurso,
   comMaiuscula,
   CupomDaCampanhaNova,
   type CupomDoEstado,
   EstadoDaCampanhaNova,
+  legendaComBebida,
   type MidiaNaMeta,
   OrigemDaCampanha,
   PALAVRAS_DO_POST,
@@ -290,6 +292,15 @@ export class CampanhaNovaNaMetaConnector implements Connector {
     if (!deps) return recusado(FORA_DO_AMBIENTE);
     const post = tipoDoPostNoEstado(estado.midia);
     if (!linha.midia_viva) return this.naoCriou(tx, linha, post ? postSaiu(post) : MIDIA_SAIU);
+    // A legenda que cita bebida alcoólica não vira anúncio (D-A4-59): conferida de novo agora, antes de qualquer chamada à
+    // Meta (o pedido de antes da regra, ou a legenda mudada no Instagram depois do pedido), pelo mesmo detector do pedido.
+    if (post && (estado.midia.tipo === 'reels' || estado.midia.tipo === 'post')) {
+      const naLegenda = bloqueioDaLegenda(estado.midia.legenda);
+      if (naLegenda) {
+        const depois = linha.meta_campaign_id ? ` A campanha não foi criada. ${FICOU_PAUSADO}` : ' A campanha não foi criada, e nada foi criado na Meta.';
+        return this.naoCriou(tx, linha, `${legendaComBebida(post, estado.midia.legenda, naLegenda.words)}${depois}`);
+      }
+    }
 
     await tx.execute(sql`update liame.ad_campaign_new set status = 'criando', updated_at = now() where id = ${linha.id}`);
     const g = { deps, conta: linha.conta_externa, token: await tokenDaConta(tx, linha.credential_secret_id, deps), versao: await deps.versao('anuncio_criar') };

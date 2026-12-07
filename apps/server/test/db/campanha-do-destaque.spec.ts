@@ -281,6 +281,7 @@ describe.skipIf(!hasDb)('a campanha do destaque, o cupom exclusivo e as campanha
         daily_budget_micros: 6_000_000,
         end_date: somarDias(diaNoFuso(new Date(), SP), 5),
         suggestion_id: sugestao,
+        media_confirmation: 'sem_bebida',
         ...extra,
       },
     });
@@ -371,6 +372,22 @@ describe.skipIf(!hasDb)('a campanha do destaque, o cupom exclusivo e as campanha
     expect(await ownerQuery(`select 1 from liame.content_campaign_suggestion where plan_id = $1`, [e.planId])).toHaveLength(0);
     // A faixa do cartão nesta semana (a semana de agora é a da escolha, M): só aparece na segunda da escolha.
     expect(await escolher(e)).toEqual([]);
+  }, 120_000);
+
+  it('a legenda que cita bebida alcoólica (D-A4-59): o post não é o escolhido, mesmo o melhor, e a escolha diz por quê', async () => {
+    const e = await cenario('Destaque · bebida');
+    const carrossel = await itemQueSaiu(e, 'carrossel', { dia: 0, hora: '18:00', format: 'carrossel', result: 'acima', diff: 48 });
+    const reels = await itemQueSaiu(e, 'reels', { dia: 1, hora: '18:00', format: 'reels', result: 'acima', diff: 62 });
+    await ownerQuery(`update liame.instagram_media set caption = $2 where media_id = $1`, [reels, 'TRIO10: 10% no TRIO 08 com um chopp.']);
+    expect(await escolher(e)).toEqual([{ planId: e.planId, situacao: 'escolhido' }]);
+    const [c] = await ownerQuery<{ status: string; chosen_media_id: string; candidates: Array<{ verdict: string; format: string }> }>(
+      `select status, chosen_media_id, candidates from liame.content_plan_highlight_choice where plan_id = $1`,
+      [e.planId],
+    );
+    expect(c).toMatchObject({ status: 'escolhido', chosen_media_id: carrossel });
+    expect(c!.candidates.map((x) => `${x.format}:${x.verdict}`)).toEqual(['carrossel:escolhido', 'reels:legenda_com_bebida']);
+    expect((await lerSugestoes(e)).items.find((i) => i.kind === 'destaque')).toMatchObject({ post: { id: carrossel, ad_block: null } });
+    expect((await lerCampanhas(e)).highlight!.choices[0]).toMatchObject({ status: 'escolhido', chosen_media_id: carrossel });
   }, 120_000);
 
   it('a falha fora do previsto marca a tentativa e espera: a rotina não pega a mesma escolha antes da hora', async () => {
