@@ -196,6 +196,41 @@ const idDaMeta = (): string => idNumericoDeMentira(17);
 /** A data no formato do Instagram: `2026-10-29T19:00:00+0000`. */
 const dataDoInstagram = (d: Date): string => `${d.toISOString().slice(0, 19)}+0000`;
 
+/**
+ * Um post de uma conta de referência (PC16, parte 1), como o Business Discovery o devolve: `like_count` nulo é a curtida
+ * escondida pelo dono (não vem); `media_url`, `thumbnail_url` e `permalink` existem na Meta, e só vêm se pedidos.
+ */
+export type PostDeReferencia = {
+  id: string;
+  media_type: 'IMAGE' | 'VIDEO' | 'CAROUSEL_ALBUM';
+  media_product_type: 'FEED' | 'REELS';
+  timestamp: string;
+  comments_count?: number;
+  like_count?: number | null;
+  view_count?: number | null;
+  caption?: string;
+  media_url?: string;
+  thumbnail_url?: string;
+  permalink?: string;
+};
+
+/** Uma conta de referência na Meta (PC16, parte 1). */
+export type ContaDeReferenciaNaMeta = { seguidores: number; publicacoes: number; posts: PostDeReferencia[]; idadeRestrita: boolean };
+
+/** Um post de referência há `horas` horas (a data no formato do Instagram), com o endereço da mídia na Meta. */
+export function postDeReferencia(o: Omit<PostDeReferencia, 'id' | 'timestamp' | 'media_url' | 'thumbnail_url' | 'permalink'> & { horas: number; agora?: Date }): PostDeReferencia {
+  const { horas, agora, ...resto } = o;
+  const id = idDaMeta();
+  return {
+    id,
+    timestamp: dataDoInstagram(new Date((agora ?? new Date()).getTime() - horas * 3_600_000)),
+    media_url: `https://scontent.cdninstagram.com/v/${id}.jpg?oe=teste`,
+    thumbnail_url: `https://scontent.cdninstagram.com/v/${id}-capa.jpg?oe=teste`,
+    permalink: `https://www.instagram.com/p/${id}/`,
+    ...resto,
+  };
+}
+
 /** Uma mensagem do Direct (A6, Z12): da marca ou da pessoa, o texto, o tipo do anexo e o story. */
 export type MensagemNoDirect = { id: string; created_time: string; daMarca: boolean; texto: string; anexo?: string; story?: 'reply_to' | 'mention' };
 /** Uma conversa do Direct, como a Página a guarda: a pessoa e as mensagens, da mais velha para a mais nova. */
@@ -232,6 +267,11 @@ export class InstagramDeMentira {
   readonly fotosNaPagina: FotoNaPagina[] = [];
   /** A próxima foto na Página sai, mas a resposta não chega (a Meta responde 503 depois de publicar). */
   perderARespostaDaFoto = false;
+  /**
+   * Uma vez, antes de responder à próxima leitura do Business Discovery (PC16, parte 1): o teste da corrida roda outra
+   * leitura da mesma conta no meio desta, com a chamada ainda sem resposta.
+   */
+  antesDaDescoberta: (() => Promise<void>) | null = null;
   /**
    * Os números de cada post (A6, Z7, parte c), pelo id do objeto (a mídia do Instagram ou o post da Página): a lista
    * `data` da resposta de `GET /{id}/insights`, como a Meta a manda. Sem números, a lista vem vazia (não zero).
@@ -288,6 +328,10 @@ export class InstagramDeMentira {
   donoDasConversas: string | null = null;
   /** A próxima mensagem sai, mas a resposta não chega (a Meta responde 503 depois de mandar; Z12, parte 2). */
   perderARespostaDaMensagem = false;
+  /** As contas de referência que o Business Discovery devolve (PC16, parte 1), pelo @. */
+  readonly contasDeReferencia = new Map<string, ContaDeReferenciaNaMeta>();
+  /** A autorização sem a permissão de ler outras contas (o Business Discovery): a recusa (#10). */
+  semPermissaoDeDescoberta = false;
   /** O @ da conta do Instagram dos testes (o `empresaComCanais` liga a conta como `@casabrasa`). */
   usuarioDaConta = 'casabrasa';
   base = '';
@@ -300,16 +344,34 @@ export class InstagramDeMentira {
       const pedacos: Buffer[] = [];
       req.on('data', (p: Buffer) => pedacos.push(p));
       req.on('end', () => {
-        const r = this.responder(req, Buffer.concat(pedacos).toString('utf8'));
-        if (res.destroyed) return;
-        res.writeHead(r.status, { 'content-type': 'application/json' });
-        res.end(JSON.stringify(r.corpo));
+        const enviar = (): void => {
+          const r = this.responder(req, Buffer.concat(pedacos).toString('utf8'));
+          if (res.destroyed) return;
+          res.writeHead(r.status, { 'content-type': 'application/json' });
+          res.end(JSON.stringify(r.corpo));
+        };
+        const gancho = this.ganchoDaDescoberta(req);
+        if (!gancho) return enviar();
+        gancho().then(enviar, (err: unknown) => {
+          this.defeitos.push(`o gancho da descoberta falhou: ${String(err)}`);
+          enviar();
+        });
       });
     });
     await new Promise<void>((ok) => servidor.listen(0, '127.0.0.1', ok));
     this.servidor = servidor;
     this.base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}/graph`;
     this.rupload = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}/rupload`;
+  }
+
+  /** O gancho de uma vez da leitura do Business Discovery, se esta chamada for uma. */
+  private ganchoDaDescoberta(req: IncomingMessage): (() => Promise<void>) | null {
+    const gancho = this.antesDaDescoberta;
+    if (!gancho) return null;
+    const campos = new URL(req.url ?? '/', 'http://local').searchParams.get('fields') ?? '';
+    if (!campos.startsWith('business_discovery.')) return null;
+    this.antesDaDescoberta = null;
+    return gancho;
   }
 
   async desligar(): Promise<void> {
@@ -324,6 +386,7 @@ export class InstagramDeMentira {
     this.falhas.clear();
     this.perderARespostaDaPublicacao = false;
     this.perderARespostaDaFoto = false;
+    this.antesDaDescoberta = null;
     this.semPermissaoDeNumeros = false;
     this.midiasDeStory.clear();
     this.storiesComPoucasPessoas.clear();
@@ -340,6 +403,8 @@ export class InstagramDeMentira {
     this.semPermissaoDeMensagens = false;
     this.donoDasConversas = null;
     this.perderARespostaDaMensagem = false;
+    this.contasDeReferencia.clear();
+    this.semPermissaoDeDescoberta = false;
     this.chamadas.length = 0;
     this.paginasDaLista.length = 0;
     this.defeitos.length = 0;
@@ -971,6 +1036,66 @@ export class InstagramDeMentira {
     return { status: 200, corpo: { id: c.id } };
   }
 
+  /**
+   * Uma conta de referência que o Business Discovery devolve (PC16, parte 1), pelo @ (minúsculas, como o Liame pede). Volta
+   * à lista vazia no `normalizar`.
+   */
+  contaDeReferencia(usuario: string, o: { seguidores?: number; publicacoes?: number; posts?: PostDeReferencia[]; idadeRestrita?: boolean } = {}): void {
+    this.contasDeReferencia.set(usuario, { seguidores: o.seguidores ?? 1000, publicacoes: o.publicacoes ?? (o.posts?.length ?? 0), posts: o.posts ?? [], idadeRestrita: o.idadeRestrita ?? false });
+  }
+
+  /**
+   * O Business Discovery (PC16, parte 1), pela referência `ig-user/business_discovery` e pelo guia "Business Discovery" do
+   * Instagram API with Facebook Login, lidos em 06/12/2026 (v27.0; base §20.6 item 3): `GET /{v}/{ig-user-id}?fields=
+   * business_discovery.username(<conta>){…,media.limit(n){…}}`, com o token da autorização; devolve só os campos pedidos da
+   * conta e de cada post (o `id` do post sempre, como todo objeto da Graph), a lista com os cursores `before` e `after`. A
+   * curtida que a conta esconde não vem (a referência do IG Media). O que as páginas NÃO dizem vira o pior caso (V125, [NC]):
+   * a conta que não existe ou não é profissional responde o código 110 com o subcódigo 2207013 (nenhuma página oficial
+   * lida o confirma); a sem permissão de ler, a recusa (#10) com 403; a conta com restrição de idade (que "não volta") vem
+   * sem o `business_discovery`; sem `limit`, 25 posts.
+   */
+  private daDescoberta(igId: string, fields: string): Resposta {
+    if (this.semPermissaoDeDescoberta) return erro(403, 10, '(#10) Application does not have permission for this action');
+    const inicio = 'business_discovery.username(';
+    const fim = fields.indexOf(')');
+    const usuario = fields.slice(inicio.length, fim);
+    const conta = this.contasDeReferencia.get(usuario);
+    if (!conta) return erro(400, 110, `Invalid user id: the user with username ${usuario} cannot be found`, 2207013);
+    if (conta.idadeRestrita) return { status: 200, corpo: { id: igId } };
+    const dentro = fields.slice(fields.indexOf('){') + 2, fields.lastIndexOf('}'));
+    let iMidia = dentro.indexOf('media.limit(');
+    if (iMidia < 0) iMidia = dentro.indexOf('media{');
+    const daConta = (iMidia < 0 ? dentro : dentro.slice(0, iMidia)).split(',').filter(Boolean);
+    const corpo: Record<string, unknown> = { id: idDaMeta() };
+    if (daConta.includes('username')) corpo.username = usuario;
+    if (daConta.includes('followers_count')) corpo.followers_count = conta.seguidores;
+    if (daConta.includes('media_count')) corpo.media_count = conta.publicacoes;
+    if (iMidia >= 0) {
+      const trecho = dentro.slice(iMidia);
+      const limite = trecho.startsWith('media.limit(') ? Number(trecho.slice('media.limit('.length, trecho.indexOf(')'))) : 25;
+      const campos = trecho.slice(trecho.indexOf('{') + 1, trecho.lastIndexOf('}')).split(',');
+      const data = conta.posts.slice(0, limite).map((p) => {
+        const m: Record<string, unknown> = { id: p.id };
+        const valores: Record<string, unknown> = {
+          media_type: p.media_type,
+          media_product_type: p.media_product_type,
+          timestamp: p.timestamp,
+          comments_count: p.comments_count,
+          like_count: p.like_count,
+          view_count: p.view_count,
+          caption: p.caption,
+          media_url: p.media_url,
+          thumbnail_url: p.thumbnail_url,
+          permalink: p.permalink,
+        };
+        for (const c of campos) if (valores[c] !== undefined && valores[c] !== null) m[c] = valores[c];
+        return m;
+      });
+      corpo.media = { data, paging: { cursors: { before: 'QVFIUmFudGVz', after: 'QVFIUmRlcG9pcw' } } };
+    }
+    return { status: 200, corpo: { business_discovery: corpo, id: igId } };
+  }
+
   private responder(req: IncomingMessage, texto: string): { status: number; corpo: unknown } {
     const url = new URL(req.url ?? '/', 'http://local');
     const params = Object.fromEntries(url.searchParams.entries());
@@ -999,9 +1124,13 @@ export class InstagramDeMentira {
     if (req.headers.authorization !== `Bearer ${esperado}`) return erro(401, 190, 'Invalid OAuth access token');
     if (params.appsecret_proof !== createHmac('sha256', SEGREDO_DO_APP).update(esperado).digest('hex')) this.defeitos.push('sem a prova do segredo do app');
 
-    const final = aresta ?? (params.fields === 'status_code' ? 'status_code' : params.fields === 'status' ? 'status' : 'objeto');
+    const descoberta = !aresta && (params.fields ?? '').startsWith('business_discovery.');
+    const final = aresta ?? (descoberta ? 'business_discovery' : params.fields === 'status_code' ? 'status_code' : params.fields === 'status' ? 'status' : 'objeto');
     const falha = this.falhas.get(final)?.shift();
     if (falha) return falha;
+
+    // As contas de referência (PC16, parte 1).
+    if (descoberta && metodo === 'GET') return this.daDescoberta(id ?? '', params.fields!);
 
     // O Direct (A6, Z12, parte 1).
     const doDirect = this.doDirect(metodo, id ?? '', aresta, params, corpo);

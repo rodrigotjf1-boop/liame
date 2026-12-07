@@ -44,6 +44,7 @@ import { ConferenciaDoRitmo } from './conferencia-do-ritmo.js';
 import { FotosLoop } from './fotos-loop.js';
 import { PostsNumerosLoop } from './posts-numeros-loop.js';
 import { DoSeuInstagramLoop } from './do-seu-instagram-loop.js';
+import { ContasDeReferenciaService } from './contas-de-referencia.service.js';
 import { ComentariosLoop } from './comentarios-loop.js';
 import { DirectLoop } from './direct-loop.js';
 import { DirectAutomaticoLoop } from './direct-automatico.js';
@@ -211,6 +212,8 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
     PostsNumerosLoop,
     // "Do seu Instagram" (A6, Z10, parte 5): as publicações da conta do Instagram de cada marca, com os números, uma vez por dia.
     DoSeuInstagramLoop,
+    // As contas de referência do plano de conteúdo (PC16, parte 1): a leitura pelo Business Discovery e o padrão do nicho.
+    ContasDeReferenciaService,
     // Comentários (A6, Z11, parte 1): os comentários dos posts do Instagram e da Página de cada marca, a cada 15 minutos.
     ComentariosLoop,
     // O Direct do Instagram (A6, Z12, parte 1): as conversas de cada Instagram ligado a uma marca, a cada minuto.

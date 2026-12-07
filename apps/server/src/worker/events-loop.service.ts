@@ -22,6 +22,7 @@ import { CriativoLoop } from './criativo-loop.js';
 import { FotosLoop } from './fotos-loop.js';
 import { PostsNumerosLoop } from './posts-numeros-loop.js';
 import { DoSeuInstagramLoop } from './do-seu-instagram-loop.js';
+import { ContasDeReferenciaService } from './contas-de-referencia.service.js';
 import { ComentariosLoop } from './comentarios-loop.js';
 import { DirectLoop } from './direct-loop.js';
 import { DirectAutomaticoLoop } from './direct-automatico.js';
@@ -133,6 +134,7 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
     private readonly sugestoes: SugestoesDeRespostaLoop,
     private readonly postsSugeridos: PostsSugeridosLoop,
     private readonly pecasDaSemana: PecasDaSemanaLoop,
+    private readonly contasDeReferencia: ContasDeReferenciaService,
     private readonly medidasDoPlano: MedidasDoPlanoService,
     private readonly ajusteDoPlano: AjusteDoPlanoRotina,
     private readonly campanhaDoDestaque: CampanhaDoDestaqueRotina,
@@ -310,6 +312,9 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
       // olhada a cada minuto. Quem espera (a IA desligada, sem rede, a foto a produzir) volta na hora dela.
       this.loop('pecas-da-semana-abrir', 200, 600_000, (n) => this.pecasDaSemana.abrir(n)),
       this.loop('pecas-da-semana', 2, 60_000, async (n) => (await this.pecasDaSemana.executarLote(n)).length),
+      // As contas de referência do plano (PC16, parte 1; D-PC-68): a cada minuto, as que esperam a leitura pelo Business
+      // Discovery da Meta, uma chamada por conta; o plano não espera. O limite da Meta volta na hora que ela pede.
+      this.loop('contas-de-referencia', 5, 60_000, async (n) => (await this.contasDeReferencia.executarLote(n)).length),
       // Medir e ajustar o plano de conteúdo (PC8, parte 1; D-PC-27 e D-PC-28): de 10 em 10 minutos, a vez das medidas dos
       // itens que saíram abre; a fila das medidas é olhada a cada minuto (a que espera a leitura volta em 20 minutos, e o
       // Story é lido antes de 24 horas). De 10 em 10 minutos, o ajuste vencido expira e o da segunda às 9h nasce.
