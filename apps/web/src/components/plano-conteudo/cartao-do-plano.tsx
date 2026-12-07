@@ -13,6 +13,7 @@ import { disparar } from '@/lib/disparar';
 import { quandoComHora } from '@/lib/formato';
 import { andamentoDasContas } from './contas-de-referencia-textos';
 import { DialogoPlanejar } from './dialogo-planejar';
+import { metaNaLinha } from './meta-textos';
 import { CartaoSugestoes } from './sugestoes-de-campanha';
 import { type EstadoDoCartao, estadoDoCartao, fraseDoProposto, linhaDoUltimo, nomeDoObjetivo, periodoEmPalavras } from './textos';
 
@@ -366,7 +367,8 @@ export function CartaoDoPlanoVista({ estado, podeOperar, podeAprovar, agora, tit
             </span>
           </h2>
           <p className="p47-plano-sub">
-            {nomeDoObjetivo(p.objective)}, {periodoEmPalavras(p)}.{p.approved_at ? ` Aprovado ${quandoComHora(p.approved_at, agora)}.` : ''}
+            {nomeDoObjetivo(p.objective)}, {periodoEmPalavras(p)}.{metaNaLinha(p.goal)}
+            {p.approved_at ? ` Aprovado ${quandoComHora(p.approved_at, agora)}.` : ''}
           </p>
         </>
       );

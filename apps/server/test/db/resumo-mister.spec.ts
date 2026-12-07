@@ -292,10 +292,10 @@ describe.skipIf(!hasDb)('o resumo do marketing para o Mister do Regem (plano de 
     // menos 1.000 no dia 22; a Página não entra); as visitas ao perfil nulas — nunca os toques (100) nem as visitas à
     // Página (310) no lugar — com o motivo na fila.
     expect(blocos.desempenho).toEqual({ formatos: [], seguidores_ganhos: 21, visitas_perfil: null, melhores: [], piores: [], comparacao: null });
-    // E não tem o número numa tela do Liame: fica de fora, com o motivo na fila.
+    // E: o plano foi pedido sem meta; o bloco fica de fora, com o motivo na fila (com a meta, `test/db/meta-do-plano.spec.ts`).
     expect(blocos.objetivo).toBeUndefined();
     const l = (await linha('semana', '2026-11-23'))!;
-    expect(l.missing).toMatchObject({ 'desempenho.visitas_perfil': 'metrica_de_visitas_descontinuada_pela_meta', objetivo: 'realizado_da_meta_nao_calculado' });
+    expect(l.missing).toMatchObject({ 'desempenho.visitas_perfil': 'metrica_de_visitas_descontinuada_pela_meta', objetivo: 'sem_meta_no_plano' });
     expect(Object.keys(l.missing).filter((k) => k === 'desempenho' || k === 'desempenho.seguidores_ganhos')).toEqual([]);
     expect([l.status, l.regem_id !== null, l.next_at]).toEqual(['gravado', true, null]);
     // Nunca o token nem a ligação no corpo.

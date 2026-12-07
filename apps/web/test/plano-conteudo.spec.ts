@@ -1,4 +1,5 @@
-import type { ContentPlan, ContentPlanAlternative, ContentPlanDetailResponse, ContentPlanItem, ContentPlansResponse } from '@liame/contracts';
+import { CONTENT_PLAN_GOAL_METRICS, CONTENT_PLAN_GOAL_NO_PROPOSAL } from '@liame/contracts';
+import type { ContentPlan, ContentPlanAlternative, ContentPlanDetailResponse, ContentPlanGoalProgress, ContentPlanGoalProposalResponse, ContentPlanItem, ContentPlansResponse } from '@liame/contracts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -7,6 +8,20 @@ import { CartaoDoPlanoVista } from '@/components/plano-conteudo/cartao-do-plano'
 import { DialogoPlanejar, dicaDoDestaque } from '@/components/plano-conteudo/dialogo-planejar';
 import { GavetaDoItem } from '@/components/plano-conteudo/gaveta-do-item';
 import { GavetaTrocar } from '@/components/plano-conteudo/gaveta-trocar';
+import {
+  alvoDaMeta,
+  type CargaDaMeta,
+  conferirMeta,
+  dicaDaMeta,
+  linhaDaMeta,
+  METRICA_DO_OBJETIVO,
+  metaNaLinha,
+  numeroDaMeta,
+  propostaDoObjetivo,
+  UNIDADE_DA_META,
+  unidadeDaMeta,
+  valorDaProposta,
+} from '@/components/plano-conteudo/meta-textos';
 import {
   conferirPedido,
   contagemDosFormatos,
@@ -183,6 +198,8 @@ describe('as contas do pedido', () => {
     const p = pedidoInicial(HOJE, null);
     expect(p).toMatchObject({ inicio: '2026-11-30', fim: '2026-12-27', objetivo: 'engajamento', destaque: 'nenhum', tetoFeed: 1, tetoStories: 3, canais: { pagina: true, threads: false, google: false } });
     expect(p.mix).toEqual({ reels: 2, carrossel: 2, foto: 1, story: 5 });
+    // A meta começa vazia: a proposta do servidor preenche quando chega (D-PC-15).
+    expect(p.meta).toBe('');
     // Numa segunda, a próxima segunda é a da semana seguinte; com um plano aprovado, o dia seguinte ao fim dele.
     expect(pedidoInicial('2026-11-30', null).inicio).toBe('2026-12-07');
     expect(pedidoInicial(HOJE, { to: '2026-12-27' }).inicio).toBe('2026-12-28');
@@ -195,6 +212,10 @@ describe('as contas do pedido', () => {
     expect(p.mix).toEqual({ reels: 2, carrossel: 1, foto: 1, story: 6 });
     const evento = pedidoInicial(HOJE, null, plano({ highlight: { kind: 'evento', ref: '2026-12-19', label: 'Natal na praça (sáb 19/12)' } }));
     expect(evento).toMatchObject({ destaque: 'evento', eventoNome: 'Natal na praça', eventoData: '2026-12-19' });
+    // A meta do pedido de antes volta quando é a métrica do mesmo objetivo; a de outra métrica (ou nenhuma) fica vazia.
+    expect(pedidoInicial(HOJE, null, plano({ goal: { metric: 'envios_e_salvos_por_mil', target: 3.6, base: null } })).meta).toBe('3.6');
+    expect(pedidoInicial(HOJE, null, plano({ objective: 'marca', goal: { metric: 'envios_e_salvos_por_mil', target: 3.6, base: null } })).meta).toBe('');
+    expect(p.meta).toBe('');
   });
 
   it('o mix vai ao servidor pelo período inteiro (a R3 conta o plano todo), arredondado', () => {
@@ -206,8 +227,16 @@ describe('as contas do pedido', () => {
   });
 
   it('a conferência antes de pedir: começo, fim, mix dentro do teto, produto, oferta e evento', () => {
-    const ok = pedidoInicial(HOJE, null);
+    const ok = { ...pedidoInicial(HOJE, null), meta: '3.6' };
     expect(conferirPedido(ok, { hoje: HOJE, vigente: null })).toEqual({});
+    // A meta é obrigatória (P47): maior que zero e até 1.000.000 (a regra do servidor); a vírgula vale.
+    expect(conferirPedido(pedidoInicial(HOJE, null), { hoje: HOJE, vigente: null })).toEqual({ meta: 'Diga a meta: um número maior que zero.' });
+    expect(conferirPedido({ ...ok, meta: '0' }, { hoje: HOJE, vigente: null }).meta).toBe('Diga a meta: um número maior que zero.');
+    expect(conferirPedido({ ...ok, meta: '-2' }, { hoje: HOJE, vigente: null }).meta).toBe('Diga a meta: um número maior que zero.');
+    expect(conferirPedido({ ...ok, meta: 'abc' }, { hoje: HOJE, vigente: null }).meta).toBe('Diga a meta: um número maior que zero.');
+    expect(conferirPedido({ ...ok, meta: '1000001' }, { hoje: HOJE, vigente: null }).meta).toBe('A meta vai até 1.000.000.');
+    expect(conferirPedido({ ...ok, meta: '1000000' }, { hoje: HOJE, vigente: null })).toEqual({});
+    expect(conferirPedido({ ...ok, meta: '3,6' }, { hoje: HOJE, vigente: null })).toEqual({});
     expect(conferirPedido({ ...ok, inicio: '2026-11-27' }, { hoje: HOJE, vigente: null }).inicio).toBe('O plano começa hoje ou depois.');
     expect(conferirPedido({ ...ok, inicio: HOJE, fim: '2026-12-27' }, { hoje: HOJE, vigente: { to: '2026-12-10' } }).inicio).toBe('Já há um plano até 10/12: o próximo começa em sex 11/12 ou depois.');
     expect(conferirPedido({ ...ok, fim: '2026-11-29' }, { hoje: HOJE, vigente: null }).fim).toBe('O último dia vem depois do primeiro.');
@@ -225,7 +254,7 @@ describe('as contas do pedido', () => {
   });
 
   it('o corpo do pedido: o Instagram sempre, o destaque de cada tipo, o mix do período e o teto com 3 horas entre posts', () => {
-    const c = { ...pedidoInicial(HOJE, null), destaque: 'produto' as const, produto: '108', canais: { pagina: true, threads: false, google: true } };
+    const c = { ...pedidoInicial(HOJE, null), destaque: 'produto' as const, produto: '108', canais: { pagina: true, threads: false, google: true }, meta: '3.6' };
     expect(corpoDoPedido(c, MARCA, [{ code: '108', name: 'TRIO 08' }])).toEqual({
       brand_id: MARCA,
       from: '2026-11-30',
@@ -235,7 +264,14 @@ describe('as contas do pedido', () => {
       channels: ['instagram', 'pagina', 'google'],
       mix: { reels: 8, carrossel: 8, foto: 4, story: 20 },
       daily_cap: { feed: 1, stories: 3, feed_gap_min: 180 },
+      goal: { metric: 'envios_e_salvos_por_mil', target: 3.6 },
     });
+    // A meta vai na métrica do objetivo (a mesma do servidor; outra, 422), com a vírgula lida como ponto; sem alvo, não vai.
+    expect(corpoDoPedido({ ...c, objetivo: 'marca', meta: '1150' }, MARCA).goal).toEqual({ metric: 'alcance_medio_por_post', target: 1150 });
+    expect(corpoDoPedido({ ...c, objetivo: 'seguidores', meta: '46' }, MARCA).goal).toEqual({ metric: 'seguidores_por_semana', target: 46 });
+    expect(corpoDoPedido({ ...c, objetivo: 'produto', meta: '30' }, MARCA).goal).toEqual({ metric: 'pedidos_pelo_link', target: 30 });
+    expect(corpoDoPedido({ ...c, objetivo: 'sugerir', meta: '3,6' }, MARCA).goal).toEqual({ metric: 'envios_e_salvos_por_mil', target: 3.6 });
+    expect(corpoDoPedido({ ...c, meta: '' }, MARCA)).not.toHaveProperty('goal');
     expect(corpoDoPedido({ ...c, destaque: 'oferta', oferta: ' TRIO10: 10% no TRIO 08 ' }, MARCA).highlight).toEqual({ kind: 'oferta', ref: 'TRIO10: 10% no TRIO 08', label: 'TRIO10: 10% no TRIO 08' });
     expect(corpoDoPedido({ ...c, destaque: 'evento', eventoNome: 'Natal na loja', eventoData: '2026-12-24' }, MARCA).highlight).toEqual({ kind: 'evento', ref: '2026-12-24', label: 'Natal na loja (qui 24/12)' });
     expect(corpoDoPedido({ ...c, destaque: 'evento', eventoNome: 'Natal na loja', eventoData: '' }, MARCA).highlight).toEqual({ kind: 'evento', ref: 'Natal na loja', label: 'Natal na loja' });
@@ -248,6 +284,8 @@ describe('as contas do pedido', () => {
     expect(erroDoPedido(problema(422, 'periodo-invalido', 'O plano vai de 1 a 31 dias.'), { from: '2026-11-30', to: '2027-01-05' }, null)).toEqual({ campo: 'fim', texto: 'O plano vai de 1 a 31 dias.' });
     expect(erroDoPedido(problema(422, 'canal-invalido', 'O plano sai sempre no Instagram.'), corpo, null).campo).toBe('canais');
     expect(erroDoPedido(problema(422, 'mix-vazio', 'O plano precisa de ao menos um post.'), corpo, null).campo).toBe('mix');
+    expect(erroDoPedido(problema(422, 'meta-fora-do-objetivo', 'A meta deste objetivo é em alcance médio por post. Escolha a meta de novo.'), corpo, null)).toEqual({ campo: 'meta', texto: 'A meta deste objetivo é em alcance médio por post. Escolha a meta de novo.' });
+    expect(erroDoPedido(problema(400, 'validacao', 'Pedido inválido', { errors: [{ path: 'goal.target', message: 'Maior que zero.' }] }), corpo, null)).toEqual({ campo: 'meta', texto: 'Maior que zero.' });
     expect(erroDoPedido(problema(409, 'plano-em-andamento', 'O plano atual vai até 10/12. O próximo começa no dia seguinte.'), corpo, { to: '2026-12-10' })).toEqual({ campo: 'inicio', texto: 'O plano atual vai até 10/12. O próximo começa no dia seguinte.' });
     expect(erroDoPedido(problema(409, 'plano-em-andamento', 'Há um plano montando ou esperando a sua aprovação.'), corpo, null).campo).toBeNull();
     expect(erroDoPedido(problema(409, 'funcao-desligada', 'O plano de conteúdo ainda não está ligado para esta empresa.'), corpo, null).campo).toBeNull();
@@ -579,9 +617,111 @@ describe('as gavetas', () => {
     const fors = [...html.matchAll(/ for="([^"]+)"/g)].map((m) => m[1]);
     expect(fors.length).toBeGreaterThan(10);
     expect(fors.filter((f) => !ids.has(f))).toEqual([]);
+    // A meta (P47; D-PC-15): o campo numérico com a unidade do objetivo como rótulo e a dica enquanto a proposta é lida.
+    expect(html).toContain('<legend>A meta</legend>');
+    const campoDaMeta = /<input [^>]*data-campo="meta"[^>]*>/.exec(html)?.[0] ?? '';
+    for (const a of ['class="input mono"', 'type="number"', 'step="0.1"', 'min="0"', 'value=""']) expect(campoDaMeta).toContain(a);
+    const idDaMeta = / id="([^"]+)"/.exec(campoDaMeta)?.[1] ?? 'sem-id';
+    expect(campoDaMeta).toContain(`aria-describedby="${idDaMeta}-dica"`);
+    expect(html).toContain(`<label for="${idDaMeta}">envios e salvos por mil alcançados</label>`);
+    expect(html).toContain('aria-live="polite">Lendo as 4 últimas semanas da conta para propor a meta…</p>');
+    const deNovo = sem(renderToStaticMarkup(createElement(DialogoPlanejar, { brandId: MARCA, hoje: HOJE, vigente: null, base: plano({ status: 'falhou', objective: 'marca', goal: { metric: 'alcance_medio_por_post', target: 1150, base: null } }), podeVerMarca: false, aoFechar: nada, aoPedir: nada })));
+    const campoDeNovo = /<input [^>]*data-campo="meta"[^>]*>/.exec(deNovo)?.[0] ?? '';
+    expect(campoDeNovo).toContain('step="10"');
+    expect(campoDeNovo).toContain('value="1150"');
+    expect(deNovo).toContain('de alcance médio por post</label>');
     const comPlano = sem(renderToStaticMarkup(createElement(DialogoPlanejar, { brandId: MARCA, hoje: HOJE, vigente: plano({ status: 'aprovado' }), base: null, podeVerMarca: false, aoFechar: nada, aoPedir: nada })));
     expect(comPlano).toContain('Já há um plano até dom 27/12');
     expect(comPlano).toContain('Um plano por vez: o próximo começa em seg 28/12.');
+  });
+});
+
+describe('a meta do plano (D-PC-15; P47)', () => {
+  const BASE = { from: '2026-10-31', to: '2026-11-27' };
+  const PROPOSTAS: ContentPlanGoalProposalResponse = {
+    brand_id: MARCA,
+    generated_at: AGORA.toISOString(),
+    proposals: [
+      { objective: 'marca', metric: 'alcance_medio_por_post', base: { value: 960, ...BASE }, target: 1150, reason: null },
+      { objective: 'engajamento', metric: 'envios_e_salvos_por_mil', base: { value: 3, ...BASE }, target: 3.6, reason: null },
+      { objective: 'seguidores', metric: 'seguidores_por_semana', base: null, target: null, reason: 'sem_serie_de_4_semanas' },
+      { objective: 'produto', metric: 'pedidos_pelo_link', base: null, target: null, reason: 'sem_base_de_pedidos' },
+      { objective: 'sugerir', metric: 'envios_e_salvos_por_mil', base: { value: 3, ...BASE }, target: 3.6, reason: null },
+    ],
+  };
+  const pronta: CargaDaMeta = { estado: 'pronta', r: PROPOSTAS };
+  const META = { metric: 'envios_e_salvos_por_mil', target: 3.6, base: { value: 3, ...BASE } };
+  const progresso = (extra: Partial<ContentPlanGoalProgress> = {}): ContentPlanGoalProgress => ({ metric: 'envios_e_salvos_por_mil', target: 3.6, realized: 3.2, from: '2026-11-30', to: '2026-12-06', situation: 'abaixo', reason: null, ...extra });
+
+  it('cada objetivo tem a métrica do contrato (a mesma do servidor), a unidade e o passo do P47', () => {
+    for (const o of ['marca', 'engajamento', 'seguidores', 'produto', 'sugerir'] as const) expect(CONTENT_PLAN_GOAL_METRICS).toContain(METRICA_DO_OBJETIVO[o]);
+    expect(Object.keys(UNIDADE_DA_META).sort()).toEqual([...CONTENT_PLAN_GOAL_METRICS].sort());
+    expect(UNIDADE_DA_META.alcance_medio_por_post).toEqual({ unidade: 'de alcance médio por post', passo: 10 });
+    expect(UNIDADE_DA_META.envios_e_salvos_por_mil).toEqual({ unidade: 'envios e salvos por mil alcançados', passo: 0.1 });
+    expect(UNIDADE_DA_META.seguidores_por_semana).toEqual({ unidade: 'seguidores ganhos por semana', passo: 1 });
+    expect(UNIDADE_DA_META.pedidos_pelo_link).toEqual({ unidade: 'pedidos pelo link dos posts no período', passo: 1 });
+    expect(unidadeDaMeta('outra_coisa')).toBe('outra_coisa');
+  });
+
+  it('a proposta preenche o campo e a dica diz a fonte; sem proposta, o porquê, e a pessoa escreve', () => {
+    expect(valorDaProposta(pronta, 'engajamento')).toBe('3.6');
+    expect(valorDaProposta(pronta, 'marca')).toBe('1150');
+    expect(valorDaProposta(pronta, 'seguidores')).toBe('');
+    expect(valorDaProposta({ estado: 'lendo' }, 'engajamento')).toBe('');
+    expect(valorDaProposta({ estado: 'erro', mensagem: 'Sem rede.' }, 'engajamento')).toBe('');
+    expect(propostaDoObjetivo(pronta, 'produto')?.reason).toBe('sem_base_de_pedidos');
+    expect(dicaDaMeta(pronta, 'engajamento')).toEqual({ texto: 'Proposta pelo sistema: a média das 4 últimas semanas da conta (3, de 31/10 a 27/11) mais 20%. Você pode mudar.', tentar: false });
+    expect(dicaDaMeta(pronta, 'marca').texto).toBe('Proposta pelo sistema: a média das 4 últimas semanas da conta (960, de 31/10 a 27/11) mais 20%. Você pode mudar.');
+    expect(dicaDaMeta(pronta, 'seguidores').texto).toBe('Ainda não há os seguidores do começo e do fim das 4 últimas semanas, e não dá para propor a meta. Escreva a sua.');
+    expect(dicaDaMeta(pronta, 'produto').texto).toBe('Ainda não há uma base de pedidos pelo link para propor a meta. Escreva a sua: por exemplo, 1 pedido por dia do plano.');
+    expect(dicaDaMeta({ estado: 'lendo' }, 'marca')).toEqual({ texto: 'Lendo as 4 últimas semanas da conta para propor a meta…', tentar: false });
+    expect(dicaDaMeta({ estado: 'erro', mensagem: 'Sem rede.' }, 'marca')).toEqual({ texto: 'Não deu para propor a meta: Sem rede. Escreva a sua ou tente de novo.', tentar: true });
+    // Cada motivo do contrato tem a frase dele (nenhum cai na frase genérica).
+    const generica = 'Não deu para propor a meta deste objetivo. Escreva a sua.';
+    for (const reason of CONTENT_PLAN_GOAL_NO_PROPOSAL) {
+      const r = { ...PROPOSTAS, proposals: [{ objective: 'marca' as const, metric: 'alcance_medio_por_post' as const, base: null, target: null, reason }] };
+      expect(dicaDaMeta({ estado: 'pronta', r }, 'marca').texto).not.toBe(generica);
+    }
+    expect(dicaDaMeta({ estado: 'pronta', r: { ...PROPOSTAS, proposals: [] } }, 'marca').texto).toBe(generica);
+  });
+
+  it('o número do campo: a vírgula vale, o vazio e o texto não são número', () => {
+    expect(alvoDaMeta(' 3,6 ')).toBe(3.6);
+    expect(alvoDaMeta('1150')).toBe(1150);
+    expect(alvoDaMeta('')).toBeNull();
+    expect(alvoDaMeta('três')).toBeNull();
+    expect(conferirMeta('3.6')).toBeNull();
+    expect(numeroDaMeta(1150)).toBe('1.150');
+    expect(numeroDaMeta(3.6)).toBe('3,6');
+    expect(numeroDaMeta(1234.5)).toBe('1.234,5');
+  });
+
+  it('a linha "Meta" do resumo: o alvo, a média de antes e o realizado do servidor (os pedidos contra o ritmo)', () => {
+    expect(linhaDaMeta(META, undefined)).toEqual({ valor: '3,6', texto: 'envios e salvos por mil alcançados (média das 4 últimas semanas antes do pedido: 3)', realizado: null });
+    expect(linhaDaMeta(META, progresso()).realizado).toBe('Até 06/12: 3,2, abaixo da meta.');
+    expect(linhaDaMeta(META, progresso({ realized: 3.96, situation: 'acima' })).realizado).toBe('Até 06/12: 4, acima da meta.');
+    expect(linhaDaMeta(META, progresso({ realized: 3.5, situation: 'no_caminho' })).realizado).toBe('Até 06/12: 3,5, no caminho da meta.');
+    const pedidos = { metric: 'pedidos_pelo_link', target: 30, base: null };
+    expect(linhaDaMeta(pedidos, progresso({ metric: 'pedidos_pelo_link', target: 30, realized: 8, situation: 'no_caminho' }))).toEqual({ valor: '30', texto: 'pedidos pelo link dos posts no período', realizado: 'Até 06/12: 8, no ritmo da meta.' });
+    expect(linhaDaMeta(pedidos, progresso({ metric: 'pedidos_pelo_link', realized: 2, situation: 'abaixo' })).realizado).toBe('Até 06/12: 2, abaixo do ritmo da meta.');
+    expect(linhaDaMeta(META, progresso({ realized: null, situation: null, to: null, reason: 'plano_sem_dia_completo' })).realizado).toBe('O realizado aparece depois do primeiro dia do plano.');
+    expect(linhaDaMeta(META, progresso({ realized: null, situation: null, reason: 'sem_posts_com_numeros' })).realizado).toBe('Ainda sem post com números no período.');
+    expect(linhaDaMeta(META, progresso({ realized: null, situation: null, reason: 'motivo_novo' })).realizado).toBe('O realizado ainda não tem conta.');
+    expect(metaNaLinha(null)).toBe('');
+    expect(metaNaLinha(META)).toBe(' Meta: 3,6 envios e salvos por mil alcançados.');
+  });
+
+  it('o resumo do calendário mostra a meta e o realizado; o cartão do aprovado, a meta; sem meta, nada muda', () => {
+    const comMeta = calendario({ ...detalhe({ status: 'aprovado', approved_at: local(2026, 11, 28, 10, 31), goal: META }), goal_progress: progresso() });
+    expect(comMeta).toContain('data-p47-meta');
+    expect(comMeta).toContain('<span class="p47-num-o">Meta</span><span class="p47-num-v">3,6</span><span class="p47-num-o">envios e salvos por mil alcançados (média das 4 últimas semanas antes do pedido: 3)</span><span class="p47-num-o">Até 06/12: 3,2, abaixo da meta.</span></li>');
+    const proposto = calendario(detalhe({ goal: META }));
+    expect(proposto).toContain('data-p47-meta');
+    expect(proposto).not.toContain('Até 06/12');
+    expect(calendario(detalhe())).not.toContain('data-p47-meta');
+    const aprovado = cartao(lista([plano({ status: 'aprovado', approved_at: local(2026, 11, 28, 10, 31), goal: META })]));
+    expect(aprovado).toContain('Meta: 3,6 envios e salvos por mil alcançados.');
+    expect(cartao(lista([plano({ status: 'aprovado', approved_at: local(2026, 11, 28, 10, 31) })]))).not.toContain('Meta:');
   });
 });
 

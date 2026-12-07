@@ -1,4 +1,4 @@
-import type { ContentDatesResponse, ContentPlanReportEntry } from '@liame/contracts';
+import type { ContentDatesResponse, ContentPlanDetailResponse, ContentPlanReportEntry } from '@liame/contracts';
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import type { BlocosDoResumo } from '../connectors/regem/resumo-marketing.js';
@@ -16,6 +16,7 @@ import {
   blocoCampanhas,
   blocoDesempenho,
   blocoMaterial,
+  blocoObjetivo,
   blocoPlano,
   blocoSugestoes,
   blocoVendas,
@@ -32,8 +33,8 @@ import { SugestoesDeCampanhaService } from './sugestoes-de-campanha.service.js';
 // `naTransacaoDaEmpresa`): o calendário e as peças do plano (`PlanoDeConteudoService`), o relatório e o ajuste da semana
 // (`AjusteDoPlanoService`), as campanhas do plano (`CampanhasDoPlanoService`), as sugestões de campanha
 // (`SugestoesDeCampanhaService`), a lista "A produzir" de Fotos (`pedidosAProduzir`), os pedidos pelo link dos posts
-// (`pedidosDosPosts`, a conta de Resultados e da medida do plano) e os seguidores ganhos pela série da região
-// (`seguidores-da-conta.ts`). As datas do bloco G chegam prontas de quem chama (a rota
+// (`pedidosDosPosts`, a conta de Resultados e da medida do plano), os seguidores ganhos pela série da região
+// (`seguidores-da-conta.ts`) e o realizado da meta do detalhe do plano (`goal_progress`, `meta-do-plano.ts`). As datas do bloco G chegam prontas de quem chama (a rota
 // das datas abre a transação dela e chama o Pulso sem transação aberta). Só leitura: nada aqui grava.
 
 /** Quem lê, para os serviços das telas: a rotina do Liame, com as permissões de ver (sem pessoa, sem sessão). */
@@ -96,7 +97,11 @@ export class LeituraDoResumoMister {
   }
 
   /** O calendário e as peças do plano, pelas funções das telas Calendário de conteúdo e Peças da semana. */
-  private async plano(auth: AuthContext, planId: string, agora: Date): Promise<{ lido: PlanoLido; pecas: Peca[]; termina: string | null }> {
+  private async plano(
+    auth: AuthContext,
+    planId: string,
+    agora: Date,
+  ): Promise<{ lido: PlanoLido; pecas: Peca[]; termina: string | null; meta: ContentPlanDetailResponse['goal_progress'] }> {
     const detalhe = await this.planos.detalhe(auth, planId, agora);
     const pecas = await this.planos.pecas(auth, planId, undefined, agora);
     const fuso = (
@@ -126,7 +131,7 @@ export class LeituraDoResumoMister {
       itens: detalhe.items.map((i) => ({ id: i.id, day: i.day, time: i.time, format: i.format, status: i.status })),
       pecas: todas,
     };
-    return { lido, pecas: todas, termina: detalhe.end_notice ? detalhe.end_notice.ends_on : null };
+    return { lido, pecas: todas, termina: detalhe.end_notice ? detalhe.end_notice.ends_on : null, meta: detalhe.goal_progress ?? null };
   }
 
   /** As contas do Instagram, da Página e de anúncios da Meta da marca que a plataforma recusou (a regra da Atenção). */
@@ -224,8 +229,12 @@ export class LeituraDoResumoMister {
       if (d) blocos.campanhas = d;
       else faltam.campanhas = 'sem_plano_no_periodo';
 
-      // E · o objetivo: o realizado da meta não é calculado em nenhuma tela do Liame.
-      faltam.objetivo = 'realizado_da_meta_nao_calculado';
+      // E · o objetivo: a meta e o realizado como a tela do plano mostra (`goal_progress` do detalhe, V74).
+      if (p) {
+        const e = blocoObjetivo(p.meta);
+        if (e.bloco) blocos.objetivo = e.bloco;
+        else faltam.objetivo = e.motivo!;
+      } else faltam.objetivo = 'sem_plano_no_periodo';
 
       // F · o material.
       const deFotos = await tx.execute<{ fotos: number; videos: number }>(sql`

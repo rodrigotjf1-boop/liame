@@ -3,6 +3,7 @@ import { DIAS_CURTOS, DIAS_LONGOS, ddmm, diaDaSemana, inicioDaSemana, somaDias }
 import type { NomeIcone } from '@/components/ui/icone';
 import type { Problema } from '@/lib/api';
 import { usdDeMicros } from '@/components/equipe/textos';
+import { conferirMeta, metaDoPedido, metaDoPedidoDeAntes } from './meta-textos';
 
 // O plano de conteúdo na tela (mockups/prototipo-plano-conteudo.html, P47 aprovado em 28/11/2026; plano de conteúdo, PC5,
 // parte 4; D-PC-19 a D-PC-23). Funções puras: o que as rotas `/v1/content/plans` mandam vira o que a pessoa lê, e o que a
@@ -267,11 +268,13 @@ export type CamposDoPedido = {
   tetoFeed: number;
   tetoStories: number;
   canais: { pagina: boolean; threads: boolean; google: boolean };
+  /** O alvo da meta como o campo tem (D-PC-15): a proposta do sistema, que a pessoa ajusta. */
+  meta: string;
 };
-export type CampoDoPedido = 'inicio' | 'fim' | 'objetivo' | 'destaque' | 'produto' | 'oferta' | 'evento' | 'mix' | 'teto' | 'canais';
+export type CampoDoPedido = 'inicio' | 'fim' | 'objetivo' | 'destaque' | 'produto' | 'oferta' | 'evento' | 'mix' | 'teto' | 'canais' | 'meta';
 export type ErrosDoPedido = Partial<Record<CampoDoPedido, string>>;
 /** A ordem dos campos na gaveta (o foco vai ao primeiro com problema). */
-export const ORDEM_DOS_CAMPOS: readonly CampoDoPedido[] = ['inicio', 'fim', 'objetivo', 'destaque', 'produto', 'oferta', 'evento', 'mix', 'teto', 'canais'];
+export const ORDEM_DOS_CAMPOS: readonly CampoDoPedido[] = ['inicio', 'fim', 'objetivo', 'destaque', 'produto', 'oferta', 'evento', 'mix', 'teto', 'canais', 'meta'];
 
 /** Os atalhos do intervalo (o P47): uma semana, duas, quatro e o máximo de 31 dias (D-PC-4). */
 export const ATALHOS_DO_INTERVALO: ReadonlyArray<{ dias: number; rotulo: string }> = [
@@ -301,10 +304,11 @@ export function pedidoInicial(hoje: string, vigente: Pick<ContentPlan, 'to'> | n
     const dias = Math.min(Math.max(diasDoPeriodo(base.from, base.to), 1), CONTENT_PLAN_MAX_DAYS);
     const inicio = base.from >= minimo ? base.from : minimo;
     const h = base.highlight;
+    const objetivo: Objetivo = ehObjetivo(base.objective) ? base.objective : 'engajamento';
     return {
       inicio,
       fim: somaDias(inicio, dias - 1),
-      objetivo: ehObjetivo(base.objective) ? base.objective : 'engajamento',
+      objetivo,
       destaque: h ? h.kind : 'nenhum',
       produto: h?.kind === 'produto' ? h.ref : '',
       oferta: h?.kind === 'oferta' ? h.ref : '',
@@ -314,6 +318,7 @@ export function pedidoInicial(hoje: string, vigente: Pick<ContentPlan, 'to'> | n
       tetoFeed: base.daily_cap.feed,
       tetoStories: Math.min(base.daily_cap.stories, 5),
       canais: { pagina: base.channels.includes('pagina'), threads: base.channels.includes('threads'), google: base.channels.includes('google') },
+      meta: metaDoPedidoDeAntes(base, objetivo),
     };
   }
   const segunda = proximaSegunda(hoje);
@@ -331,6 +336,7 @@ export function pedidoInicial(hoje: string, vigente: Pick<ContentPlan, 'to'> | n
     tetoFeed: 1,
     tetoStories: 3,
     canais: { pagina: true, threads: false, google: false },
+    meta: '',
   };
 }
 
@@ -398,6 +404,8 @@ export function conferirPedido(c: CamposDoPedido, ctx: { hoje: string; vigente: 
     if (!c.eventoNome.trim()) e.evento = 'Diga o nome do evento.';
     else if (c.eventoData && (!ehDiaIso(c.eventoData) || (ehDiaIso(c.inicio) && c.eventoData < c.inicio) || (ehDiaIso(c.fim) && c.eventoData > c.fim))) e.evento = 'O dia do evento cai dentro do período do plano.';
   }
+  const meta = conferirMeta(c.meta);
+  if (meta) e.meta = meta;
   return e;
 }
 
@@ -416,13 +424,18 @@ function destaqueDoPedido(c: CamposDoPedido, produtos: ReadonlyArray<{ code: str
   return null;
 }
 
-/** O corpo de `POST /v1/content/plans`: o mix vai pelo período inteiro (o Estrategista monta exatamente esse tanto). */
+/**
+ * O corpo de `POST /v1/content/plans`: o mix vai pelo período inteiro (o Estrategista monta exatamente esse tanto) e a meta
+ * na métrica do objetivo (D-PC-15).
+ */
 export function corpoDoPedido(c: CamposDoPedido, brandId: string, produtos: ReadonlyArray<{ code: string; name: string }> = []): CreateContentPlanRequest {
   const canais: CreateContentPlanRequest['channels'] = ['instagram'];
   if (c.canais.pagina) canais.push('pagina');
   if (c.canais.threads) canais.push('threads');
   if (c.canais.google) canais.push('google');
+  const goal = metaDoPedido(c.objetivo, c.meta);
   return {
+    ...(goal ? { goal } : {}),
     brand_id: brandId,
     from: c.inicio,
     to: c.fim,
@@ -442,11 +455,12 @@ const CAMPO_DO_CAMINHO: ReadonlyArray<[string, CampoDoPedido]> = [
   ['channels', 'canais'],
   ['mix', 'mix'],
   ['daily_cap', 'teto'],
+  ['goal', 'meta'],
 ];
 
 /**
  * A recusa do servidor no campo certo: 422 `periodo-invalido` (o começo antes de hoje no fuso da loja, ou mais de 31 dias),
- * `canal-invalido` e `mix-vazio`; 400 pelo caminho do campo; 409 `plano-em-andamento` no começo quando há um plano aprovado
+ * `canal-invalido`, `mix-vazio` e `meta-fora-do-objetivo`; 400 pelo caminho do campo; 409 `plano-em-andamento` no começo quando há um plano aprovado
  * que ainda vai até lá. O resto (outro plano montando, a função desligada, sem permissão, a rede) fica no topo da gaveta.
  */
 export function erroDoPedido(p: Problema, corpo: Pick<CreateContentPlanRequest, 'from' | 'to'>, vigente: Pick<ContentPlan, 'to'> | null): { campo: CampoDoPedido | null; texto: string } {
@@ -457,6 +471,7 @@ export function erroDoPedido(p: Problema, corpo: Pick<CreateContentPlanRequest, 
   }
   if (p.code === 'canal-invalido') return { campo: 'canais', texto };
   if (p.code === 'mix-vazio') return { campo: 'mix', texto };
+  if (p.code === 'meta-fora-do-objetivo') return { campo: 'meta', texto };
   if (p.code === 'plano-em-andamento' && vigente && corpo.from <= vigente.to) return { campo: 'inicio', texto };
   const caminho = p.errors?.[0]?.path ?? '';
   const porCaminho = CAMPO_DO_CAMINHO.find(([k]) => caminho === k || caminho.startsWith(`${k}.`));

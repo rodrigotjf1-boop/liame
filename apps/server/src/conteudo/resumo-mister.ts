@@ -5,6 +5,7 @@ import type {
   ContentDatesResponse,
   ContentPlanAdjustment,
   ContentPlanCampaignsSummary,
+  ContentPlanGoalProgress,
   ContentPlanReportEntry,
 } from '@liame/contracts';
 import {
@@ -35,7 +36,8 @@ import { diaNoFuso, instanteLocal, segundaDaSemana, somarDias } from './pecas.js
 //   - no B (o desempenho), as visitas ao perfil: a métrica da conta (`profile_views`) foi descontinuada pela Meta em
 //     08/01/2025 (base §20.2) e os toques no perfil (`profile_links_taps`) não são visitas; vai nulo, com o motivo na fila
 //     (`missing`). Os seguidores ganhos vêm da série da região (`seguidores-da-conta.ts`), ou nulo sem ela;
-//   - E (o objetivo): o "realizado" da meta do plano (D-PC-15) não é calculado em lugar nenhum; o bloco não vai;
+//   - E (o objetivo): sem a meta no plano, ou antes de haver o realizado na tela do plano (`goal_progress`, a conta de
+//     `meta-do-plano.ts`), o bloco não vai, com o motivo na fila;
 //   - no C, o produto destacado antes e durante; no G, a sugestão do que fazer em cada data.
 
 /** A função da distribuição que libera o envio (desligada; o dono liga). O plano de conteúdo também precisa estar ligado. */
@@ -340,6 +342,23 @@ export function blocoCampanhas(c: ContentPlanCampaignsSummary, link: string | nu
     ritmo: ritmoDaSemana(c.rhythm),
     itens,
   };
+}
+
+// ---------------------------------------------------------------- E · o objetivo
+
+/** O plano do período não tem meta (o pedido de antes da meta por código, D-PC-15, ou sem ela). */
+export const SEM_META_NO_PLANO = 'sem_meta_no_plano';
+
+/**
+ * O bloco E: a meta do plano e o realizado como a tela do plano mostra (`goal_progress` do detalhe, a conta de
+ * `meta-do-plano.ts`, V74). Sem número (antes do primeiro dia completo, sem a conta, sem a série), o bloco não vai, com o
+ * motivo da conta.
+ */
+export function blocoObjetivo(progresso: ContentPlanGoalProgress | null | undefined): { bloco: NonNullable<BlocosDoResumo['objetivo']> | null; motivo: string | null } {
+  if (!progresso) return { bloco: null, motivo: SEM_META_NO_PLANO };
+  if (progresso.realized === null || progresso.situation === null) return { bloco: null, motivo: progresso.reason ?? 'sem_realizado' };
+  if (!ehChave(progresso.metric)) return { bloco: null, motivo: 'metrica_fora_do_formato' };
+  return { bloco: { metrica: progresso.metric, meta: arredondar(progresso.target, 4), realizado: arredondar(progresso.realized, 4), situacao: progresso.situation }, motivo: null };
 }
 
 // ---------------------------------------------------------------- F · o material

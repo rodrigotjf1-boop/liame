@@ -8,6 +8,7 @@ import {
   blocoCampanhas,
   blocoDesempenho,
   blocoMaterial,
+  blocoObjetivo,
   blocoPlano,
   blocoSugestoes,
   blocoVendas,
@@ -18,6 +19,7 @@ import {
   linksDoLiame,
   type PlanoLido,
   resumosDevidos,
+  SEM_META_NO_PLANO,
   SEM_SEGUIDORES_GANHOS,
   SEM_VISITAS_AO_PERFIL,
   textoParaORegem,
@@ -388,6 +390,19 @@ describe('os blocos, com os números das telas', () => {
   it('C · o que virou venda: os pedidos e a receita pelo link dos posts, e os usos do cupom do plano', () => {
     expect(blocoVendas({ orders: 14, revenue_micros: 672_000_000n }, campanhas)).toEqual({ pedidos: 14, receita_centavos: 67200, cupons_usados: 4, produto_destacado: null });
     expect(blocoVendas({ orders: 0, revenue_micros: 0 }, null)).toEqual({ pedidos: 0, receita_centavos: 0, cupons_usados: 0, produto_destacado: null });
+  });
+
+  it('E · o objetivo: a meta e o realizado do detalhe do plano (`goal_progress`); sem número ou sem meta, o bloco não vai, com o motivo', () => {
+    const progresso = { metric: 'envios_e_salvos_por_mil', target: 3.6, realized: 3.23456, from: '2026-11-23', to: '2026-11-29', situation: 'abaixo' as const, reason: null };
+    const e = blocoObjetivo(progresso);
+    // O realizado com até 4 casas (o Regem aceita até 4).
+    expect(e).toEqual({ bloco: { metrica: 'envios_e_salvos_por_mil', meta: 3.6, realizado: 3.2346, situacao: 'abaixo' }, motivo: null });
+    expect(problemasDoCorpo(corpoDoResumo('semana', { de: '2026-11-23', ate: '2026-11-29' }, new Date('2026-11-30T10:30:00Z'), { objetivo: e.bloco! }), ORIGEM)).toEqual([]);
+    expect(blocoObjetivo({ ...progresso, realized: null, situation: null, reason: 'sem_posts_com_numeros' })).toEqual({ bloco: null, motivo: 'sem_posts_com_numeros' });
+    expect(blocoObjetivo(null)).toEqual({ bloco: null, motivo: SEM_META_NO_PLANO });
+    expect(blocoObjetivo(undefined)).toEqual({ bloco: null, motivo: SEM_META_NO_PLANO });
+    // A métrica que não é palavra-chave do Regem não sai.
+    expect(blocoObjetivo({ ...progresso, metric: 'Seguidores ganhos' })).toEqual({ bloco: null, motivo: 'metrica_fora_do_formato' });
   });
 
   it('F, G e H: o material, as datas e as sugestões com o número que as sustenta', () => {

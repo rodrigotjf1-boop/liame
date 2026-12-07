@@ -22,6 +22,7 @@ import { andamentoDasContas } from './contas-de-referencia-textos';
 import { ItemDoCalendario } from './item-do-calendario';
 import { type CargaDasPecas, LotesDoPlano } from './lotes-do-plano';
 import { escolhaEmPalavras, linhaDoMixAjustado } from './material-textos';
+import { linhaDaMeta } from './meta-textos';
 import { OQueOPlanoCobre } from './o-que-o-plano-cobre';
 import { PadraoDoNicho } from './padrao-do-nicho';
 import {
@@ -678,6 +679,8 @@ function ResumoDoPlano({
   const { pro, aberto, mostraPro, alternar } = useDetalhes();
   const p = d.plan;
   const linhaDasCampanhas = campanhas ? linhaDoPlano(campanhas) : null;
+  // A meta (D-PC-15; P47): o alvo, a média de antes e, no aprovado e no encerrado, o realizado que o servidor contou (V74).
+  const meta = p.goal ? linhaDaMeta(p.goal, d.goal_progress) : null;
   const destaque = destaqueEmPalavras(p.highlight);
   const pedido: Array<[string, ReactNode]> = [
     ['Período', periodoEmPalavras(p)],
@@ -724,6 +727,14 @@ function ResumoDoPlano({
             <span className="p47-num-v">{valem}</span>
             <span className="p47-num-o">{contagem || 'nenhum item no calendário'}</span>
           </li>
+          {meta && (
+            <li className="p47-num" data-p47-meta>
+              <span className="p47-num-o">Meta</span>
+              <span className="p47-num-v">{meta.valor}</span>
+              <span className="p47-num-o">{meta.texto}</span>
+              {meta.realizado && <span className="p47-num-o">{meta.realizado}</span>}
+            </li>
+          )}
           <li className="p47-num">
             <span className="p47-num-o">Foto a produzir</span>
             <span className="p47-num-v">{produzir}</span>
