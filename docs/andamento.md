@@ -559,11 +559,25 @@ Plano **aprovado pelo dono em 03/10/2026**, com as decisões como recomendadas: 
 
   São 24 estados e 11 fluxos. Um roteiro de navegador fora do repositório, com as fontes do Google bloqueadas, fez 280 medições: o claro em 320, 375, 768, 1024, 1440 e 1920 px e o escuro em 375 e 1440. Nenhuma mostrou rolagem lateral, erro no console, id repetido, campo sem rótulo nem referência solta;
 - **o que depende do dono:**
-  - aprovar o P53 e as decisões D-A4-49 a D-A4-59;
+  - ✅ aprovar o P53 e as decisões D-A4-49 a D-A4-59 (07/12/2026, "3 ok"; a parte 0 antes, sozinha, "1 aprovado");
   - o texto dos Termos 2 e 7.8, no PR da parte a (a Política não muda);
   - ligar a função `anuncio_bebida` para a empresa, depois do eval `criativo_bebida`;
   - a declaração na marca, que só o Dono da empresa faz;
   - a revisão do advogado, quando o Liame for distribuído.
+
+**X10, parte 0: a legenda do post e a confirmação da foto em toda campanha (07/12/2026; a D-A4-59, aprovada pelo dono no mesmo dia; sem migration; ramo `fix/bebida-parte-0`).** Fecha uma falha de hoje, com a X10 ligada ou não: um Reels com "chope em dobro" na legenda, ou uma foto com a cerveja ao lado do lanche, virava anúncio sem a cláusula de advertência.
+
+- **a legenda** passa pelo mesmo detector do Criativo (`policy/anuncio.ts`, D-A4-34), por `bloqueioDaLegenda` (`campanhas/campanha-nova-plano.ts`), em todos os caminhos de post:
+  - o pedido da campanha nova a partir de um Reels, de uma foto ou de um carrossel (`POST /v1/new-campaigns`, que serve à gaveta de Fotos, ao "Usar a sugestão" e ao destaque) recusa com 422 `legenda-com-bebida`, antes de qualquer pedido: "Este Reels não vira anúncio: a legenda cita bebida alcoólica (“Chope”). O anúncio a partir de um post usa a legenda como está, sem lugar para a cláusula de advertência. Escolha outro post." (as palavras como foram escritas, até 5);
+  - o conector confere de novo antes da primeira chamada à Meta (o pedido de antes da regra, ou a legenda mudada no Instagram depois): a campanha fica "não criada", com o motivo, e nada vai à Meta;
+  - a régua de "Impulsionar o que foi bem" não sugere o post, e o destaque o pula, com o veredito `legenda_com_bebida` ("Não: a legenda cita bebida alcoólica");
+  - Fotos › Do seu Instagram e a lista das sugestões trazem o `ad_block` (o motivo e as palavras), e a gaveta da campanha mostra o post barrado pelo P53 (`post-legenda`): o porquê, a legenda com as palavras marcadas (`captionWordSpans`, no contrato), "Vale para toda campanha a partir de um post ou Reels" (e, no Pro, de onde vem a recusa: o mesmo detector do Criativo), o que fazer e "Escolher outro post" ("Fechar", vindo da sugestão), sem o formulário;
+  - o teste de criativo não aceita post, e a campanha do Google não usa post.
+- **a foto e o vídeo:** a gaveta da campanha nova (a peça com a foto ou o vídeo, e o post) e a do teste de criativo trazem a caixa "Confirmo que … não mostra bebida alcoólica: nem copo, garrafa ou lata de bebida, nem alguém bebendo.", que nasce desmarcada, com a dica ligada. Sem ela, a tela diz o motivo na caixa antes de mandar, e o servidor recusa com 422 `midia-sem-confirmacao` (a mesma frase); com ela, `media_confirmation: 'sem_bebida'` vai à auditoria do pedido (`campanha_nova.pedir`, `teste_de_criativo.pedir`).
+- **o contrato só cresce** (o oasdiff sem quebra): `media_confirmation`, opcional, nos dois pedidos (a regra no serviço, V97); `ad_block` em `InstagramMedia`, opcional e anulável; o veredito novo do destaque, em texto (V23).
+- **o que difere do P53 e fica para as partes seguintes:** a confirmação fica na auditoria, não numa coluna do pedido (seria migration); "Pedir uma peça" no post barrado, a frase sobre "em dobro" e o detector "versão 2" dependem da peça de bebida (partes a e d); a campanha do Google também usa uma foto de Fotos e ainda não pede a confirmação (D-A4-55, parte c).
+- **os textos jurídicos** não mudam (`docs/juridico/README.md` fica como está).
+- **as provas:** cada regra com teste (o detector e a frase, a régua, o destaque, o pedido, o conector, a auditoria, a lista de Do seu Instagram e a das sugestões, e nas telas a conferência, a recusa na caixa, o post barrado, as palavras marcadas, o corpo do teste e o veredito em palavras), e 22 mutações por cópia de arquivo, uma por regra, todas reprovadas por asserção; as telas medidas pelo navegador nas 16 larguras de 320 a 1920 px, Lite e Pro, claro e escuro (a gaveta por Fotos, a da sugestão e a do teste de criativo, com o pedido e a recusa do servidor simulados): 476 medições, nenhuma barra horizontal nem outra falha, o menor contraste 4,85.
 
 ## Fase A5 · Google e mensageria
 
