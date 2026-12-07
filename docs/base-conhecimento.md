@@ -516,7 +516,7 @@ Destino único para **conversões offline**, **Customer Match** e **enhanced con
 - **STF, art. 19 do Marco Civil (jun/2025):** presunção de responsabilidade das plataformas por anúncios pagos ilícitos [NC na tese] → revisão de anúncios mais rígida.
 - **CONAR:**
   - identificar publicidade ("#publi");
-  - anexos setoriais (bebidas, alimentos, medicamentos, apostas); o que vale para o texto de um anúncio de comida e bebida está na §6.2;
+  - anexos setoriais (bebidas, alimentos, medicamentos, apostas); o que vale para o texto de um anúncio de comida e bebida está na §6.2, e o anúncio de bebida alcoólica, na §6.4;
   - **IA na publicidade** *(reconferido em 04/10/2026)* [O]: o "Guia de Marketing e Publicidade por Influenciadores Digitais" de 2026 (aprovado pelo Conselho do Conteúdo do CONAR, em vigor desde 01/06/2026; conar.org.br/noticias/guia-de-marketing-e-publicidade-por-influenciadores-digitais) diz, no item 1.3.1, que o Código e o Guia "aplicam-se integralmente aos conteúdos publicitários, independentemente das tecnologias de produção e divulgação utilizadas", inclusive os "gerados, editados ou segmentados" com IA; anunciantes, agências e os demais da cadeia "permanecem responsáveis pelo seu resultado e pelo conteúdo divulgado" e devem adotar "medidas de diligência na utilização de cada ferramenta, com a compreensão de suas limitações técnicas e riscos de distorção"; o anúncio não pode trazer informação, apresentação visual ou sonora, simulação, endosso ou testemunho que induza o consumidor a erro. A nota 6 diz que o texto "não cuida de diretrizes ou deveres novos" sobre conteúdo gerado com IA, "não versando em particular sobre avisos (disclosure)": **o CONAR não criou dever de aviso de IA**. Substitui o "sem norma específica de IA encontrada" de 24/09/2026.
   - Setoriais: apostas (Lei 14.790/2023), médicos (Res. CFM 2.336/2023: proibido "melhor", "#1", "garantido", "cura", "100%"), advogados (Provimento OAB 205/2021), Anvisa, **CDC arts. 36–38** (publicidade enganosa ou abusiva; escassez falsa).
 - **Eleitoral:**
@@ -583,7 +583,7 @@ Destino único para **conversões offline**, **Customer Match** e **enhanced con
   - o preço, o percentual e o "grátis" de uma peça são só os que a oferta de Minha marca escreve (o "grátis" vale também quando o dossiê diz); redução de preço só com o preço antigo e o novo da oferta, juntos; a condição da oferta (o dia, o horário, onde vale) acompanha o preço;
   - prova só a do dossiê; nada de superioridade, de comparação nem de concorrente; nada de saúde, de consumo exagerado nem de sucesso ligado ao produto; a peça fala com o adulto, nunca com a criança;
   - **o Criativo não escreve anúncio que cita bebida alcoólica nesta fase:** a cláusula de advertência é obrigatória também para bar e restaurante, e a regra geral proíbe o apelo imperativo de consumo e a oferta exagerada de unidades (o "chope em dobro" e o balde esbarram nela). Quando esse anúncio entrar, entra com a cláusula posta pelo código e regra própria de texto (decisão proposta D-A4-34, `plano-a4.md` §4);
-  - **não conferido** [NC]: a legislação específica de bebida alcoólica (a Lei 9.294/1996 e o que a regulamenta), o que os Padrões de Publicidade da Meta dizem de alegação de saúde em anúncio de alimento, e os anexos do CONAR para os outros ramos (o Liame começa por bares e restaurantes).
+  - **não conferido** [NC]: o que os Padrões de Publicidade da Meta dizem de alegação de saúde em anúncio de alimento, e os anexos do CONAR para os outros ramos (o Liame começa por bares e restaurantes). *A legislação específica de bebida alcoólica, que estava aqui, foi conferida em 07/12/2026: a Lei 9.294/1996, o Decreto 2.018/1996, as Resoluções do CONAR, a Meta, o WhatsApp e o Google estão na §6.4.*
 
 
 ### 6.3 A mudança dos termos e o novo aceite (02/11/2026)
@@ -637,6 +637,136 @@ Destino único para **conversões offline**, **Customer Match** e **enhanced con
   - **Hotmart** (cláusula L, de 21/09/2026): avisa dentro da plataforma antes da vigência, sem número de dias; quem discorda encerra o contrato na hora.
   - **Open Terms Archive** (opentermsarchive.org): terceiros gravam cada versão dos termos dos serviços digitais.
   - **Não conferidos** [NC]: o PayPal (a página é montada por script), o Portal do Parceiro do iFood e o Mercado Pago (que recusou o acesso, 403).
+
+### 6.4 O anúncio de bebida alcoólica (07/12/2026)
+
+*Lido nas fontes oficiais em 07/12/2026: planalto.gov.br, a página do código no site do CONAR, as páginas de política da Meta, do WhatsApp e do Google e o blog oficial da Google Ads API. Nenhum arquivo foi baixado: o código do CONAR foi lido na página em HTML. A página não traz número de edição, e o PDF a que ela leva se chama `Codigo_CONAR_2026.pdf` (publicado em agosto de 2026); é a mesma página que a §6.2 chamou de "edição 2025". Uso: a X10 do `plano-a4.md` (D-A4-49 a D-A4-59) e o protótipo P53. Substitui o item "não conferido" da legislação de bebida da §6.2. Não é parecer jurídico.*
+
+- **O que é bebida alcoólica: cada norma tem a sua régua.**
+  - **Lei 9.294/1996, art. 1º, parágrafo único:** "Consideram-se bebidas alcoólicas, para efeitos desta Lei, as bebidas potáveis com teor alcoólico superior a treze graus Gay Lussac" (planalto.gov.br/ccivil_03/leis/l9294.htm) [O]. A bebida com até 13 °GL fica fora **desta** lei, mas continua sujeita às outras normas abaixo.
+  - **Decreto 2.018/1996**, que regulamenta a Lei 9.294 (planalto.gov.br/ccivil_03/decreto/d2018.htm) [O]:
+    - repete o corte de 13 °GL no art. 8º;
+    - o art. 26 põe a mesma definição no Decreto 70.951/1972;
+    - o art. 27 não afasta "a competência suplementar" de Estados e Municípios.
+  - **Lei 11.705/2008, art. 6º:** "para efeitos desta Lei", é alcoólica a bebida com teor "igual ou superior a meio grau Gay-Lussac" (planalto.gov.br/ccivil_03/_ato2007-2010/2008/lei/l11705.htm) [O].
+  - **Decreto 6.117/2007** (a Política Nacional sobre o Álcool), Anexo I: a bebida alcoólica é a que tem "0.5 grau Gay-Lussac ou mais" (planalto.gov.br/ccivil_03/_ato2007-2010/2007/decreto/d6117.htm) [O].
+  - **Decreto 12.709/2025**, que regulamenta a padronização das bebidas e revogou o Decreto 6.871/2009 (planalto.gov.br/ccivil_03/_ato2023-2026/2025/decreto/d12709.htm) [O]:
+    - o art. 11, I, define a "não alcoólica": "graduação menor que 0,5% em volume a 20 °C";
+    - o art. 11, II, define a "alcoólica": "maior ou igual a 0,5% e menor ou igual a 54%".
+  - **CONAR:** o Anexo "A" vale para a bebida que "como tal for classificada perante as normas e regulamentos oficiais" [O]. Os Anexos "P" (cervejas e vinhos) e "T" (ices, coolers e *ready to drink*) tratam dessas bebidas pelo tipo, não pelo teor. Por isso, **para a publicidade, a cerveja e o vinho são bebida alcoólica**, ainda que fiquem fora da Lei 9.294.
+- **O que a Lei 9.294 e o Decreto 2.018 dizem da propaganda** (planalto, nas mesmas páginas) [O]:
+  - **art. 4º:** no rádio e na TV, só das 21h às 6h;
+  - **§1º:** a propaganda não associa a bebida "ao esporte olímpico ou de competição, ao desempenho saudável de qualquer atividade, à condução de veículos" nem a imagens ou ideias de êxito ou de sexualidade;
+  - **§2º:** o rótulo traz "Evite o Consumo Excessivo de Álcool";
+  - **art. 4º-A**, incluído pela Lei 11.705/2008: o local de venda avisa que é crime dirigir sob a influência de álcool;
+  - **art. 9º §3º**, pela Lei 10.167/2000: o infrator é também quem "seja responsável pela divulgação da peça publicitária". A multa vai de R$ 5 mil a R$ 100 mil, e quem aplica é a autoridade sanitária do município (§4º);
+  - **Decreto 2.018, art. 22:**
+    - a peça infratora fica "definitivamente vetada" enquanto durarem os motivos da infração;
+    - respondem os responsáveis pelo produto, pela peça e pelo veículo.
+- **ECA (Lei 8.069/1990)** (planalto.gov.br/ccivil_03/leis/l8069.htm) [O]:
+  - **art. 79:** a publicação para crianças e adolescentes não traz anúncio de bebida alcoólica;
+  - **art. 81, II:** é proibida a venda de bebida alcoólica a criança ou adolescente;
+  - **art. 243**, pela Lei 13.106/2015: vender, fornecer, servir, ministrar ou entregar, "ainda que gratuitamente", é crime, com detenção de 2 a 4 anos e multa. O parágrafo único, pela Lei 15.234/2025, aumenta a pena quando o menor consome.
+- **CDC (Lei 8.078/1990)** (planalto.gov.br/ccivil_03/leis/l8078compilado.htm) [O]:
+  - **art. 36:** a publicidade se identifica como tal, e o fornecedor guarda os dados que a sustentam;
+  - **art. 37 §2º:** é abusiva a publicidade que "se aproveite da deficiência de julgamento e experiência da criança" ou que induza o consumidor a se comportar de forma prejudicial ou perigosa à saúde ou à segurança;
+  - **art. 38:** o ônus da prova é de quem patrocina.
+- **ECA Digital (Lei 15.211/2025)** (planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15211.htm) [O]:
+  - **art. 6º, IV:** entre os riscos a prevenir está a "promoção e comercialização de" produtos proibidos para crianças e adolescentes, entre eles "bebidas alcoólicas";
+  - **art. 9º:** quem fornece produto ou serviço de tecnologia impede o acesso de menores ao conteúdo proibido para menores de 18 anos, com verificação de idade, e a autodeclaração não basta;
+  - **art. 22:** veda o perfilamento para publicidade a crianças e adolescentes.
+  - A lei fala dos fornecedores de tecnologia (a plataforma), não do anunciante. Como ela toca uma ferramenta que só escreve a peça e cria a campanha: [NC].
+- **CONAR, Anexos "A", "P" e "T" e Resoluções 01, 02 e 03 de 2008** (conar.org.br/codigos?section=codigo) [O]:
+  - **o que é anúncio:**
+    - pelo art. 8º, publicidade são as atividades "destinadas a estimular o consumo de bens e serviços";
+    - pelo art. 18, a palavra "anúncio" se lê em sentido amplo, mas "só abrange, todavia, a publicidade realizada em espaço ou tempo pagos pelo Anunciante";
+    - embalagens, rótulos, folhetos e material de ponto de venda também são, "para esse efeito, formas de publicidade";
+  - **item 1 (A, P e T):** a comunicação é "socialmente responsável"; são vedados "o apelo imperativo de consumo e a oferta exagerada de unidades do produto em qualquer peça de comunicação". O código não diz quantas unidades são "exageradas" [NC];
+  - **item 2, o público:**
+    - os menores não são público-alvo;
+    - quem aparece no anúncio "deverá ser e parecer maior de 25 anos de idade" (2.1);
+    - nada do universo infantil: "animais 'humanizados'", bonecos ou animações (2.2);
+    - o anúncio só vai a mídia e espaços "dirigidos predominantemente a maiores de idade" (2.3);
+    - o site da marca tem "dispositivo de acesso seletivo" (2.4);
+  - **item 3, o conteúdo:**
+    - não explora a sensualidade (3.1);
+    - não mostra nem sugere "a ingestão do produto" (3.2);
+    - não liga a bebida a maturidade, coragem, êxito ou sedução (3.3);
+    - pessoa famosa só pelo Anexo "Q" (3.4);
+    - não desafia nem desvaloriza quem não bebe (3.5);
+    - não destaca o teor nem os efeitos (3.6 e 3.7);
+    - nada de condução de veículos (3.8), de situação imprópria (3.9), de atividade profissional (3.10), de agressividade ou armas (3.11) nem de uniforme olímpico (3.12);
+  - **item 4 do Anexo "A":** no rádio e na TV, só das 21h30 às 6h. Os Anexos "P" e "T" não têm essa seção;
+  - **a cláusula de advertência** (Anexo "A", item 5; Anexos "P" e "T", item 4):
+    - "Todo anúncio, qualquer que seja o meio empregado para sua veiculação, conterá 'cláusula de advertência'", "ostensiva", legível e destacada, sem invadir o conteúdo editorial;
+    - no impresso e na "peça publicitária pela internet", ela é escrita, na forma da resolução;
+    - no vídeo da internet, valem as regras da TV;
+  - **as resoluções** [O]:
+    - **as 6 frases comuns às três resoluções:** "BEBA COM MODERAÇÃO", "ESTE PRODUTO É DESTINADO A ADULTOS", "EVITE O CONSUMO EXCESSIVO DE ÁLCOOL", "NÃO EXAGERE NO CONSUMO", "QUEM BEBE MENOS, SE DIVERTE MAIS" e "SE FOR DIRIGIR NÃO BEBA";
+    - a 01/08 (Anexo "A") e a 03/08 (Anexo "T") somam "A VENDA E O CONSUMO DE BEBIDA ALCOÓLICA SÃO PROIBIDOS PARA MENORES" e "SERVIR BEBIDA ALCOÓLICA A MENOR DE 18 É CRIME";
+    - a 02/08 (Anexo "P") soma "CERVEJA É BEBIDA ALCOÓLICA. VENDA E CONSUMO PROIBIDOS PARA MENORES" e "SERVIR CERVEJA A MENOR DE 18 É CRIME";
+    - a lista não exclui outras frases;
+    - **na internet** (item 1.6 da 01/08), a cláusula "integrará a mensagem publicitária, qualquer que seja a forma adotada". **Não há tamanho mínimo** para a internet [NC no tamanho];
+    - **na TV e no vídeo**, a cláusula ocupa pelo menos "um décimo da duração da mensagem publicitária", numa cartela de fundo azul com letras brancas no encerramento, e a 02/08 pede também a locução da frase;
+    - no jornal e na revista, o tamanho vem pelo corpo da letra; no rádio, pela locução pausada;
+  - **bar, restaurante e varejo entram na regra:** "Sempre que mencionar produto cuja publicidade é regida por este Anexo, o anúncio assinado por atacadista, importador, distribuidor, estabelecimento varejista, bar, restaurante e assemelhado estará sujeito às normas aqui previstas, especialmente as contidas no item 5" (Anexo "A", item 8; Anexos "P" e "T", item 7, que remetem ao item 4);
+  - **cerveja sem álcool** (Anexo "P", item 9):
+    - o anúncio destaca que ela não contém álcool e fica dispensado da cláusula;
+    - isso só vale se ela não remeter à marca, ao slogan ou à frase de um produto alcoólico dos Anexos "A", "P" ou "T";
+  - **item 12:** o CONAR e os anunciantes adotam "a interpretação mais restritiva".
+  - **Influenciadores e redes sociais:**
+    - na parte do código lida, não há regra própria para o post orgânico de bebida;
+    - o "Guia de Marketing e Publicidade por Influenciadores Digitais" de 2026 só existe em PDF e não foi lido [NC].
+- **Meta, Padrões de Publicidade, "Alcohol"** (transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol; o registro de mudanças mostra uma linha "Today" e a de "Jun 26, 2024") [O], reconferida em 07/12/2026:
+  - os anúncios "that promote or reference alcohol" seguem as leis locais, os códigos do setor e as licenças, e levam "age and country targeting criteria";
+  - "At a minimum, ads may not be targeted to people under 18 years of age". O Brasil não está na lista de países com idade maior nem na de países onde o anúncio é proibido;
+  - **conta como anúncio de álcool**, além da própria bebida: "Venues and events in which the primary business model depends on alcohol sales", "Invitation to an alcohol venue", "Availability of alcohol sales", "Depiction of alcohol brands/logos", "Consumption of alcohol beverages", "Promotion of alcohol brands" e "Recipes for alcoholic beverages";
+  - o produto sem álcool pode, "as long as they do not depict alcohol or consumption";
+  - **não conferido** [NC]: se o raio em volta da loja, que fica no Brasil, cumpre a exigência de "segmentação por país", ou se é preciso pôr o país à parte.
+- **Meta, Padrões da Comunidade, "Restricted goods and services"** (transparency.meta.com/policies/community-standards/restricted-goods-services/) [S/NC]:
+  - pelo resumo da busca, o post de uma empresa física que vende álcool tem a visibilidade restrita a maiores de 18;
+  - a página é montada por script e não foi lida.
+- **Instagram, a idade mínima da conta profissional** (help.instagram.com/853772598370828) [S/NC]:
+  - pelo resumo da busca, a conta profissional escolhe uma idade mínima, a padrão ou a de cada país, em Menu › "Tipo de conta e ferramentas" › "Outros" › "Idade mínima";
+  - a página não abriu. Se a API deixa ler ou mudar esse ajuste também não foi conferido.
+- **WhatsApp Business, política** (whatsappbusiness.com/pt-br/policy/, "Última atualização: 23 de setembro de 2026") [O]:
+  - "Álcool e tabaco" está entre os produtos restritos;
+  - **o Brasil está entre os "Países permitidos" para álcool**, com estas regras:
+    - mensagens "em conformidade com todas as leis locais aplicáveis";
+    - "Não é possível enviar mensagens para pessoas menores de 18 anos";
+    - só pela Plataforma (a API), não pelo app WhatsApp Business;
+    - com as licenças exigidas, e o envio para quando elas vencem.
+- **Google Ads, política "Alcohol"** (support.google.com/adspolicy/answer/6012382) [O]; a página não mostra data:
+  - os anúncios só podem mirar os países da lista. O Brasil está nela, sem regra própria;
+  - o anúncio "must not target or be designed to appeal primarily to those under the legal purchase age";
+  - "Minors shall never be shown consuming", e o mesmo vale para as gestantes;
+  - **é irresponsável**:
+    - enganar sobre a força da bebida ou enfatizar o teor;
+    - prometer melhora física, esportiva, mental ou sucesso social e sexual, ou dizer que tira inibições;
+    - mostrar consumo excessivo, prometer benefício à saúde ou mostrar alguém bebendo antes ou durante uma atividade que exige sobriedade;
+  - "these ads won't show to users who have the SafeSearch feature turned on". No YouTube, a idade passa por "age gating".
+- **Google, as proteções para menores** (support.google.com/adspolicy/answer/15416897) [O]: "We may limit serving certain types of ad categories for users who aren't signed in" ou para "users that our systems indicate are under 18", e o álcool está entre essas categorias.
+- **Google, excluir a idade na Performance Max** [O]:
+  - no blog oficial da Google Ads API de 04/08/2025 (developers.google.com/ads/blog/posts/2025/08/unlocking-enhanced-performance-max): "To set up an age range exclusion, add an `AgeRangeInfo` as a negative criterion on your PMax campaign";
+  - na ajuda (support.google.com/google-ads/answer/15864837): "If this is a regulatory requirement to only serve to certain age groups, ensure you exclude users of "Unknown" age ranges.";
+  - as faixas começam em 18–24 e há a "Unknown" (`AGE_RANGE_UNDETERMINED`). Pelo resumo da busca, excluir todas as faixas dá `CANNOT_EXCLUDE_ALL_TARGETS` [S].
+- **Regras do Liame que saem daqui:** estão no `plano-a4.md`, X10 (D-A4-49 a D-A4-59, a aprovar). Em resumo:
+  - para o Liame, é bebida alcoólica o que tem 0,5% ou mais. A régua é a do Decreto 12.709 e do CONAR, não a da Lei 9.294;
+  - a cláusula é uma das 6 frases comuns, posta pelo código, nunca pela IA;
+  - o anúncio vai só para maiores de 18, posto pelo conector;
+  - nada de apelo imperativo de consumo, de oferta exagerada de unidades nem de consumo, sucesso, direção, saúde ou teor;
+  - o post orgânico e a mensagem do CRM ficam fora nesta fase.
+- **Não conferido** [NC]:
+  - as leis estaduais e municipais de propaganda de bebida (o Decreto 2.018, art. 27, mantém essa competência);
+  - o Guia de influenciadores do CONAR, que só existe em PDF;
+  - os Padrões da Comunidade da Meta e a idade mínima da conta do Instagram e da Página, nas páginas de cada um;
+  - se o raio em volta da loja basta como "segmentação por país" para a Meta;
+  - como cada posicionamento da Meta corta o texto principal, e a zona da foto que fica livre de botões e legendas;
+  - o tamanho da cláusula na internet, porque o CONAR não fixa;
+  - o que é "oferta exagerada de unidades", porque o CONAR não diz um número;
+  - se o prato que leva a bebida no nome ("risoto ao vinho") é anúncio de bebida, porque nenhuma fonte oficial trata disso;
+  - se a marca da bebida, que é de terceiro, pode aparecer no texto da loja;
+  - se a Performance Max sempre mostra uma descrição em toda combinação de textos.
 
 ---
 
@@ -1109,6 +1239,7 @@ Os endereços antigos `platform.openai.com/docs/...` redirecionam para esses.
 
 | Data | Atualização |
 | --- | --- |
+| 07/12/2026 | §6.4 (nova): **o anúncio de bebida alcoólica, para a X10 do `plano-a4.md`** (D-A4-49 a D-A4-59; a pendência final 3 do roteiro). Lidos no Planalto: a Lei 9.294/1996 (o corte de 13 °GL, a propaganda e a multa a quem divulga a peça), o Decreto 2.018/1996, a Lei 11.705/2008 e o Decreto 6.117/2007 (meio grau), o Decreto 12.709/2025 (alcoólica a partir de 0,5%), o ECA (arts. 79, 81 e 243), o CDC (arts. 36 a 38) e o ECA Digital (arts. 6º, 9º e 22). No CONAR, na página do código em HTML, os Anexos "A", "P" e "T" e as Resoluções 01, 02 e 03 de 2008: as frases da cláusula, a cláusula na internet sem tamanho fixo, bar e restaurante dentro da regra, a cerveja sem álcool e a interpretação mais restritiva. Também lidas as políticas de álcool da Meta, do WhatsApp (o Brasil permitido, nunca para menores de 18) e do Google Ads, as proteções do Google para menores e a exclusão de idade na Performance Max, [O]. Ficam [NC]: as leis estaduais e municipais, o Guia de influenciadores do CONAR (só em PDF), os Padrões da Comunidade da Meta e a idade da conta do Instagram (páginas montadas por script), o raio como "país" na Meta, o corte do texto em cada posicionamento, o tamanho da cláusula na internet, a "oferta exagerada de unidades", o prato com a bebida no nome e a marca de terceiro no texto. Tira da §6.2 o item da legislação de bebida. Não é parecer jurídico. |
 | 07/12/2026 | §10.3 (nova): **a chave de IA da empresa, para a W15 do `plano-a7.md`** (D-A7-110 a D-A7-125). Lidas as páginas oficiais da Anthropic (chaves, erros, contagem de tokens, lista de modelos, guarda dos dados), da Gemini API do Google (chave, erros, faturamento, termos, preços, vídeo) e da OpenAI (erros, autenticação, lista de modelos, uso dos dados, o fim do Sora), [O]. Também a LGPD (arts. 5º, 33, 37, 39 e 46), [O], e o guia da ANPD sobre os agentes de tratamento, [S]. Os achados: contar tokens na Anthropic é grátis; desde 28/05/2026 o Google recusa a chave sem restrição; o crédito pré-pago zerado para todas as chaves da conta de faturamento no Google; o Veo 3.1 Preview saiu em 22/10/2026, e o substituto é o Gemini Omni 1.2 Flash; a API do Sora acabou em 24/09/2026. Ficaram [NC]: o custo de listar os modelos, o saldo e o nível por API, os dias de guarda no nível pago do Google e o preço de hoje da imagem da OpenAI |
 | 07/12/2026 | §2.2: **o post no Perfil da Empresa no Google reconferido para a Z5** (o terceiro canal do post; `plano-a6.md` D-A6-156 a D-A6-163): o guia `developers.google.com/my-business/content/posts-data` e a referência v4 de `accounts.locations.localPosts` (criar, listar e apagar) e do `MediaItem`, lidos no mesmo dia, [O]. O corpo do post (`languageCode`, `summary`, `topicType` `STANDARD`, a foto só pelo `sourceUrl`, o `callToAction` `ORDER` com a `url`), a resposta (`name`, `state`, `searchUrl`), a lista (`pageSize` até 100), o `DELETE` com o `NOT_FOUND` e a foto mínima (250 px no lado menor e 10.240 bytes). Seguem sem número escrito: o tamanho do `summary`, a foto máxima e a cota de posts [NC]; o Liame fica nos 1.500 caracteres [S] |
 | 01/12/2026 | §11: **o cupom do link no cardápio do Regem (`?cupom=`), para a PC9, parte 3** do `plano-conteudo.md` (o cupom exclusivo da campanha do destaque, D-PC-61): conferido no código do Regem (`origin/main`, `use-cardapio.ts`), [O]. O anúncio de um post vai como o post está, sem lugar para o código no texto: o cupom vai no link do cardápio do anúncio. Fica anotado que não é do contrato de cupons |
@@ -1266,6 +1397,7 @@ Os endereços antigos `platform.openai.com/docs/...` redirecionam para esses.
   - conar.org.br · conar.org.br/noticias/guia-de-marketing-e-publicidade-por-influenciadores-digitais (guia de 2026; IA no item 1.3.1)
   - conar.org.br/codigos?section=codigo (Código Brasileiro de Autorregulamentação Publicitária, edição 2025: arts. 27, 32 e 37; Anexos "A", "F", "H", "P" e "T") · transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol
   - www2.camara.leg.br/legin/fed/lei/1998/lei-9610-19-fevereiro-1998-365399-normaatualizada-pl.html (Lei 9.610, art. 11)
+  - o anúncio de bebida alcoólica (§6.4, 07/12/2026): planalto.gov.br/ccivil_03/leis/l9294.htm · …/decreto/d2018.htm · …/_ato2007-2010/2008/lei/l11705.htm · …/_ato2007-2010/2007/decreto/d6117.htm · …/_ato2023-2026/2025/decreto/d12709.htm · …/leis/l8069.htm (ECA) · …/leis/l8078compilado.htm (CDC) · …/_ato2023-2026/2025/lei/l15211.htm (ECA Digital) · conar.org.br/codigos?section=codigo (Anexos "A", "P" e "T"; Resoluções 01, 02 e 03 de 2008) · transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol · transparency.meta.com/policies/community-standards/restricted-goods-services/ (não lida, [NC]) · help.instagram.com/853772598370828 (não abriu, [NC]) · whatsappbusiness.com/pt-br/policy/ · support.google.com/adspolicy/answer/6012382 · support.google.com/adspolicy/answer/15416897 · support.google.com/google-ads/answer/15864837 · developers.google.com/ads/blog/posts/2025/08/unlocking-enhanced-performance-max
   - facebook.com/business/help/167836590566506
   - support.google.com/adspolicy/answer/6014595
 - **Mercado:**

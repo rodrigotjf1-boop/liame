@@ -1,0 +1,1444 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Anúncio de bebida alcoólica P53</title>
+<!--
+@prototipo Liame · A4 · P53 · O anúncio de bebida alcoólica (X10 do plano-a4.md, seção 3.1) · versão 1 de 07/12/2026, A APROVAR,
+      com as decisões D-A4-49 a D-A4-59 propostas (a recomendada primeiro)
+pedido: a pendência final 3 do roadmap. A D-A4-34 (aprovada em 07/10/2026) deixou o anúncio de bebida para o fim do roteiro,
+      com a cláusula de advertência posta pelo código e regra própria de texto, depois da conferência da legislação. Só plano
+      e protótipo; o código vem depois da aprovação.
+base: o P52 (prototipo-chave-de-ia.html) e o P42 (prototipo-campanha-nova.html): os tokens, o menu, a faixa do protótipo, os
+      componentes, a gaveta, os toasts e o Lite e o Pro vêm de lá, sem cor nova. A faixa da foto usa a tinta e o papel da marca
+      (#0B0D17 e #F4F2EC, os mesmos dos tokens), fixos porque fazem parte da imagem e não mudam com o tema.
+o que tem: (1) Minha marca: o ajuste "Anúncios com bebida alcoólica" (a função da DMS ainda desligada; liberado e desligado;
+           a gaveta de ligar com a declaração, a frase e a confirmação; ligado; o Administrador; quem vem de uma agência;
+           desligar com campanhas no ar e "Pausar as 2") e as ofertas marcadas; (2) Criativos › Pedir uma peça: a oferta com
+           bebida, ligado e desligado, a oferta "em dobro" barrada no pedido, o prato com a bebida no nome e a instrução com
+           imperativo; (3) a peça aberta: a prévia no Feed com a cláusula no fim do texto e na faixa da foto, a conta dos 125
+           caracteres, a escolha da frase no Pro, a conferência com o item "Bebida alcoólica" e as peças barradas; (4) a
+           gaveta da campanha: o aviso 18+, só foto, a confirmação da foto, só o cardápio com "Saiba mais", só os Feeds, o
+           Google fora e o pedido criado; (5) a D-A4-59 em toda campanha: o Reels com bebida na legenda, recusado, e a
+           confirmação da foto numa campanha comum; (6) Sua equipe; (7) "Notas e decisões" no fim.
+fatos (conferidos em 07/12/2026, base-conhecimento §6.4, e no código): os 13 °GL da Lei 9.294 valem só "para efeitos desta
+      Lei"; o Decreto 12.709/2025 e a Lei 11.705 usam 0,5%; o CONAR veda "o apelo imperativo de consumo e a oferta exagerada
+      de unidades", pede quem apareça "ser e parecer maior de 25 anos", a cláusula em "todo anúncio, qualquer que seja o
+      meio", e as 6 frases comuns às Resoluções 01, 02 e 03 de 2008; a Meta pede pelo menos 18 anos; o WhatsApp só aceita
+      álcool pela Plataforma; a campanha nova do Liame já nasce com age_min 18 e sem o público ampliado; o botão do cardápio
+      é ORDER_NOW; o texto do Feed tem 125 caracteres (TAMANHO_RECOMENDADO).
+de exemplo (não conferido): as ofertas, os preços e os horários, as fotos (desenhos), os textos das peças, as pessoas (Rodrigo,
+      Dono; Ana, Administradora; Carla, da Agência Vitrine), as 2 campanhas no ar, o raio, a verba e as horas.
+estados: seletor "Estado" na faixa do topo; ?estado=<id> abre direto num estado; ?modo=pro abre no Pro ("A escolha da frase"
+         abre no Pro). Hoje é segunda, 07/12/2026, 10:40. Na confirmação, 000000 faz o papel do código que não confere.
+regras: a cláusula nunca vem da IA nem se edita; o texto inteiro cabe em 125 caracteres; nada vai à Meta sem aprovação; nenhuma
+        cor nova; nada rola para o lado de 320 a 1920 px.
+conferência: os cenários `p53-*` em window.uiuxCenarios (roteiro e resultados no rascunho da sessão,
+        scratchpad/liame/ia-cria/p53).
+fontes: docs/plano-a4.md (seção 3.1 e D-A4-49 a D-A4-59), docs/base-conhecimento.md §6.4, o P42 e o P52.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ===== 1. TOKENS: os mesmos do P52 (marca Liame, manual v1.0), sem cor nova ===== */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#F4F2EC, #0B0D17);
+  --bg-subtle: light-dark(#ECE9E1, #10131F);
+  --surface: light-dark(#FFFFFF, #151A2E);
+  --surface-2: light-dark(#FAF8F3, #1A2038);
+  --surface-hover: light-dark(#F2EFE8, #1F2645);
+  --elevated: light-dark(#FFFFFF, #1B2140);
+  --overlay: light-dark(rgb(11 13 23 / .34), rgb(3 4 10 / .66));
+  --border: light-dark(#E5E1D7, #262C49);
+  --border-strong: light-dark(#D0CBBF, #3A4166);
+  --text: light-dark(#0B0D17, #F4F2EC);
+  --text-muted: light-dark(#4A5068, #9AA0B4);
+  --text-subtle: light-dark(#646A80, #878EAB);
+  --primary: #2DD4DE;
+  --primary-hover: light-dark(#26C4CE, #62E1E8);
+  --primary-fg: #0B0D17;
+  --primary-soft: light-dark(#DCF6F8, #0E2B33);
+  --link: light-dark(#0A6C75, #2DD4DE);
+  --foco: light-dark(#008796, #2DD4DE);
+  --fio: light-dark(#009AAA, #2DD4DE);
+  --ai: light-dark(#5A43D8, #A08FFF);
+  --ai-fill: #7B61FF;
+  --ai-soft: light-dark(#EEEAFF, #211C45);
+  --success: light-dark(#0C6F5B, #46BC9F);
+  --success-soft: light-dark(#E2F3EE, #0F2C26);
+  --warning: light-dark(#8A5F00, #FFC24B);
+  --warning-soft: light-dark(#FFF1D1, #2E2610);
+  --danger: light-dark(#B42F2F, #FF6B6B);
+  --danger-soft: light-dark(#FFE3E3, #361A1F);
+  --chart-foco: light-dark(#009AAA, #16A0AF);
+  --chart-contexto: light-dark(#7E8499, #7C83A3);
+  --chart-grade: light-dark(#ECE9E1, #252B48);
+  --logo-ink: light-dark(#0B0D17, #F4F2EC);
+  --logo-pin: light-dark(#7B61FF, #FFFFFF);
+  --marca-violeta: #7B61FF;
+  --marca-ciano: #2DD4DE;
+  --marca-lavanda: #A08FFF;
+  --marca-lavanda-clara: #CFC6FF;
+  --marca-petroleo: #1BA8B8;
+  --marca-ambar: #FFC24B;
+  --marca-coral: #FF6B6B;
+  --radius-sm: 8px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-full: 999px;
+  --shadow-sm: 0 1px 2px light-dark(rgb(11 13 23 / .06), rgb(0 0 0 / .35));
+  --shadow: 0 1px 2px light-dark(rgb(11 13 23 / .05), rgb(0 0 0 / .4)), 0 10px 28px -14px light-dark(rgb(11 13 23 / .2), rgb(0 0 0 / .7));
+  --shadow-lg: 0 28px 56px -20px light-dark(rgb(11 13 23 / .32), rgb(0 0 0 / .75)), 0 2px 8px light-dark(rgb(11 13 23 / .08), rgb(0 0 0 / .4));
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--foco);
+  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, "Cascadia Code", Consolas, monospace;
+  --text-xs: .75rem;
+  --text-sm: .8125rem;
+  --text-base: .875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+  --sp-16: 64px;
+  --sidebar-w: 256px;
+  --rail-w: 76px;
+  --topbar-h: 60px;
+  --content-max: 1320px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --dur-fast: 140ms;
+  --dur: 220ms;
+  --dur-slow: 360ms;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+/* ===== 2. BASE ===== */
+:root { --font-poppins: "Poppins"; --font-jetbrains: "JetBrains Mono"; }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+p, ul, ol, dl, dd, h1, h2, h3, figure, fieldset, blockquote { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+html { height: 100%; -webkit-text-size-adjust: 100%; }
+body { height: 100dvh; display: flex; flex-direction: column; font-family: var(--font-sans); font-size: var(--text-base); line-height: 1.5; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, h4 { line-height: 1.2; letter-spacing: -.015em; font-weight: 600; text-wrap: balance; }
+h1 { font-weight: 700; }
+a { color: var(--link); }
+:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, h3[tabindex="-1"]:focus { outline: none; }
+code { font-family: var(--font-mono); font-size: .92em; overflow-wrap: anywhere; }
+.mono, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.rotulo-marca { font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--text-subtle); }
+.spacer { flex: 1; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: var(--sp-3); top: -60px; z-index: 100; padding: var(--sp-2) var(--sp-4); border-radius: var(--radius); background: var(--primary); color: var(--primary-fg); font-weight: 600; text-decoration: none; }
+.skip-link:focus { top: var(--sp-3); }
+
+@keyframes surgir { from { opacity: 0; transform: translateY(10px); } }
+@keyframes surgir-fundo { from { opacity: 0; } }
+@keyframes entrar { from { opacity: 0; transform: translateY(8px); } }
+@keyframes gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ===== 3. FAIXA DO PROTÓTIPO (só do protótipo; não vai para o app) ===== */
+.revisao { position: relative; z-index: 50; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 16px; border-bottom: 1px dashed var(--border-strong); background: var(--bg-subtle); font-size: var(--text-xs); }
+.revisao-marca { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.revisao-marca b { font-family: var(--font-mono); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.revisao-marca span { color: var(--text-muted); }
+.revisao label { flex: 1 1 280px; display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 520px; }
+.revisao select { flex: 1; min-width: 0; min-height: 30px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); padding: 0 8px; }
+.revisao .btn { min-height: 30px; }
+
+/* ===== 4. SHELL (igual ao aprovado) ===== */
+.app { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); overflow: hidden; background: var(--bg); }
+.sidebar { position: relative; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--sp-5) var(--sp-3) var(--sp-3); border-right: 1px solid var(--border); background: var(--bg); scrollbar-width: thin; }
+.sidebar > * { flex-shrink: 0; }
+.sidebar > nav { width: 100%; }
+.sb-logo { display: flex; align-items: center; gap: var(--sp-2); height: 44px; padding: 0 var(--sp-2); margin-bottom: var(--sp-4); }
+.logo-completo { display: block; width: 116px; height: auto; }
+.logo-simbolo { display: none; width: 40px; height: 40px; }
+.sidebar .sb-fechar { display: none; margin-left: auto; }
+.ctx { width: 100%; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); text-align: left; cursor: default; }
+.ctx-av { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 9px; background: var(--bg-subtle); font-weight: 600; font-size: var(--text-xs); }
+.ctx-txt { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.ctx-txt b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-txt span { font-size: var(--text-xs); color: var(--text-muted); }
+.nav-grupo { margin-top: var(--sp-5); }
+.nav-grupo-rot { padding: 0 var(--sp-3); margin-bottom: var(--sp-2); }
+.nav-lista { display: grid; gap: 2px; }
+.nav-item { position: relative; width: 100%; display: flex; align-items: center; gap: var(--sp-3); height: 40px; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius); background: transparent; color: var(--text-muted); font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.nav-item:hover { background: var(--surface-hover); color: var(--text); }
+.nav-item[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.nav-item .ic { width: 18px; height: 18px; }
+.nav-item .rot { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-mais { margin-top: var(--sp-4); }
+.nav-mais .ic { transition: transform var(--dur) var(--ease); }
+.nav-mais[aria-expanded="true"] .ic { transform: rotate(180deg); }
+.nav-mais-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-full); display: inline-grid; place-items: center; background: var(--bg-subtle); color: var(--text-muted); font-size: 11px; font-weight: 600; }
+.sb-rodape { margin-top: auto; padding-top: var(--sp-5); display: grid; gap: var(--sp-3); }
+.usuario { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) 0 var(--sp-2); }
+.av-user { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); font-size: var(--text-xs); font-weight: 600; }
+.usuario-txt { flex: 1; min-width: 0; display: grid; line-height: 1.25; margin-right: var(--sp-1); }
+.usuario-txt b { font-weight: 600; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usuario-txt span { font-size: var(--text-xs); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modo { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-subtle); }
+.modo button { height: 30px; border: 0; border-radius: calc(var(--radius) - 3px); background: transparent; color: var(--text-muted); font-size: var(--text-sm); font-weight: 500; cursor: pointer; }
+.modo button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.modo button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.modo-top { display: inline-grid; grid-template-columns: auto auto; }
+.modo-top button { min-width: 48px; padding: 0 12px; }
+.sb-rodape .modo { display: none; }
+.principal { container: principal / inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.topbar { flex: none; position: relative; z-index: 5; display: flex; align-items: center; gap: var(--sp-2); height: var(--topbar-h); padding: 0 var(--sp-6); border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); }
+.topbar .tb-menu { display: none; }
+.trilha { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.trilha-pai { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trilha-sep { color: var(--text-subtle); }
+.trilha strong { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conteudo { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline: none; }
+.pagina { container: pagina / inline-size; max-width: var(--content-max); margin: 0 auto; padding: var(--sp-6) var(--sp-8) var(--sp-16); }
+.veu { position: fixed; inset: 0; z-index: 55; background: var(--overlay); animation: surgir-fundo var(--dur) var(--ease); }
+.toast-region { position: fixed; right: var(--sp-4); bottom: var(--sp-4); z-index: 90; display: grid; gap: var(--sp-2); width: min(380px, calc(100vw - 2 * var(--sp-4))); }
+@container principal (max-width: 820px) {
+  .trilha-pai, .trilha-sep { display: none; }
+  .topbar { padding: 0 var(--sp-4); }
+}
+@media (min-width: 769px) and (max-width: 1024px) {
+  .app { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
+  .sidebar { align-items: center; padding: var(--sp-4) var(--sp-2) var(--sp-3); }
+  .sb-logo { padding: 0; justify-content: center; }
+  .sidebar .logo-completo { display: none; }
+  .sidebar .logo-simbolo { display: block; }
+  .ctx { width: 44px; padding: 5px; justify-content: center; }
+  .ctx-txt { display: none; }
+  .nav-grupo { width: 100%; margin-top: var(--sp-3); }
+  .nav-grupo-rot { height: 1px; margin: 0 var(--sp-3) var(--sp-3); padding: 0; overflow: hidden; color: transparent; background: var(--border); }
+  .nav-item { justify-content: center; padding: 0; height: 44px; }
+  .nav-item .rot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .nav-item .nav-mais-n { position: absolute; top: 4px; right: 8px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
+  .usuario { flex-direction: column; padding: 0; }
+  .usuario-txt { display: none; }
+}
+@media (max-width: 768px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 70; width: min(300px, 86vw); padding-top: calc(var(--sp-5) + env(safe-area-inset-top, 0px)); padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); box-shadow: var(--shadow-lg); transform: translateX(-102%); visibility: hidden; transition: transform var(--dur-slow) var(--ease), visibility 0s linear var(--dur-slow); }
+  .app.gaveta .sidebar { transform: none; visibility: visible; transition: transform var(--dur-slow) var(--ease), visibility 0s linear 0s; }
+  .sidebar .sb-fechar { display: inline-flex; }
+  .sb-rodape .modo { display: grid; }
+  .topbar .modo-top { display: none; }
+  .topbar { padding: 0 var(--sp-3); }
+  .topbar .tb-menu { display: inline-flex; }
+  .trilha-pai, .trilha-sep { display: none; }
+  .pagina { padding: var(--sp-5) var(--sp-4) calc(var(--sp-12) + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) { .app.gaveta .sidebar { transition: none !important; } }
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .topbar { backdrop-filter: none; background: var(--elevated); } }
+
+/* ===== 5. LITE E PRO (protótipo geral aprovado) ===== */
+.modo-lite .so-pro:not(.aberto .so-pro) { display: none; }
+.modo-pro .so-lite { display: none; }
+
+/* ===== 6. COMPONENTES (os do P52) ===== */
+.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.ic-sm { width: 15px; height: 15px; }
+.ic-xs { width: 12px; height: 12px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 38px; padding: 0 var(--sp-4); border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; max-width: 100%; transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.btn:hover { background: var(--surface-hover); }
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: .6; cursor: not-allowed; }
+.btn--primary { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); font-weight: 600; }
+.btn--primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+.btn--ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
+.btn--ghost:hover { background: var(--surface-hover); color: var(--text); }
+.btn--perigo { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+.btn--perigo:hover { background: var(--danger-soft); }
+.btn--perigo-cheio, .btn--perigo-cheio:hover { background: var(--danger); border-color: var(--danger); color: var(--surface); font-weight: 600; }
+.btn--icon { width: 38px; padding: 0; }
+.btn--sm { min-height: 32px; padding: 0 var(--sp-3); font-size: var(--text-sm); }
+.link-bt { padding: 0; border: 0; background: none; color: var(--link); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
+.link-bt:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; border-radius: 2px; }
+.input { min-height: 40px; width: 100%; padding: 0 var(--sp-3); border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-2); outline: none; min-width: 0; }
+.input::placeholder { color: var(--text-subtle); }
+.input:focus-visible { border-color: var(--foco); box-shadow: var(--focus-ring); }
+.input[aria-invalid="true"] { border-color: var(--danger); }
+.input:disabled { opacity: .6; cursor: not-allowed; }
+textarea.input { min-height: 72px; padding: var(--sp-2) var(--sp-3); resize: vertical; }
+select.input { padding-right: var(--sp-2); }
+.card { position: relative; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.card-cab { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-2) var(--sp-3); }
+.card-cab > div:first-child { min-width: 0; flex: 1 1 260px; }
+.card-cab h2 { font-size: var(--text-md); }
+.card-sub { margin-top: 2px; font-size: var(--text-sm); color: var(--text-muted); max-width: 72ch; }
+.view-cab { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); margin-bottom: var(--sp-6); }
+.view-cab > div { min-width: 0; flex: 1 1 280px; }
+.view-cab h1 { font-size: var(--text-2xl); }
+.view-cab p { margin-top: var(--sp-1); max-width: 64ch; color: var(--text-muted); }
+.st { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 2px 9px; border-radius: var(--radius-full); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.st .dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; }
+.st--aguardando { background: var(--warning-soft); color: var(--warning); }
+.st--concluido { background: var(--success-soft); color: var(--success); }
+.st--espera { background: var(--bg-subtle); color: var(--text-muted); }
+.st--perigo { background: var(--danger-soft); color: var(--danger); }
+.st--info { background: var(--primary-soft); color: var(--link); }
+.st--ia { background: var(--ai-soft); color: var(--ai); }
+.lite-frase { max-width: 72ch; font-size: var(--text-sm); line-height: 1.55; color: var(--text-muted); overflow-wrap: anywhere; }
+.lite-frase b { color: var(--text); font-weight: 600; }
+.eixo-nota { font-size: var(--text-xs); color: var(--text-subtle); overflow-wrap: anywhere; }
+.detalhes-bt { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--sp-2); margin-left: calc(-1 * var(--sp-2)); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--link); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.detalhes-bt:hover { background: var(--surface-hover); }
+.detalhes-bt:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.detalhes-bt .ic { width: 15px; height: 15px; transition: transform var(--dur) var(--ease); }
+.detalhes-bt[aria-expanded="true"] .ic { transform: rotate(180deg); }
+.campo { display: grid; gap: var(--sp-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.campo > label, .campo > legend { padding: 0; font-size: var(--text-sm); font-weight: 600; }
+.campo-dica { font-size: var(--text-xs); font-weight: 400; color: var(--text-muted); overflow-wrap: anywhere; }
+.campo-erro { font-size: var(--text-sm); font-weight: 500; color: var(--danger); overflow-wrap: anywhere; }
+.check { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--text-sm); cursor: pointer; overflow-wrap: anywhere; }
+.check input { width: 16px; height: 16px; margin: 3px 0 0; flex: none; accent-color: var(--link); }
+.check b { font-weight: 600; }
+.opcoes { display: grid; gap: var(--sp-2); }
+.opcao { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
+.opcao:has(input:checked) { border-color: var(--foco); background: var(--primary-soft); }
+.opcao:has(input:disabled) { cursor: not-allowed; opacity: .7; }
+.opcao input { width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--link); }
+.opcao-txt { display: grid; gap: 2px; font-size: var(--text-sm); min-width: 0; overflow-wrap: anywhere; }
+.opcao-txt b { font-weight: 600; }
+.opcao-txt span { color: var(--text-muted); }
+.dialogo { width: min(560px, calc(100vw - 32px)); max-height: min(760px, 92vh); margin: auto; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--elevated); color: var(--text); box-shadow: var(--shadow-lg); opacity: 1; transform: none; transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease), overlay var(--dur) allow-discrete, display var(--dur) allow-discrete; }
+.dialogo:not([open]) { opacity: 0; transform: translateY(8px) scale(.98); }
+@starting-style { .dialogo[open] { opacity: 0; transform: translateY(8px) scale(.98); } }
+.dialogo::backdrop { background: var(--overlay); backdrop-filter: blur(3px); }
+.dialogo[open] { display: flex; }
+.dialogo-form { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.dialogo-cab { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-5); border-bottom: 1px solid var(--border); flex: none; }
+.dialogo-cab h2 { font-size: var(--text-lg); min-width: 0; overflow-wrap: anywhere; }
+.dialogo-corpo { position: relative; flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: var(--sp-5); padding: var(--sp-5); }
+.dialogo-acoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); padding: var(--sp-3) var(--sp-5); border-top: 1px solid var(--border); background: var(--surface-2); flex: none; }
+.dialogo-nota { display: flex; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--radius); background: var(--ai-soft); font-size: var(--text-sm); min-width: 0; overflow-wrap: anywhere; }
+.dialogo-nota .ic { flex: none; margin-top: 2px; color: var(--ai); }
+.dialogo-erro { display: flex; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--radius); background: var(--danger-soft); color: var(--danger); font-size: var(--text-sm); font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
+.dialogo-erro .ic { flex: none; margin-top: 2px; }
+.dialogo-erro b { font-weight: 600; }
+.dialogo--lado { width: min(520px, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; border-width: 0 0 0 1px; border-radius: var(--radius-xl) 0 0 var(--radius-xl); }
+.dialogo--lado:not([open]) { opacity: 0; transform: translateX(28px); }
+@starting-style { .dialogo--lado[open] { opacity: 0; transform: translateX(28px); } }
+.toast { display: flex; align-items: center; gap: var(--sp-3); padding: 11px var(--sp-3) 11px var(--sp-4); border-radius: var(--radius-lg); background: var(--text); color: var(--bg); box-shadow: var(--shadow-lg); font-size: var(--text-sm); animation: entrar var(--dur) var(--ease); }
+.toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast--perigo { background: var(--danger); color: var(--surface); }
+.toast.saindo { opacity: 0; transform: translateY(6px); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.girando { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--fio); animation: gira .9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .girando { animation: none; border-top-color: var(--fio); } }
+.faixa { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-5); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.faixa--acao { border-color: color-mix(in srgb, var(--fio) 45%, var(--border)); background: var(--primary-soft); }
+.faixa--perigo { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); background: var(--danger-soft); }
+.faixa--atencao { border-color: color-mix(in srgb, var(--warning) 40%, var(--border)); background: var(--warning-soft); }
+.faixa-ic { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--surface); }
+.faixa--perigo .faixa-ic { color: var(--danger); }
+.faixa--atencao .faixa-ic { color: var(--warning); }
+.faixa--acao .faixa-ic { color: var(--link); }
+.faixa-txt { flex: 1; min-width: min(100%, 260px); display: grid; gap: 2px; overflow-wrap: anywhere; }
+.faixa-txt span { font-size: var(--text-sm); color: var(--text-muted); }
+.faixa--atencao .faixa-txt span, .faixa--perigo .faixa-txt span { color: var(--text); }
+.faixa .btn { flex: none; }
+.confirma-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
+.confirma-txt { flex-basis: 100%; font-size: var(--text-xs); font-weight: 500; color: var(--danger); text-align: right; white-space: normal; }
+@media (max-width: 768px) { .toast-region { bottom: calc(var(--sp-4) + env(safe-area-inset-bottom)); } }
+@media (max-width: 480px) {
+  .dialogo { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  .dialogo--lado { border-radius: 0; }
+}
+
+/* ===== 7. P53 · O anúncio de bebida alcoólica ===== */
+#p53 .st, dialog .st { white-space: normal; }
+.p53-pilha { display: grid; gap: var(--sp-5); min-width: 0; }
+.p53-proto { border-style: dashed; border-color: var(--border-strong); background: var(--surface-2); }
+.p53-cq { container: p53cq / inline-size; }
+.p53-mini { font-size: var(--text-xs); color: var(--text-muted); overflow-wrap: anywhere; }
+.p53-mini b { color: var(--text); }
+.p53-h3 { font-size: var(--text-sm); font-weight: 600; }
+.p53-acoes { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; min-width: 0; }
+.p53-lista { display: grid; gap: 6px; padding-left: 1.1rem; list-style: disc; font-size: var(--text-sm); }
+.p53-lista li { overflow-wrap: anywhere; }
+.p53-lista b { font-weight: 600; }
+.p53-fatos { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: 6px var(--sp-3); align-items: baseline; font-size: var(--text-sm); min-width: 0; }
+.p53-fatos dt { color: var(--text-muted); overflow-wrap: anywhere; }
+.p53-fatos dt label { font-weight: 400; }
+.p53-fatos dd { min-width: 0; overflow-wrap: anywhere; }
+.p53-fatos dd b { font-weight: 600; }
+@container p53cq (max-width: 480px) { .p53-fatos { grid-template-columns: minmax(0, 1fr); gap: 0; } .p53-fatos dd { margin-bottom: 8px; } }
+.p53-dlg-tit { display: grid; gap: 2px; min-width: 0; }
+/* Minha marca: o ajuste e as ofertas */
+.p53-ofertas { display: grid; gap: var(--sp-2); }
+.p53-oferta { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: center; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); min-width: 0; }
+.p53-oferta > div { flex: 1 1 220px; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.p53-oferta > div > b { font-weight: 600; }
+.p53-oferta > div > span { font-size: var(--text-sm); color: var(--text-muted); }
+.p53-decl { display: grid; gap: var(--sp-3); }
+.p53-confirmar { display: grid; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid color-mix(in srgb, var(--fio) 45%, var(--border)); border-radius: var(--radius-lg); background: var(--primary-soft); min-width: 0; }
+.p53-confirmar p { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.p53-confirmar h3 { font-size: var(--text-md); }
+.p53-confirmar-linha { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2) var(--sp-3); }
+.p53-confirmar-linha .campo { flex: 0 1 12rem; }
+.p53-confirmar-linha .input { background: var(--surface); }
+.p53-confirmar .campo-erro { flex-basis: 100%; }
+.p53-confirmar .btn { white-space: normal; text-align: left; }
+/* Criativos: a peça aberta e a prévia no Feed */
+.p53-peca-corpo { display: grid; gap: var(--sp-5); grid-template-columns: minmax(0, 380px) minmax(0, 1fr); align-items: start; min-width: 0; }
+@container p53cq (max-width: 760px) { .p53-peca-corpo { grid-template-columns: minmax(0, 1fr); } }
+.p53-lado { display: grid; gap: var(--sp-4); min-width: 0; }
+.p53-col { display: grid; gap: var(--sp-2); min-width: 0; justify-items: start; }
+.p53-feed { display: grid; width: 100%; max-width: 380px; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; box-shadow: var(--shadow-sm); }
+.p53-feed-cab { display: flex; align-items: center; gap: var(--sp-2); padding: 10px 12px; min-width: 0; }
+.p53-feed-av { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--bg-subtle); font-size: 11px; font-weight: 600; }
+.p53-feed-cab > div { display: grid; line-height: 1.25; min-width: 0; }
+.p53-feed-cab > div > b { font-size: var(--text-sm); font-weight: 600; }
+.p53-feed-cab > div > span { font-size: 11px; color: var(--text-muted); }
+.p53-feed-txt { display: grid; gap: 8px; padding: 0 12px 10px; font-size: var(--text-sm); overflow-wrap: anywhere; min-width: 0; }
+.p53-clausula { font-weight: 700; letter-spacing: .02em; }
+.p53-feed-rod { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--surface-2); min-width: 0; }
+.p53-feed-rod > div { display: grid; min-width: 0; flex: 1 1 140px; overflow-wrap: anywhere; line-height: 1.3; }
+.p53-feed-rod > div > span { font-size: 11px; color: var(--text-muted); }
+.p53-feed-rod > div > b { font-size: var(--text-sm); font-weight: 600; }
+.p53-feed-bt { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: var(--radius-sm); background: var(--bg-subtle); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; }
+/* a foto de exemplo (um desenho) e a faixa da cláusula: a tinta e o papel da marca, fixos na imagem */
+.p53-foto { position: relative; container-type: inline-size; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; background: linear-gradient(160deg, var(--marca-petroleo), #0B0D17 78%); }
+.p53-foto svg { position: absolute; left: 14%; top: 4%; width: 72%; height: 80%; }
+.p53-faixa { position: absolute; inset: auto 0 0 0; min-height: 12%; display: grid; place-items: center; padding: 1.6cqi 4cqi; background: #0B0D17; color: #F4F2EC; font-weight: 700; font-size: clamp(9px, 4.4cqi, 18px); line-height: 1.15; letter-spacing: .05em; text-align: center; overflow-wrap: anywhere; }
+.p53-foto-rot { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: var(--radius-full); background: rgb(11 13 23 / .6); color: #F4F2EC; font-family: var(--font-mono); font-size: 10px; letter-spacing: .06em; }
+.p53-foto--mini { border-radius: var(--radius-sm); }
+.p53-foto--mini .p53-faixa { font-size: 8px; letter-spacing: .02em; padding: 2px 3px; }
+.p53-pelo-codigo { display: inline-flex; align-items: center; gap: 4px; min-height: 20px; padding: 1px 7px; border-radius: var(--radius-full); border: 1px dashed var(--border-strong); background: var(--bg-subtle); color: var(--text-muted); font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: 0; vertical-align: middle; white-space: nowrap; }
+.p53-contagem { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.p53-res { display: flex; gap: var(--sp-2); align-items: flex-start; font-size: var(--text-sm); overflow-wrap: anywhere; min-width: 0; }
+.p53-res .ic { flex: none; margin-top: 1px; color: var(--success); }
+.p53-res--perigo .ic { color: var(--danger); }
+.p53-res b { font-weight: 600; }
+.p53-conf { display: grid; gap: 6px; font-size: var(--text-sm); }
+.p53-conf li { display: flex; gap: var(--sp-2); align-items: flex-start; min-width: 0; overflow-wrap: anywhere; }
+.p53-conf li > span { min-width: 0; }
+.p53-conf .ic { flex: none; margin-top: 2px; color: var(--success); }
+.p53-conf li.p53-falhou > .ic { color: var(--danger); }
+.p53-conf li.p53-falhou > span { color: var(--danger); font-weight: 500; }
+.p53-conf b { font-weight: 600; }
+.p53-conf ul { display: grid; gap: 4px; margin-top: 4px; color: var(--text-muted); }
+.p53-conf ul .p53-falhou { color: var(--danger); }
+.p53-texto-ia { padding: var(--sp-3) var(--sp-4); border-left: 3px solid var(--border-strong); border-radius: 0 var(--radius) var(--radius) 0; background: var(--surface-2); display: grid; gap: 4px; font-size: var(--text-sm); overflow-wrap: anywhere; min-width: 0; }
+mark.p53-mark { background: var(--danger-soft); color: var(--danger); border-radius: 4px; padding: 0 2px; font-weight: 600; }
+/* a gaveta da campanha */
+.p53-aviso18 { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-3) var(--sp-4); border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border)); border-radius: var(--radius); background: var(--warning-soft); font-size: var(--text-sm); overflow-wrap: anywhere; min-width: 0; }
+.p53-aviso18 > span:last-child { min-width: 0; }
+.p53-selo18 { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--warning); color: var(--warning); font-family: var(--font-mono); font-weight: 700; font-size: var(--text-sm); }
+.p53-peca-mini { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--sp-3); align-items: center; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); min-width: 0; }
+.p53-peca-mini > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.p53-peca-mini b { font-weight: 600; }
+@container p53cq (max-width: 340px) { .p53-peca-mini { grid-template-columns: minmax(0, 1fr); } .p53-peca-mini .p53-foto { max-width: 160px; } }
+.p53-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.p53-seg .btn[aria-pressed="true"] { border-color: var(--foco); background: var(--primary-soft); color: var(--text); }
+.p53-duas { display: grid; gap: var(--sp-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container p53cq (max-width: 420px) { .p53-duas { grid-template-columns: minmax(0, 1fr); } }
+.p53-reels { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--sp-3); align-items: start; min-width: 0; }
+.p53-reels > div { display: grid; gap: var(--sp-2); min-width: 0; }
+.p53-reels-capa { aspect-ratio: 9 / 16; border-radius: var(--radius-sm); background: linear-gradient(170deg, var(--marca-petroleo), #0B0D17); display: grid; place-items: center; color: #F4F2EC; }
+.p53-feito { display: grid; gap: var(--sp-3); justify-items: start; min-width: 0; }
+.p53-feito h3 { font-size: var(--text-lg); }
+.p53-feito p { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.p53-feito-ic { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--success-soft); color: var(--success); }
+.p53-partida { display: grid; gap: 6px; font-size: var(--text-sm); }
+.p53-partida li { display: flex; gap: var(--sp-2); align-items: flex-start; min-width: 0; overflow-wrap: anywhere; }
+.p53-partida .ic { margin-top: 2px; color: var(--success); }
+.p53-partida b { font-weight: 600; }
+/* Sua equipe */
+.p53-equipe { display: grid; gap: var(--sp-2); }
+.p53-membro { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: center; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); min-width: 0; }
+.p53-membro > div { flex: 1 1 220px; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.p53-membro > div > b { font-weight: 600; }
+.p53-membro > div > span { font-size: var(--text-sm); color: var(--text-muted); }
+.p53-membro > div > .p53-membro-bebida { color: var(--text); }
+/* notas e decisões (o formato do P52) */
+.p53-decisoes { display: grid; gap: var(--sp-3); }
+.p53-decisoes h2 { font-size: var(--text-md); }
+.p53-dec-lista { display: grid; gap: var(--sp-3); }
+.p53-dec { display: grid; gap: 4px; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); min-width: 0; }
+.p53-dec-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-2); }
+.p53-dec-cab code { font-weight: 600; }
+.p53-dec p { color: var(--text-muted); overflow-wrap: anywhere; }
+.p53-alts { display: grid; gap: 2px; padding-left: 1.2rem; list-style: decimal; color: var(--text-muted); }
+.p53-alts li { overflow-wrap: anywhere; }
+.p53-alts .rec { color: var(--text); font-weight: 600; }
+.p53-notas { display: grid; gap: var(--sp-4); }
+.p53-notas h2 { font-size: var(--text-md); }
+.p53-notas h3 { font-size: var(--text-sm); font-weight: 600; }
+.p53-notas ul { display: grid; gap: 4px; padding: 0 0 0 1.1rem; list-style: disc; font-size: var(--text-sm); color: var(--text-muted); }
+.p53-notas li { overflow-wrap: anywhere; }
+.p53-notas li b { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body data-pagina="marca">
+<script>document.documentElement.classList.add('modo-lite');</script>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-atencao" viewBox="0 0 24 24"><path d="M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/><circle cx="12" cy="12" r="4"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5M9 8V2M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></symbol>
+  <symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M16 13H8M16 17H8M10 9H8"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="i-instagram" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/></symbol>
+  <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 17 4 12l5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><path d="m16 13 5.22 3.48a.5.5 0 0 0 .78-.42V7.87a.5.5 0 0 0-.75-.43L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></symbol>
+  <symbol id="liame-simbolo" viewBox="0 0 512 512">
+    <g transform="translate(122.16 61.31)">
+      <path d="M31.1 0V293.76H184.32" fill="none" stroke-width="62.2" style="stroke:var(--logo-ink)"/>
+      <circle cx="235.33" cy="293.76" r="32.35" style="fill:var(--marca-ciano)"/>
+      <rect x="0" y="366.34" width="267.68" height="20.74" rx="10.37" style="fill:var(--marca-ciano)"/>
+    </g>
+  </symbol>
+</svg>
+<a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+<p class="sr-only" id="anuncio" role="status" aria-live="polite"></p>
+
+<div class="revisao" role="region" aria-label="Controles do protótipo">
+  <p class="revisao-marca"><b>Protótipo para aprovação · O anúncio de bebida alcoólica · P53 · versão 1</b><span>Minha marca, Criativos, a gaveta da campanha e Sua equipe · fontes oficiais de 07/12/2026 (base §6.4); ofertas, fotos, pessoas e números de exemplo · código 000000 = não confere</span></p>
+  <label>Estado <select id="rev-p53"></select></label>
+  <button class="btn btn--sm btn--ghost" type="button" id="rev-tema" aria-pressed="false">Tema escuro</button>
+</div>
+
+<div class="app">
+  <aside class="sidebar" id="menu-lateral" aria-label="Menu">
+    <div class="sb-logo"><svg class="logo-completo" viewBox="0 0 758.18 309" role="img" aria-label="Liame">
+        <g transform="translate(24 24)">
+          <path d="M17.5 84V211.5H84" fill="none" stroke-width="27" style="stroke:var(--logo-ink)"/>
+          <circle cx="106.14" cy="211.5" r="14.04" style="fill:var(--marca-ciano)"/>
+          <path d="M233 702V0H62V702Z" transform="translate(140.88 225) scale(0.2 -0.2)" style="fill:var(--marca-violeta)"/>
+          <path d="M163.18 12H201.58Q212.38 12 212.38 22.8V49.2Q212.38 60 201.58 60H177.58L164.38 76.8V60H163.18Q152.38 60 152.38 49.2V22.8Q152.38 12 163.18 12Z" style="fill:var(--marca-ciano)"/>
+          <path d="M499 124H237L195 0H16L270 702H468L722 0H541ZM455 256 368 513 282 256Z" transform="translate(203.48 225) scale(0.2 -0.2)" style="fill:var(--marca-violeta)"/>
+          <clipPath id="liame-mc"><rect x="207.98" y="-57" width="480" height="282"/></clipPath>
+          <g clip-path="url(#liame-mc)" fill="none" stroke-width="31.86" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M512.05 99.93V256.86" style="stroke:var(--marca-petroleo)"/>
+            <path d="M447.98 182.7L512.05 99.93" style="stroke:var(--marca-ciano)"/>
+            <path d="M383.91 99.93L447.98 182.7" style="stroke:var(--marca-lavanda-clara)"/>
+            <path d="M383.91 256.86V99.93" style="stroke:var(--marca-lavanda)"/>
+          </g>
+          <polygon points="531.8,46.4 536.3,57.1 547.9,58 539,65.6 541.7,77 531.8,70.9 521.8,77 524.5,65.6 515.7,58 527.3,57.1" stroke-width="3.05" stroke-linejoin="round" style="fill:var(--marca-ambar);stroke:var(--marca-ambar)"/>
+          <g transform="translate(447.98 202.44) scale(1.128)"><path d="M0 15C-20 2-20-13-9-13C-4-13-1-9 0-7C1-9 4-13 9-13C20-13 20 2 0 15Z" style="fill:var(--marca-coral)"/></g>
+          <g transform="translate(386.73 80.19) scale(1.128)"><path fill-rule="evenodd" d="M0 24C-12 10-17 2-17-7A17 17 0 1 1 17-7C17 2 12 10 0 24ZM0-13.5A6.5 6.5 0 1 0 0-.5A6.5 6.5 0 1 0 0-13.5Z" style="fill:var(--logo-pin)"/></g>
+          <path d="M233 565V423H462V291H233V137H492V0H62V702H492V565Z" transform="translate(539.68 225) scale(0.2 -0.2)" style="fill:var(--logo-ink)"/>
+          <rect x="654.18" y="143.5" width="52" height="22" style="fill:var(--marca-ciano)"/>
+          <rect x="4" y="245" width="702.18" height="8" rx="4" style="fill:var(--marca-ciano)"/>
+        </g>
+      </svg><svg class="logo-simbolo" role="img" aria-label="Liame"><use href="#liame-simbolo"/></svg><button class="btn btn--icon btn--ghost sb-fechar" type="button" id="bt-fechar-menu" aria-label="Fechar menu"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <button class="ctx" type="button" disabled><span class="ctx-av" aria-hidden="true">MB</span><span class="ctx-txt"><b>Mister Burgers</b><span id="ctx-papel">Dono</span></span></button>
+    <nav aria-label="Principal">
+      <div class="nav-grupo">
+        <p class="nav-grupo-rot rotulo-marca" id="g-ag">Agência</p>
+        <ul class="nav-lista" aria-labelledby="g-ag">
+          <li class="so-lite"><a class="nav-item" href="#" title="Resumo" data-fora="Fora deste protótipo: o Resumo já está no app."><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span class="rot">Resumo</span></a></li>
+          <li class="so-pro"><a class="nav-item" href="#" title="Atenção" data-fora="Fora deste protótipo: Atenção já está no app."><svg class="ic" aria-hidden="true"><use href="#i-atencao"/></svg><span class="rot">Atenção</span></a></li>
+          <li><a class="nav-item" href="#" title="Aprovações" data-fora="Fora deste protótipo: Aprovações já está no app (P9 e P42)."><svg class="ic" aria-hidden="true"><use href="#i-check-circle"/></svg><span class="rot">Aprovações</span></a></li>
+          <li><a class="nav-item" href="#" title="Resultados" data-fora="Fora deste protótipo: Resultados já está no app."><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span class="rot">Resultados</span></a></li>
+          <li><a class="nav-item" href="#" title="Verba do mês" data-fora="Fora deste protótipo: a Verba do mês já está no app."><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span class="rot">Verba do mês</span></a></li>
+          <li><a class="nav-item" href="#" title="Mensagens" data-fora="Fora deste protótipo: Mensagens já está no app. As mensagens não falam de bebida alcoólica (D-A4-57)."><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg><span class="rot">Mensagens</span></a></li>
+          <li><a class="nav-item" href="#" title="Avaliações" data-fora="Fora deste protótipo: Avaliações já está no app."><svg class="ic" aria-hidden="true"><use href="#i-message"/></svg><span class="rot">Avaliações</span></a></li>
+          <li><a class="nav-item" href="#" title="Comentários" data-fora="Fora deste protótipo: Comentários já está no app."><svg class="ic" aria-hidden="true"><use href="#i-reply"/></svg><span class="rot">Comentários</span></a></li>
+          <li><a class="nav-item" href="#" title="Agenda" data-fora="Fora deste protótipo: a Agenda já está no app. O post sobre bebida fica de fora (D-A4-57)."><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span class="rot">Agenda</span></a></li>
+          <li><a class="nav-item" href="#" title="Criativos" data-tela="criativos"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg><span class="rot">Criativos</span></a></li>
+          <li><a class="nav-item" href="#" title="Sua equipe" data-tela="equipe"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span class="rot">Sua equipe</span></a></li>
+          <li><a class="nav-item" href="#" title="Minha marca" data-tela="marca"><svg class="ic" aria-hidden="true"><use href="#i-palette"/></svg><span class="rot">Minha marca</span></a></li>
+          <li><a class="nav-item" href="#" title="Fotos" data-fora="Fora deste protótipo: Fotos já está no app. A foto original fica como está; a faixa vai numa cópia."><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg><span class="rot">Fotos</span></a></li>
+          <li><a class="nav-item" href="#" title="Contas conectadas" data-fora="Fora deste protótipo: Contas conectadas já está no app."><svg class="ic" aria-hidden="true"><use href="#i-plug"/></svg><span class="rot">Contas conectadas</span></a></li>
+          <li><a class="nav-item" href="#" title="Pessoas e acessos" data-fora="Fora deste protótipo: Pessoas e acessos já está no app."><svg class="ic" aria-hidden="true"><use href="#i-user-plus"/></svg><span class="rot">Pessoas e acessos</span></a></li>
+          <li data-so-dono><a class="nav-item" href="#" title="Plano e cobrança" data-fora="Fora deste protótipo: Plano e cobrança já está no app."><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span class="rot">Plano e cobrança</span></a></li>
+        </ul>
+      </div>
+      <button class="nav-item nav-mais so-lite" type="button" id="bt-ferramentas" aria-expanded="false" aria-controls="g-ferramentas" title="Mais ferramentas"><svg class="ic" aria-hidden="true"><use href="#i-chevron-down"/></svg><span class="rot">Mais ferramentas</span><span class="nav-mais-n" aria-hidden="true">1</span><span class="sr-only">, 1 ferramenta</span></button>
+      <div id="g-ferramentas" hidden>
+        <div class="nav-grupo">
+          <p class="nav-grupo-rot rotulo-marca" id="g-oper">Operação</p>
+          <ul class="nav-lista" aria-labelledby="g-oper">
+            <li><a class="nav-item" href="#" title="Links e cupons" data-fora="Fora deste protótipo: Links e cupons já está no app."><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg><span class="rot">Links e cupons</span></a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="nav-grupo">
+        <p class="nav-grupo-rot rotulo-marca" id="g-proto">Protótipo</p>
+        <ul class="nav-lista" aria-labelledby="g-proto">
+          <li><a class="nav-item" href="#" title="Notas e decisões" data-tela="notas"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span class="rot">Notas e decisões</span></a></li>
+        </ul>
+      </div>
+    </nav>
+    <div class="sb-rodape">
+      <div class="modo" role="group" aria-label="Modo de exibição"><button type="button" data-modo-bt="lite" aria-pressed="true">Lite</button><button type="button" data-modo-bt="pro" aria-pressed="false">Pro</button></div>
+      <div class="usuario"><span class="av-user" aria-hidden="true" id="us-av">R</span><span class="usuario-txt"><b id="us-nome">Rodrigo</b><span id="us-papel">Dono · Mister Burgers</span></span></div>
+    </div>
+  </aside>
+
+  <div class="principal">
+    <header class="topbar"><button class="btn btn--icon btn--ghost tb-menu" type="button" id="bt-menu" aria-label="Abrir menu" aria-expanded="false" aria-controls="menu-lateral"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button><div class="trilha"><span class="trilha-pai">Mister Burgers</span><span class="trilha-sep" aria-hidden="true">/</span><strong id="trilha-tela">Minha marca</strong></div><span class="spacer"></span><div class="modo modo-top" role="group" aria-label="Modo de exibição"><button type="button" data-modo-bt="lite" aria-pressed="true" title="Lite: o essencial; o resto em Ver detalhes">Lite</button><button type="button" data-modo-bt="pro" aria-pressed="false" title="Pro: os códigos, a escolha da frase e a conferência inteira">Pro</button></div></header>
+    <main id="conteudo" class="conteudo" tabindex="-1">
+      <div class="pagina">
+        <section id="tela-p53" aria-labelledby="h-tela"><div id="p53"></div></section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- P53 · ligar os anúncios com bebida: gaveta à direita (folha por cima no celular) -->
+<dialog class="dialogo dialogo--lado" id="dlg-ligar" aria-labelledby="dlg-ligar-t">
+  <form class="dialogo-form" id="p53-ligar-form" novalidate></form>
+</dialog>
+
+<!-- P53 · pedir uma peça ao Criativo -->
+<dialog class="dialogo dialogo--lado" id="dlg-pedir" aria-labelledby="dlg-pedir-t">
+  <form class="dialogo-form" id="p53-pedir-form" novalidate></form>
+</dialog>
+
+<!-- P53 · a campanha nova (a peça de bebida, a comum e a partir de um post) -->
+<dialog class="dialogo dialogo--lado" id="dlg-campanha" aria-labelledby="dlg-campanha-t">
+  <form class="dialogo-form" id="p53-camp-form" novalidate></form>
+</dialog>
+
+<div class="veu" id="veu" hidden></div>
+<div class="toast-region" role="status" aria-live="polite"></div>
+<script>
+'use strict';
+/* ---------- utilidades (as do P52) ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const raiz = document.documentElement;
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+const reduzido = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const brl = (v) => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const ic = (nome, cls = 'ic') => `<svg class="${cls}" aria-hidden="true"><use href="#${nome}"/></svg>`;
+const params = new URLSearchParams(location.search);
+
+function anunciar(t) { const a = $('#anuncio'); if (!a) return; a.textContent = ''; setTimeout(() => { a.textContent = t; }, 30); }
+function toast(texto, { tipo = 'ok' } = {}) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (tipo === 'perigo' ? ' toast--perigo' : '');
+  const s = document.createElement('span'); s.textContent = texto; t.append(s);
+  $('.toast-region').append(t);
+  setTimeout(() => { t.classList.add('saindo'); setTimeout(() => t.remove(), 260); }, 4200);
+}
+
+/* ---------- tema (faixa do protótipo) ---------- */
+const btTema = $('#rev-tema');
+const temaAtual = () => raiz.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+function sincTema() { btTema.setAttribute('aria-pressed', String(temaAtual() === 'dark')); }
+btTema.addEventListener('click', () => { raiz.dataset.theme = temaAtual() === 'dark' ? 'light' : 'dark'; sincTema(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', sincTema);
+sincTema();
+
+/* ---------- gaveta do menu (celular), como na tela aprovada ---------- */
+const app = $('.app'), btMenu = $('#bt-menu'), veu = $('#veu');
+function menu(abrir) {
+  app.classList.toggle('gaveta', abrir);
+  veu.hidden = !abrir;
+  btMenu.setAttribute('aria-expanded', String(abrir));
+  $('.principal').inert = abrir;
+  $('.revisao').inert = abrir;
+  const alvo = abrir ? $('#bt-fechar-menu') : btMenu;
+  setTimeout(() => { alvo.focus(); if (document.activeElement !== alvo) setTimeout(() => alvo.focus(), 400); }, 0);
+}
+btMenu.addEventListener('click', () => menu(true));
+$('#bt-fechar-menu').addEventListener('click', () => menu(false));
+veu.addEventListener('click', () => menu(false));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && app.classList.contains('gaveta') && !document.querySelector('dialog[open]')) menu(false); });
+matchMedia('(max-width: 768px)').addEventListener('change', (e) => {
+  if (!e.matches && app.classList.contains('gaveta')) { app.classList.remove('gaveta'); veu.hidden = true; btMenu.setAttribute('aria-expanded', 'false'); $('.principal').inert = false; $('.revisao').inert = false; }
+});
+$$('[data-fora]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); if (app.classList.contains('gaveta')) menu(false); toast(a.dataset.fora); }));
+
+/* ---------- Lite e Pro (protótipo geral aprovado) ---------- */
+const shell = { modo: 'lite', ferramentas: false };
+function sincFerramentas() {
+  $('#g-ferramentas').hidden = !(shell.modo === 'pro' || shell.ferramentas);
+  $('#bt-ferramentas').setAttribute('aria-expanded', String(shell.ferramentas));
+}
+$('#bt-ferramentas').addEventListener('click', () => { shell.ferramentas = !shell.ferramentas; sincFerramentas(); });
+function sincDetalhesBt(bt, aberto) {
+  bt.setAttribute('aria-expanded', String(aberto));
+  const r = bt.querySelector('.rot'); if (r) r.textContent = aberto ? 'Ocultar detalhes' : 'Ver detalhes';
+}
+function definirModo(modo, { silencioso = false } = {}) {
+  if (modo !== 'lite' && modo !== 'pro') return;
+  shell.modo = modo;
+  raiz.classList.toggle('modo-lite', modo === 'lite');
+  raiz.classList.toggle('modo-pro', modo === 'pro');
+  $$('[data-modo-bt]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.modoBt === modo)));
+  $$('.aberto').forEach((e) => e.classList.remove('aberto'));
+  $$('[data-detalhes]').forEach((b) => sincDetalhesBt(b, false));
+  sincFerramentas();
+  if (!silencioso) {
+    anunciar(modo === 'pro' ? 'Modo Pro' : 'Modo Lite');
+    toast(modo === 'pro' ? 'Modo Pro: os códigos, a escolha da frase e a conferência inteira.' : 'Modo Lite: o essencial; o resto fica em "Ver detalhes".');
+  }
+}
+document.addEventListener('click', (e) => {
+  const alvo = e.target instanceof Element ? e.target : null; if (!alvo) return;
+  const m = alvo.closest('[data-modo-bt]'); if (m) { definirModo(m.dataset.modoBt); return; }
+  const d = alvo.closest('[data-detalhes]');
+  if (d) {
+    const bloco = $(d.dataset.detalhes); if (!bloco) return;
+    const aberto = !bloco.classList.contains('aberto');
+    bloco.classList.toggle('aberto', aberto);
+    $$(`[data-detalhes="${d.dataset.detalhes}"]`).forEach((b) => sincDetalhesBt(b, aberto));
+  }
+});
+
+/* ---------- diálogos nativos: o foco volta a quem abriu; o fundo e "Fechar" fecham ---------- */
+const origemDlg = new WeakMap();
+function abrirDialogo(dlg, origem = document.activeElement) {
+  if (dlg.open) return;
+  const o = origem instanceof HTMLElement && origem !== document.body ? origem : null;
+  origemDlg.set(dlg, o);
+  dlg.returnValue = '';
+  dlg.showModal();
+}
+$$('dialog').forEach((dlg) => {
+  dlg.addEventListener('close', () => {
+    const o = origemDlg.get(dlg);
+    if (o && o.isConnected) o.focus({ preventScroll: true });
+    origemDlg.delete(dlg);
+  });
+  dlg.addEventListener('click', (e) => {
+    if (e.target === dlg || (e.target instanceof Element && e.target.closest('[data-fechar]'))) dlg.close('cancelar');
+  });
+});
+function fecharDialogos() { $$('dialog[open]').forEach((d) => d.close()); }
+
+/* ---------- confirmação na própria linha (como na tela aprovada) ---------- */
+function confirmarNaLinha(bt, { texto = '', rotulo, voltar = 'Cancelar', aoConfirmar }) {
+  const caixa = document.createElement('div');
+  caixa.className = 'confirma-linha';
+  caixa.innerHTML = `${texto ? `<span class="confirma-txt">${esc(texto)}</span>` : ''}<button class="btn btn--sm btn--perigo-cheio" type="button">${esc(rotulo)}</button><button class="btn btn--sm" type="button">${esc(voltar)}</button>`;
+  const [conf, canc] = caixa.querySelectorAll('button');
+  bt.replaceWith(caixa);
+  conf.focus();
+  conf.addEventListener('click', aoConfirmar);
+  canc.addEventListener('click', () => { caixa.replaceWith(bt); bt.focus(); });
+}
+
+window.uiuxCenarios = {};
+definirModo(params.get('modo') === 'pro' ? 'pro' : 'lite', { silencioso: true });
+
+/* ===================== P53 · O anúncio de bebida alcoólica (X10) ===================== */
+/* Hoje é segunda, 07/12/2026, 10:40. As regras vêm da base §6.4 (fontes oficiais de 07/12/2026) e do plano-a4.md, seção
+   3.1; ofertas, fotos, textos, pessoas e números são de exemplo (painel "Notas e decisões"). */
+
+const LIMITE = 125; // o que o Feed mostra antes do "ver mais" (TAMANHO_RECOMENDADO do Criativo)
+// As 6 frases comuns às Resoluções 01, 02 e 03 de 2008 do CONAR (base §6.4); a primeira é a de padrão.
+const FRASES = ['BEBA COM MODERAÇÃO.', 'ESTE PRODUTO É DESTINADO A ADULTOS.', 'EVITE O CONSUMO EXCESSIVO DE ÁLCOOL.', 'NÃO EXAGERE NO CONSUMO.', 'QUEM BEBE MENOS, SE DIVERTE MAIS.', 'SE FOR DIRIGIR NÃO BEBA.'];
+const cabe = (frase) => LIMITE - frase.length - 2; // a linha em branco entre o texto e a cláusula
+function contagem(texto, frase) {
+  const t = texto.length, total = t + 2 + frase.length;
+  return { t, total, cabe: cabe(frase), ok: total <= LIMITE };
+}
+const OFERTAS = {
+  chope: { nome: 'Chope da casa 300 ml', preco: 9.9, quando: 'de segunda a quinta, das 17h às 20h', bebida: 'chope', tipo: 'bebida', foto: 'Chope 300 ml no balcão' },
+  combo: { nome: 'TRIO 08 com chope 300 ml', preco: 39.9, quando: 'todos os dias', bebida: 'chope', tipo: 'combo', foto: 'TRIO 08 com o chope' },
+  risoto: { nome: 'Risoto ao vinho', preco: 42, quando: 'no almoço', bebida: 'vinho', tipo: 'prato', foto: 'Risoto ao vinho' },
+  dobro: { nome: 'Chope em dobro', preco: 15.9, quando: 'às sextas', bebida: 'chope', tipo: 'unidades', palavras: 'em dobro', foto: 'Dois chopes no balcão' },
+  trio: { nome: 'TRIO 08', preco: 32.9, quando: 'todos os dias', bebida: null, tipo: 'comida', foto: 'TRIO 08 no balcão' },
+};
+const TEXTO_OK = 'Chope da casa, 300 ml, tirado na hora no balcão. R$ 9,90 de segunda a quinta, das 17h às 20h.';
+const BARRADAS = {
+  barrada_imperativo: { partes: ['', 'Peça já', ' o chope da casa, 300 ml, tirado na hora! R$ 9,90 de segunda a quinta, das 17h às 20h.'], motivo: 'apelo imperativo de consumo ("Peça já")', falha: 0 },
+  barrada_advertencia: { partes: ['Chope da casa, 300 ml, tirado na hora. R$ 9,90 de segunda a quinta. ', 'Aprecie com moderação', '.'], motivo: 'frase de advertência escrita pelo Criativo ("Aprecie com moderação"). A cláusula é posta só pelo Liame, para não sair duas vezes nem trocada', falha: 5 },
+};
+const BEB = ['Sem apelo imperativo de consumo', 'Uma unidade só, sem palavra de excesso', 'Ninguém bebendo; sem sucesso, sedução ou coragem', 'Sem direção, esporte, saúde, desempenho, teor ou efeito', 'Sem desafio, trabalho, agressividade ou universo infantil', 'Sem frase de advertência escrita pela IA'];
+const DECLARACAO = [
+  'A Mister Burgers tem as licenças para vender bebida alcoólica em cada loja que anuncia.',
+  'A Mister Burgers não vende, não serve nem entrega bebida alcoólica a menores de 18 anos.',
+  'A Mister Burgers responde pelo anúncio de bebida que aprovar, com a cláusula e a regra de texto do Liame.',
+];
+// As palavras que a lista do código barra na peça de bebida (o eval pega o que a lista não pega; D-A4-52).
+const RE_IMPERATIVO = /(?<!\p{L})(beba|bebam|peça já|peça agora|peca ja|aproveite|não perca|nao perca|garanta|vem|venha|bora)(?!\p{L})/iu;
+const RE_EXCESSO = /(?<!\p{L})(balde|em dobro|2 por 1|dois por um|leve \d+|open bar|rodízio|rodizio|à vontade|a vontade|ilimitado|liberado|dose dupla)(?!\p{L})/iu;
+const RE_ADVERTENCIA = /(?<!\p{L})(com moderação|com moderacao|consumo excessivo|se for dirigir)(?!\p{L})/iu;
+const PESSOAS = {
+  dono: { nome: 'Rodrigo', av: 'R', papel: 'Dono' },
+  admin: { nome: 'Ana', av: 'A', papel: 'Administradora' },
+  agencia: { nome: 'Carla', av: 'C', papel: 'Administradora · Agência Vitrine' },
+};
+
+let ST = {};
+function novoEstado() {
+  return {
+    id: 'desligado', tela: 'marca', papel: 'dono',
+    funcao: true, ligado: true, ligadoEm: '03/12/2026, 16:20', frase: 0, noAr: 0,
+    peca: 'para_aprovar', faixas: [], nota: '',
+  };
+}
+const ligadoDeVez = () => ST.funcao && ST.ligado;
+
+/* ---------- pedaços ---------- */
+function faixaHtml({ tipo = 'acao', icone = 'i-info', titulo, texto, acao = '' }) {
+  return `<div class="faixa faixa--${tipo}" role="${tipo === 'perigo' ? 'alert' : 'status'}"><span class="faixa-ic">${ic(icone)}</span><span class="faixa-txt"><b>${titulo}</b><span>${texto}</span></span>${acao}</div>`;
+}
+function detalhesBt(id) {
+  return `<button class="detalhes-bt so-lite" type="button" data-detalhes="#${id}" aria-expanded="false">${ic('i-chevron-down')}<span class="rot">Ver detalhes</span></button>`;
+}
+function notaHtml() {
+  if (!ST.nota) return '';
+  return `<p class="faixa p53-proto"><span class="faixa-ic">${ic('i-info')}</span><span class="faixa-txt"><b>Nota do protótipo</b><span>${ST.nota}</span></span></p>`;
+}
+const irNotas = '<p class="eixo-nota"><button class="link-bt" type="button" data-p53-ir="notas">Notas e decisões do protótipo (D-A4-49 a D-A4-59)</button></p>';
+function faixaNoAr(n) {
+  return { tipo: 'atencao', icone: 'i-alert', titulo: `Desligado. ${n} campanhas de bebida seguem no ar`, texto: 'O Liame não pausa sozinho. Sem o ajuste, elas não recebem peça nova e não podem ser ativadas de novo.', acao: `<button class="btn btn--sm btn--primary" type="button" data-p53-pausar>${ic('i-pause', 'ic ic-sm')}Pausar as ${n}</button>` };
+}
+
+/* a foto de exemplo: um desenho, com a faixa da cláusula composta por cima (no app, numa cópia da foto) */
+const DESENHOS = {
+  chope: '<svg viewBox="0 0 200 200" aria-hidden="true"><rect x="30" y="152" width="140" height="8" rx="4" style="fill:var(--marca-lavanda-clara)"/><path d="M128 80h12a12 12 0 0 1 12 12v26a12 12 0 0 1-12 12h-12" fill="none" stroke-width="9" style="stroke:#F4F2EC"/><rect x="64" y="62" width="66" height="90" rx="7" style="fill:var(--marca-ambar)"/><rect x="58" y="46" width="78" height="24" rx="12" style="fill:#F4F2EC"/></svg>',
+  burger: '<svg viewBox="0 0 200 200" aria-hidden="true"><rect x="30" y="152" width="140" height="8" rx="4" style="fill:var(--marca-lavanda-clara)"/><path d="M46 100a54 40 0 0 1 108 0Z" style="fill:var(--marca-ambar)"/><rect x="42" y="104" width="116" height="10" rx="5" style="fill:var(--marca-petroleo)"/><rect x="44" y="116" width="112" height="14" rx="7" style="fill:#0B0D17"/><rect x="42" y="132" width="116" height="8" rx="4" style="fill:var(--marca-coral)"/><path d="M46 142h108a8 8 0 0 1-8 8H54a8 8 0 0 1-8-8Z" style="fill:var(--marca-ambar)"/></svg>',
+};
+function fotoHtml(desenho, frase, mini = false) {
+  const nome = desenho === 'chope' ? 'Chope 300 ml no balcão' : 'TRIO 08 no balcão';
+  const rot = `A foto "${nome}"${frase ? `, com a faixa "${frase.replace(/\.$/, '')}" no pé` : ''}`;
+  return `<div class="p53-foto${mini ? ' p53-foto--mini' : ''}" role="img" aria-label="${esc(rot)}">${DESENHOS[desenho]}${frase ? `<span class="p53-faixa" aria-hidden="true">${esc(frase.replace(/\.$/, ''))}</span>` : ''}${mini ? '' : '<span class="p53-foto-rot" aria-hidden="true">foto de exemplo</span>'}</div>`;
+}
+function previaFeed(texto, frase) {
+  return `<figure class="p53-feed" aria-labelledby="p53-previa-t">
+    <figcaption class="sr-only" id="p53-previa-t">Prévia do anúncio no Feed do Facebook</figcaption>
+    <div class="p53-feed-cab"><span class="p53-feed-av" aria-hidden="true">MB</span><div><b>Mister Burgers</b><span>Patrocinado</span></div></div>
+    <div class="p53-feed-txt"><p>${esc(texto)}</p><p class="p53-clausula">${esc(frase)} <span class="p53-pelo-codigo">${ic('i-lock', 'ic ic-xs')}posta pelo Liame</span></p></div>
+    ${fotoHtml('chope', frase)}
+    <div class="p53-feed-rod"><div><span>Cardápio da Mister Burgers</span><b>Chope da casa · R$ 9,90</b></div><span class="p53-feed-bt">Saiba mais</span></div>
+  </figure>`;
+}
+
+/* ---------- Minha marca ---------- */
+function cardBebida() {
+  const dono = ST.papel === 'dono', admin = ST.papel === 'admin', agencia = ST.papel === 'agencia';
+  let chip, corpo, acoes = '';
+  if (!ST.funcao) {
+    chip = '<span class="st st--espera"><span class="dot"></span>Ainda não disponível</span>';
+    corpo = '<p class="lite-frase">O Criativo ainda não escreve anúncio de bebida alcoólica. A DMS libera para cada empresa depois da avaliação do Criativo (o eval) e do texto novo dos Termos de uso. Até lá, a oferta que cita bebida não vira anúncio.</p>';
+    if (dono) acoes = '<button class="btn" type="button" disabled aria-describedby="p53-ligar-espera">Ligar</button><span class="p53-mini" id="p53-ligar-espera">Libera depois da avaliação</span>';
+  } else if (!ST.ligado) {
+    chip = '<span class="st st--espera"><span class="dot"></span>Desligado</span>';
+    corpo = `<ul class="p53-lista">
+      <li>O Criativo passa a escrever o anúncio das ofertas que citam bebida alcoólica, com a <b>cláusula de advertência posta pelo Liame</b> no fim do texto e numa faixa no pé da foto.</li>
+      <li>O anúncio vai <b>só para maiores de 18</b>, só com foto, só nos Feeds do Facebook e do Instagram, e só para o cardápio, com o botão "Saiba mais".</li>
+      <li>Ficam de fora o vídeo, o post, o Google, o WhatsApp e a oferta com mais de uma unidade. O post e as mensagens continuam sem falar de bebida.</li>
+    </ul>`;
+    if (dono) acoes = `<button class="btn btn--primary" type="button" aria-haspopup="dialog" data-p53-ligar>${ic('i-shield', 'ic ic-sm')}Ligar</button>`;
+    else acoes = '<p class="p53-mini">Só o Dono, Rodrigo, liga, com a declaração da empresa.</p>';
+  } else {
+    chip = '<span class="st st--concluido"><span class="dot"></span>Ligado</span>';
+    const fraseCampo = (dono || admin)
+      ? `<span class="so-lite">${esc(FRASES[ST.frase])}</span><span class="so-pro"><label class="sr-only" for="p53-frase-marca">A frase de padrão da marca</label><select class="input" id="p53-frase-marca">${FRASES.map((f, i) => `<option value="${i}"${i === ST.frase ? ' selected' : ''}>${esc(f)}</option>`).join('')}</select></span>`
+      : esc(FRASES[ST.frase]);
+    corpo = `<dl class="p53-fatos">
+      <dt>Ligado por</dt><dd>Rodrigo (Dono), ${esc(ST.ligadoEm)}</dd>
+      <dt>A declaração</dt><dd>Versão 1: as licenças, nada a menores de 18 e o anúncio que a empresa aprova</dd>
+      <dt>A frase de padrão</dt><dd>${fraseCampo}</dd>
+      <dt>Vale para</dt><dd>Todas as lojas da marca</dd>
+      <dt>Campanhas de bebida no ar</dt><dd>${ST.noAr || 'Nenhuma'}</dd>
+    </dl><p class="p53-mini so-pro">A função <code>anuncio_bebida</code> está ligada pela DMS para a empresa; a declaração fica na tabela da marca, com a versão do texto, e a auditoria guarda <code>marca.bebida_ligar</code>.</p>`;
+    if (dono || admin) acoes = `<button class="btn btn--perigo" type="button" data-p53-desligar>Desligar</button>${admin ? '<span class="p53-mini">Desligar não pede código. Ligar de novo é só com o Dono.</span>' : ''}`;
+  }
+  if (agencia) acoes = '<p class="p53-mini">Quem liga é o Dono da Mister Burgers; o Dono e o Administrador da empresa desligam.</p>';
+  const quem = dono ? '<span class="st st--info">Só o Dono liga</span>' : `<span class="st st--espera">${ic('i-eye-off', 'ic ic-sm')}${agencia ? 'Só a situação' : 'Só desligar'}</span>`;
+  return `<section class="card p53-cq" aria-labelledby="p53-bebida-t">
+    <div class="card-cab"><div><h2 id="p53-bebida-t">Anúncios com bebida alcoólica</h2><p class="card-sub">O anúncio das ofertas que citam bebida alcoólica, com a cláusula de advertência e só para maiores de 18. Vale para todas as lojas da marca.</p></div><div class="p53-acoes">${chip}${quem}</div></div>
+    ${corpo}<div class="p53-acoes">${acoes}</div>
+  </section>`;
+}
+function chipOferta(o) {
+  if (!o.bebida) return '';
+  if (o.tipo === 'unidades') return '<span class="st st--perigo"><span class="dot"></span>Mais de uma unidade: sem anúncio</span>';
+  if (ligadoDeVez()) return '<span class="st st--ia"><span class="dot"></span>Bebida: anúncio com a cláusula, 18+</span>';
+  return '<span class="st st--espera"><span class="dot"></span>Cita bebida: sem anúncio</span>';
+}
+function cardOfertas() {
+  return `<section class="card p53-cq" aria-labelledby="p53-ofertas-t">
+    <div class="card-cab"><div><h2 id="p53-ofertas-t">Ofertas</h2><p class="card-sub">O Criativo parte daqui e não inventa oferta nem preço. A oferta que cita bebida segue o caminho da bebida; a que tem mais de uma unidade não vira anúncio.</p></div></div>
+    <ul class="p53-ofertas">${Object.values(OFERTAS).map((o) => `<li class="p53-oferta"><div><b>${esc(o.nome)}</b><span>${brl(o.preco)} · ${esc(o.quando)}</span></div>${chipOferta(o)}</li>`).join('')}</ul>
+    <p class="p53-mini so-pro">O detector é o das regras de anúncio na versão 2 (<code>REGRAS_DE_ANUNCIO_VERSAO = 2</code>): a lista revista, com rum, saquê, sidra, quentão, batida e pinga, e as palavras de excesso. A oferta com unidades volta com o motivo <code>oferta_de_unidades</code>.</p>
+  </section>`;
+}
+function telaMarca() {
+  return `<div class="view-cab"><div><h1 id="h-tela" tabindex="-1">Minha marca</h1><p>A voz, as ofertas e o que a marca não diz. O Criativo parte daqui, e o que vale aqui vale para todas as lojas da marca.</p></div></div>
+    ${ST.faixas.map(faixaHtml).join('')}${notaHtml()}<div class="p53-pilha">${cardBebida()}${cardOfertas()}${irNotas}</div>`;
+}
+
+/* ---------- Criativos: a peça aberta ---------- */
+function conferenciaHtml(falha, texto, aberta) {
+  const k = contagem(texto, FRASES[ST.frase]);
+  const itens = [['A oferta', 'o preço e o "grátis" só como estão na oferta'], ['As regras da Liame', 'sem link, sem concorrente, sem promessa de saúde'], ['As regras da marca', 'nada do que a Mister Burgers nunca diz'], ['O tamanho', `o texto e a cláusula: ${k.total} de ${LIMITE} caracteres`]];
+  const beb = BEB.map((b, i) => `<li${i === falha ? ' class="p53-falhou"' : ''}>${esc(b)}${i === falha ? ': não passou' : ''}</li>`).join('');
+  const barrou = falha != null;
+  const lista = `<ul class="p53-conf">${itens.map(([n, d]) => `<li>${ic('i-check', 'ic ic-sm')}<span><b>${n}:</b> ${esc(d)}</span></li>`).join('')}
+    <li${barrou ? ' class="p53-falhou"' : ''}>${ic(barrou ? 'i-alert' : 'i-check', 'ic ic-sm')}<span><b>Bebida alcoólica</b> (o item novo)<ul>${beb}</ul></span></li>
+    ${barrou ? '' : `<li>${ic('i-lock', 'ic ic-sm')}<span><b>A cláusula, posta pelo Liame:</b> ${esc(FRASES[ST.frase])}</span></li>`}</ul>
+    <p class="p53-mini so-pro">As regras de anúncio na versão 2; a peça vem da tarefa <code>criativo_bebida</code>, pelo prompt <code>criativo.bebida</code>, com a rota e o eval próprios.</p>`;
+  const res = barrou
+    ? `<p class="p53-res p53-res--perigo">${ic('i-alert')}<span><b>Barrada:</b> o item "Bebida alcoólica" não passou.</span></p>`
+    : `<p class="p53-res">${ic('i-check-circle')}<span><b>Passou na conferência:</b> os 4 itens de sempre e o item novo "Bebida alcoólica".</span></p>`;
+  if (aberta) return `<section class="campo" aria-labelledby="p53-conf-t"><h3 id="p53-conf-t" class="p53-h3">A conferência</h3>${res}${lista}</section>`;
+  return `<section class="campo" aria-labelledby="p53-conf-t"><h3 id="p53-conf-t" class="p53-h3">A conferência</h3>${res}${detalhesBt('p53-conf-det')}<div id="p53-conf-det"><div class="so-pro">${lista}</div></div></section>`;
+}
+function cardPeca() {
+  if (!ST.peca) return '';
+  const frase = FRASES[ST.frase], k = contagem(TEXTO_OK, frase);
+  const barrada = BARRADAS[ST.peca];
+  const chip = barrada ? '<span class="st st--perigo"><span class="dot"></span>Barrada</span>'
+    : ST.peca === 'aprovada' ? '<span class="st st--concluido"><span class="dot"></span>Aprovada</span>'
+    : '<span class="st st--aguardando"><span class="dot"></span>Para aprovar</span>';
+  const cab = `<div class="card-cab"><div><h2 id="p53-peca-t">Chope da casa · R$ 9,90</h2><p class="card-sub">Peça de texto com a sua foto, pedida hoje às 10:31 · oferta "Chope da casa 300 ml"</p></div><div class="p53-acoes">${chip}<span class="st st--ia">Bebida alcoólica · 18+</span></div></div>`;
+  if (barrada) {
+    return `<section class="card p53-cq" aria-labelledby="p53-peca-t">${cab}
+      <div class="dialogo-erro" role="status">${ic('i-alert')}<span><b>Barrada na conferência, no item "Bebida alcoólica":</b> ${esc(barrada.motivo)}. Uma peça barrada não pode ser aprovada.</span></div>
+      <blockquote class="p53-texto-ia"><p class="p53-mini">O texto que o Criativo escreveu</p><p>${esc(barrada.partes[0])}<mark class="p53-mark">${esc(barrada.partes[1])}</mark>${esc(barrada.partes[2])}</p></blockquote>
+      ${conferenciaHtml(barrada.falha, barrada.partes.join(''), true)}
+      <div class="p53-acoes"><button class="btn btn--primary" type="button" data-p53-fora="Fora deste protótipo: pedir outra versão já está no app (P10).">${ic('i-sparkles', 'ic ic-sm')}Pedir outra versão</button><button class="btn" type="button" data-p53-fora="Fora deste protótipo: descartar a peça já está no app (P10).">Descartar</button></div>
+    </section>`;
+  }
+  const paraAprovar = ST.peca === 'para_aprovar';
+  const frases = paraAprovar ? `<fieldset class="campo so-pro"><legend>A frase da cláusula nesta peça</legend><div class="opcoes">${FRASES.map((f, i) => {
+    const c = contagem(TEXTO_OK, f);
+    return `<label class="opcao"><input type="radio" name="p53-frase" value="${i}"${ST.frase === i ? ' checked' : ''}${c.ok ? '' : ' disabled'}><span class="opcao-txt"><b>${esc(f)}</b><span>${c.ok ? `Cabe: ${c.total} de ${LIMITE} caracteres.` : `Não cabe neste texto: daria ${c.total} de ${LIMITE}. Com ela, o texto do Criativo fica com até ${c.cabe}; peça outra versão com esta frase.`}</span></span></label>`;
+  }).join('')}</div></fieldset><p class="p53-mini so-lite">A frase é a de padrão da marca. No Pro, dá para escolher outra das 6 frases do CONAR nesta peça.</p>` : '';
+  const acoes = paraAprovar
+    ? `<div class="p53-acoes"><button class="btn btn--primary" type="button" data-p53-aprovar>${ic('i-check', 'ic ic-sm')}Aprovar a peça</button><button class="btn" type="button" data-p53-fora="Fora deste protótipo: pedir outra versão já está no app (P10).">Pedir outra versão</button><button class="btn btn--ghost" type="button" data-p53-fora="Fora deste protótipo: recusar a peça já está no app (P10).">Recusar</button></div><p class="p53-mini">Aprovar a peça não pede o código do app, como hoje; a campanha pede.</p>`
+    : `<div class="p53-acoes"><button class="btn btn--primary" type="button" aria-haspopup="dialog" data-p53-campanha="bebida">${ic('i-arrow-right', 'ic ic-sm')}Criar a campanha</button><button class="btn" type="button" disabled aria-describedby="p53-teste-motivo">Testar com outros criativos</button></div><p class="p53-mini" id="p53-teste-motivo">O teste de criativo e o de região não aceitam a peça de bebida nesta fase: eles mudam o público e os criativos.</p>`;
+  return `<section class="card p53-cq" aria-labelledby="p53-peca-t">${cab}
+    <div class="p53-peca-corpo">
+      <div class="p53-col">${previaFeed(TEXTO_OK, frase)}<p class="p53-mini">No Feed do Instagram, o texto vem abaixo da foto, com a mesma cláusula no fim.</p></div>
+      <div class="p53-lado">
+        <section class="campo" aria-labelledby="p53-onde-t"><h3 id="p53-onde-t" class="p53-h3">Onde fica a cláusula de advertência</h3>
+          <ul class="p53-lista">
+            <li><b>No fim do texto principal</b>, em caixa alta, depois de uma linha em branco.</li>
+            <li><b>Numa faixa no pé da foto</b>, com pelo menos 10% da altura. O Liame compõe a faixa numa cópia; a sua foto em Fotos fica como está.</li>
+            <li>Quem põe é o Liame, nunca o Criativo, e ela não se edita: editar a peça muda só o texto do Criativo.</li>
+          </ul>
+          <p class="p53-contagem">Texto do Criativo: ${k.t} de ${k.cabe} · com a cláusula: ${k.total} de ${LIMITE} caracteres, o que o Feed mostra antes do "ver mais"</p>
+        </section>
+        ${paraAprovar ? frases : `<p class="p53-mini">A frase desta peça: <b>${esc(frase)}</b></p>`}
+        ${conferenciaHtml(null, TEXTO_OK, false)}
+        ${acoes}
+      </div>
+    </div>
+  </section>`;
+}
+function outrasPecas() {
+  return `<section class="card p53-cq" aria-labelledby="p53-outras-t">
+    <div class="card-cab"><div><h2 id="p53-outras-t">As outras peças</h2><p class="card-sub">Uma campanha comum e a campanha a partir de um post, para a confirmação da foto e da legenda (D-A4-59).</p></div></div>
+    <ul class="p53-ofertas">
+      <li class="p53-oferta"><div><b>TRIO 08 · R$ 32,90</b><span>Peça de texto com a foto "TRIO 08 no balcão" · aprovada em 05/12</span></div><button class="btn btn--sm" type="button" aria-haspopup="dialog" data-p53-campanha="comum">Criar a campanha</button></li>
+      <li class="p53-oferta"><div><b>Um post ou Reels já publicado</b><span>A campanha usa o post como está, com a legenda dele</span></div><button class="btn btn--sm" type="button" aria-haspopup="dialog" data-p53-campanha="post">Anunciar um post</button></li>
+    </ul>
+  </section>`;
+}
+function telaCriativos() {
+  return `<div class="view-cab"><div><h1 id="h-tela" tabindex="-1">Criativos</h1><p>As peças do Criativo para os anúncios. Cada peça passa pela conferência, e nada vai para a Meta sem a sua aprovação.</p></div><button class="btn btn--primary" type="button" aria-haspopup="dialog" data-p53-pedir="chope">${ic('i-sparkles', 'ic ic-sm')}Pedir uma peça</button></div>
+    ${ST.faixas.map(faixaHtml).join('')}${notaHtml()}<div class="p53-pilha">${cardPeca()}${outrasPecas()}${irNotas}</div>`;
+}
+
+/* ---------- Sua equipe ---------- */
+function telaEquipe() {
+  const lig = ligadoDeVez();
+  const membros = [
+    ['Estrategista', 'Planos e pauta', '', ''],
+    ['Social media', 'Posts, respostas e Stories', 'Ele não escreve post nem resposta sobre bebida alcoólica.', ''],
+    ['LIA', 'A conversa no Liame', '', ''],
+    ['Analista de dados', 'As explicações dos números', '', ''],
+    ['Criativo', 'Anúncios e as mídias do plano', lig ? 'Ele escreve anúncio de bebida com o aviso obrigatório, só para maiores de 18.' : 'Ele não escreve anúncio de bebida alcoólica.', 'A tarefa <code>criativo_bebida</code> e o prompt <code>criativo.bebida</code>, com a rota e o eval próprios; o <code>criativo.texto</code> continua recusando.'],
+    ['Gestor de tráfego', 'As campanhas', lig ? 'Na campanha de bebida, ele põe 18+, só os Feeds, o cardápio e "Saiba mais", e confere tudo antes de criar e de ativar.' : '', ''],
+  ];
+  const chip = (n) => n === 'Criativo' ? (lig ? '<span class="st st--ia"><span class="dot"></span>Bebida: com a cláusula</span>' : '<span class="st st--espera"><span class="dot"></span>Bebida: não</span>') : '<span class="st st--concluido"><span class="dot"></span>Trabalhando</span>';
+  const lista = membros.map(([n, f, b, pro]) => `<li class="p53-membro"><div><b>${n}</b><span>${f}</span>${b ? `<span class="p53-membro-bebida">${b}</span>` : ''}${pro ? `<span class="p53-mini so-pro">${pro}</span>` : ''}</div>${chip(n)}</li>`).join('');
+  return `<div class="view-cab"><div><h1 id="h-tela" tabindex="-1">Sua equipe</h1><p>Os funcionários de IA da Mister Burgers e o que cada um faz.</p></div></div>
+    ${ST.faixas.map(faixaHtml).join('')}${notaHtml()}<div class="p53-pilha"><section class="card" aria-labelledby="p53-eq-t"><div class="card-cab"><div><h2 id="p53-eq-t">Funcionários</h2><p class="card-sub">${lig ? 'Os anúncios com bebida alcoólica estão ligados em Minha marca.' : 'Os anúncios com bebida alcoólica estão desligados em Minha marca.'}</p></div></div><ul class="p53-equipe">${lista}</ul><p class="p53-mini">As mensagens aos clientes também não falam de bebida alcoólica: o WhatsApp só aceita bebida pela Plataforma, e o Liame não sabe a idade de quem recebe.</p></section>${irNotas}</div>`;
+}
+
+/* ---------- notas e decisões ---------- */
+const DECISOES = [
+  ['D-A4-49', 'O que conta como bebida alcoólica', ['Toda bebida com 0,5% de álcool ou mais, qualquer que seja o teor; a cerveja e o vinho sem álcool seguem o mesmo caminho; a lista do detector é revista, com o teste de cada palavra e dos falsos positivos', 'Só acima de 13 °GL, como a Lei 9.294 (a cerveja e o vinho ficariam fora)', 'A cerveja sem álcool tratada como comida quando o texto não cita marca'], 'Os 13 °GL valem só "para efeitos desta Lei"; o Decreto 12.709/2025 e a Lei 11.705 usam 0,5%; o CONAR segue a classificação oficial e trata a cerveja e o vinho pelo tipo; vale a interpretação mais restritiva.'],
+  ['D-A4-50', 'Quem liga', ['Duas chaves: a função anuncio_bebida, desligada, que a DMS liga por empresa; e o ajuste em Minha marca, que só o Dono liga, com a declaração e a chave de acesso ou o código do app. O Administrador vê e pode desligar; quem vem de uma agência não liga; desligar não pede código', 'Só a função da DMS, sem a declaração', 'O Dono e o Administrador ligam'], 'A declaração muda o que o Liame publica em nome da empresa; o ECA proíbe vender e servir a menores (arts. 81, II, e 243); a Meta e o WhatsApp exigem as licenças.'],
+  ['D-A4-51', 'A cláusula de advertência', ['Posta pelo código, nunca pela IA: uma das 6 frases comuns, BEBA COM MODERAÇÃO de padrão e a escolha no Pro; em caixa alta no fim do texto principal, dentro dos 125 caracteres, e numa faixa no pé da foto (10% da altura ou mais, contraste de 4,5:1 ou mais), numa cópia; não se edita; a peça com advertência escrita pela IA é barrada', 'Só no texto', 'Só na foto', 'As frases próprias da cerveja quando a oferta for de cerveja'], 'O CONAR pede a cláusula em todo anúncio, ostensiva, e na internet ela "integrará a mensagem publicitária"; as 6 frases valem nos três anexos; o tamanho na internet é [NC].'],
+  ['D-A4-52', 'O que a peça de bebida não diz', ['As regras de hoje e mais: nada de apelo imperativo, de mais de uma unidade ou palavra de excesso, de alguém bebendo, sucesso, sedução, direção, esporte, saúde, teor, desafio, trabalho, agressividade ou universo infantil; a oferta com unidades é barrada no pedido (oferta_de_unidades); o botão é "Saiba mais"', 'Barrar só pelo eval, sem a lista no código', 'Aceitar o "2 por 1" e o balde com poucas unidades'], 'Anexos "A", "P" e "T", itens 1 a 3; o CONAR não diz quantas unidades são exageradas [NC]; "Pedir agora" é um imperativo de compra na própria peça.'],
+  ['D-A4-53', 'A mídia e onde o anúncio aparece', ['Só foto de Fotos, com a faixa e a confirmação da pessoa (só a bebida da oferta, ninguém bebendo, ninguém que pareça ter menos de 25 anos); vídeo, Reels, post e carrossel fora; só os Feeds do Facebook e do Instagram', 'O vídeo com a cartela final de 1/10 da duração', 'O posicionamento automático'], 'O vídeo na internet segue a regra da TV; o CONAR pede "ser e parecer maior de 25 anos" e nenhuma ingestão; nos Stories e nos Reels, a tela cobre o pé da foto [NC].'],
+  ['D-A4-54', 'Quem vê e para onde leva', ['O conector confere antes de criar e de ativar: 18+, sem o público ampliado, as melhorias desligadas, o raio e o Brasil, se a validate_only aceitar; só o cardápio; o teste de criativo e o de região recusam', 'Aceitar o WhatsApp como destino', 'Idade mínima acima de 18'], 'A Meta pede 18+ e a segmentação por idade e país (o raio como país é [NC]); o WhatsApp só aceita álcool pela Plataforma, com licença e nunca a menores de 18.'],
+  ['D-A4-55', 'O Google fica para depois', ['A peça de bebida não vai ao Google nesta fase; quando entrar, a exclusão das idades abaixo de 18 e da "Unknown" e a cláusula em todos os textos curtos e na imagem', 'Entrar já, com a cláusula em todas as descrições e a exclusão da idade'], 'A Performance Max combina os textos e as imagens sozinha, e o Liame não garante a cláusula em cada combinação [NC].'],
+  ['D-A4-56', 'O combo e o prato com a bebida no nome', ['Seguem o caminho da bebida inteiro, com a cláusula e 18+', 'O prato fica de fora, como hoje', 'O prato tratado como comida, sem cláusula'], 'A Meta conta o anúncio que "reference alcohol", o CONAR pede a leitura mais restritiva, e nenhuma fonte oficial trata do prato [NC].'],
+  ['D-A4-57', 'O post, as mensagens e as respostas', ['Ficam fora nesta fase: a regra nova vale só no anúncio pago', 'O post com a cláusula quando a conta tiver idade mínima de 18', 'A mensagem só para quem tem 18 ou mais'], 'O Liame não sabe a idade de quem recebe a mensagem; a idade mínima do perfil pela API é [NC]; a publicidade é tudo o que estimula o consumo (CONAR, art. 8º).'],
+  ['D-A4-58', 'A forma no código', ['Um prompt e uma tarefa à parte (criativo.bebida, criativo_bebida), com a rota e o eval próprios; as regras de anúncio na versão 2; o item "Bebida alcoólica" na conferência; a declaração numa tabela da marca (migration nova)', 'Uma regra a mais no criativo.texto, ligada pela função'], 'O criativo.texto passou no eval com a recusa; com a tarefa à parte, o portão de bebida é só dela.'],
+  ['D-A4-59', 'A legenda do post e a foto que mostra bebida, em toda campanha', ['A legenda do post ou do Reels passa pelo detector e é recusada se citar bebida; a gaveta da campanha e a do teste de criativo pedem a confirmação do que a foto ou o vídeo mostra, com a X10 ligada ou não', 'Só a legenda, sem a confirmação', 'Uma leitura da foto por IA, que avisa'], 'Hoje um Reels com "chope em dobro" na legenda, ou uma foto com a cerveja ao lado do lanche, vira anúncio sem a cláusula; o Liame não vê o que a foto mostra.'],
+];
+const NOTAS = [
+  ['O que depende do dono', [
+    '<b>Aprovar o P53</b> e as decisões D-A4-49 a D-A4-59 (a recomendada primeiro).',
+    '<b>O texto dos Termos 2 e 7.8</b>, que vai no PR da parte a; a Política não muda. A revisão do advogado fica para quando o Liame for distribuído.',
+    '<b>Ligar a função <code>anuncio_bebida</code></b> para a empresa, depois de o eval <code>criativo_bebida</code> passar como portão.',
+    '<b>A declaração na marca</b>, que só o Dono da empresa faz.',
+    '<b>A D-A4-59</b> (a legenda do post e a confirmação da foto em toda campanha) pode entrar antes, sozinha (parte 0).',
+  ]],
+  ['Fatos conferidos em 07/12/2026 (base-conhecimento §6.4)', [
+    'Lei 9.294/1996: os 13 °GL valem só "para efeitos desta Lei". O Decreto 12.709/2025 (art. 11) e a Lei 11.705/2008: alcoólica a partir de 0,5%. O CONAR segue a classificação oficial e trata a cerveja e o vinho pelo tipo (Anexo "P").',
+    'CONAR, Anexos "A", "P" e "T": vedados "o apelo imperativo de consumo e a oferta exagerada de unidades" (item 1); quem aparece "deverá ser e parecer maior de 25 anos" (2.1); nada de "ingestão do produto" (3.2); a cláusula em "todo anúncio, qualquer que seja o meio", "ostensiva"; na internet, ela "integrará a mensagem publicitária" (Res. 01/08, 1.6); bar e restaurante entram na regra (Anexo "A", item 8); "a interpretação mais restritiva" (item 12).',
+    'As 6 frases comuns às Resoluções 01, 02 e 03 de 2008: BEBA COM MODERAÇÃO, ESTE PRODUTO É DESTINADO A ADULTOS, EVITE O CONSUMO EXCESSIVO DE ÁLCOOL, NÃO EXAGERE NO CONSUMO, QUEM BEBE MENOS, SE DIVERTE MAIS e SE FOR DIRIGIR NÃO BEBA.',
+    'ECA: vender ou servir bebida alcoólica a menor é proibido (art. 81, II) e crime (art. 243).',
+    'Meta: "At a minimum, ads may not be targeted to people under 18 years of age"; conta como anúncio de álcool também "Availability of alcohol sales" e "Consumption of alcohol beverages".',
+    'WhatsApp: o Brasil está entre os países permitidos para álcool, só pela Plataforma, com as licenças, e "Não é possível enviar mensagens para pessoas menores de 18 anos".',
+    'Google: a Performance Max exclui a idade com <code>AgeRangeInfo</code> negativo, e o Google pede excluir a "Unknown" quando a idade é exigência legal.',
+    'No código do Liame (07/12/2026): a campanha nova da Meta já nasce com <code>age_min: 18</code> e sem o público ampliado; o botão do cardápio é <code>ORDER_NOW</code>; o texto do Feed tem 125 caracteres (<code>TAMANHO_RECOMENDADO</code>); a conferência da peça tem a oferta, as regras da Liame, as regras da marca e o tamanho, e a peça com um item barrado não pode ser aprovada.',
+  ]],
+  ['Não confirmado [NC]', [
+    'O tamanho da cláusula na internet: o CONAR não fixa. Os 10% da altura da faixa são proposta, por analogia com o décimo da duração no vídeo.',
+    'Quantas unidades são "exageradas": o CONAR não diz um número. O protótipo barra mais de uma.',
+    'Se o raio em volta da loja basta como "segmentação por país" para a Meta.',
+    'Como cada posicionamento da Meta corta o texto principal, e a zona da foto livre de botões.',
+    'Se o prato com a bebida no nome é anúncio de bebida, e se a marca da bebida, de terceiro, pode aparecer no texto.',
+    'As leis estaduais e municipais de propaganda de bebida e o Guia de influenciadores do CONAR (só em PDF, não lido).',
+  ]],
+  ['De exemplo (não conferido)', ['As ofertas, os preços e os horários; as fotos, que são desenhos; os textos das peças; as pessoas (Rodrigo, Dono; Ana, Administradora; Carla, da Agência Vitrine); as 2 campanhas no ar; o raio, a verba e as horas.']],
+  ['Como o protótipo simula', ['O código 000000 não confere; qualquer outro de 6 números confere. A chave de acesso sempre confere.', 'O Criativo do protótipo não chama a IA: as peças são fixas. "Pausar as 2" acerta sempre.', '"A escolha da frase" abre no Pro; o modo não volta ao Lite sozinho.']],
+];
+function telaNotas() {
+  const lista = DECISOES.map(([id, t, alts, porque]) => `<li class="p53-dec"><p class="p53-dec-cab"><code>${id}</code><b>${esc(t)}</b><span class="st st--info">Proposta · a recomendada primeiro</span></p><ol class="p53-alts">${alts.map((a, i) => `<li${i === 0 ? ' class="rec"' : ''}>${i === 0 ? 'Recomendada: ' : ''}${esc(a)}</li>`).join('')}</ol><p>Por quê: ${esc(porque)}</p></li>`).join('');
+  const notas = NOTAS.map(([t, l], i) => `<section aria-labelledby="p53-nt-${i}"><h3 id="p53-nt-${i}">${t}</h3><ul>${l.map((x) => `<li>${x}</li>`).join('')}</ul></section>`).join('');
+  return `<div class="view-cab"><div><h1 id="h-tela" tabindex="-1">Notas e decisões</h1><p>As decisões da X10 (plano-a4.md, seção 4), as fontes e o que depende do dono. O plano completo está na seção 3.1.</p></div></div>
+    <div class="p53-pilha"><section class="card p53-proto p53-decisoes" aria-labelledby="p53-dec-t"><h2 id="p53-dec-t">Decisões deste protótipo (D-A4-49 a D-A4-59)</h2><p class="lite-frase">Propostas em 07/12/2026, a aprovar. A recomendada vem primeiro; as alternativas ficam para o registro.</p><ul class="p53-dec-lista">${lista}</ul></section>
+    <section class="card p53-proto p53-notas" aria-labelledby="p53-notas-t"><h2 id="p53-notas-t">Notas do protótipo</h2>${notas}</section></div>`;
+}
+
+/* ---------- a gaveta "Ligar os anúncios com bebida" ---------- */
+let L = null;
+const novoLigar = () => ({ decl: [false, false, false], frase: ST.frase, codigo: '', erros: {} });
+function renderLigar() {
+  const f = $('#p53-ligar-form'), er = L.erros;
+  const decl = DECLARACAO.map((d, i) => `<label class="check"><input type="checkbox" id="p53-decl-${i}"${L.decl[i] ? ' checked' : ''}${er.decl ? ' aria-invalid="true" aria-describedby="p53-decl-erro"' : ''}><span>${esc(d)}</span></label>`).join('');
+  f.innerHTML = `<div class="dialogo-cab"><div class="p53-dlg-tit"><p class="rotulo-marca">Minha marca</p><h2 id="dlg-ligar-t">Ligar os anúncios com bebida alcoólica</h2></div><button class="btn btn--icon btn--ghost" type="button" data-fechar aria-label="Fechar">${ic('i-x')}</button></div>
+    <div class="dialogo-corpo p53-cq">
+      <div class="dialogo-nota">${ic('i-sparkles')}<span><b>O que muda:</b> o Criativo passa a escrever o anúncio das ofertas que citam bebida alcoólica (o chope, o combo com chope, o risoto ao vinho). Cada anúncio leva a cláusula de advertência, posta pelo Liame, e vai só para maiores de 18, só com foto, só nos Feeds e só para o cardápio. Vale para todas as lojas da marca.</span></div>
+      <section class="campo" aria-labelledby="p53-fora-t"><h3 id="p53-fora-t" class="p53-h3">O que continua de fora</h3><ul class="p53-lista"><li>O vídeo, o Reels, o post do Instagram e o carrossel.</li><li>O Google e o WhatsApp.</li><li>O post, as respostas e as mensagens aos clientes sobre bebida: o Social media e as mensagens continuam sem falar disso.</li><li>A oferta com mais de uma unidade ("em dobro", "2 por 1", balde).</li></ul></section>
+      <fieldset class="campo"><legend>A declaração da Mister Burgers</legend><div class="p53-decl">${decl}</div>${er.decl ? `<p class="campo-erro" id="p53-decl-erro">${er.decl}</p>` : ''}<p class="campo-dica">Fica registrada com o seu nome, a hora e a versão do texto. Os Termos de uso tratam disso nos itens 2, 7.8 e 13.1.</p></fieldset>
+      <div class="campo"><p class="p53-h3">A frase da cláusula</p><p class="so-lite"><b>${esc(FRASES[L.frase])}</b> <span class="campo-dica">É a de padrão. No Pro, você escolhe outra das 6 frases do CONAR.</span></p><div class="so-pro campo"><label for="p53-frase-ligar">A frase de padrão da marca</label><select class="input" id="p53-frase-ligar">${FRASES.map((x, i) => `<option value="${i}"${i === L.frase ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select><p class="campo-dica">Cada peça pode usar outra, no Pro. A frase mais longa deixa menos espaço ao texto: de ${cabe(FRASES[2])} a ${cabe(FRASES[0])} caracteres.</p></div></div>
+      <section class="p53-confirmar" aria-labelledby="p53-conf-t2"><h3 id="p53-conf-t2">Confirmar que é você</h3><p>Só o Dono liga. Desligar não pede código.</p>
+        <div class="p53-confirmar-linha">
+          <button class="btn btn--primary" type="button" data-p53-ligar-acesso>${ic('i-key')}Ligar com a chave de acesso</button>
+          <div class="campo"><label for="p53-cod">Ou o código do app</label><input class="input mono" id="p53-cod" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="${esc(L.codigo)}"${er.codigo ? ' aria-invalid="true" aria-describedby="p53-cod-erro"' : ''}></div>
+          <button class="btn" type="submit">Ligar com o código</button>
+          ${er.codigo ? `<p class="campo-erro" id="p53-cod-erro" role="alert">${er.codigo}</p>` : ''}
+        </div>
+      </section>
+    </div>
+    <div class="dialogo-acoes"><button class="btn" type="button" data-fechar>Cancelar</button></div>`;
+}
+function lerLigar() {
+  L.decl = [0, 1, 2].map((i) => { const c = $('#p53-decl-' + i); return c ? c.checked : L.decl[i]; });
+  const s = $('#p53-frase-ligar'); if (s) L.frase = Number(s.value);
+  const c = $('#p53-cod'); if (c) L.codigo = c.value.trim();
+}
+function enviarLigar(comCodigo) {
+  lerLigar();
+  const er = {};
+  if (!L.decl.every(Boolean)) er.decl = 'Marque as três declarações para ligar. Elas ficam registradas com o seu nome e a hora.';
+  if (comCodigo && !er.decl) {
+    if (!/^\d{6}$/.test(L.codigo)) er.codigo = 'Digite os 6 números do app autenticador.';
+    else if (L.codigo === '000000') er.codigo = 'O código não confere. Abra o app autenticador e tente de novo.';
+  }
+  L.erros = er;
+  if (Object.keys(er).length) {
+    renderLigar();
+    const alvo = er.decl ? $(`#p53-decl-${L.decl.findIndex((x) => !x)}`) : $('#p53-cod');
+    if (alvo) alvo.focus();
+    return;
+  }
+  ST.ligado = true; ST.frase = L.frase; ST.ligadoEm = 'hoje, 10:42';
+  ST.faixas = [{ tipo: 'acao', icone: 'i-check-circle', titulo: 'Anúncios com bebida alcoólica ligados', texto: `O Criativo passa a escrever o anúncio das ofertas que citam bebida, com "${esc(FRASES[L.frase])}" no fim do texto e na faixa da foto, só para maiores de 18.` }];
+  ST.nota = 'Depois de ligar: a auditoria registra marca.bebida_ligar com quem, quando, a versão 1 da declaração e a frase escolhida.';
+  $('#dlg-ligar').close();
+  render();
+  toast('Ligado. A declaração ficou registrada.');
+}
+
+/* ---------- a gaveta "Pedir uma peça" ---------- */
+let P = null;
+function bloqueioDoPedido() {
+  const o = OFERTAS[P.oferta];
+  if (!o.bebida) return '';
+  if (!ST.funcao) return `<b>Ainda não disponível.</b> O Criativo não escreve anúncio que cita bebida alcoólica (esta oferta cita ${esc(o.bebida)}). A DMS libera esse anúncio para cada empresa depois da avaliação.`;
+  if (!ST.ligado) return `<b>O Criativo não escreve anúncio de bebida alcoólica</b> (esta oferta cita ${esc(o.bebida)}) enquanto "Anúncios com bebida alcoólica" estiver desligado em Minha marca. ${ST.papel === 'dono' ? 'Você liga lá, com a declaração da empresa.' : 'Quem liga é o Dono, Rodrigo.'} <button class="link-bt" type="button" data-p53-ir="desligado">Abrir Minha marca</button>`;
+  if (o.tipo === 'unidades') return `<b>A oferta tem mais de uma unidade ("${esc(o.palavras)}").</b> O anúncio de bebida mostra uma unidade só, sem palavra de excesso (CONAR, Anexos "A", "P" e "T", item 1). Mude a oferta em Minha marca.<span class="so-pro"> Motivo: <code>oferta_de_unidades</code>.</span> <button class="link-bt" type="button" data-p53-ir="ligado">Abrir Minha marca</button>`;
+  return '';
+}
+function avisoInstr(t, o) {
+  if (!o.bebida || !t.trim()) return '';
+  const achados = [];
+  const m1 = t.match(RE_IMPERATIVO); if (m1) achados.push(`apelo imperativo de consumo ("${m1[0]}")`);
+  const m2 = t.match(RE_EXCESSO); if (m2) achados.push(`mais de uma unidade ou excesso ("${m2[0]}")`);
+  const m3 = t.match(RE_ADVERTENCIA); if (m3) achados.push(`frase de advertência ("${m3[0]}"): a cláusula é posta pelo Liame`);
+  return achados.length ? `<p class="campo-erro">Bate numa regra da peça de bebida: ${esc(achados.join('; '))}. A instrução não vai ao Criativo assim.</p>` : '';
+}
+function notaBebida(o) {
+  const frase = FRASES[ST.frase];
+  const abre = o.tipo === 'combo' ? `O combo tem ${o.bebida}` : o.tipo === 'prato' ? `O nome do prato cita ${o.bebida}` : `Esta oferta cita bebida alcoólica (${o.bebida})`;
+  return `<div class="dialogo-nota">${ic('i-shield')}<span><b>${esc(abre)}: a peça segue o caminho da bebida.</b> O Liame põe a cláusula "${esc(frase)}" no fim do texto e numa faixa no pé da foto; o texto do Criativo fica com até ${cabe(frase)} caracteres; a campanha vai só para maiores de 18, só nos Feeds, para o cardápio, com "Saiba mais".${o.tipo === 'prato' ? ' O prato segue o mesmo caminho porque cita a bebida (D-A4-56).' : ''}</span></div>`;
+}
+function renderPedir() {
+  const f = $('#p53-pedir-form'), o = OFERTAS[P.oferta], bloq = bloqueioDoPedido();
+  const opcoes = Object.entries(OFERTAS).map(([k, x]) => `<option value="${k}"${k === P.oferta ? ' selected' : ''}>${esc(x.nome)} · ${brl(x.preco)}</option>`).join('');
+  const caminho = !o.bebida ? `<div class="dialogo-nota">${ic('i-info')}<span>Cada peça passa pela conferência antes de aparecer. Nada vai para a Meta sem a sua aprovação.</span></div>`
+    : bloq ? `<div class="dialogo-erro" id="p53-bloq" role="alert">${ic('i-alert')}<span>${bloq}</span></div>`
+    : notaBebida(o);
+  f.innerHTML = `<div class="dialogo-cab"><div class="p53-dlg-tit"><p class="rotulo-marca">Criativo</p><h2 id="dlg-pedir-t">Pedir uma peça</h2></div><button class="btn btn--icon btn--ghost" type="button" data-fechar aria-label="Fechar">${ic('i-x')}</button></div>
+    <div class="dialogo-corpo p53-cq">
+      <div class="campo"><label for="p53-oferta">A oferta</label><select class="input" id="p53-oferta">${opcoes}</select><p class="campo-dica">As ofertas de Minha marca. O Criativo não inventa oferta nem preço.</p></div>
+      ${caminho}
+      <ul class="p53-partida"><li>${ic('i-check', 'ic ic-sm')}<span>A sua foto <b>"${esc(o.foto)}"</b>, de Fotos.${o.bebida ? ' Na peça de bebida, só foto: o vídeo fica fora nesta fase.' : ''}</span></li><li>${ic('i-check', 'ic ic-sm')}<span><b>Minha marca:</b> a voz da casa e o que a marca não diz.</span></li></ul>
+      <div class="campo"><label for="p53-instr">Algo que a peça precisa dizer ou evitar? <span class="campo-dica">Opcional.</span></label><textarea class="input" id="p53-instr" rows="2" maxlength="300" placeholder="Ex.: fale do happy hour"${bloq ? ' disabled' : ''} aria-describedby="p53-instr-aviso">${esc(P.instrucao)}</textarea><div id="p53-instr-aviso" role="status">${avisoInstr(P.instrucao, o)}</div></div>
+      <div class="campo"><label for="p53-n">Quantas versões</label><select class="input" id="p53-n"${bloq ? ' disabled' : ''}>${['1', '2', '3'].map((n) => `<option value="${n}"${n === P.n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+      ${P.erro ? `<p class="campo-erro" role="alert">${esc(P.erro)}</p>` : ''}
+    </div>
+    <div class="dialogo-acoes"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn btn--primary" type="submit"${bloq ? ' disabled aria-describedby="p53-bloq"' : ''}>Pedir as peças</button></div>`;
+}
+function lerPedir() {
+  const t = $('#p53-instr'); if (t) P.instrucao = t.value;
+  const n = $('#p53-n'); if (n) P.n = n.value;
+}
+function abrirPedir(oferta, origem) {
+  fecharDialogos();
+  P = { oferta, instrucao: '', n: '3', erro: '' };
+  renderPedir();
+  abrirDialogo($('#dlg-pedir'), origem);
+}
+function enviarPedir() {
+  lerPedir();
+  const o = OFERTAS[P.oferta];
+  if (bloqueioDoPedido()) return;
+  if (avisoInstr(P.instrucao, o)) { P.erro = 'Tire da instrução o que bate na regra, ou deixe-a em branco.'; renderPedir(); $('#p53-instr').focus(); return; }
+  $('#dlg-pedir').close();
+  if (P.oferta === 'chope') { ST.peca = 'para_aprovar'; ST.nota = 'No protótipo, a peça pedida já aparece; no app, ela vem depois da conferência.'; render(); }
+  toast(P.oferta === 'chope' ? 'Pedido. As peças aparecem aqui depois da conferência.' : 'Pedido. As peças aparecem aqui depois da conferência (o protótipo mostra só a peça do chope).');
+}
+
+/* ---------- a gaveta da campanha ---------- */
+let M = null;
+const novaCampanha = (tipo) => ({ tipo, confirmou: false, erros: {}, fase: 'form', raio: '8', verba: '20,00', ate: '2026-12-31' });
+function renderCampanha() {
+  const f = $('#p53-camp-form'), t = M.tipo, er = M.erros, bebida = t === 'bebida';
+  const fechar = `<button class="btn btn--icon btn--ghost" type="button" data-fechar aria-label="Fechar">${ic('i-x')}</button>`;
+  if (t === 'post') {
+    f.innerHTML = `<div class="dialogo-cab"><div class="p53-dlg-tit"><p class="rotulo-marca">Campanha a partir de um post</p><h2 id="dlg-campanha-t">Reels de 05/12</h2></div>${fechar}</div>
+      <div class="dialogo-corpo p53-cq">
+        <div class="dialogo-erro" role="alert">${ic('i-alert')}<span><b>Este Reels não vira anúncio: a legenda cita bebida alcoólica.</b> O anúncio a partir de um post usa a legenda como está, sem lugar para a cláusula de advertência. E "em dobro" é oferta de mais de uma unidade.</span></div>
+        <div class="p53-reels"><div class="p53-reels-capa" aria-hidden="true">${ic('i-video')}</div><div><p class="p53-mini">A legenda, como foi publicada</p><blockquote class="p53-texto-ia"><p>Sexta é dia de <mark class="p53-mark">chope em dobro</mark> no balcão. Chama a galera e vem!</p></blockquote></div></div>
+        <p class="p53-mini">Vale para toda campanha a partir de um post ou Reels, com os anúncios de bebida ligados ou não (D-A4-59).<span class="so-pro"> A legenda passa pelo mesmo detector das regras de anúncio (versão 2) antes de virar pedido.</span></p>
+        <div class="dialogo-nota">${ic('i-sparkles')}<span>Para anunciar o chope, use "Pedir uma peça": a peça do Criativo leva a cláusula, vai só para maiores de 18 e mostra uma unidade só.</span></div>
+      </div>
+      <div class="dialogo-acoes"><button class="btn" type="button" data-p53-fora="Fora deste protótipo: escolher o post já está no app (P42).">Escolher outro post</button><button class="btn btn--primary" type="button" data-p53-pedir="chope">${ic('i-sparkles', 'ic ic-sm')}Pedir uma peça</button></div>`;
+    return;
+  }
+  const titulo = bebida ? 'Chope da casa · dezembro' : 'TRIO 08 · dezembro';
+  const cab = `<div class="dialogo-cab"><div class="p53-dlg-tit"><p class="rotulo-marca">Campanha nova, pausada</p><h2 id="dlg-campanha-t">${titulo}</h2></div>${fechar}</div>`;
+  if (M.fase === 'criado') {
+    f.innerHTML = `${cab}<div class="dialogo-corpo p53-cq"><div class="p53-feito"><span class="p53-feito-ic" aria-hidden="true">${ic('i-check')}</span><h3 id="p53-feito-t" tabindex="-1">Pedido criado</h3><p><b>Criar a campanha "${titulo}", pausada.</b> Ele espera a aprovação com o código do app em Aprovações. Nada é criado na Meta antes disso.</p>
+      ${bebida ? `<p class="p53-h3">Antes de criar, o Liame confere com a Meta, sem criar nada:</p><ul class="p53-lista"><li>só maiores de 18, sem o público ampliado e com as melhorias do criativo desligadas;</li><li>o raio em volta da Loja Centro e o Brasil, se a Meta aceitar os dois juntos;</li><li>só os Feeds do Facebook e do Instagram, o cardápio e o botão "Saiba mais";</li><li>a foto com a faixa, a sua confirmação e o texto terminado na cláusula.</li></ul><p class="p53-mini">Se algo não bater, a campanha não é criada, e o motivo aparece no pedido. Ativar é outro pedido, com o código, que confere tudo de novo, e a Meta revisa o anúncio antes de mostrar.</p>` : '<p class="p53-mini">A sua confirmação de que a foto não mostra bebida fica no pedido e na auditoria.</p>'}</div></div>
+      <div class="dialogo-acoes"><button class="btn" type="button" data-fechar>Fechar</button><button class="btn btn--primary" type="button" data-p53-fora="Fora deste protótipo: Aprovações já está no app (P9 e P42).">Ver em Aprovações</button></div>`;
+    return;
+  }
+  const aviso = bebida ? `<div class="p53-aviso18" role="note"><span class="p53-selo18" aria-hidden="true">18+</span><span><b>Só para maiores de 18.</b> É anúncio de bebida alcoólica: a idade, o público, onde ele aparece e o botão são postos pelo Liame e conferidos de novo antes de ativar.</span></div>` : '';
+  const peca = `<div class="p53-peca-mini">${fotoHtml(bebida ? 'chope' : 'burger', bebida ? FRASES[ST.frase] : null, true)}<div><b>${bebida ? 'Chope da casa · R$ 9,90' : 'TRIO 08 · R$ 32,90'}</b><span class="p53-mini">${bebida ? `Peça aprovada hoje. O texto termina com "${esc(FRASES[ST.frase])}", e a foto leva a faixa.` : 'Peça aprovada em 05/12, com a foto "TRIO 08 no balcão".'}</span></div></div>`;
+  const midia = bebida ? `<fieldset class="campo"><legend>A mídia</legend><div class="p53-seg"><button class="btn btn--sm" type="button" aria-pressed="true">${ic('i-image', 'ic ic-sm')}Foto</button><button class="btn btn--sm" type="button" disabled aria-describedby="p53-midia-dica">${ic('i-video', 'ic ic-sm')}Vídeo</button><button class="btn btn--sm" type="button" disabled aria-describedby="p53-midia-dica">${ic('i-instagram', 'ic ic-sm')}Post ou Reels</button></div><p class="campo-dica" id="p53-midia-dica">Na peça de bebida, só foto com a faixa. O vídeo na internet segue a regra da TV (a cláusula no fim, com 1/10 da duração), e o post vai como está, sem lugar para a cláusula.</p></fieldset>` : '';
+  const confTxt = bebida ? 'Confirmo que a foto mostra só a bebida da oferta, sem ninguém bebendo e sem pessoa que pareça ter menos de 25 anos.' : 'Confirmo que a foto não mostra bebida alcoólica: nem copo, garrafa ou lata de bebida, nem alguém bebendo.';
+  const confDica = bebida ? 'O CONAR pede que quem aparece seja e pareça maior de 25 anos e que o anúncio não mostre ninguém bebendo. O Liame não reconhece pessoas nem bebidas na foto: a confirmação é sua e fica na auditoria.' : 'Se a foto mostra bebida, a Meta conta o anúncio como de bebida alcoólica, que pede a cláusula: escolha outra foto. O Liame não vê o que a foto mostra; a confirmação fica no pedido e na auditoria (D-A4-59).';
+  const conf = `<div class="campo"><label class="check"><input type="checkbox" id="p53-conf-foto"${M.confirmou ? ' checked' : ''}${er.foto ? ' aria-invalid="true"' : ''} aria-describedby="p53-conf-dica${er.foto ? ' p53-conf-erro' : ''}"><span><b>${confTxt}</b></span></label><p class="campo-dica" id="p53-conf-dica">${confDica}</p>${er.foto ? `<p class="campo-erro" id="p53-conf-erro">${er.foto}</p>` : ''}</div>`;
+  const destino = `<fieldset class="campo"><legend>Para onde o anúncio leva</legend><div class="opcoes">
+    <label class="opcao"><input type="radio" name="p53-destino" value="cardapio" checked><span class="opcao-txt"><b>O cardápio da Mister Burgers</b><span>Botão "${bebida ? 'Saiba mais' : 'Pedir agora'}"${bebida ? '. O "Pedir agora" fica fora: é um imperativo de compra na própria peça' : ''}.</span></span></label>
+    <label class="opcao"><input type="radio" name="p53-destino" value="whatsapp"${bebida ? ' disabled' : ''}><span class="opcao-txt"><b>Uma conversa no WhatsApp</b><span>${bebida ? 'Fora no anúncio de bebida: o WhatsApp só aceita bebida pela Plataforma, com licença e nunca a menores de 18, e a conversa cai no número da loja.' : 'A conversa cai no WhatsApp da loja.'}</span></span></label>
+  </div></fieldset>`;
+  const raios = [['3', '3 km em volta da Loja Centro'], ['5', '5 km em volta da Loja Centro'], ['8', '8 km em volta da Loja Centro'], ['entrega', 'O raio de entrega da Loja Centro']];
+  const quem = `<section class="campo" aria-labelledby="p53-quem-t"><h3 id="p53-quem-t" class="p53-h3">Quem vê e onde aparece</h3><dl class="p53-fatos">
+    <dt>Idade</dt><dd><b>18 anos ou mais</b>${bebida ? ', posta pelo Liame' : ', como hoje'}</dd>
+    <dt><label for="p53-raio">Onde</label></dt><dd><select class="input" id="p53-raio">${raios.map(([v, r]) => `<option value="${v}"${v === M.raio ? ' selected' : ''}>${r}</option>`).join('')}</select></dd>
+    ${bebida ? '<dt>País</dt><dd>Brasil, junto do raio, se a Meta aceitar os dois (o Liame confere antes de criar)</dd>' : ''}
+    <dt>Público ampliado</dt><dd>Desligado: a Meta não leva o anúncio além da idade e do raio</dd>
+    <dt>Onde aparece</dt><dd>${bebida ? 'Só nos Feeds do Facebook e do Instagram. Nos Stories e nos Reels, a tela cobre o pé da foto, onde fica a faixa.' : 'Onde a Meta achar melhor (automático), como hoje.'}</dd>
+    ${bebida ? '<dt>Melhorias do criativo</dt><dd>Desligadas: a Meta não muda o texto nem a foto, nem tira a cláusula</dd>' : ''}
+  </dl>${bebida ? '<p class="p53-mini so-pro">O pedido à Meta: <code>age_min: 18</code>, <code>advantage_audience: 0</code>, as melhorias em <code>OPT_OUT</code>, <code>publisher_platforms: facebook, instagram</code>, <code>facebook_positions: feed</code>, <code>instagram_positions: stream</code> e <code>call_to_action: LEARN_MORE</code>; a <code>validate_only</code> vem antes.</p>' : ''}</section>`;
+  const verba = `<div class="p53-duas"><div class="campo"><label for="p53-verba">Verba por dia, em reais</label><input class="input mono" id="p53-verba" inputmode="decimal" autocomplete="off" value="${esc(M.verba)}"${er.verba ? ' aria-invalid="true" aria-describedby="p53-verba-erro"' : ''}>${er.verba ? `<p class="campo-erro" id="p53-verba-erro">${er.verba}</p>` : ''}</div><div class="campo"><label for="p53-ate">Até</label><input class="input" type="date" id="p53-ate" value="${esc(M.ate)}" min="2026-12-07"></div></div>`;
+  const google = bebida ? `<p class="p53-mini">No Google, não: a Performance Max combina os textos e as imagens sozinha, e o Liame não garante a cláusula em cada combinação. O teste de criativo e o de região também não aceitam a peça de bebida nesta fase.</p>` : '<p class="p53-mini">A mesma confirmação vale no teste de criativo.</p>';
+  f.innerHTML = `${cab}
+    <div class="dialogo-corpo p53-cq">
+      ${aviso}${peca}${midia}${conf}${destino}${quem}${verba}${google}
+      <div class="dialogo-nota">${ic('i-shield')}<span>O pedido vai para Aprovações e espera o código do app. Antes de criar, o Liame confere tudo com a Meta, sem criar nada, e a campanha nasce pausada.</span></div>
+    </div>
+    <div class="dialogo-acoes"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn btn--primary" type="submit">Criar o pedido</button></div>`;
+}
+function lerCampanha() {
+  const c = $('#p53-conf-foto'); if (c) M.confirmou = c.checked;
+  const r = $('#p53-raio'); if (r) M.raio = r.value;
+  const v = $('#p53-verba'); if (v) M.verba = v.value.trim();
+  const a = $('#p53-ate'); if (a) M.ate = a.value;
+}
+function enviarCampanha() {
+  if (M.tipo === 'post' || M.fase !== 'form') return;
+  lerCampanha();
+  const er = {};
+  if (!M.confirmou) er.foto = M.tipo === 'bebida' ? 'Confirme o que a foto mostra. O Liame não reconhece pessoas nem bebidas na foto.' : 'Confirme o que a foto mostra. Se ela mostra bebida, escolha outra foto.';
+  if (!(Number(String(M.verba).replace(',', '.')) > 0)) er.verba = 'A verba por dia precisa ser maior que zero, em reais.';
+  M.erros = er;
+  if (Object.keys(er).length) { renderCampanha(); const alvo = er.foto ? $('#p53-conf-foto') : $('#p53-verba'); if (alvo) alvo.focus(); return; }
+  M.fase = 'criado'; renderCampanha();
+  const h = $('#p53-feito-t'); if (h) h.focus();
+  ST.nota = M.tipo === 'bebida' ? 'O pedido leva a idade, os posicionamentos, o botão e a confirmação da foto para a auditoria; a recusa do conector também fica registrada, com o motivo.' : 'A confirmação da foto fica no pedido e na auditoria, em toda campanha (D-A4-59).';
+  render();
+  toast('Pedido criado. Ele espera o código do app em Aprovações.');
+}
+
+/* ---------- o render da página ---------- */
+function render() {
+  const telas = { marca: telaMarca, criativos: telaCriativos, equipe: telaEquipe, notas: telaNotas };
+  const nomes = { marca: 'Minha marca', criativos: 'Criativos', equipe: 'Sua equipe', notas: 'Notas e decisões' };
+  $('#p53').innerHTML = telas[ST.tela]();
+  $('#trilha-tela').textContent = nomes[ST.tela];
+  $$('.nav-item[data-tela]').forEach((a) => { if (a.dataset.tela === ST.tela) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  const pessoa = PESSOAS[ST.papel];
+  $('#ctx-papel').textContent = pessoa.papel;
+  $('#us-nome').textContent = pessoa.nome; $('#us-av').textContent = pessoa.av;
+  $('#us-papel').textContent = `${pessoa.papel} · Mister Burgers`;
+  $$('[data-so-dono]').forEach((li) => { li.hidden = ST.papel !== 'dono'; });
+  if (shell.modo === 'lite') $$('[data-detalhes]').forEach((b) => sincDetalhesBt(b, false));
+}
+
+/* ---------- os estados ---------- */
+const ESTADOS = [
+  ['Minha marca · o ajuste', [
+    ['funcao-desligada', 'Ainda não liberado pela DMS'],
+    ['desligado', 'Liberado e ainda desligado'],
+    ['ligar', 'Ligar: a declaração e a confirmação (gaveta)'],
+    ['ligado', 'Ligado (Dono)'],
+    ['desligar-no-ar', 'Desligar com 2 campanhas no ar'],
+    ['desligado-no-ar', 'Desligado: "Pausar as 2"'],
+  ]],
+  ['Quem pode', [
+    ['admin', 'O Administrador: vê e pode desligar'],
+    ['agencia', 'Quem vem de uma agência: só a situação'],
+  ]],
+  ['Pedir uma peça', [
+    ['pedir-bebida', 'A oferta com bebida (ligado)'],
+    ['pedir-desligado', 'A oferta com bebida (desligado)'],
+    ['pedir-unidades', 'A oferta "em dobro", barrada no pedido'],
+    ['pedir-prato', 'O prato com a bebida no nome'],
+  ]],
+  ['A peça aberta', [
+    ['peca', 'A prévia: a cláusula no texto e na faixa'],
+    ['peca-frase', 'A escolha da frase (Pro)'],
+    ['peca-conferencia', 'A conferência com o item "Bebida alcoólica"'],
+    ['barrada-imperativo', 'Barrada: apelo imperativo'],
+    ['barrada-advertencia', 'Barrada: a advertência escrita pela IA'],
+  ]],
+  ['A campanha', [
+    ['campanha', 'A gaveta: 18+, cardápio, "Saiba mais", só os Feeds'],
+    ['campanha-criada', 'O pedido criado, à espera do código'],
+  ]],
+  ['Toda campanha (D-A4-59)', [
+    ['post-legenda', 'O Reels com bebida na legenda, recusado'],
+    ['foto-comum', 'A confirmação da foto numa campanha comum'],
+  ]],
+  ['Sua equipe', [
+    ['equipe', 'A ficha do Criativo, ligado'],
+    ['equipe-desligado', 'A ficha do Criativo, desligado'],
+  ]],
+  ['Protótipo', [['notas', 'Notas e decisões']]],
+];
+const IDS = ESTADOS.flatMap(([, l]) => l.map(([id]) => id));
+const sel = $('#rev-p53');
+sel.innerHTML = ESTADOS.map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(([id, r]) => `<option value="${id}">${esc(r)}</option>`).join('')}</optgroup>`).join('');
+sel.addEventListener('change', () => aplicar(sel.value));
+
+function aplicar(id, { abrir = true } = {}) {
+  if (!IDS.includes(id)) id = 'desligado';
+  fecharDialogos();
+  ST = novoEstado(); ST.id = id;
+  const s = ST;
+  switch (id) {
+    case 'funcao-desligada': s.funcao = false; s.ligado = false; s.nota = 'A função anuncio_bebida ainda está desligada para a empresa: a DMS liga depois do eval criativo_bebida e do texto novo dos Termos (D-A4-50). Até lá, nada muda: a oferta que cita bebida não vira anúncio.'; break;
+    case 'desligado': s.ligado = false; s.nota = 'A DMS já liberou a função; falta o Dono ligar aqui, com a declaração. As ofertas que citam bebida aparecem marcadas.'; break;
+    case 'ligar': s.ligado = false; s.nota = 'A gaveta abre por cima. As três declarações nascem desmarcadas; a frase de padrão é BEBA COM MODERAÇÃO (no Pro, escolhe-se outra); ligar pede a chave de acesso ou o código do app (D-A7-56).'; break;
+    case 'ligado': s.nota = 'Ligado pelo Dono. A auditoria guarda quem, quando, a versão 1 da declaração e a frase (marca.bebida_ligar).'; break;
+    case 'desligar-no-ar': s.noAr = 2; s.nota = 'Desligar não pede código: só diminui o risco, como pausar (D-A4-48). Com campanhas de bebida no ar, a confirmação diz que elas seguem até a pessoa pausar.'; break;
+    case 'desligado-no-ar': s.noAr = 2; s.ligado = false; s.faixas = [faixaNoAr(2)]; s.nota = 'O Liame não pausa sozinho: a faixa oferece "Pausar as 2". A auditoria registra marca.bebida_desligar.'; break;
+    case 'admin': s.papel = 'admin'; s.nota = 'A Administradora vê o ajuste e pode desligar, sem código; ligar é só com o Dono (D-A4-50).'; break;
+    case 'agencia': s.papel = 'agencia'; s.nota = 'Quem vem de uma agência vê a situação, sem ligar nem desligar: a declaração é da empresa.'; break;
+    case 'pedir-bebida': s.tela = 'criativos'; s.peca = null; s.nota = 'A oferta cita chope: o pedido segue o caminho da bebida, e a gaveta diz antes a cláusula e o tamanho do texto.'; break;
+    case 'pedir-desligado': s.tela = 'criativos'; s.ligado = false; s.peca = null; s.nota = 'A DMS liberou, mas o Dono não ligou: o pedido é barrado antes de ir ao Criativo, com o caminho para Minha marca (hoje, o motivo é bebida_alcoolica).'; break;
+    case 'pedir-unidades': s.tela = 'criativos'; s.peca = null; s.nota = 'A oferta com mais de uma unidade é barrada já no pedido, com o motivo novo oferta_de_unidades (D-A4-52).'; break;
+    case 'pedir-prato': s.tela = 'criativos'; s.peca = null; s.nota = 'O prato com a bebida no nome segue o caminho da bebida inteiro (D-A4-56).'; break;
+    case 'peca': s.tela = 'criativos'; s.nota = 'A prévia mostra a cláusula onde ela vai: no fim do texto principal e na faixa no pé da foto. A conta confere os 125 caracteres do Feed.'; break;
+    case 'peca-frase': s.tela = 'criativos'; definirModo('pro', { silencioso: true }); s.nota = 'Abre no Pro. As frases que não cabem neste texto ficam desligadas, com a conta: o Liame nunca corta o texto do Criativo.'; break;
+    case 'peca-conferencia': s.tela = 'criativos'; s.nota = 'A conferência de hoje (a oferta, as regras da Liame e da marca, o tamanho) e o item novo "Bebida alcoólica".'; break;
+    case 'barrada-imperativo': s.tela = 'criativos'; s.peca = 'barrada_imperativo'; s.nota = 'A lista no código barra o imperativo sempre; o eval pega o que a lista não pega (D-A4-52).'; break;
+    case 'barrada-advertencia': s.tela = 'criativos'; s.peca = 'barrada_advertencia'; s.nota = 'A IA nunca escreve a cláusula: a peça em que ela escreveu uma frase de advertência é barrada, para a frase não sair duas vezes nem trocada (D-A4-51).'; break;
+    case 'campanha': s.tela = 'criativos'; s.peca = 'aprovada'; s.nota = 'O que é de bebida vem posto e não muda aqui: 18+, sem o público ampliado, só os Feeds, o cardápio e "Saiba mais". A confirmação da foto nasce desmarcada (D-A4-53 e D-A4-54).'; break;
+    case 'campanha-criada': s.tela = 'criativos'; s.peca = 'aprovada'; s.nota = 'O pedido espera o código do app em Aprovações; a validate_only vem antes, e a campanha nasce pausada. Ativar é outro pedido, com o código.'; break;
+    case 'post-legenda': s.tela = 'criativos'; s.peca = 'aprovada'; s.nota = 'Hoje, a legenda do post vai à campanha sem conferência; com a D-A4-59, a que cita bebida é recusada, com o ajuste ligado ou não.'; break;
+    case 'foto-comum': s.tela = 'criativos'; s.peca = 'aprovada'; s.nota = 'Hoje, nada confere o que a foto mostra; com a D-A4-59, a gaveta pede a confirmação em toda campanha, inclusive no teste de criativo.'; break;
+    case 'equipe': s.tela = 'equipe'; s.nota = 'A ficha do Criativo muda com o ajuste ligado; o Social media e as mensagens continuam sem falar de bebida (D-A4-57).'; break;
+    case 'equipe-desligado': s.tela = 'equipe'; s.ligado = false; s.nota = 'Desligado, a ficha diz o que diz hoje: "ele não escreve anúncio de bebida alcoólica".'; break;
+    case 'notas': s.tela = 'notas'; break;
+    default: break;
+  }
+  render();
+  sel.value = id;
+  const q = new URLSearchParams(location.search); q.set('estado', id);
+  try { history.replaceState(null, '', `?${q}`); } catch { /* arquivo local sem histórico */ }
+  // as gavetas e as confirmações que o estado abre (o menu lateral abre só a tela, sem elas)
+  if (!abrir) return;
+  if (id === 'ligar') { L = novoLigar(); renderLigar(); abrirDialogo($('#dlg-ligar'), $('[data-p53-ligar]')); }
+  if (id === 'desligar-no-ar') { const b = $('[data-p53-desligar]'); if (b) b.click(); }
+  if (id === 'peca-conferencia' && shell.modo === 'lite') { const b = $('[data-detalhes="#p53-conf-det"]'); if (b) b.click(); }
+  if (id.startsWith('pedir-')) abrirPedir(id === 'pedir-unidades' ? 'dobro' : id === 'pedir-prato' ? 'risoto' : 'chope', $('.view-cab [data-p53-pedir]'));
+  if (id === 'campanha' || id === 'campanha-criada') { M = novaCampanha('bebida'); if (id === 'campanha-criada') { M.confirmou = true; M.fase = 'criado'; } renderCampanha(); abrirDialogo($('#dlg-campanha'), $('[data-p53-campanha="bebida"]')); }
+  if (id === 'post-legenda') { M = novaCampanha('post'); renderCampanha(); abrirDialogo($('#dlg-campanha'), $('[data-p53-campanha="post"]')); }
+  if (id === 'foto-comum') { M = novaCampanha('comum'); renderCampanha(); abrirDialogo($('#dlg-campanha'), $('[data-p53-campanha="comum"]')); }
+}
+function irPara(id, opcoes) { aplicar(id, opcoes); const h = $('#h-tela'); if (h && !document.querySelector('dialog[open]')) h.focus({ preventScroll: true }); }
+
+/* ---------- os cliques ---------- */
+document.addEventListener('click', (e) => {
+  const alvo = e.target instanceof Element ? e.target : null; if (!alvo) return;
+  const q = (a) => alvo.closest(`[${a}]`);
+  let el;
+  if ((el = q('data-tela'))) {
+    e.preventDefault(); if (app.classList.contains('gaveta')) menu(false);
+    const t = el.dataset.tela;
+    irPara(t === 'criativos' ? 'peca' : t === 'equipe' ? 'equipe' : t === 'marca' ? 'ligado' : 'notas', { abrir: false });
+    return;
+  }
+  if ((el = q('data-p53-ir'))) { e.preventDefault(); irPara(el.dataset.p53Ir); return; }
+  if ((el = q('data-p53-fora'))) { toast(el.dataset.p53Fora); return; }
+  if ((el = q('data-p53-ligar'))) { L = novoLigar(); renderLigar(); abrirDialogo($('#dlg-ligar'), el); return; }
+  if (q('data-p53-ligar-acesso')) { enviarLigar(false); return; }
+  if ((el = q('data-p53-desligar'))) {
+    const n = ST.noAr;
+    confirmarNaLinha(el, {
+      texto: n ? `${n} campanhas de bebida estão no ar: elas seguem até você pausar.` : 'O Criativo para de escrever anúncio de bebida. Desligar não pede código.',
+      rotulo: 'Desligar', voltar: 'Manter ligado',
+      aoConfirmar: () => {
+        ST.ligado = false; ST.faixas = n ? [faixaNoAr(n)] : [];
+        ST.nota = 'Depois de desligar: a auditoria registra marca.bebida_desligar. O Liame para de pedir, criar e ativar anúncio de bebida.';
+        render(); toast(n ? 'Desligado. As campanhas no ar seguem até você pausar.' : 'Desligado. O Criativo para de escrever anúncio de bebida.');
+      },
+    });
+    return;
+  }
+  if ((el = q('data-p53-pausar'))) {
+    const n = ST.noAr;
+    el.disabled = true; el.innerHTML = '<span class="girando" aria-hidden="true"></span>Pausando';
+    setTimeout(() => {
+      ST.noAr = 0;
+      ST.faixas = [{ tipo: 'acao', icone: 'i-check-circle', titulo: `As ${n} campanhas de bebida estão pausadas na Meta`, texto: 'Pausar não pede código e não depende do ajuste (D-A4-48). Para anunciar bebida de novo, o Dono liga o ajuste outra vez.' }];
+      render(); toast(`As ${n} campanhas de bebida foram pausadas.`);
+    }, reduzido() ? 80 : 900);
+    return;
+  }
+  if ((el = q('data-p53-pedir'))) { abrirPedir(el.dataset.p53Pedir || 'chope', $('.view-cab [data-p53-pedir]') || el); return; }
+  if (q('data-p53-aprovar')) { ST.peca = 'aprovada'; ST.nota = 'Aprovada. Agora a peça pode virar campanha; o teste de criativo não aceita a peça de bebida nesta fase.'; render(); toast('Peça aprovada. Ela já pode virar campanha.'); const b = $('[data-p53-campanha="bebida"]'); if (b) b.focus(); return; }
+  if ((el = q('data-p53-campanha'))) { M = novaCampanha(el.dataset.p53Campanha); renderCampanha(); abrirDialogo($('#dlg-campanha'), el); }
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (!(t instanceof HTMLElement)) return;
+  if (t.matches('input[name="p53-frase"]')) { ST.frase = Number(t.value); render(); const r = $(`input[name="p53-frase"][value="${t.value}"]`); if (r) r.focus(); anunciar(`A cláusula desta peça: ${FRASES[ST.frase]}`); }
+  if (t.id === 'p53-frase-marca') { ST.frase = Number(t.value); render(); const s = $('#p53-frase-marca'); if (s) s.focus(); toast(`A frase de padrão passa a ser ${FRASES[ST.frase]} As peças novas usam esta.`); }
+  if (t.id === 'p53-oferta') { lerPedir(); P.oferta = t.value; P.erro = ''; renderPedir(); $('#p53-oferta').focus(); }
+});
+document.addEventListener('input', (e) => {
+  if (e.target instanceof HTMLTextAreaElement && e.target.id === 'p53-instr' && P) {
+    P.instrucao = e.target.value;
+    const a = $('#p53-instr-aviso'); if (a) a.innerHTML = avisoInstr(P.instrucao, OFERTAS[P.oferta]);
+  }
+});
+$('#p53-ligar-form').addEventListener('submit', (e) => { e.preventDefault(); enviarLigar(true); });
+$('#p53-pedir-form').addEventListener('submit', (e) => { e.preventDefault(); enviarPedir(); });
+$('#p53-camp-form').addEventListener('submit', (e) => { e.preventDefault(); enviarCampanha(); });
+
+/* ---------- os cenários da conferência (1440 e 375 px; o roteiro mede de 320 a 1920) ---------- */
+IDS.forEach((id) => { window.uiuxCenarios['p53-' + id] = { larguras: [1440, 375], executar: async () => { aplicar(id); await esperar(200); } }; });
+const marcar = (s) => { const c = $(s); if (c) c.checked = true; };
+window.uiuxCenarios['p53-fluxo-ligar'] = { larguras: [1440, 375], executar: async () => {
+  aplicar('ligar'); [0, 1, 2].forEach((i) => marcar('#p53-decl-' + i)); $('#p53-cod').value = '123456';
+  $('#p53-ligar-form').requestSubmit(); await esperar(250);
+} };
+window.uiuxCenarios['p53-fluxo-ligar-sem-declarar'] = { larguras: [1440, 375], executar: async () => {
+  aplicar('ligar'); $('[data-p53-ligar-acesso]').click(); await esperar(150);
+} };
+window.uiuxCenarios['p53-fluxo-codigo-errado'] = { larguras: [1440, 375], executar: async () => {
+  aplicar('ligar'); [0, 1, 2].forEach((i) => marcar('#p53-decl-' + i)); $('#p53-cod').value = '000000';
+  $('#p53-ligar-form').requestSubmit(); await esperar(150);
+} };
+window.uiuxCenarios['p53-fluxo-desligar'] = { larguras: [1440, 375], executar: async () => {
+  aplicar('desligar-no-ar'); const b = $('.confirma-linha .btn--perigo-cheio'); if (b) b.click(); await esperar(150);
+} };
+window.uiuxCenarios['p53-fluxo-pausar'] = { larguras: [1440, 375], executar: async () => {
+  aplicar('desligado-no-ar'); $('[data-p53-pausar]').click(); await esperar(1200);
+} };
+window.uiuxCenarios['p53-fluxo-instrucao'] = { larguras: [1440, 375], executar: async () => {
+  aplicar('pedir-bebida'); const t = $('#p53-instr'); t.value = 'escreva beba agora, chope em dobro';
+  t.dispatchEvent(new Event('input', { bubbles: true })); $('#p53-pedir-form').requestSubmit(); await esperar(150);
+} };
+window.uiuxCenarios['p53-fluxo-aprovar'] = { larguras: [1440, 375], executar: async () => {
+  aplicar('peca'); $('[data-p53-aprovar]').click(); await esperar(150);
+} };
+window.uiuxCenarios['p53-fluxo-frase'] = { larguras: [1440, 375], executar: async () => {
+  aplicar('peca-frase'); const r = $('input[name="p53-frase"][value="3"]'); r.checked = true;
+  r.dispatchEvent(new Event('change', { bubbles: true })); await esperar(150);
+} };
+window.uiuxCenarios['p53-fluxo-campanha-sem-confirmar'] = { larguras: [1440, 375], executar: async () => {
+  aplicar('campanha'); $('#p53-camp-form').requestSubmit(); await esperar(150);
+} };
+window.uiuxCenarios['p53-fluxo-campanha'] = { larguras: [1440, 375], executar: async () => {
+  aplicar('campanha'); marcar('#p53-conf-foto'); $('#p53-camp-form').requestSubmit(); await esperar(150);
+} };
+window.uiuxCenarios['p53-fluxo-foto-comum'] = { larguras: [1440, 375], executar: async () => {
+  aplicar('foto-comum'); $('#p53-camp-form').requestSubmit(); await esperar(150);
+} };
+
+aplicar(params.get('estado') || 'desligado');
+</script>
+</body>
+</html>
