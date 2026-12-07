@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
-import type {
-  BrandPhotoRequest,
-  CampaignSuggestion,
-  ContentDatesResponse,
-  ContentPlanAdjustment,
-  ContentPlanCampaignsSummary,
-  ContentPlanGoalProgress,
-  ContentPlanReportEntry,
+import {
+  type BrandPhotoRequest,
+  type CampaignSuggestion,
+  type ContentDatesResponse,
+  type ContentPlanAdjustment,
+  type ContentPlanCampaignsSummary,
+  type ContentPlanGoalProgress,
+  type ContentPlanReportEntry,
+  CONTENT_PLAN_GOAL_SITUATIONS,
 } from '@liame/contracts';
 import {
   type AvisoDoMarketing,
@@ -79,6 +80,9 @@ export function centavosDe(micros: number | bigint | string | null | undefined):
 
 /** O texto é uma palavra-chave do Regem (minúsculas e `_`, até 40): o código curto, com o teto da expressão. */
 const ehChave = (v: string): boolean => FORMATO_DA_CHAVE.test(v);
+/** A situação da meta: na resposta do detalhe é texto (a lista cresce, V23); o bloco E do Regem só aceita as três de hoje. */
+const SITUACOES_DA_META: readonly string[] = CONTENT_PLAN_GOAL_SITUATIONS;
+const ehSituacaoDaMeta = (v: string): v is (typeof CONTENT_PLAN_GOAL_SITUATIONS)[number] => SITUACOES_DA_META.includes(v);
 
 /** Arredonda para até `casas` casas (o Regem aceita até 4). */
 export const arredondar = (n: number, casas = 1): number => {
@@ -358,6 +362,7 @@ export function blocoObjetivo(progresso: ContentPlanGoalProgress | null | undefi
   if (!progresso) return { bloco: null, motivo: SEM_META_NO_PLANO };
   if (progresso.realized === null || progresso.situation === null) return { bloco: null, motivo: progresso.reason ?? 'sem_realizado' };
   if (!ehChave(progresso.metric)) return { bloco: null, motivo: 'metrica_fora_do_formato' };
+  if (!ehSituacaoDaMeta(progresso.situation)) return { bloco: null, motivo: 'situacao_fora_do_formato' };
   return { bloco: { metrica: progresso.metric, meta: arredondar(progresso.target, 4), realizado: arredondar(progresso.realized, 4), situacao: progresso.situation }, motivo: null };
 }
 

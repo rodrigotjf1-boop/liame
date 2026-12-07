@@ -460,7 +460,7 @@ const CAMPO_DO_CAMINHO: ReadonlyArray<[string, CampoDoPedido]> = [
 
 /**
  * A recusa do servidor no campo certo: 422 `periodo-invalido` (o começo antes de hoje no fuso da loja, ou mais de 31 dias),
- * `canal-invalido`, `mix-vazio` e `meta-fora-do-objetivo`; 400 pelo caminho do campo; 409 `plano-em-andamento` no começo quando há um plano aprovado
+ * `canal-invalido`, `mix-vazio`, `meta-fora-do-objetivo` e `meta-invalida`; 400 pelo caminho do campo; 409 `plano-em-andamento` no começo quando há um plano aprovado
  * que ainda vai até lá. O resto (outro plano montando, a função desligada, sem permissão, a rede) fica no topo da gaveta.
  */
 export function erroDoPedido(p: Problema, corpo: Pick<CreateContentPlanRequest, 'from' | 'to'>, vigente: Pick<ContentPlan, 'to'> | null): { campo: CampoDoPedido | null; texto: string } {
@@ -471,7 +471,7 @@ export function erroDoPedido(p: Problema, corpo: Pick<CreateContentPlanRequest, 
   }
   if (p.code === 'canal-invalido') return { campo: 'canais', texto };
   if (p.code === 'mix-vazio') return { campo: 'mix', texto };
-  if (p.code === 'meta-fora-do-objetivo') return { campo: 'meta', texto };
+  if (p.code === 'meta-fora-do-objetivo' || p.code === 'meta-invalida') return { campo: 'meta', texto };
   if (p.code === 'plano-em-andamento' && vigente && corpo.from <= vigente.to) return { campo: 'inicio', texto };
   const caminho = p.errors?.[0]?.path ?? '';
   const porCaminho = CAMPO_DO_CAMINHO.find(([k]) => caminho === k || caminho.startsWith(`${k}.`));

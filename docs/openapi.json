@@ -150307,7 +150307,7 @@
     },
     "/v1/content/plans": {
       "post": {
-        "description": "Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`. `material_choice` (PC12, parte 2): `montar_e_pedir` (o padrão: o que falta vira \"Foto a produzir\") ou `montar_com_o_que_tem` (o mix é ajustado ao material antes do Estrategista, pela conta de `POST /v1/content/plans/material-check`, e o plano guarda o \"de → para\" em `mix_changes`; sem material para nenhum post, 422 `material-insuficiente`). `goal` (D-PC-15): a métrica do objetivo (a de `GET /v1/content/plans/goal-proposal`; outra, 422 `meta-fora-do-objetivo`) e o alvo que a pessoa deixou; o plano guarda também a base que a proposta usa agora.",
+        "description": "Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`. `material_choice` (PC12, parte 2): `montar_e_pedir` (o padrão: o que falta vira \"Foto a produzir\") ou `montar_com_o_que_tem` (o mix é ajustado ao material antes do Estrategista, pela conta de `POST /v1/content/plans/material-check`, e o plano guarda o \"de → para\" em `mix_changes`; sem material para nenhum post, 422 `material-insuficiente`). `goal` (D-PC-15): a métrica do objetivo (a de `GET /v1/content/plans/goal-proposal`; outra, 422 `meta-fora-do-objetivo`) e o alvo que a pessoa deixou, maior que zero (422 `meta-invalida`); o plano guarda também a base que a proposta usa agora.",
         "operationId": "PlanoDeConteudoController_pedir",
         "parameters": [],
         "requestBody": {
@@ -150457,16 +150457,12 @@
                     "properties": {
                       "metric": {
                         "type": "string",
-                        "enum": [
-                          "alcance_medio_por_post",
-                          "envios_e_salvos_por_mil",
-                          "seguidores_por_semana",
-                          "pedidos_pelo_link"
-                        ]
+                        "maxLength": 60,
+                        "pattern": "^[a-z0-9_]+$"
                       },
                       "target": {
                         "type": "number",
-                        "minimum": 0.01,
+                        "minimum": 0,
                         "maximum": 1000000
                       }
                     },
@@ -152467,22 +152463,13 @@
                         "properties": {
                           "objective": {
                             "type": "string",
-                            "enum": [
-                              "marca",
-                              "engajamento",
-                              "seguidores",
-                              "produto",
-                              "sugerir"
-                            ]
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
                           },
                           "metric": {
                             "type": "string",
-                            "enum": [
-                              "alcance_medio_por_post",
-                              "envios_e_salvos_por_mil",
-                              "seguidores_por_semana",
-                              "pedidos_pelo_link"
-                            ]
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
                           },
                           "base": {
                             "type": [
@@ -152522,16 +152509,8 @@
                               "string",
                               "null"
                             ],
-                            "enum": [
-                              "sem_instagram",
-                              "duas_contas",
-                              "menos_de_4_semanas",
-                              "sem_posts_nas_4_semanas",
-                              "sem_serie_de_4_semanas",
-                              "sem_crescimento",
-                              "sem_base_de_pedidos",
-                              null
-                            ]
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
                           }
                         },
                         "required": [
@@ -154153,12 +154132,8 @@
                             "string",
                             "null"
                           ],
-                          "enum": [
-                            "no_caminho",
-                            "abaixo",
-                            "acima",
-                            null
-                          ]
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
                         },
                         "reason": {
                           "type": [
@@ -156205,12 +156180,8 @@
                             "string",
                             "null"
                           ],
-                          "enum": [
-                            "no_caminho",
-                            "abaixo",
-                            "acima",
-                            null
-                          ]
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
                         },
                         "reason": {
                           "type": [
@@ -158833,12 +158804,8 @@
                             "string",
                             "null"
                           ],
-                          "enum": [
-                            "no_caminho",
-                            "abaixo",
-                            "acima",
-                            null
-                          ]
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
                         },
                         "reason": {
                           "type": [
@@ -160477,12 +160444,8 @@
                             "string",
                             "null"
                           ],
-                          "enum": [
-                            "no_caminho",
-                            "abaixo",
-                            "acima",
-                            null
-                          ]
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
                         },
                         "reason": {
                           "type": [
@@ -162057,12 +162020,8 @@
                             "string",
                             "null"
                           ],
-                          "enum": [
-                            "no_caminho",
-                            "abaixo",
-                            "acima",
-                            null
-                          ]
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
                         },
                         "reason": {
                           "type": [
@@ -163641,12 +163600,8 @@
                                 "string",
                                 "null"
                               ],
-                              "enum": [
-                                "no_caminho",
-                                "abaixo",
-                                "acima",
-                                null
-                              ]
+                              "maxLength": 60,
+                              "pattern": "^[a-z0-9_]+$"
                             },
                             "reason": {
                               "type": [
@@ -165258,12 +165213,8 @@
                                 "string",
                                 "null"
                               ],
-                              "enum": [
-                                "no_caminho",
-                                "abaixo",
-                                "acima",
-                                null
-                              ]
+                              "maxLength": 60,
+                              "pattern": "^[a-z0-9_]+$"
                             },
                             "reason": {
                               "type": [
@@ -166997,12 +166948,8 @@
                                 "string",
                                 "null"
                               ],
-                              "enum": [
-                                "no_caminho",
-                                "abaixo",
-                                "acima",
-                                null
-                              ]
+                              "maxLength": 60,
+                              "pattern": "^[a-z0-9_]+$"
                             },
                             "reason": {
                               "type": [
@@ -168714,12 +168661,8 @@
                             "string",
                             "null"
                           ],
-                          "enum": [
-                            "no_caminho",
-                            "abaixo",
-                            "acima",
-                            null
-                          ]
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
                         },
                         "reason": {
                           "type": [
@@ -170294,12 +170237,8 @@
                             "string",
                             "null"
                           ],
-                          "enum": [
-                            "no_caminho",
-                            "abaixo",
-                            "acima",
-                            null
-                          ]
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
                         },
                         "reason": {
                           "type": [
@@ -171874,12 +171813,8 @@
                             "string",
                             "null"
                           ],
-                          "enum": [
-                            "no_caminho",
-                            "abaixo",
-                            "acima",
-                            null
-                          ]
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
                         },
                         "reason": {
                           "type": [
@@ -173475,12 +173410,8 @@
                             "string",
                             "null"
                           ],
-                          "enum": [
-                            "no_caminho",
-                            "abaixo",
-                            "acima",
-                            null
-                          ]
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
                         },
                         "reason": {
                           "type": [

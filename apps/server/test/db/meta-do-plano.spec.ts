@@ -169,10 +169,14 @@ describe.skipIf(!hasDb)('a meta do plano por código (D-PC-15) e o bloco E do re
     expect(criado.goal).toEqual({ metric: 'seguidores_por_semana', target: 50, base });
     expect((await ownerQuery<{ goal: unknown }>(`select goal from liame.content_plan where id = $1`, [criado.id]))[0]!.goal).toEqual({ metric: 'seguidores_por_semana', target: 50, base });
     await ownerQuery(`update liame.content_plan set status = 'cancelado' where id = $1`, [criado.id]);
-    // O contrato: a meta é maior que zero e a métrica é uma das quatro (a de antes da meta por código, não).
+    // A régua no serviço (o contrato aceita o que aceitava antes, sem quebra — V97): o alvo maior que zero e a métrica do
+    // objetivo; as duas recusas no campo, 422, antes de gravar.
     const pedir = (goal: unknown) => api.call('POST', '/v1/content/plans', { cookie: e.cookie, body: { ...corpo, from: '2027-01-04', to: '2027-01-10', goal } });
-    expect((await pedir({ metric: 'seguidores_por_semana', target: 0 })).status).toBe(400);
-    expect((await pedir({ metric: 'seguidores', target: 50 })).status).toBe(400);
+    const zero = await pedir({ metric: 'seguidores_por_semana', target: 0 });
+    expect([zero.status, (zero.body as { code?: string }).code]).toEqual([422, 'meta-invalida']);
+    const outra = await pedir({ metric: 'seguidores', target: 50 });
+    expect([outra.status, (outra.body as { code?: string }).code]).toEqual([422, 'meta-fora-do-objetivo']);
+    expect((await ownerQuery<{ n: number }>(`select count(*)::int as n from liame.content_plan where brand_id = $1 and from_day = '2027-01-04'`, [e.brandId]))[0]!.n).toBe(0);
   });
 
   it('o detalhe do plano aprovado ou encerrado traz o realizado até ontem; sem meta, ou montando, não traz', async () => {

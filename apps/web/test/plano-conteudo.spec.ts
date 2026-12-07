@@ -285,6 +285,7 @@ describe('as contas do pedido', () => {
     expect(erroDoPedido(problema(422, 'canal-invalido', 'O plano sai sempre no Instagram.'), corpo, null).campo).toBe('canais');
     expect(erroDoPedido(problema(422, 'mix-vazio', 'O plano precisa de ao menos um post.'), corpo, null).campo).toBe('mix');
     expect(erroDoPedido(problema(422, 'meta-fora-do-objetivo', 'A meta deste objetivo é em alcance médio por post. Escolha a meta de novo.'), corpo, null)).toEqual({ campo: 'meta', texto: 'A meta deste objetivo é em alcance médio por post. Escolha a meta de novo.' });
+    expect(erroDoPedido(problema(422, 'meta-invalida', 'A meta tem de ser maior que zero.'), corpo, null)).toEqual({ campo: 'meta', texto: 'A meta tem de ser maior que zero.' });
     expect(erroDoPedido(problema(400, 'validacao', 'Pedido inválido', { errors: [{ path: 'goal.target', message: 'Maior que zero.' }] }), corpo, null)).toEqual({ campo: 'meta', texto: 'Maior que zero.' });
     expect(erroDoPedido(problema(409, 'plano-em-andamento', 'O plano atual vai até 10/12. O próximo começa no dia seguinte.'), corpo, { to: '2026-12-10' })).toEqual({ campo: 'inicio', texto: 'O plano atual vai até 10/12. O próximo começa no dia seguinte.' });
     expect(erroDoPedido(problema(409, 'plano-em-andamento', 'Há um plano montando ou esperando a sua aprovação.'), corpo, null).campo).toBeNull();

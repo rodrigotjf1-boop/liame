@@ -524,7 +524,9 @@ export const CONTENT_PLAN_GOAL_SITUATIONS = ['no_caminho', 'abaixo', 'acima'] as
  * fazem sentido) e, nos pedidos pelo link, a falta da base.
  */
 export const CONTENT_PLAN_GOAL_NO_PROPOSAL = ['sem_instagram', 'duas_contas', 'menos_de_4_semanas', 'sem_posts_nas_4_semanas', 'sem_serie_de_4_semanas', 'sem_crescimento', 'sem_base_de_pedidos'] as const;
-const Meta = z.strictObject({ metric: z.enum(CONTENT_PLAN_GOAL_METRICS), target: z.number().min(0.01).max(1_000_000) }); // V21: .min, nunca .positive() (ERR-013)
+// O pedido aceita o que aceitava antes da meta por código (sem quebra, oasdiff; V97): a métrica do objetivo e o alvo maior
+// que zero são conferidos no serviço (422, antes de gravar). Limites com .min/.max, nunca .positive() (V21, ERR-013).
+const Meta = z.strictObject({ metric: Slug, target: z.number().min(0).max(1_000_000) });
 /** A média das 4 semanas completas antes do pedido, na conta da métrica (a base da proposta, guardada no pedido). */
 const BaseDaMeta = z.strictObject({ value: z.number(), from: Dia, to: Dia });
 /** A meta como o plano guarda: a métrica, o alvo e a base de quando foi pedido (nula sem a base ou no pedido de antes). */
@@ -544,7 +546,8 @@ export const CreateContentPlanRequest = z.strictObject({
   daily_cap: Teto.optional(),
   /**
    * A meta (D-PC-15): a métrica do objetivo (`CONTENT_PLAN_GOAL_METRICS`; outra, 422 `meta-fora-do-objetivo`) e o alvo que
-   * a pessoa deixou, a partir da proposta de `GET /v1/content/plans/goal-proposal`. O servidor guarda a base que usou.
+   * a pessoa deixou, maior que zero (422 `meta-invalida`), a partir da proposta de `GET /v1/content/plans/goal-proposal`. O
+   * servidor guarda a base que usou.
    */
   goal: Meta.nullable().optional(),
   /**
@@ -897,7 +900,8 @@ export const ContentPlanGoalProgress = z.strictObject({
   from: Dia,
   /** O último dia contado (ontem, ou o fim do plano); nulo antes do primeiro dia completo. */
   to: Dia.nullable(),
-  situation: z.enum(CONTENT_PLAN_GOAL_SITUATIONS).nullable(),
+  /** `acima`, `no_caminho` ou `abaixo` (`CONTENT_PLAN_GOAL_SITUATIONS`); texto na resposta, a lista cresce (V23). */
+  situation: Slug.nullable(),
   /** `plano_sem_dia_completo`, `sem_instagram`, `duas_contas`, `sem_posts_com_numeros`, `sem_a_serie_dos_seguidores`, `sem_pedidos` ou `metrica_sem_conta`. */
   reason: Slug.nullable(),
 });
@@ -907,11 +911,14 @@ export const ContentPlanGoalProposalQuery = z.strictObject({ brand_id: z.uuid() 
 export type ContentPlanGoalProposalQuery = z.infer<typeof ContentPlanGoalProposalQuery>;
 /** A proposta da meta de um objetivo: a base (a média das 4 últimas semanas) e o alvo (a base mais 20%, P47), ou o motivo. */
 export const ContentPlanGoalProposal = z.strictObject({
-  objective: z.enum(CONTENT_PLAN_OBJECTIVES),
-  metric: z.enum(CONTENT_PLAN_GOAL_METRICS),
+  /** Um de `CONTENT_PLAN_OBJECTIVES`; na resposta, texto (a lista cresce com a §18.2; V23). */
+  objective: Slug,
+  /** Uma de `CONTENT_PLAN_GOAL_METRICS` (texto na resposta; V23). */
+  metric: Slug,
   base: BaseDaMeta.nullable(),
   target: z.number().min(0).max(1_000_000).nullable(),
-  reason: z.enum(CONTENT_PLAN_GOAL_NO_PROPOSAL).nullable(),
+  /** Um de `CONTENT_PLAN_GOAL_NO_PROPOSAL` (texto na resposta; V23). */
+  reason: Slug.nullable(),
 });
 export type ContentPlanGoalProposal = z.infer<typeof ContentPlanGoalProposal>;
 export const ContentPlanGoalProposalResponse = z.strictObject({

@@ -405,6 +405,8 @@ describe('os blocos, com os números das telas', () => {
     expect(blocoObjetivo(undefined)).toEqual({ bloco: null, motivo: SEM_META_NO_PLANO });
     // A métrica que não é palavra-chave do Regem não sai.
     expect(blocoObjetivo({ ...progresso, metric: 'Seguidores ganhos' })).toEqual({ bloco: null, motivo: 'metrica_fora_do_formato' });
+    // A situação é texto na resposta (V23): uma que o Regem não conhece não vai.
+    expect(blocoObjetivo({ ...progresso, situation: 'adiantado' })).toEqual({ bloco: null, motivo: 'situacao_fora_do_formato' });
   });
 
   it('F, G e H: o material, as datas e as sugestões com o número que as sustenta', () => {

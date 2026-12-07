@@ -393,8 +393,9 @@ export class PlanoDeConteudoService {
 
   /**
    * A meta do pedido (D-PC-15), conferida antes de qualquer gravação: a métrica é a do objetivo (outra, 422
-   * `meta-fora-do-objetivo` no campo); o plano guarda o alvo da pessoa e a base que a proposta usaria agora (a mesma conta
-   * de `propostaDaMeta`), nula sem as 4 semanas de dado.
+   * `meta-fora-do-objetivo` no campo) e o alvo é maior que zero (422 `meta-invalida` no campo); o contrato aceita o que
+   * aceitava antes da meta por código (sem quebra, V97), e a régua mora aqui. O plano guarda o alvo da pessoa e a base que a
+   * proposta usaria agora (a mesma conta de `propostaDaMeta`), nula sem as 4 semanas de dado.
    */
   private async metaDoPedido(body: CreateContentPlanRequest, fuso: string, agora: Date): Promise<NonNullable<ContentPlan['goal']> | null> {
     if (!body.goal) return null;
@@ -402,6 +403,10 @@ export class PlanoDeConteudoService {
     if (body.goal.metric !== esperada) {
       const frase = `A meta deste objetivo é em ${esperada ? NOME_DA_METRICA[esperada] : 'outra medida'}. Escolha a meta de novo.`;
       throw new AppProblem(422, 'meta-fora-do-objetivo', 'Meta fora do objetivo', frase, {}, [{ path: 'goal.metric', message: frase }]);
+    }
+    if (!(body.goal.target > 0)) {
+      const frase = 'A meta tem de ser maior que zero.';
+      throw new AppProblem(422, 'meta-invalida', 'Meta inválida', frase, {}, [{ path: 'goal.target', message: frase }]);
     }
     const hoje = diaNoFuso(agora, fuso);
     const { de, ate } = janelaDaBase(hoje);
