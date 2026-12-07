@@ -897,6 +897,178 @@ Destino único para **conversões offline**, **Customer Match** e **enhanced con
 - **Uso e custo por workspace:** a API de uso e custo agrupa por `workspace_id` (o Default aparece como `null`).
 - **Consequência para o Liame:** um workspace de produção com teto mensal próprio (com recarga automática ligada na organização, quem segura o gasto é o teto do workspace) e a chave só nele, guardada no EasyPanel (`liame-api` e `liame-worker`); outra chave, em outro workspace, para os evals locais. O teto por empresa segue sendo o do Liame (`ai_budget`, D-A3-3).
 
+### 10.3 A chave de IA da empresa: Anthropic, Google (Gemini API) e OpenAI
+
+*Lido em 07/12/2026 nas páginas oficiais, para a W15 do `plano-a7.md` (a chave de IA da empresa, D-A7-110 a D-A7-125). Só a documentação: nenhuma API de provedor foi chamada.* Para cada provedor: como a chave funciona, a conferência mais barata, os erros e o uso dos dados mandados pela API.
+
+#### Anthropic **[O]**
+
+Fontes:
+- `platform.claude.com/docs/en/manage-claude/api-keys` (as chaves);
+- `platform.claude.com/docs/en/api/errors` (os erros);
+- `platform.claude.com/docs/en/build-with-claude/token-counting` (contar os tokens);
+- `platform.claude.com/docs/en/api/models-list` (listar os modelos);
+- `platform.claude.com/docs/en/api/overview` (a autenticação);
+- `platform.claude.com/docs/en/build-with-claude/api-and-data-retention` e `privacy.claude.com/en/articles/7996866` (o uso e a guarda dos dados).
+
+**A chave.**
+- Há três tipos: a pessoal, a de conta de serviço e a de workspace (legada).
+- O escopo é de um workspace ou da organização. A chave com escopo da organização exige o cabeçalho `anthropic-workspace-id`; sem ele, volta 400 ("This API key is not scoped to a workspace…").
+- A validade é escolhida na criação: 3 horas, 1 dia, 7 dias, 30 dias, uma data ou nunca. A chave vencida dá 401.
+- "Disable" se desfaz; "Delete" é permanente.
+- A Admin API devolve só uma dica parcial da chave, nunca o segredo.
+- A página pede: "Keep keys out of source control, client-side code, and prompts".
+- O envio é pelo cabeçalho `x-api-key` (o exemplo da chave começa com `sk-ant-`). A resposta traz o cabeçalho `request-id`.
+
+**A conferência mais barata.**
+- `POST /v1/messages/count_tokens`: "Token counting is **free to use** but subject to requests per minute rate limits". Ela recebe o modelo, então prova a chave e o acesso a cada modelo da rota sem gerar nada.
+- `GET /v1/models`: a página não diz o custo [NC].
+- Nenhuma das duas diz se a conta tem crédito [NC]: a falta de crédito aparece no primeiro uso.
+
+**Os erros.**
+
+| HTTP | Tipo | Quando | Para o Liame (D-A7-114) |
+| --- | --- | --- | --- |
+| 400 | `invalid_request_error` | O pedido errado; também quando o uso bate no limite de gasto que a própria conta pôs na organização ou no workspace | Sem crédito, quando a mensagem é a do limite de gasto; senão, erro do pedido |
+| 401 | `authentication_error` | A chave malformada, apagada, desativada ou vencida | Recusada |
+| 402 | `billing_error` | Problema de cobrança ou pagamento da conta | Sem crédito |
+| 403 | `permission_error` | A chave sem permissão para o recurso | Recusada |
+| 429 | `rate_limit_error` | O limite de taxa; ou o teto mensal do nível da conta, com `error.details.error_code` = `enforced_spend_limit_reached`, sem `retry-after` (continua falhando até o mês virar ou o nível subir) | O de taxa espera o `retry-after`; o `enforced_spend_limit_reached` é sem crédito |
+| 500 | `api_error` | Erro do lado da Anthropic | Fora do ar |
+| 504 | `timeout_error` | O pedido passou do tempo | Fora do ar |
+| 529 | `overloaded_error` | A API sobrecarregada | Fora do ar |
+
+**O uso dos dados.**
+- "Retained data is never used for model training without your express permission".
+- Por padrão, os dados são apagados "within 30 days of receipt or generation".
+- O conteúdo marcado por violar as políticas fica até 2 anos, e as notas de classificação até 7 anos.
+- Certos modelos ("Covered Models") exigem a guarda de 30 dias. Uma conta com retenção zero pode não alcançar todos os modelos, e a conferência de cada modelo da rota mostra isso (D-A7-123).
+
+#### Google, Gemini API **[O]**
+
+Fontes:
+- `aistudio.google.com/docs/api-key` (a chave);
+- `aistudio.google.com/docs/troubleshooting` e `aistudio.google.com/docs/api-errors` (os erros);
+- `aistudio.google.com/docs/billing` (o faturamento);
+- `aistudio.google.com/docs/terms` (os termos);
+- `aistudio.google.com/api-reference/models` (listar os modelos);
+- `aistudio.google.com/docs/pricing` (os preços);
+- `aistudio.google.com/docs/video` e `aistudio.google.com/docs/models/gemini-omni-flash` (o vídeo).
+
+Os endereços antigos `ai.google.dev/gemini-api/...` redirecionam para esses.
+
+**A chave.**
+- "Every Gemini API key is associated with a Google Cloud project", e o faturamento é o do projeto.
+- Desde 28/05/2026, a chave nova é de autorização, ligada a uma conta de serviço, e a API "rejects requests from unrestricted standard keys". A página manda restringir a chave a "Gemini API only".
+- Desde 07/05/2026, a chave sem restrição e parada há muito tempo é bloqueada.
+- O envio é pelo cabeçalho `x-goog-api-key`, nunca no código do navegador.
+
+**O faturamento e os níveis.**
+- A conta nova começa no nível gratuito. O pago pede uma conta de faturamento ligada ao projeto e um pré-pagamento mínimo de US$ 5. Os planos pré-pago e pós-pago valem desde 23/03/2026.
+- Com o crédito pré-pago em zero, "all API keys in all projects linked to that billing account will stop working", com 402.
+- O nível 1 tem um teto de US$ 250; no teto, o serviço pausa.
+- Nenhuma API diz o nível nem o faturamento do projeto [NC].
+
+**A conferência mais barata.** `GET /v1beta/models` (`models.list`): a página não diz se conta na cota nem se cobra [NC]. Ela prova a chave, não o nível nem o crédito [NC].
+
+**Os erros.**
+- A página de solução de problemas diz:
+  - 400, 402 e 403 são erros do cliente, sem nova tentativa;
+  - 402: os créditos pré-pagos acabaram;
+  - 403 `PERMISSION_DENIED`: o projeto negado, a verificação exigida (`FREE_TIER_VERIFICATION_REQUIRED`), o nível gratuito indisponível ou o saldo em aberto;
+  - a chave vazada volta 403 com "Your API key was reported as leaked. Please use another API key.";
+  - 429 `RESOURCE_EXHAUSTED`: a cota ou o limite de taxa;
+  - 503 `UNAVAILABLE`.
+- A página de erros traz outra tabela, com códigos em minúsculas: 401 `authentication`, 402 `payment_required`, 403 `permission_denied`, 429 `rate_limit_exceeded`, `quota_exceeded` e `too_many_requests`, e 400 `failed_precondition` (o faturamento desligado).
+- **As duas páginas não batem nos nomes**: o Liame decide primeiro pelo HTTP e depois pelo código, e o código que não conhece fica com a classe do HTTP.
+
+**O uso dos dados** (os termos em vigor desde 23/03/2026).
+- **Nível gratuito:** o Google usa o que é mandado para melhorar os produtos, com revisão humana. A página diz: "Do not submit sensitive, confidential, or personal information to the Unpaid Services".
+- **Nível pago** (o projeto com conta de faturamento ativa): não usa para melhorar os produtos. Guarda os registros "for a limited period of time", para abuso, sem dizer quantos dias [NC]. O Grounding com a Busca guarda 30 dias.
+
+**A imagem e o vídeo** (preços de 07/12/2026).
+- **Nano Banana 2** (`gemini-3.1-flash-image`), por imagem: US$ 0,045 em 0,5K, 0,067 em 1K, 0,101 em 2K e 0,151 em 4K. Não tem nível gratuito; no pago, "Used to improve our products: No".
+- **Nano Banana Pro** (`gemini-3-pro-image`), por imagem: US$ 0,134 em 1K e 2K e 0,24 em 4K. Não tem nível gratuito.
+- **O Veo 3.1 Preview foi desligado em 22/10/2026** (os três ids). O substituto é o **Gemini Omni 1.2 Flash** (`gemini-omni-1.2-flash`), estável:
+  - texto, imagem ou vídeo viram vídeo com som próprio, de 3 a 15 segundos, em 360p, 720p, 1080p ou 4K;
+  - perto de US$ 0,07 por segundo em 720p (US$ 12 por milhão de tokens de saída), 0,023 em 360p, 0,104 em 1080p e 0,209 em 4K;
+  - não tem nível gratuito; no pago, não é usado para melhorar os produtos;
+  - o `gemini-omni-1.1-flash` passou ao preço da 1.2 em 03/12/2026;
+  - a página não fala da marca SynthID nem de restrição a pessoas no vídeo [NC].
+
+#### OpenAI **[O]**
+
+Fontes:
+- `developers.openai.com/api/docs/guides/error-codes` (os erros);
+- `developers.openai.com/api/reference/overview` (a autenticação);
+- `developers.openai.com/api/reference/resources/models/methods/list` (listar os modelos);
+- `developers.openai.com/api/docs/guides/your-data` (o uso dos dados);
+- `help.openai.com/en/articles/20001152-what-to-know-about-the-sora-discontinuation` (o fim do Sora).
+
+Os endereços antigos `platform.openai.com/docs/...` redirecionam para esses.
+
+**A chave.**
+- O envio é por `Authorization: Bearer`, com os cabeçalhos opcionais `OpenAI-Organization` e `OpenAI-Project`.
+- A chave fica no servidor. A resposta traz `x-request-id`.
+- "Revocations of an API key take effect within a few seconds".
+
+**A conferência mais barata.** `GET /v1/models`: a página não diz o custo [NC]. Ela prova a chave e os modelos que ela alcança, não o crédito [NC].
+
+**Os erros.**
+- 401: "Invalid Authentication", "Incorrect API key provided" e "IP not authorized".
+- 403: "Country, region, or territory not supported".
+- 429 de cobrança: `credit_balance_exhausted`, `organization_spend_limit_exceeded`, `project_spend_limit_exceeded`, `api_key_spend_limit_exceeded` e `organization_usage_limit_exceeded`. O código vem em `error.code`, e o `type` pode ser `insufficient_quota`.
+- 429 de taxa: "Rate limit reached for requests" e `slow_down`.
+- 500; 503 `server_is_overloaded`.
+- **Para o Liame:** o 429 de cobrança é sem crédito; o 429 de taxa espera.
+
+**O uso dos dados.**
+- "As of March 1, 2023, data sent to the OpenAI API is not used to train or improve OpenAI models".
+- Os registros para abuso ficam até 30 dias, e as imagens também.
+- A retenção zero só com a aprovação da OpenAI.
+
+**A imagem e o vídeo.**
+- **A API do Sora foi descontinuada em 24/09/2026**: pela OpenAI, o Liame fica só com a imagem.
+- A imagem (gpt-image-2.5, com as variantes `gpt-image-2.5-sunburst` e `gpt-image-2.5-flare`) está na §17.4, lida em 04 e 05/10/2026. **O preço e os ids não foram reconferidos hoje: reconferir antes da W15d.**
+
+#### Brasil: quem é quem quando a empresa escolhe o provedor
+
+- **LGPD** (`planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm`), **[O]**:
+  - art. 5º, VI e VII: o controlador, "a quem competem as decisões referentes ao tratamento", e o operador, que "realiza o tratamento de dados pessoais em nome do controlador";
+  - art. 33, I e II: a transferência internacional, para país com proteção adequada ou com as garantias, entre elas as "cláusulas-padrão contratuais";
+  - art. 37: o registro das operações, pelo controlador e pelo operador;
+  - art. 39: "O operador deverá realizar o tratamento segundo as instruções fornecidas pelo controlador, que verificará a observância das próprias instruções e das normas sobre a matéria";
+  - art. 46: as medidas de segurança.
+- **Guia orientativo da ANPD sobre os agentes de tratamento**, segunda versão (`gov.br/anpd/pt-br/centrais-de-conteudo/materiais-educativos-e-publicacoes/Segunda_Versao_do_Guia_de_Agentes_de_Tratamento_retificada.pdf`), **[S]** (não confirmei se é a versão vigente, e o guia não obriga):
+  - o suboperador é "contratado pelo operador para auxiliá-lo";
+  - "A relação direta do suboperador é com o operador e não com o controlador".
+- **Leitura para o Liame (interpretação, a revisar pelo advogado):** o provedor que a empresa contrata com a própria conta não é contratado pelo Liame. Por isso não entra como suboperador do Liame: a empresa (controladora) instrui o Liame (operador) a mandar os dados a ele (art. 39), e a transferência internacional fica no contrato dela (art. 33). É a D-A7-121.
+
+#### O que ficou [NC]
+
+- Se `GET /v1/models` (Anthropic e OpenAI) e `models.list` (Google) custam ou contam na cota.
+- O saldo ou o crédito por API, nos três.
+- O nível (gratuito ou pago) do projeto no Google, por API.
+- Quantos dias o Google guarda os registros no nível pago.
+- A SynthID e a restrição a pessoas no vídeo do Gemini Omni.
+- O preço de hoje da imagem da OpenAI.
+
+#### Consequências para o Liame (W15)
+
+- **A conferência:**
+  - na Anthropic, `count_tokens` em cada modelo da rota, grátis;
+  - no Google e na OpenAI, listar os modelos;
+  - nenhuma prova o crédito, e a tela diz isso (D-A7-118).
+- **A falha se classifica pelo HTTP e depois pelo código.** O limite de gasto (o `enforced_spend_limit_reached` e o 400 do limite da conta na Anthropic; o `*_spend_limit_exceeded` e o `credit_balance_exhausted` na OpenAI; o 402 no Google) é sem crédito, nunca limite de taxa (D-A7-114).
+- **A gaveta orienta a criar a chave do jeito que funciona:**
+  - na Anthropic, com escopo de um workspace e, de preferência, sem validade (a vencida vira "recusada");
+  - no Google, restrita à Gemini API e num projeto com faturamento (D-A7-122).
+- **Para criar do zero:**
+  - o vídeo só pelo Gemini Omni 1.2 Flash, no Google;
+  - a imagem pelo Nano Banana 2 ou Pro, ou pela OpenAI;
+  - a OpenAI não tem mais vídeo pela API.
+- **Nenhum dos três treina com os dados mandados pela API paga**, pelo que as páginas dizem. O nível gratuito do Google treina, e fica de fora.
+
 ---
 
 ## 11. Ecossistema DMS
@@ -937,6 +1109,7 @@ Destino único para **conversões offline**, **Customer Match** e **enhanced con
 
 | Data | Atualização |
 | --- | --- |
+| 07/12/2026 | §10.3 (nova): **a chave de IA da empresa, para a W15 do `plano-a7.md`** (D-A7-110 a D-A7-125). Lidas as páginas oficiais da Anthropic (chaves, erros, contagem de tokens, lista de modelos, guarda dos dados), da Gemini API do Google (chave, erros, faturamento, termos, preços, vídeo) e da OpenAI (erros, autenticação, lista de modelos, uso dos dados, o fim do Sora), [O]. Também a LGPD (arts. 5º, 33, 37, 39 e 46), [O], e o guia da ANPD sobre os agentes de tratamento, [S]. Os achados: contar tokens na Anthropic é grátis; desde 28/05/2026 o Google recusa a chave sem restrição; o crédito pré-pago zerado para todas as chaves da conta de faturamento no Google; o Veo 3.1 Preview saiu em 22/10/2026, e o substituto é o Gemini Omni 1.2 Flash; a API do Sora acabou em 24/09/2026. Ficaram [NC]: o custo de listar os modelos, o saldo e o nível por API, os dias de guarda no nível pago do Google e o preço de hoje da imagem da OpenAI |
 | 07/12/2026 | §2.2: **o post no Perfil da Empresa no Google reconferido para a Z5** (o terceiro canal do post; `plano-a6.md` D-A6-156 a D-A6-163): o guia `developers.google.com/my-business/content/posts-data` e a referência v4 de `accounts.locations.localPosts` (criar, listar e apagar) e do `MediaItem`, lidos no mesmo dia, [O]. O corpo do post (`languageCode`, `summary`, `topicType` `STANDARD`, a foto só pelo `sourceUrl`, o `callToAction` `ORDER` com a `url`), a resposta (`name`, `state`, `searchUrl`), a lista (`pageSize` até 100), o `DELETE` com o `NOT_FOUND` e a foto mínima (250 px no lado menor e 10.240 bytes). Seguem sem número escrito: o tamanho do `summary`, a foto máxima e a cota de posts [NC]; o Liame fica nos 1.500 caracteres [S] |
 | 01/12/2026 | §11: **o cupom do link no cardápio do Regem (`?cupom=`), para a PC9, parte 3** do `plano-conteudo.md` (o cupom exclusivo da campanha do destaque, D-PC-61): conferido no código do Regem (`origin/main`, `use-cardapio.ts`), [O]. O anúncio de um post vai como o post está, sem lugar para o código no texto: o cupom vai no link do cardápio do anúncio. Fica anotado que não é do contrato de cupons |
 | 01/12/2026 | §9: **mais três avisos novos de dependência, acusados pelo osv-scanner do CI** no PR #640, que não mexia no lockfile (osv.dev): `minimatch` 11.0.3 (GHSA-cf2h-pxjq-68xw, alta, 8,7; GHSA-c859-jr93-m5j4 e GHSA-hqmv-qgp3-jx75, médias; corrigidos na 11.0.8), `ws` 8.21.0 (GHSA-37g9-w4hg-h9qr, alta, 7,5; corrigido na 8.23.0) e `terser` 5.51.2 (GHSA-6jpm-p5cq-9q44, média; corrigido na 5.51.3). O `minimatch` já estava nos `overrides` (as ferramentas de desenvolvimento fixam linhas sem correção): a linha subiu para a 11.0.9 (16/11/2026, as mesmas duas dependências; a `@isaacs/nonrecursive-glob-match` vai da 1.0.3 à 1.1.0, de 05/11/2026, BlueOak-1.0.0, pedida pela 11.0.9). O `ws` é fixado em 8.21.0 pelo `@remotion/renderer`, até a 4.0.548, a mais nova: entra nos `overrides` em 8.23.1 (27/11/2026, MIT, sem dependências, a mesma linha 8; é o único `ws` da árvore). O `terser` sobe dentro da faixa de quem o pede (`^5.31.1` do `terser-webpack-plugin`, `^5.16.0` do vite) para a 5.51.4 (20/11/2026, BSD-2-Clause). Nenhum dos quatro tem script de instalação; o lockfile muda só neles [O] |
