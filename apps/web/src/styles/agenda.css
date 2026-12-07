@@ -197,6 +197,11 @@
 .po-grupo-t { margin: var(--sp-2) 0 var(--sp-1); font-size: var(--text-xs); font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
 .po-gaveta legend + .po-grupo-t { margin-top: 0; }
 .ag-post--pacote { border-style: dashed; background: var(--surface); }
+/* O plano de conteúdo na semana (P47 e P50): a peça do plano que ainda não virou post, tracejada (como no protótipo), e a
+   campanha do plano no dia em que está no ar. São links (levam às Peças da semana e às campanhas do plano). */
+a.ag-post { text-decoration: none; }
+.ag-post--plano { border-style: dashed; border-color: var(--border-strong); background: transparent; }
+.ag-post--anuncio { border-color: color-mix(in srgb, var(--link) 45%, var(--border)); background: var(--surface); }
 .pk-passos { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
 .pk-passos li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-3); align-items: start; padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
 .pk-passos li:last-child { border-bottom: 0; }

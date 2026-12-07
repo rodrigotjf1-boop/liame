@@ -1,6 +1,6 @@
 'use client';
 
-import type { BrandPhoto, BrandResponse, PostListResponse, PostResponse } from '@liame/contracts';
+import type { BrandPhoto, BrandResponse, ContentPlanCampaign, ContentPlanWeek, PostListResponse, PostResponse } from '@liame/contracts';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Estado } from '@/components/ui/estado';
@@ -17,6 +17,7 @@ import { GavetaNovoPost } from './gaveta-novo-post';
 import { GavetaPacote } from './gaveta-pacote';
 import { GavetaPost } from './gaveta-post';
 import { nomeDaMidiaDeIa } from './marca-de-ia-textos';
+import { type AnuncioNaAgenda, anunciosDoDia, type PecaNaAgenda, pecasSemPost, planoDaSemana, rotuloDaPeca, rotuloDoAnuncio, temAlgoNoDia } from './plano-na-agenda';
 import { avisoDoNovo, type DiaDaAgenda, ehPacote, inicioDaSemana, noFuso, periodo, somaDias, telaDaAgenda } from './textos';
 
 // A Agenda (mockups/prototipo-post.html, P19 aprovado em 21/10/2026; Z5c da A6): os posts da marca na semana, de
@@ -27,6 +28,9 @@ import { avisoDoNovo, type DiaDaAgenda, ehPacote, inicioDaSemana, noFuso, period
 // não precisa de conta (D-A6-44).
 
 type Carga = { tipo: 'carregando' } | { tipo: 'ok'; dados: PostListResponse; semana: string } | { tipo: 'erro'; problema: Problema };
+
+/** O plano de conteúdo da semana: `planoId` nulo sem plano aprovado nela (ou com a função desligada). */
+type PlanoNaSemana = { chave: string; planoId: string | null; w: ContentPlanWeek | null; campanhas: ContentPlanCampaign[]; falhou: boolean };
 
 /** O fuso do navegador, só para a primeira semana (o da empresa chega com a primeira leitura). */
 const fusoDoNavegador = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo';
@@ -132,6 +136,39 @@ export function AgendaTela() {
     if (marca) disparar(carregarFotos(marca));
   }, [marca, carregarFotos]);
 
+  // O plano de conteúdo na semana (P47 e P50): o plano aprovado que cruza a semana, as peças dela sem post e as campanhas
+  // do plano. Sem a leitura, a semana segue com os posts e uma nota com "Tentar de novo".
+  const [planoNaSemana, setPlanoNaSemana] = useState<PlanoNaSemana | null>(null);
+  const [tentativaPlano, setTentativaPlano] = useState(0);
+  const seqPlano = useRef(0);
+  useEffect(() => {
+    if (!marca) return;
+    const vez = ++seqPlano.current;
+    const chave = `${marca}|${semana}`;
+    disparar(
+      (async () => {
+        const rl = await chamar(() => api.GET('/v1/content/plans', { params: { query: { brand_id: marca } } }));
+        const p = rl.ok && rl.data.availability.status === 'disponivel' ? planoDaSemana(rl.data.plans, semana) : null;
+        if (!p) {
+          if (vez === seqPlano.current) setPlanoNaSemana({ chave, planoId: null, w: null, campanhas: [], falhou: !rl.ok });
+          return;
+        }
+        const [rw, rc] = await Promise.all([
+          chamar(() => api.GET('/v1/content/plans/{id}/pieces', { params: { path: { id: p.id }, query: { week: semana } } })),
+          chamar(() => api.GET('/v1/content/plans/{id}/campaigns', { params: { path: { id: p.id } } })),
+        ]);
+        if (vez !== seqPlano.current) return;
+        setPlanoNaSemana({
+          chave,
+          planoId: p.id,
+          w: rw.ok ? (rw.data.weeks.find((x) => x.start === semana) ?? null) : null,
+          campanhas: rc.ok ? (rc.data.campaigns.items ?? []) : [],
+          falhou: !rw.ok || !rc.ok,
+        });
+      })(),
+    );
+  }, [marca, semana, tentativa, tentativaPlano]);
+
   useEffect(() => {
     if (!focarTitulo.current || carga.tipo === 'carregando') return;
     focarTitulo.current = false;
@@ -147,6 +184,9 @@ export function AgendaTela() {
   }, [carga]);
 
   const tela = useMemo(() => (carga.tipo === 'ok' ? telaDaAgenda(carga.dados, carga.semana, hoje, fotos) : null), [carga, hoje, fotos]);
+  // O plano só vale para a semana que está na tela (a de antes fica até a nova chegar).
+  const planoAtual = carga.tipo === 'ok' && planoNaSemana?.chave === `${marca}|${carga.semana}` ? planoNaSemana : null;
+  const pecasDoPlano = useMemo(() => (planoAtual?.planoId && planoAtual.w ? pecasSemPost(planoAtual.planoId, planoAtual.w, agora) : null), [planoAtual, agora]);
   const postAberto = carga.tipo === 'ok' && aberto ? (carga.dados.items.find((p) => p.id === aberto) ?? null) : null;
 
   if (!podeVer) {
@@ -266,12 +306,25 @@ export function AgendaTela() {
             </p>
           )
         )}
+        {planoAtual?.falhou && (
+          <p className="po-nota ag-falta" role="status">
+            <Icone nome="info" pequeno />
+            <span>
+              O plano de conteúdo não abriu inteiro nesta semana: os itens dele que ainda não viraram post e os anúncios do plano podem faltar.{' '}
+              <button className="link-bt" type="button" data-plano-tentar onClick={() => setTentativaPlano((t) => t + 1)}>
+                Tentar de novo
+              </button>
+            </span>
+          </p>
+        )}
         <div className="ag-semana" aria-busy={buscando || undefined}>
           {tela.dias.map((d) => (
             <Dia
               key={d.iso}
               dia={d}
               fotos={fotos}
+              doPlano={pecasDoPlano?.get(d.iso) ?? []}
+              anuncios={planoAtual?.planoId ? anunciosDoDia(planoAtual.planoId, planoAtual.campanhas, d.iso, hoje) : []}
               aoAbrir={setAberto}
               aoFazer={
                 podeOperar
@@ -301,6 +354,18 @@ export function AgendaTela() {
             <Icone nome="send" pequeno />
             você publica: o pacote pronto
           </span>
+          {planoAtual?.planoId && (
+            <>
+              <span>
+                <Icone nome="calendar" pequeno />
+                tracejado: do plano de conteúdo, ainda sem post
+              </span>
+              <span>
+                <Icone nome="megaphone" pequeno />
+                anúncio do plano no ar
+              </span>
+            </>
+          )}
         </p>
       </>
     );
@@ -444,20 +509,27 @@ export function AgendaTela() {
 
 /**
  * Um dia da semana: os posts, a data do calendário comercial e, sem post no dia, o item da pauta do Estrategista com
- * "Fazer o post" para quem opera (P19; D-A6-20 e D-A6-56; o dia que passou não oferece).
+ * "Fazer o post" para quem opera (P19; D-A6-20 e D-A6-56; o dia que passou não oferece). Com o plano de conteúdo (P47 e
+ * P50), depois dos posts: as peças do plano que ainda não viraram post, tracejadas, com o caminho para as Peças da semana,
+ * e as campanhas do plano no ar no dia, com o caminho para as campanhas do plano.
  */
-function Dia({
+export function Dia({
   dia,
   fotos,
+  doPlano = [],
+  anuncios = [],
   aoAbrir,
   aoFazer,
 }: {
   dia: DiaDaAgenda;
   fotos: Map<string, BrandPhoto>;
+  doPlano?: readonly PecaNaAgenda[];
+  anuncios?: readonly AnuncioNaAgenda[];
   aoAbrir: (id: string) => void;
   aoFazer: ((dia: string, item: string) => void) | null;
 }) {
   const idTitulo = `ag-d-${dia.iso}`;
+  const comPlano = doPlano.length > 0 || anuncios.length > 0;
   return (
     <section className={`ag-dia${dia.hoje ? ' ag-dia--hoje' : ''}${dia.passado ? ' ag-dia--passado' : ''}`} aria-labelledby={idTitulo}>
       <div className="ag-dia-cab">
@@ -486,8 +558,8 @@ function Dia({
           )}
         </div>
       )}
-      {dia.posts.length > 0 ? (
-        <ul className="ag-itens" aria-label={`Posts de ${dia.longo}`}>
+      {temAlgoNoDia(dia.posts.length, doPlano, anuncios) ? (
+        <ul className="ag-itens" aria-label={`${comPlano ? 'Itens' : 'Posts'} de ${dia.longo}`}>
           {dia.posts.map((p) => {
             const foto = p.post.photo_id ? fotos.get(p.post.photo_id) : undefined;
             const tom = p.situacao.tom;
@@ -537,6 +609,42 @@ function Dia({
               </li>
             );
           })}
+          {doPlano.map((p) => (
+            <li key={`plano-${p.itemId}`}>
+              <Link className="ag-post ag-post--plano" href={p.endereco} aria-label={rotuloDaPeca(p, dia.longo)} data-plano-item={p.itemId}>
+                <span className="ag-mini" aria-hidden="true">
+                  <Icone nome={p.iconeDoFormato} />
+                </span>
+                <span className="ag-post-txt">
+                  <b>{p.hora}</b>
+                  <span className="ag-canais">
+                    {p.formato} · {p.ideia}
+                  </span>
+                </span>
+                <span className={`ag-st${p.fim ? ' ag-st--falha' : ''}`}>
+                  <Icone nome={p.icone} pequeno />
+                  {p.rotulo}
+                </span>
+              </Link>
+            </li>
+          ))}
+          {anuncios.map((a) => (
+            <li key={`anuncio-${a.id}`}>
+              <Link className="ag-post ag-post--anuncio" href={a.endereco} aria-label={rotuloDoAnuncio(a)} data-anuncio={a.id}>
+                <span className="ag-mini" aria-hidden="true">
+                  <Icone nome="megaphone" />
+                </span>
+                <span className="ag-post-txt">
+                  <b>{a.situacao}</b>
+                  <span className="ag-canais">Anúncio · {a.nome}</span>
+                </span>
+                <span className="ag-st">
+                  <Icone nome="megaphone" pequeno />
+                  {a.destaque ? 'Campanha do destaque' : 'Campanha do plano'} · {a.verba}
+                </span>
+              </Link>
+            </li>
+          ))}
         </ul>
       ) : dia.pauta ? null : (
         <p className="ag-vazio-dia">{dia.passado ? 'Nada saiu.' : 'Nada marcado.'}</p>
