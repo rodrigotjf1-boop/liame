@@ -246,7 +246,12 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
       )
     )[0]!;
   const fotoDoBanco = async (id: string) =>
-    (await ownerQuery<{ status: string; removed_at: Date | null; edited_from_id: string | null; edited_by: string | null }>(`select status, removed_at, edited_from_id, edited_by from liame.brand_photo where id = $1`, [id]))[0]!;
+    (
+      await ownerQuery<{ status: string; removed_at: Date | null; edited_from_id: string | null; edited_by: string | null; conferida: boolean; edit_confirmed_by: string | null }>(
+        `select status, removed_at, edited_from_id, edited_by, edit_confirmed_at is not null as conferida, edit_confirmed_by from liame.brand_photo where id = $1`,
+        [id],
+      )
+    )[0]!;
   const custo = async (planId: string) => Number((await ownerQuery<{ c: string | null }>(`select ai_cost_usd_micros::text as c from liame.content_plan where id = $1`, [planId]))[0]!.c ?? 0);
   const trilha = (e: EmpresaComCanais, acao: string) =>
     ownerQuery<{ after: Record<string, unknown>; actor_type: string; actor_label: string | null }>(`select "after", actor_type, actor_label from liame.audit_event where tenant_id = $1 and action = $2 order by chain_seq`, [
@@ -295,7 +300,7 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
       { day: dia(2), format: 'carrossel', foto: f[1] },
     ]);
     const feitos = await rodar(e);
-    expect(feitos.map((x) => x.feito.status)).toEqual(['feita']);
+    expect(feitos.map((x) => x.feito.status), JSON.stringify(feitos)).toEqual(['feita']);
     expect(criativo.doGenerateCalls).toHaveLength(1);
     expect(compliance.doGenerateCalls).toHaveLength(1);
     // O Graph recebeu a original, a proporção da receita e uma chave fixa do item.
@@ -305,7 +310,8 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
     const feito = await item(itens[0]!);
     expect(feito).toMatchObject({ ai_media_status: 'feita', ai_media_reason: null, ai_media_candidate_id: null, ai_media_explanation: AJUSTAR.explicacao });
     expect(feito.photo_id).not.toBe(f[0]);
-    expect(await fotoDoBanco(feito.photo_id!)).toMatchObject({ status: 'pronta', removed_at: null, edited_from_id: f[0], edited_by: null });
+    // Pronta com a conferência do Compliance gravada (a regra da 0164), sem pessoa: `edit_confirmed_by` nulo.
+    expect(await fotoDoBanco(feito.photo_id!)).toMatchObject({ status: 'pronta', removed_at: null, edited_from_id: f[0], edited_by: null, conferida: true, edit_confirmed_by: null });
     // O carrossel não é ajustado nesta parte: fica com a original, com o motivo.
     expect(await item(itens[1]!)).toMatchObject({ photo_id: f[1], ai_media_status: 'original', ai_media_reason: 'formato' });
     // O custo das duas chamadas soma no plano; a trilha diz quem fez, sem o texto.
@@ -327,7 +333,8 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
   it('a franquia lida antes do gasto: acabou, nada vai à IA nem ao Graph e a original fica; a receita "manter" também não chama o Graph', async () => {
     const e = await empresa('Brasa Rotina Franquia');
     const f = [await foto(e, 'Smash Clássico'), await foto(e, 'Milk-shake')];
-    const { itens } = await proposto(e, [{ day: dia(1), format: 'foto', foto: f[0] }]);
+    const primeiro = await proposto(e, [{ day: dia(1), format: 'foto', foto: f[0] }]);
+    const { itens } = primeiro;
     franquia = { usados: 30, total: 30 };
     expect((await rodar(e)).map((x) => x.feito)).toEqual([{ status: 'original', motivo: 'franquia_acabou' }]);
     expect(edicoes).toHaveLength(0);
@@ -335,6 +342,8 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
     expect(criativo.doGenerateCalls).toHaveLength(0);
     expect(await item(itens[0]!)).toMatchObject({ photo_id: f[0], ai_media_status: 'original', ai_media_reason: 'franquia_acabou' });
 
+    // Um plano proposto por marca (`content_plan_um_por_marca`): o primeiro sai antes do segundo.
+    await ownerQuery(`update liame.content_plan set status = 'cancelado' where id = $1`, [primeiro.id]);
     const outro = await proposto(e, [{ day: dia(2), format: 'story', foto: f[1] }]);
     receita = { decisao: 'manter', passos: [], explicacao: 'A foto já está boa para o Story.' };
     franquia = { usados: 8, total: 30 };
@@ -368,7 +377,7 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
     await ownerQuery(`update liame.content_plan_item set ai_level = 'originais' where id = $1`, [itens[1]]);
     const esperando = async () =>
       (await ownerQuery<{ id: string; espera: boolean }>(
-        `select id, (ai_media_status in ('na_fila', 'fazendo') or (ai_media_status is null and photo_id is not null and post_id is null
+        `select id, (coalesce(ai_media_status in ('na_fila', 'fazendo'), false) or (ai_media_status is null and photo_id is not null and post_id is null
                  and coalesce(ai_level, (select pl.ai_level from liame.content_plan pl where pl.id = plan_id), 'originais') = 'ajustes')) as espera
            from liame.content_plan_item where id = any($1::uuid[]) order by position`,
         [itens],
@@ -463,7 +472,7 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
     expect((await refazer({ prompt: 'Fundo de mármore' })).body.code).toBe('versao-esperando');
 
     // "Aceitar todos" deixa de fora o item com a versão nova esperando.
-    await ownerQuery(`update liame.content_plan_item set piece_status = 'pronta', post_id = null where plan_id = $1`, [id]);
+    await ownerQuery(`update liame.content_plan_item set piece_status = 'pronta', piece_done_at = now(), post_id = null where plan_id = $1`, [id]);
 
     // "Ficar com esta" (a anterior): a nova sai do item e fica em Fotos.
     const escolher = (keep: string) => enviar(e.cookie, caminho(id, `items/${itens[0]}/media-choice`), { content_hash: d.content_hash, keep });
@@ -505,10 +514,11 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
     ]);
     // A peça pronta nos três, sem post de verdade: só o "Aceitar todos" importa aqui.
     const posts = await ownerQuery<{ id: string }>(
-      `insert into liame.social_post (id, tenant_id, brand_id, status, created_by) select gen_random_uuid(), $1, $2, 'rascunho', $3 from generate_series(1, 3) returning id`,
-      [e.tenantId, e.brandId, e.userId],
+      `insert into liame.social_post (id, tenant_id, brand_id, photo_sha256, publish_at, created_by)
+       select gen_random_uuid(), $1, $2, $3, now() + interval '3 days', $4 from generate_series(1, 3) returning id`,
+      [e.tenantId, e.brandId, 'a'.repeat(64), e.userId],
     );
-    for (const [n, itemId] of itens.entries()) await ownerQuery(`update liame.content_plan_item set piece_status = 'pronta', post_id = $2 where id = $1`, [itemId, posts[n]!.id]);
+    for (const [n, itemId] of itens.entries()) await ownerQuery(`update liame.content_plan_item set piece_status = 'pronta', piece_done_at = now(), post_id = $2 where id = $1`, [itemId, posts[n]!.id]);
     await ownerQuery(`update liame.content_plan_item set ai_media_status = 'na_fila', ai_media_next_at = now() + interval '1 hour' where id = $1`, [itens[0]]);
     await ownerQuery(`update liame.content_plan_item set ai_media_status = 'feita', ai_media_candidate_id = $2 where id = $1`, [itens[1], f[2]]);
     await ownerQuery(`update liame.content_plan_item set ai_media_status = 'feita' where id = $1`, [itens[2]]);

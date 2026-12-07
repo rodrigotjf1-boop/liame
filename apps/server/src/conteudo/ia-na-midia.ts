@@ -19,9 +19,11 @@ export const nivelQueVale = (i: SQL, p: SQL): SQL => sql`coalesce(${i}.ai_level,
  * O item `i` espera a IA na foto antes da peça: na fila ou fazendo, ou ainda sem a vez aberta no nível "Ajustes com IA"
  * (a rotina da IA no material abre a vez ou grava o motivo de ficar com a original, e a peça segue). O ramo "sem a vez"
  * é o mesmo conjunto que o `abrir` da rotina pega (foto, sem post, o nível); um item fora dele nunca espera.
+ * Nunca nulo: o `in` com a situação nula dá nulo, e o `not` da peça da semana tirava do filtro todo item sem a IA na
+ * foto — a peça nunca saía (ERR-290).
  */
 export function esperaAIaNaMidia(i: SQL): SQL {
-  return sql`(${i}.ai_media_status in ${[...IA_NA_MIDIA_EM_CURSO]}
+  return sql`(coalesce(${i}.ai_media_status in ${[...IA_NA_MIDIA_EM_CURSO]}, false)
     or (${i}.ai_media_status is null and ${i}.photo_id is not null and ${i}.post_id is null
         and coalesce(${i}.ai_level, (select pl.ai_level from liame.content_plan pl where pl.id = ${i}.plan_id and pl.tenant_id = ${i}.tenant_id), 'originais') = 'ajustes'))`;
 }

@@ -628,10 +628,14 @@ export class DmsGraphService {
     return { ok: true, id, jaPronta: false, jpeg: foto.copia.bytes, quota };
   }
 
-  /** O Compliance da imagem passou: a prévia do plano vira foto de Fotos (sem `edit_confirmed_*`: quem conferiu foi o Compliance). */
+  /**
+   * O Compliance da imagem passou: a prévia do plano vira foto de Fotos. A conferência fica gravada como a do Compliance:
+   * `edit_confirmed_at` com `edit_confirmed_by` nulo (nenhuma pessoa). A foto editada só fica pronta com a conferência
+   * gravada (`brand_photo_edicao_conferida_check`, migration 0164); sem ela, a troca falhava e o item voltava à fila (ERR-291).
+   */
   async confirmarEdicaoDoPlano(tx: Tx, tenantId: string, edicaoId: string): Promise<boolean> {
     const r = await tx.execute<{ id: string }>(sql`
-      update liame.brand_photo set status = 'pronta', updated_at = now()
+      update liame.brand_photo set status = 'pronta', edit_confirmed_at = coalesce(edit_confirmed_at, now()), updated_at = now()
        where id = ${edicaoId} and tenant_id = ${tenantId} and edited_at is not null and removed_at is null and status in ('enviando', 'pronta')
        returning id`);
     return r.rows.length > 0;
