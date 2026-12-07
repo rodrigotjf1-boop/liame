@@ -8,6 +8,7 @@ import {
   blocoCampanhas,
   blocoDesempenho,
   blocoMaterial,
+  blocoObjetivo,
   blocoPlano,
   blocoSugestoes,
   blocoVendas,
@@ -18,8 +19,12 @@ import {
   linksDoLiame,
   type PlanoLido,
   resumosDevidos,
+  SEM_META_NO_PLANO,
+  SEM_SEGUIDORES_GANHOS,
+  SEM_VISITAS_AO_PERFIL,
   textoParaORegem,
 } from '../src/conteudo/resumo-mister.js';
+import { seguidoresGanhos } from '../src/conteudo/seguidores-da-conta.js';
 
 // O resumo do marketing para o Mister do Regem (plano de conteúdo, PC10), a parte pura: a cópia do formato 1 do Regem
 // (PC11a: os exemplos de `marketing-resumo.teste-spec.ts` passam; o campo a mais, o texto com dado de pessoa e o link de
@@ -133,6 +138,21 @@ describe('o formato do Regem (cópia do formato 1 da PC11a)', () => {
     expect(problemasDoCorpo({ ...resumoCompletoDoRegem(), formato: 2 }, ORIGEM).length).toBeGreaterThan(0);
   });
 
+  it('B: os seguidores ganhos e as visitas ao perfil aceitam nulo, como o DTO do Regem ("ainda não medido"); o negativo da visita não', () => {
+    const comNulos = resumoCompletoDoRegem();
+    const desempenho = (comNulos.blocos as Record<string, Record<string, unknown>>).desempenho!;
+    desempenho.seguidores_ganhos = null;
+    desempenho.visitas_perfil = null;
+    expect(problemasDoCorpo(comNulos, ORIGEM)).toEqual([]);
+    delete desempenho.seguidores_ganhos;
+    delete desempenho.visitas_perfil;
+    expect(problemasDoCorpo(comNulos, ORIGEM)).toEqual([]);
+    desempenho.seguidores_ganhos = -3;
+    expect(problemasDoCorpo(comNulos, ORIGEM)).toEqual([]);
+    desempenho.visitas_perfil = -1;
+    expect(problemasDoCorpo(comNulos, ORIGEM).join(' ')).toContain('visitas_perfil');
+  });
+
   it('a régua do texto é a do Regem: telefone, documento, e-mail, @, endereço, chave e quebra de linha ficam de fora', () => {
     for (const ruim of ['Ligue (21) 99999-0000', 'CPF 123.456.789-00', 'contato@loja.com.br', 'siga @misterburger', 'veja www.loja.com', 'https://x.y', 'rgm_it_abc', 'a'.repeat(32), 'linha\nquebrada', '   ']) {
       expect(motivoDoTexto(ruim, 300), ruim).not.toBeNull();
@@ -162,6 +182,27 @@ describe('a agenda dos envios, no fuso da loja', () => {
     expect(resumosDevidos(new Date('2026-11-30T10:30:00Z'), 'America/Manaus')).toEqual({ semana: null, dia: null });
     expect(resumosDevidos(new Date('2026-11-30T11:00:00Z'), 'America/Manaus').semana).toEqual({ de: '2026-11-23', ate: '2026-11-29' });
     expect(resumosDevidos(new Date('2026-11-30T07:00:00Z'), 'UTC').semana).toEqual({ de: '2026-11-23', ate: '2026-11-29' });
+  });
+});
+
+describe('os seguidores ganhos pela série da região', () => {
+  const serie = [
+    { day: '2026-11-21', followers: 1000 },
+    { day: '2026-11-22', followers: 1004 },
+    { day: '2026-11-25', followers: 1010 },
+    { day: '2026-11-29', followers: 1025 },
+    { day: '2026-11-30', followers: 1031 },
+  ];
+  it('a leitura do último dia menos a do dia anterior ao período; pode dar negativo', () => {
+    expect(seguidoresGanhos(serie, '2026-11-23', '2026-11-29')).toBe(21);
+    expect(seguidoresGanhos([{ day: '2026-11-22', followers: 50 }, { day: '2026-11-29', followers: 47 }], '2026-11-23', '2026-11-29')).toBe(-3);
+  });
+  it('falta a leitura de um dos dois dias: nulo, nunca a leitura de outro dia no lugar', () => {
+    // Sem o domingo de antes (o 22): não vale o sábado 21.
+    expect(seguidoresGanhos(serie.filter((d) => d.day !== '2026-11-22'), '2026-11-23', '2026-11-29')).toBeNull();
+    // Sem o último dia (o 29): não vale o 25 nem o 30.
+    expect(seguidoresGanhos(serie.filter((d) => d.day !== '2026-11-29'), '2026-11-23', '2026-11-29')).toBeNull();
+    expect(seguidoresGanhos([], '2026-11-23', '2026-11-29')).toBeNull();
   });
 });
 
@@ -240,15 +281,27 @@ describe('os blocos, com os números das telas', () => {
     ],
   });
 
-  it('B · o desempenho: os números da medida de cada item do relatório; sem os seguidores e as visitas ao perfil, o bloco não vai', () => {
+  it('B · o desempenho: os números da medida de cada item do relatório; o bloco vai com o que existe, o que falta vai nulo com o motivo', () => {
     const entradas = [
       entrada({ day: '2026-11-23', format: 'foto', verdict: 'acima', reach: 700, shares: 4, saves: 6, diff: 40 }),
       entrada({ day: '2026-11-24', format: 'foto', verdict: 'abaixo', reach: 300, shares: 1, saves: 1, diff: -30 }),
       entrada({ day: '2026-11-25', format: 'reels', verdict: 'acima', reach: 3000, shares: 9, saves: 12, diff: 80 }),
       entrada({ day: '2026-11-30', format: 'foto', verdict: 'acima', reach: 999, shares: 9, saves: 9, diff: 99 }),
     ];
-    expect(blocoDesempenho(entradas, semana, 'America/Sao_Paulo', { seguidores_ganhos: null, visitas_perfil: null }, LINK)).toEqual({ bloco: null, falta: 'sem_seguidores_e_visitas_do_perfil' });
-    const b = blocoDesempenho(entradas, semana, 'America/Sao_Paulo', { seguidores_ganhos: 21, visitas_perfil: 310 }, LINK).bloco!;
+    // Sem a série dos seguidores: o bloco vai, com os dois campos nulos e o motivo de cada um (nunca zero no lugar).
+    const semSerie = blocoDesempenho(entradas, semana, 'America/Sao_Paulo', { seguidores_ganhos: null }, LINK);
+    expect(semSerie.bloco.seguidores_ganhos).toBeNull();
+    expect(semSerie.bloco.visitas_perfil).toBeNull();
+    expect(semSerie.bloco.formatos.length).toBe(2);
+    expect(semSerie.faltam).toEqual({ 'desempenho.visitas_perfil': SEM_VISITAS_AO_PERFIL, 'desempenho.seguidores_ganhos': SEM_SEGUIDORES_GANHOS });
+    // Com a série: os seguidores vão; as visitas ao perfil seguem nulas (a Meta não dá mais a métrica da conta).
+    const r = blocoDesempenho(entradas, semana, 'America/Sao_Paulo', { seguidores_ganhos: 21 }, LINK);
+    expect(r.faltam).toEqual({ 'desempenho.visitas_perfil': SEM_VISITAS_AO_PERFIL });
+    const b = r.bloco;
+    expect(b.seguidores_ganhos).toBe(21);
+    expect(b.visitas_perfil).toBeNull();
+    // O corpo inteiro com o bloco passa pela cópia do formato do Regem.
+    expect(problemasDoCorpo(corpoDoResumo('semana', semana, new Date('2026-11-30T10:00:00Z'), { desempenho: b }), ORIGEM)).toEqual([]);
     expect(b.formatos).toEqual([
       { formato: 'foto', posts: 2, alcance: 1000, visualizacoes: 2000, envios: 5, salvos: 7, comentarios: 4, alcance_medio: 500 },
       { formato: 'reels', posts: 1, alcance: 3000, visualizacoes: 6000, envios: 9, salvos: 12, comentarios: 2, alcance_medio: 3000 },
@@ -285,6 +338,7 @@ describe('os blocos, com os números das telas', () => {
         coupon: { code: 'TRIO10', status: 'ativo', uses: 4 },
         in_rhythm: true,
         action_id: null,
+        reach: null,
       },
       {
         id: UUID,
@@ -309,6 +363,7 @@ describe('os blocos, com os números das telas', () => {
         coupon: null,
         in_rhythm: false,
         action_id: null,
+        reach: null,
       },
     ],
     rhythm: { week_from: '2026-11-30', in_rhythm: 1, warnings: 0, checked_on: '2026-11-30' },
@@ -337,6 +392,21 @@ describe('os blocos, com os números das telas', () => {
   it('C · o que virou venda: os pedidos e a receita pelo link dos posts, e os usos do cupom do plano', () => {
     expect(blocoVendas({ orders: 14, revenue_micros: 672_000_000n }, campanhas)).toEqual({ pedidos: 14, receita_centavos: 67200, cupons_usados: 4, produto_destacado: null });
     expect(blocoVendas({ orders: 0, revenue_micros: 0 }, null)).toEqual({ pedidos: 0, receita_centavos: 0, cupons_usados: 0, produto_destacado: null });
+  });
+
+  it('E · o objetivo: a meta e o realizado do detalhe do plano (`goal_progress`); sem número ou sem meta, o bloco não vai, com o motivo', () => {
+    const progresso = { metric: 'envios_e_salvos_por_mil', target: 3.6, realized: 3.23456, from: '2026-11-23', to: '2026-11-29', situation: 'abaixo' as const, reason: null };
+    const e = blocoObjetivo(progresso);
+    // O realizado com até 4 casas (o Regem aceita até 4).
+    expect(e).toEqual({ bloco: { metrica: 'envios_e_salvos_por_mil', meta: 3.6, realizado: 3.2346, situacao: 'abaixo' }, motivo: null });
+    expect(problemasDoCorpo(corpoDoResumo('semana', { de: '2026-11-23', ate: '2026-11-29' }, new Date('2026-11-30T10:30:00Z'), { objetivo: e.bloco! }), ORIGEM)).toEqual([]);
+    expect(blocoObjetivo({ ...progresso, realized: null, situation: null, reason: 'sem_posts_com_numeros' })).toEqual({ bloco: null, motivo: 'sem_posts_com_numeros' });
+    expect(blocoObjetivo(null)).toEqual({ bloco: null, motivo: SEM_META_NO_PLANO });
+    expect(blocoObjetivo(undefined)).toEqual({ bloco: null, motivo: SEM_META_NO_PLANO });
+    // A métrica que não é palavra-chave do Regem não sai.
+    expect(blocoObjetivo({ ...progresso, metric: 'Seguidores ganhos' })).toEqual({ bloco: null, motivo: 'metrica_fora_do_formato' });
+    // A situação é texto na resposta (V23): uma que o Regem não conhece não vai.
+    expect(blocoObjetivo({ ...progresso, situation: 'adiantado' })).toEqual({ bloco: null, motivo: 'situacao_fora_do_formato' });
   });
 
   it('F, G e H: o material, as datas e as sugestões com o número que as sustenta', () => {

@@ -4,7 +4,7 @@ import type { ContentPlan } from '@liame/contracts';
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
-import { api, chamar } from '@/lib/api';
+import { api, chamar, mensagemDe } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import {
   ATALHOS_DO_INTERVALO,
@@ -35,6 +35,7 @@ import { CampoDasContas } from './campo-das-contas';
 import { type CargaDaConferencia, ConferenciaDoMaterial } from './conferencia-do-material';
 import { contasIniciais, type ErrosDasContas, errosDasContas } from './contas-de-referencia-textos';
 import { chaveDaConferencia, enderecoDoEnvio, escolhaDoMaterial, faltaMaterial, pedidoDaConferencia, type SaidaDoMaterial } from './material-textos';
+import { type CargaDaMeta, dicaDaMeta, METRICA_DO_OBJETIVO, UNIDADE_DA_META, valorDaProposta } from './meta-textos';
 
 // A gaveta "Planejar conteúdo" (P47, estados 5 a 7; D-PC-4, D-PC-20 e D-PC-21): o período (de hoje em diante, até 31 dias,
 // pelo seletor nativo), o objetivo, o destaque opcional (um produto do ranking do Regem, uma oferta de Minha marca ou um
@@ -49,6 +50,10 @@ import { chaveDaConferencia, enderecoDoEnvio, escolhaDoMaterial, faltaMaterial, 
 // As contas de referência (PC16, parte 1; P51; D-PC-68): só com a função `criacao_ia`, o campo do P51 (`CampoDasContas`)
 // por último, começando das contas do "Pedir de novo" ou do último pedido; vão em `reference_accounts`, e a recusa do
 // servidor (422 `contas-de-referencia`, 409 `funcao-desligada`) volta a cada conta.
+//
+// A meta (D-PC-15; P47, "A meta"): a gaveta lê `GET /v1/content/plans/goal-proposal` (uma proposta por objetivo: a média
+// das 4 últimas semanas da conta mais 20%, com a fonte) e preenche o campo vazio; trocar o objetivo preenche de novo. Sem a
+// proposta (sem 4 semanas de dado, sem o Instagram, a leitura que falhou), a dica diz por quê e a pessoa escreve.
 
 /** A espera antes de pedir a conferência de novo (a mesma dos campos que leem enquanto a pessoa mexe). */
 const ESPERA_DA_CONFERENCIA_MS = 350;
@@ -89,6 +94,9 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
   const [enviando, setEnviando] = useState(false);
   const [opcoes, setOpcoes] = useState<Opcoes>({ produtos: null, ofertas: null });
   const [lidas, setLidas] = useState(!podeVerMarca);
+  // A proposta da meta e a tentativa ("Tentar de novo" lê outra vez).
+  const [cargaDaMeta, setCargaDaMeta] = useState<CargaDaMeta>({ estado: 'lendo' });
+  const [tentativaDaMeta, setTentativaDaMeta] = useState(0);
   /** O pedido foi criado: o foco vai ao cartão do plano (quem chama), e não volta ao botão que abriu, que sumiu. */
   const pediu = useRef(false);
   // A conferência do material: a saída escolhida (o padrão é montar e pedir), a última resposta com a chave do pedido que
@@ -129,6 +137,23 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
       vale = false;
     };
   }, [brandId, podeVerMarca]);
+
+  // A proposta da meta: a resposta que chega preenche o campo só se ele está vazio (o que a pessoa escreveu fica); a
+  // leitura que perdeu a vez (a gaveta fechou, outra tentativa) não muda nada.
+  useEffect(() => {
+    let vale = true;
+    disparar(
+      chamar(() => api.GET('/v1/content/plans/goal-proposal', { params: { query: { brand_id: brandId } } })).then((r) => {
+        if (!vale) return;
+        const carga: CargaDaMeta = r.ok ? { estado: 'pronta', r: r.data } : { estado: 'erro', mensagem: mensagemDe(r.problema) };
+        setCargaDaMeta(carga);
+        setCampos((c) => (c.meta.trim() ? c : { ...c, meta: valorDaProposta(carga, c.objetivo) }));
+      }),
+    );
+    return () => {
+      vale = false;
+    };
+  }, [brandId, tentativaDaMeta]);
 
   // A conferência do material, depois da espera: a leitura que perdeu a vez (o período ou o mix mudou, a gaveta fechou)
   // não muda nada (V64). A chave leva o período, o mix e a tentativa: o mesmo pedido não lê de novo.
@@ -193,9 +218,15 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
   }
 
   function escolherObjetivo(o: Objetivo) {
-    // O objetivo traz o mix sugerido dele (R3); "Divulgar um produto" já marca o destaque do produto (o P47).
+    // O objetivo traz o mix sugerido dele (R3) e a meta proposta na métrica dele; "Divulgar um produto" já marca o destaque
+    // do produto (o P47).
     const destaque: Destaque = o === 'produto' && temProdutos ? 'produto' : campos.objetivo === 'produto' && campos.destaque === 'produto' ? 'nenhum' : campos.destaque;
-    mudar({ objetivo: o, mix: { ...OBJETIVOS[o].mix }, destaque }, ['objetivo', 'mix', 'produto', 'oferta', 'evento']);
+    mudar({ objetivo: o, mix: { ...OBJETIVOS[o].mix }, destaque, meta: valorDaProposta(cargaDaMeta, o) }, ['objetivo', 'mix', 'produto', 'oferta', 'evento', 'meta']);
+  }
+
+  function lerAMetaDeNovo() {
+    setCargaDaMeta({ estado: 'lendo' });
+    setTentativaDaMeta((t) => t + 1);
   }
 
   function atalho(dias: number) {
@@ -288,6 +319,8 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
     ) : null;
   const dias = diasDoPeriodo(campos.inicio, campos.fim);
   const mix = textoDoMix(campos);
+  const unidadeDaMeta = UNIDADE_DA_META[METRICA_DO_OBJETIVO[campos.objetivo]];
+  const dicaDaMetaAgora = dicaDaMeta(cargaDaMeta, campos.objetivo);
 
   return (
     <dialog
@@ -657,6 +690,39 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
               ))}
             </div>
             {erroDe('canais')}
+          </fieldset>
+
+          <fieldset className="p47-g-bloco">
+            <legend>A meta</legend>
+            <div className="p47-meta">
+              <input
+                className="input mono"
+                type="number"
+                inputMode="decimal"
+                step={unidadeDaMeta.passo}
+                min={0}
+                id={`${ids}-meta`}
+                data-campo="meta"
+                value={campos.meta}
+                onChange={(e) => mudar({ meta: e.target.value }, ['meta'])}
+                disabled={enviando}
+                aria-invalid={invalido('meta')}
+                aria-describedby={descrito('meta', `${ids}-meta-dica`)}
+              />
+              <label htmlFor={`${ids}-meta`}>{unidadeDaMeta.unidade}</label>
+            </div>
+            {erroDe('meta')}
+            <p className="campo-dica" id={`${ids}-meta-dica`} aria-live="polite">
+              {dicaDaMetaAgora.texto}
+              {dicaDaMetaAgora.tentar && (
+                <>
+                  {' '}
+                  <button className="link-bt" type="button" onClick={lerAMetaDeNovo} disabled={enviando}>
+                    Tentar de novo
+                  </button>
+                </>
+              )}
+            </p>
           </fieldset>
 
           {criacaoIa && (

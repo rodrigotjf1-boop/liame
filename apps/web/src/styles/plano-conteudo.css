@@ -226,8 +226,12 @@
 /* `align-items: start`: a coluna mais alta (a Hora com a dica e o erro, no "Editar") não estica a outra; sem ele, a linha da
    grade cresce e o campo de data do lado vira uma caixa alta, longe do rótulo (a medida em 16 larguras, #645). */
 .p47-duas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); align-items: start; }
+/* A meta (D-PC-15; P47): o número e a unidade lado a lado; no estreito, um embaixo do outro. */
+.p47-meta { display: grid; grid-template-columns: minmax(0, 8rem) minmax(0, 1fr); gap: var(--sp-2) var(--sp-3); align-items: center; }
+.p47-meta label { overflow-wrap: anywhere; }
+.p47-meta + .campo-erro, .p47-meta ~ .campo-dica { overflow-wrap: anywhere; }
 @container p47gaveta (max-width: 400px) {
-  .p47-mix-linha, .p47-duas { grid-template-columns: minmax(0, 1fr); }
+  .p47-mix-linha, .p47-duas, .p47-meta { grid-template-columns: minmax(0, 1fr); }
 }
 .p47-gaveta .dialogo-corpo { container: p47gaveta / inline-size; }
 .p47-custo { display: flex; gap: var(--sp-2); padding: var(--sp-3); border: 1px dashed var(--border-strong); border-radius: var(--radius); font-size: var(--text-sm); }

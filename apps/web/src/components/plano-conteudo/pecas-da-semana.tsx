@@ -11,18 +11,18 @@ import { mensagemDe } from '@/lib/api';
 import type { Prova } from '@/lib/chave-de-acesso';
 import { AprovarOLote } from './aprovar-o-lote';
 import { PecaDaSemana } from './peca-da-semana';
-import { diasDaSemana, fraseDaSemana, fraseDaSemanaProposta, LIMITE_DO_LOTE, pecaAprovavel, pecasDoLote, semanaPreparando, situacaoDoLote } from './pecas-textos';
+import { diasDaSemana, fraseDaSemana, fraseDaSemanaProposta, LIMITE_DO_LOTE, pecaAprovavel, pecaComOutroTexto, pecasDoLote, semanaPreparando, situacaoDoLote } from './pecas-textos';
 
 // O corpo da página Agenda › Peças da semana (P47, estados 18 e 19; plano de conteúdo, PC6, parte 2; D-PC-3, D-PC-22,
 // D-PC-24 e D-PC-25), já com o plano, a semana e os posts: o cabeçalho com a situação do lote, as faixas (o plano que não
 // está aprovado, as peças sendo preparadas, quem não aprova, a prévia que não abriu), as peças com a prévia e a aprovação
 // do lote com a chave de acesso ou o código do app. Quem aprova post marca, aprova e tira (`acoes.aprovar`); quem cria post
-// marca a foto que chegou (`campanhas.operar`). As chamadas ficam com a tela.
+// marca a foto que chegou e pede "Outro texto" (`campanhas.operar`). As chamadas ficam com a tela.
 
 export type CargaDosPosts = { tipo: 'carregando' } | { tipo: 'ok'; mapa: ReadonlyMap<string, PostResponse> } | { tipo: 'erro'; problema: Problema };
 
 type Props = {
-  plano: Pick<ContentPlan, 'id' | 'from' | 'to'>;
+  plano: Pick<ContentPlan, 'id' | 'from' | 'to' | 'swaps_used'>;
   /** A situação do plano agora (da leitura das peças). */
   situacaoDoPlano: string;
   itens: ReadonlyMap<string, ContentPlanItem>;
@@ -37,9 +37,11 @@ type Props = {
   temChave: boolean;
   /** As peças que a pessoa tirou do lote (desmarcou); as outras que entram vão marcadas. */
   desmarcadas: ReadonlySet<string>;
-  /** A ação que está indo: `lote`, `tirar:<item>`. */
+  /** A ação que está indo: `lote`, `tirar:<item>`, `outro:<item>`. */
   ocupado: string | null;
   confirmandoTirar: string | null;
+  /** A peça com a confirmação do "Outro texto" aberta. */
+  confirmandoOutro: string | null;
   errosDasPecas: Readonly<Record<string, string>>;
   titulo?: RefObject<HTMLHeadingElement | null>;
   campoCodigo: RefObject<HTMLInputElement | null>;
@@ -49,6 +51,9 @@ type Props = {
   aoPerguntarTirar: (itemId: string) => void;
   aoTirar: (itemId: string) => void;
   aoDesistirTirar: () => void;
+  aoPerguntarOutro: (itemId: string) => void;
+  aoOutro: (itemId: string) => void;
+  aoDesistirOutro: () => void;
   aoMarcarFoto: (itemId: string) => void;
   aoTentarPosts: () => void;
   aoFalharImagem: () => void;
@@ -74,6 +79,8 @@ export function PecasDaSemana(props: Props) {
   // O calendário proposto com peças: a aprovação única (PC13, função `criacao_ia`); sem a função, o proposto não tem peças.
   const unica = situacaoDoPlano === 'proposto' && w.pieces.length > 0;
   const preparando = (aprovado || unica) && semanaPreparando(w);
+  // "Outro texto" (D-PC-23): quem cria post, no aprovado e no que espera a aprovação única, como o servidor.
+  const podeOutro = props.podeOperar && (aprovado || unica);
   const esperamTodas = w.pieces.filter(pecaAprovavel).length;
 
   const faixas: ReactNode[] = [];
@@ -204,6 +211,18 @@ export function PecasDaSemana(props: Props) {
                   aoMarcarFoto={() => props.aoMarcarFoto(p.item_id)}
                   aoFalharImagem={props.aoFalharImagem}
                   semAprovacoes={unica}
+                  outro={
+                    podeOutro && pecaComOutroTexto(p, plano.swaps_used)
+                      ? {
+                          usadas: plano.swaps_used,
+                          confirmando: props.confirmandoOutro === p.item_id,
+                          indo: ocupado === `outro:${p.item_id}`,
+                          aoPerguntar: () => props.aoPerguntarOutro(p.item_id),
+                          aoConfirmar: () => props.aoOutro(p.item_id),
+                          aoDesistir: props.aoDesistirOutro,
+                        }
+                      : undefined
+                  }
                 />
               ))}
             </ul>

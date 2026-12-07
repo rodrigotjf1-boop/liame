@@ -510,7 +510,27 @@ const Teto = z.strictObject({
   feed_gap_min: z.number().int().min(60).max(720),
 });
 const Destaque = z.strictObject({ kind: z.enum(['produto', 'oferta', 'evento']), ref: z.string().trim().min(1).max(200), label: z.string().trim().min(1).max(200) });
+/**
+ * As métricas da meta do plano (D-PC-15; P47), uma por objetivo: Força da marca, o alcance médio por post; Engajamento e
+ * "Deixar o Liame sugerir", os envios e os salvos por mil alcançados; Seguidores, os seguidores ganhos por semana; Divulgar
+ * um produto, os pedidos pelo link dos posts do plano no período (`plano-conteudo.md` §7.3).
+ */
+export const CONTENT_PLAN_GOAL_METRICS = ['alcance_medio_por_post', 'envios_e_salvos_por_mil', 'seguidores_por_semana', 'pedidos_pelo_link'] as const;
+/** A situação da meta (a do bloco E do resumo do Mister): perto da meta, abaixo ou acima. */
+export const CONTENT_PLAN_GOAL_SITUATIONS = ['no_caminho', 'abaixo', 'acima'] as const;
+/**
+ * Por que o código não propõe a meta: sem o Instagram conectado (ou com dois), a conta com menos de 4 semanas de posts, sem
+ * post com números nas 4 semanas, sem a série dos seguidores nos dois dias, a média zero ou abaixo (os 20% a mais não
+ * fazem sentido) e, nos pedidos pelo link, a falta da base.
+ */
+export const CONTENT_PLAN_GOAL_NO_PROPOSAL = ['sem_instagram', 'duas_contas', 'menos_de_4_semanas', 'sem_posts_nas_4_semanas', 'sem_serie_de_4_semanas', 'sem_crescimento', 'sem_base_de_pedidos'] as const;
+// O pedido aceita o que aceitava antes da meta por código (sem quebra, oasdiff; V97): a métrica do objetivo e o alvo maior
+// que zero são conferidos no serviço (422, antes de gravar). Limites com .min/.max, nunca .positive() (V21, ERR-013).
 const Meta = z.strictObject({ metric: Slug, target: z.number().min(0).max(1_000_000) });
+/** A média das 4 semanas completas antes do pedido, na conta da métrica (a base da proposta, guardada no pedido). */
+const BaseDaMeta = z.strictObject({ value: z.number(), from: Dia, to: Dia });
+/** A meta como o plano guarda: a métrica, o alvo e a base de quando foi pedido (nula sem a base ou no pedido de antes). */
+const MetaDoPlano = z.strictObject({ metric: Slug, target: z.number().min(0).max(1_000_000), base: BaseDaMeta.nullable() });
 
 export const CreateContentPlanRequest = z.strictObject({
   brand_id: z.uuid(),
@@ -524,6 +544,11 @@ export const CreateContentPlanRequest = z.strictObject({
   channels: z.array(z.enum(CONTENT_PLAN_CHANNELS)).min(1).max(4),
   mix: Mix,
   daily_cap: Teto.optional(),
+  /**
+   * A meta (D-PC-15): a métrica do objetivo (`CONTENT_PLAN_GOAL_METRICS`; outra, 422 `meta-fora-do-objetivo`) e o alvo que
+   * a pessoa deixou, maior que zero (422 `meta-invalida`), a partir da proposta de `GET /v1/content/plans/goal-proposal`. O
+   * servidor guarda a base que usou.
+   */
   goal: Meta.nullable().optional(),
   /**
    * O que fazer com o material que falta (PC12, parte 2; §18.3): `montar_e_pedir` (o padrão, como sempre: o que falta vira
@@ -805,7 +830,8 @@ export const ContentPlan = z.strictObject({
   /** O mix que o Estrategista recebe: o pedido, ou o ajustado ao material com `montar_com_o_que_tem`. */
   mix: Mix,
   daily_cap: Teto,
-  goal: Meta.nullable(),
+  /** A meta (D-PC-15): a métrica do objetivo, o alvo que a pessoa deixou e a base que o código usou para propor. */
+  goal: MetaDoPlano.nullable(),
   /** `montar_e_pedir` (o padrão) ou `montar_com_o_que_tem` (PC12, parte 2). */
   material_choice: Slug,
   /** O que o ajuste ao material mudou no mix, por formato ("de → para"); vazio sem ajuste. */
@@ -862,6 +888,48 @@ export const ContentPlanEndNotice = z.strictObject({
 export type ContentPlanEndNotice = z.infer<typeof ContentPlanEndNotice>;
 
 /**
+ * O realizado da meta (D-PC-15), pelo código: a mesma conta da proposta, do primeiro dia do plano até ontem (ou até o fim),
+ * no fuso da loja. A situação compara com a meta (os pedidos, com a parte da meta dos dias que passaram): 10% acima ou mais,
+ * `acima`; 10% abaixo ou mais, `abaixo`; no meio, `no_caminho`. Sem número, `realized` e `situation` nulos e o motivo.
+ * É o número que o bloco E do resumo do Mister leva (V74).
+ */
+export const ContentPlanGoalProgress = z.strictObject({
+  metric: Slug,
+  target: z.number().min(0).max(1_000_000),
+  realized: z.number().nullable(),
+  from: Dia,
+  /** O último dia contado (ontem, ou o fim do plano); nulo antes do primeiro dia completo. */
+  to: Dia.nullable(),
+  /** `acima`, `no_caminho` ou `abaixo` (`CONTENT_PLAN_GOAL_SITUATIONS`); texto na resposta, a lista cresce (V23). */
+  situation: Slug.nullable(),
+  /** `plano_sem_dia_completo`, `sem_instagram`, `duas_contas`, `sem_posts_com_numeros`, `sem_a_serie_dos_seguidores`, `sem_pedidos` ou `metrica_sem_conta`. */
+  reason: Slug.nullable(),
+});
+export type ContentPlanGoalProgress = z.infer<typeof ContentPlanGoalProgress>;
+
+export const ContentPlanGoalProposalQuery = z.strictObject({ brand_id: z.uuid() });
+export type ContentPlanGoalProposalQuery = z.infer<typeof ContentPlanGoalProposalQuery>;
+/** A proposta da meta de um objetivo: a base (a média das 4 últimas semanas) e o alvo (a base mais 20%, P47), ou o motivo. */
+export const ContentPlanGoalProposal = z.strictObject({
+  /** Um de `CONTENT_PLAN_OBJECTIVES`; na resposta, texto (a lista cresce com a §18.2; V23). */
+  objective: Slug,
+  /** Uma de `CONTENT_PLAN_GOAL_METRICS` (texto na resposta; V23). */
+  metric: Slug,
+  base: BaseDaMeta.nullable(),
+  target: z.number().min(0).max(1_000_000).nullable(),
+  /** Um de `CONTENT_PLAN_GOAL_NO_PROPOSAL` (texto na resposta; V23). */
+  reason: Slug.nullable(),
+});
+export type ContentPlanGoalProposal = z.infer<typeof ContentPlanGoalProposal>;
+export const ContentPlanGoalProposalResponse = z.strictObject({
+  brand_id: z.uuid(),
+  generated_at: z.string(),
+  /** Um por objetivo, na ordem de `CONTENT_PLAN_OBJECTIVES`. */
+  proposals: z.array(ContentPlanGoalProposal).max(CONTENT_PLAN_OBJECTIVES.length),
+});
+export type ContentPlanGoalProposalResponse = z.infer<typeof ContentPlanGoalProposalResponse>;
+
+/**
  * O plano com o calendário. `content_hash` é o resumo dos itens que valem (os que a pessoa não tirou) agora: a tela o
  * manda de volta ao aprovar, e o servidor recusa se o calendário mudou depois (PC5, parte 3). `end_notice` (PC8, parte 2):
  * no plano aprovado, o aviso do fim (nulo fora dos 5 dias, com o próximo já pedido ou com a função desligada); ausente
@@ -883,6 +951,8 @@ export const ContentPlanDetailResponse = z.strictObject({
    * lidas, calculado pelo código. Ausente no plano sem contas de referência.
    */
   niche: ContentPlanNiche.nullable().optional(),
+  /** O realizado da meta: no plano aprovado ou encerrado que tem meta; ausente nos outros. */
+  goal_progress: ContentPlanGoalProgress.nullable().optional(),
 });
 export type ContentPlanDetailResponse = z.infer<typeof ContentPlanDetailResponse>;
 

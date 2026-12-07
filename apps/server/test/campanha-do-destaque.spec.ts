@@ -15,7 +15,7 @@ import {
   segundasDaEscolha,
   situacaoDaCampanhaDoDestaque,
 } from '../src/conteudo/campanha-do-destaque.js';
-import { resumoDasCampanhas, situacaoDaCampanhaDoPlano } from '../src/conteudo/campanhas-do-plano.service.js';
+import { alcanceDaCampanha, resumoDasCampanhas, situacaoDaCampanhaDoPlano } from '../src/conteudo/campanhas-do-plano.service.js';
 import { type PostDaRegua, propostaDaSugestao, reguaDoPost } from '../src/conteudo/sugestoes-de-campanha.js';
 
 // PC9, parte 3: as regras puras da campanha do destaque, do cupom exclusivo e do resumo das campanhas do plano (P50;
@@ -298,6 +298,7 @@ describe('as campanhas no resumo do plano (D-PC-63 e D-PC-64)', () => {
     coupon: null,
     in_rhythm: false,
     action_id: null,
+    reach: null,
   });
   const itens = [
     campanha({ objective: 'alcance', spend: 29_400_000, orders: null, revenue: null, planned: 30_000_000 }),
@@ -329,5 +330,20 @@ describe('as campanhas no resumo do plano (D-PC-63 e D-PC-64)', () => {
     expect(situacaoDaCampanhaDoPlano({ status: 'criada', active: false, end_date: '2026-12-12' }, '2026-12-10')).toBe('pausada');
     expect(situacaoDaCampanhaDoPlano({ status: 'criada', active: true, end_date: '2026-12-05' }, '2026-12-10')).toBe('terminou');
     expect(situacaoDaCampanhaDoPlano({ status: 'nao_criada', active: false, end_date: null }, '2026-12-10')).toBe('nao_criada');
+  });
+
+  it('o alcance e a frequência (P50): só quando a campanha começou dentro da janela de 30 dias do alcance lido', () => {
+    const lido = { ate: '2026-12-11', pessoas: 400, impressoes: 589 };
+    expect(alcanceDaCampanha('2026-12-01', lido)).toEqual({ people: 400, impressions: 589, frequency: '1.47', to: '2026-12-11' });
+    // A janela é [ate − 29, ate]: o primeiro dia dela entra; o dia antes, não (o alcance não seria o da campanha inteira).
+    expect(alcanceDaCampanha('2026-11-12', lido)).not.toBeNull();
+    expect(alcanceDaCampanha('2026-11-11', lido)).toBeNull();
+    expect(alcanceDaCampanha('2026-12-11', lido)).not.toBeNull();
+    // A campanha que começou depois do último alcance lido: aquele alcance não é dela.
+    expect(alcanceDaCampanha('2026-12-12', lido)).toBeNull();
+    // Sem pessoas alcançadas, nada a mostrar; sem impressões lidas, a frequência zero.
+    expect(alcanceDaCampanha('2026-12-01', { ...lido, pessoas: 0 })).toBeNull();
+    expect(alcanceDaCampanha('2026-12-01', { ...lido, impressoes: 0 })).toEqual({ people: 400, impressions: 0, frequency: '0.00', to: '2026-12-11' });
+    expect(alcanceDaCampanha('2026-12-01', undefined)).toBeNull();
   });
 });

@@ -8,6 +8,8 @@ import {
   ContentPlanAdjustmentsResponse,
   ContentPlanCampaignsResponse,
   ContentPlanDetailResponse,
+  ContentPlanGoalProposalQuery,
+  ContentPlanGoalProposalResponse,
   ContentPlanMaterialCheck,
   ContentPlanMaterialCheckRequest,
   ContentPlanReportQuery,
@@ -88,7 +90,7 @@ export class PlanoDeConteudoController {
   @ApiOperation({
     summary: 'Pedir um plano de conteúdo',
     description:
-      'Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`. `material_choice` (PC12, parte 2): `montar_e_pedir` (o padrão: o que falta vira "Foto a produzir") ou `montar_com_o_que_tem` (o mix é ajustado ao material antes do Estrategista, pela conta de `POST /v1/content/plans/material-check`, e o plano guarda o "de → para" em `mix_changes`; sem material para nenhum post, 422 `material-insuficiente`).',
+      'Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`. `material_choice` (PC12, parte 2): `montar_e_pedir` (o padrão: o que falta vira "Foto a produzir") ou `montar_com_o_que_tem` (o mix é ajustado ao material antes do Estrategista, pela conta de `POST /v1/content/plans/material-check`, e o plano guarda o "de → para" em `mix_changes`; sem material para nenhum post, 422 `material-insuficiente`). `goal` (D-PC-15): a métrica do objetivo (a de `GET /v1/content/plans/goal-proposal`; outra, 422 `meta-fora-do-objetivo`) e o alvo que a pessoa deixou, maior que zero (422 `meta-invalida`); o plano guarda também a base que a proposta usa agora.',
   })
   @ApiCreatedResponse({ standardSchema: ContentPlan })
   @ApiBadRequestResponse({ standardSchema: ProblemDetails })
@@ -136,12 +138,29 @@ export class PlanoDeConteudoController {
     return this.planos.listar(auth, query.brand_id);
   }
 
+  // Antes de `content/plans/:id`: a rota fixa vence o parâmetro.
+  @Get('content/plans/goal-proposal')
+  @Permissao('campanhas.operar')
+  @ApiOperation({
+    summary: 'A meta proposta para o plano de conteúdo',
+    description:
+      'A proposta da meta de cada objetivo do plano (D-PC-15; P47), por código, sem IA, sem custo e sem gravar nada: a média das 4 semanas completas até ontem da conta (no fuso da primeira loja da marca) mais 20%, arredondada ao passo do campo. As métricas: Força da marca, o alcance médio por post (a média da tendência do raio-x); Engajamento e "Deixar o Liame sugerir", os envios e os salvos por mil alcançados; Seguidores, os seguidores ganhos por semana (a série diária da região); Divulgar um produto, os pedidos pelo link dos posts do plano, sem base para propor (`sem_base_de_pedidos`). Sem as 4 semanas de dado, `target` e `base` nulos e o motivo em `reason` (`sem_instagram`, `duas_contas`, `menos_de_4_semanas`, `sem_posts_nas_4_semanas`, `sem_serie_de_4_semanas`, `sem_crescimento`): a pessoa escreve a meta. O pedido do plano (`POST /v1/content/plans`) recusa a métrica de outro objetivo (422 `meta-fora-do-objetivo`) e guarda a base desta conta. Quem pede o plano lê (`campanhas.operar`); com a função `plano_conteudo` desligada, 409 `funcao-desligada`.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanGoalProposalResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  propostaDaMeta(@Auth() auth: AuthContext, @Query({ schema: ContentPlanGoalProposalQuery }) query: ContentPlanGoalProposalQuery): Promise<ContentPlanGoalProposalResponse> {
+    return this.planos.propostaDaMeta(auth, query.brand_id);
+  }
+
   @Get('content/plans/:id')
   @Permissao('campanhas.ver')
   @ApiOperation({
     summary: 'Um plano de conteúdo com o calendário',
     description:
-      'O plano e os itens do calendário, na ordem do dia e da hora, cada um com as conferências do código (R1 a R7). No plano aprovado, `end_notice` traz o aviso do fim (D-PC-28): o plano termina em até 5 dias e nenhum plano que começa depois dele foi pedido, com a mesma regra e as mesmas frases do aviso `plano_conteudo_no_fim` da Atenção; nulo fora disso ou com a função `plano_conteudo` desligada.',
+      'O plano e os itens do calendário, na ordem do dia e da hora, cada um com as conferências do código (R1 a R7). No plano aprovado, `end_notice` traz o aviso do fim (D-PC-28): o plano termina em até 5 dias e nenhum plano que começa depois dele foi pedido, com a mesma regra e as mesmas frases do aviso `plano_conteudo_no_fim` da Atenção; nulo fora disso ou com a função `plano_conteudo` desligada. No plano aprovado ou encerrado com meta, `goal_progress` (D-PC-15): o realizado do primeiro dia até ontem (ou até o fim), no fuso da loja, pela conta da proposta, e a situação contra a meta; é o número do bloco E do resumo do Mister.',
   })
   @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
   @ApiForbiddenResponse({ standardSchema: ProblemDetails })
@@ -368,6 +387,23 @@ export class PlanoDeConteudoController {
   @ApiConflictResponse({ standardSchema: ProblemDetails })
   pedirAlternativas(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Param('itemId', new ParseUUIDPipe()) itemId: string): Promise<ContentPlanDetailResponse> {
     return this.planos.pedirAlternativas(auth, id, itemId);
+  }
+
+  @Post('content/plans/:id/items/:itemId/other-text')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.outro_texto', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Pedir outro texto para a peça de um item',
+    description:
+      'O Social media escreve de novo o texto da peça pronta que ainda espera a aprovação (P47; D-PC-23), pelo caminho de sempre: a peça volta à fila da semana (`piece_status` `esperando`), o pedido dela sai de Aprovações e o texto escrito à mão e a decisão sobre a peça de antes saem do item. Conta uma troca: até 20 por plano (409 `trocas-esgotadas`). Fora do calendário proposto ou aprovado, 409 `plano-nao-editavel`; o item tirado, 409 `item-fora`; o Story (sem texto), 409 `peca-sem-texto`; a peça que não está pronta esperando a aprovação, 409 `peca-nao-pronta`; a já aprovada, 409 `peca-aprovada`. Nada muda antes de todas as conferências.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  outroTexto(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Param('itemId', new ParseUUIDPipe()) itemId: string): Promise<ContentPlanDetailResponse> {
+    return this.planos.outroTexto(auth, id, itemId);
   }
 
   @Post('content/plans/:id/items/:itemId/swap')

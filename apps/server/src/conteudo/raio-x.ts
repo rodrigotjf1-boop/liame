@@ -62,6 +62,34 @@ export function faixaDaHora(hora: number): FaixaDeHora {
   return (FAIXAS_DE_HORA.find((f) => hora >= f.de && hora <= f.ate) ?? FAIXAS_DE_HORA[0]).id;
 }
 
+/** As publicações com os números lidos que saíram de `de` a `ate` (dias no fuso da loja, inclusive). */
+function comNumerosNaJanela(publicacoes: readonly PublicacaoDoRaioX[], fuso: string, de: string, ate: string): PublicacaoDoRaioX[] {
+  return publicacoes.filter((p) => {
+    if (!p.metrics_read_at || p.reach === null) return false;
+    const dia = diaEHoraNoFuso(p.published_at, fuso).data;
+    return dia >= de && dia <= ate;
+  });
+}
+
+/**
+ * O alcance médio por post de `de` a `ate` (uma casa), dos posts com os números; nulo sem nenhum. É a conta da tendência
+ * do raio-x (as 4 semanas completas até ontem) e da meta de "Força da marca" do plano (D-PC-15, `meta-do-plano.ts`).
+ */
+export function alcanceMedioNaJanela(publicacoes: readonly PublicacaoDoRaioX[], fuso: string, de: string, ate: string): number | null {
+  return umaCasa(media(comNumerosNaJanela(publicacoes, fuso, de, ate).map((p) => p.reach!)));
+}
+
+/**
+ * Os envios e os salvos por mil alcançados de `de` a `ate` (uma casa), sobre as somas dos posts com os números (como os
+ * formatos do raio-x e o ranking do engajamento); nulo sem alcance. A meta de "Engajamento" do plano (D-PC-15).
+ */
+export function enviosESalvosPorMilNaJanela(publicacoes: readonly PublicacaoDoRaioX[], fuso: string, de: string, ate: string): number | null {
+  const ps = comNumerosNaJanela(publicacoes, fuso, de, ate);
+  const alcance = ps.reduce((t, p) => t + (p.reach ?? 0), 0);
+  if (alcance <= 0) return null;
+  return umaCasa(porMil(ps.reduce((t, p) => t + (p.shares ?? 0) + (p.saved ?? 0), 0), alcance));
+}
+
 /** As hashtags de uma legenda, em minúsculas e sem repetir. */
 export function hashtags(legenda: string): string[] {
   return [...new Set((legenda.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((h) => h.toLowerCase()))];
@@ -181,10 +209,8 @@ export function raioX(publicacoes: readonly PublicacaoDoRaioX[], fuso: string, h
   const ateAntes = diasAntes(de, 1);
   const deAntes = diasAntes(de, 28);
   const naJanela = (a: string, b: string) => noFuso.filter((x) => x.data >= a && x.data <= b).map((x) => x.p);
-  const janela = (a: string, b: string) => {
-    const ps = naJanela(a, b);
-    return { from: a, to: b, posts: ps.length, reach_mean: umaCasa(media(ps.filter((p) => p.metrics_read_at && p.reach !== null).map((p) => p.reach!))) };
-  };
+  // A média do alcance pela mesma conta da meta de "Força da marca" do plano (V74).
+  const janela = (a: string, b: string) => ({ from: a, to: b, posts: naJanela(a, b).length, reach_mean: alcanceMedioNaJanela(publicacoes, fuso, a, b) });
 
   const legendas = publicacoes.map((p) => p.caption);
   const comLegenda = legendas.filter((l) => l.trim().length > 0);

@@ -7,13 +7,14 @@ import { PreviasDoPost } from '@/components/agenda/previas-do-post';
 import { ConfirmaNaLinha } from '@/components/ui/confirma-na-linha';
 import { Icone, type NomeIcone } from '@/components/ui/icone';
 import { ParadoNaConferencia } from './parado-na-conferencia';
-import { formatoDaPeca, fotoDoItem, notasDaPeca, paradaNaConferencia, pecaAprovavel, situacaoDaPeca } from './pecas-textos';
+import { formatoDaPeca, fotoDoItem, fraseDoOutroTexto, notasDaPeca, paradaNaConferencia, pecaAprovavel, situacaoDaPeca } from './pecas-textos';
 import { diaCurto } from './textos';
 
 // Uma peça do lote da semana (P47, estado 18): a hora, o formato, a situação, a ideia do item e, na peça pronta, a prévia
 // de cada canal como sai (a mesma do post da Agenda e de Aprovações: o texto de cada canal, a foto, o vídeo, o Story e o
 // carrossel com a contagem). Quem aprova post marca a peça no lote e a tira (recusa o pedido dela, com a confirmação na
-// linha); quem cria post marca a foto que chegou para a "Foto a produzir". A peça que acabou sem sair fica tracejada, sem a
+// linha); quem cria post marca a foto que chegou para a "Foto a produzir" e pede "Outro texto" (uma troca, D-PC-23, com a
+// confirmação na linha). A peça que acabou sem sair fica tracejada, sem a
 // prévia, com o motivo. A peça agendada que parou na conferência antes de publicar (PC13) mostra o aviso e cada item dela.
 
 type Props = {
@@ -44,12 +45,17 @@ type Props = {
   aoFalharImagem: () => void;
   /** O calendário proposto com a aprovação única (PC13): a peça se aprova em "Aprovar e agendar", não em Aprovações. */
   semAprovacoes?: boolean;
+  /**
+   * "Outro texto" (P47; D-PC-23), para quem cria post e só na peça que o servidor aceita (`pecaComOutroTexto`): as trocas
+   * já usadas no plano, a confirmação na linha e o pedido indo. Sem ele, o botão não aparece.
+   */
+  outro?: { usadas: number; confirmando: boolean; indo: boolean; aoPerguntar: () => void; aoConfirmar: () => void; aoDesistir: () => void };
 };
 
 const ICONE_DO_AVISO: Record<string, NomeIcone> = { no_plano: 'calendar', esperando: 'clock', esperando_foto: 'camera', barrada: 'alert', fora: 'alert', falhou: 'alert-circle' };
 
 export function PecaDaSemana(props: Props) {
-  const { peca, item, post, fotos, agora, abre, podeAprovar, podeOperar, marcada, tirando, bloqueado, confirmandoTirar, erro } = props;
+  const { peca, item, post, fotos, agora, abre, podeAprovar, podeOperar, marcada, tirando, bloqueado, confirmandoTirar, erro, outro } = props;
   const id = peca.item_id;
   const s = situacaoDaPeca(peca, { podeAprovar, abre, agora, oQue: item?.photo_to_produce?.what ?? null });
   const f = formatoDaPeca(peca, item);
@@ -139,7 +145,7 @@ export function PecaDaSemana(props: Props) {
           {erro}
         </p>
       )}
-      {(marcaFoto || (aprovavel && (podeAprovar || verEmAprovacoes))) && (
+      {(marcaFoto || !!outro || (aprovavel && (podeAprovar || verEmAprovacoes))) && (
         <div className="p47-item-acoes">
           {aprovavel && podeAprovar && post && (
             <label className="p47-peca-marca" htmlFor={`p47-marca-${id}`}>
@@ -163,6 +169,24 @@ export function PecaDaSemana(props: Props) {
               {daPeca}
             </Link>
           )}
+          {outro &&
+            (outro.confirmando ? (
+              <ConfirmaNaLinha
+                texto={fraseDoOutroTexto(outro.usadas)}
+                rotulo="Pedir outro texto"
+                rotuloOcupado="Pedindo…"
+                voltar="Manter este"
+                ocupado={outro.indo}
+                aoConfirmar={outro.aoConfirmar}
+                aoCancelar={outro.aoDesistir}
+              />
+            ) : (
+              <button className="btn btn--sm" type="button" data-p47-peca-outro={id} onClick={outro.aoPerguntar} disabled={bloqueado} aria-describedby={erro ? idErro : undefined}>
+                <Icone nome="refresh" pequeno />
+                Outro texto
+                {daPeca}
+              </button>
+            ))}
           {aprovavel &&
             podeAprovar &&
             (confirmandoTirar ? (

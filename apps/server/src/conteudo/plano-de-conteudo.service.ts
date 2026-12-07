@@ -4,9 +4,12 @@ import {
   type ApproveContentPlanRequest,
   type ContentPlanAlternative,
   CONTENT_PLAN_MAX_DAYS,
+  CONTENT_PLAN_OBJECTIVES,
   CONTENT_PLAN_REFERENCE_MAX,
   type ContentPlan,
   type ContentPlanDetailResponse,
+  type ContentPlanGoalProgress,
+  type ContentPlanGoalProposalResponse,
   type ContentPlanNiche,
   type ContentPlanItem,
   type ContentPlanMaterialCheck,
@@ -66,6 +69,7 @@ import {
   somarDias,
 } from './pecas.js';
 import { diasEntre } from './regras.js';
+import { dadosDaMeta, janelaDaBase, METRICA_DO_OBJETIVO, NOME_DA_METRICA, pedidosDoPlano, progressoDaMeta, propostaDaMeta as propostaDoObjetivo } from './meta-do-plano.js';
 import { FUSO_DO_PLANO } from './ajuste-leitura.js';
 import { criacaoLigada } from './criacao-ia.js';
 import { conferirContas, FONTE_DO_NICHO, juntarPadroes, normalizarConta, type PadraoGuardado, padraoParaResposta } from './padrao-do-nicho.js';
@@ -117,7 +121,8 @@ type LinhaDoPlano = {
   channels: string[];
   mix: ContentPlan['mix'];
   daily_cap: ContentPlan['daily_cap'];
-  goal: ContentPlan['goal'];
+  /** A meta como o banco guarda: o pedido de antes da proposta (D-PC-15) não tem a base. */
+  goal: { metric: string; target: number; base?: NonNullable<ContentPlan['goal']>['base'] } | null;
   material_choice: string;
   mix_changes: ContentPlan['mix_changes'] | null;
   summary: string | null;
@@ -158,7 +163,7 @@ function paraResposta(l: LinhaDoPlano): ContentPlan {
     channels: l.channels,
     mix: l.mix,
     daily_cap: { ...TETO_PADRAO, ...l.daily_cap },
-    goal: l.goal,
+    goal: l.goal ? { metric: l.goal.metric, target: l.goal.target, base: l.goal.base ?? null } : null,
     material_choice: l.material_choice,
     mix_changes: l.mix_changes ?? [],
     summary: l.summary,
@@ -361,12 +366,62 @@ export class PlanoDeConteudoService {
     return contas;
   }
 
+  /**
+   * A proposta da meta de cada objetivo (D-PC-15; P47), por código, sem IA e sem gravar nada: a média das 4 semanas
+   * completas até ontem da conta, no fuso da primeira loja da marca (a do pedido sem `unit_id`), mais 20%, ao passo do
+   * campo; sem as 4 semanas de dado, o motivo, e a pessoa escreve a meta. 404 sem a marca, 409 com a função desligada.
+   */
+  async propostaDaMeta(auth: AuthContext, brandId: string, agora = new Date()): Promise<ContentPlanGoalProposalResponse> {
+    await this.marca(brandId);
+    await this.exigirLigada(auth, brandId);
+    const fuso = await this.fusoDaPrimeiraLoja(brandId);
+    const hoje = diaNoFuso(agora, fuso);
+    const { de, ate } = janelaDaBase(hoje);
+    const dados = await dadosDaMeta(currentTx(), brandId, de, ate);
+    return {
+      brand_id: brandId,
+      generated_at: agora.toISOString(),
+      proposals: CONTENT_PLAN_OBJECTIVES.map((objective) => ({ objective, ...propostaDoObjetivo(objective, dados, fuso, hoje) })),
+    };
+  }
+
+  /** O fuso da primeira loja da marca (a loja do pedido sem `unit_id`, a regra de `conferirPedido`). */
+  private async fusoDaPrimeiraLoja(brandId: string): Promise<string> {
+    const r = await currentTx().execute<{ timezone: string | null }>(sql`select timezone from liame.unit where brand_id = ${brandId} order by created_at, id limit 1`);
+    return r.rows[0]?.timezone ?? 'America/Sao_Paulo';
+  }
+
+  /**
+   * A meta do pedido (D-PC-15), conferida antes de qualquer gravação: a métrica é a do objetivo (outra, 422
+   * `meta-fora-do-objetivo` no campo) e o alvo é maior que zero (422 `meta-invalida` no campo); o contrato aceita o que
+   * aceitava antes da meta por código (sem quebra, V97), e a régua mora aqui. O plano guarda o alvo da pessoa e a base que a
+   * proposta usaria agora (a mesma conta de `propostaDaMeta`), nula sem as 4 semanas de dado.
+   */
+  private async metaDoPedido(body: CreateContentPlanRequest, fuso: string, agora: Date): Promise<NonNullable<ContentPlan['goal']> | null> {
+    if (!body.goal) return null;
+    const esperada = METRICA_DO_OBJETIVO[body.objective];
+    if (body.goal.metric !== esperada) {
+      const frase = `A meta deste objetivo é em ${esperada ? NOME_DA_METRICA[esperada] : 'outra medida'}. Escolha a meta de novo.`;
+      throw new AppProblem(422, 'meta-fora-do-objetivo', 'Meta fora do objetivo', frase, {}, [{ path: 'goal.metric', message: frase }]);
+    }
+    if (!(body.goal.target > 0)) {
+      const frase = 'A meta tem de ser maior que zero.';
+      throw new AppProblem(422, 'meta-invalida', 'Meta inválida', frase, {}, [{ path: 'goal.target', message: frase }]);
+    }
+    const hoje = diaNoFuso(agora, fuso);
+    const { de, ate } = janelaDaBase(hoje);
+    const proposta = propostaDoObjetivo(body.objective, await dadosDaMeta(currentTx(), body.brand_id, de, ate), fuso, hoje);
+    return { metric: body.goal.metric, target: body.goal.target, base: proposta.base };
+  }
+
   /** Cria o pedido do plano (`montando`). Um por marca montando ou proposto, e o aprovado só se o pedido começa depois dele. */
   async pedir(auth: AuthContext, body: CreateContentPlanRequest, agora = new Date()): Promise<ContentPlan> {
     const tx = currentTx();
     const { loja, fuso } = await this.conferirPedido(auth, body, agora);
     // As contas de referência (PC16, parte 1; D-PC-68): conferidas antes de qualquer gravação; gravadas com o plano.
     const contas = await this.contasDeReferencia(auth, body);
+    // A meta (D-PC-15): a métrica conferida antes de qualquer gravação; a base, guardada com o alvo da pessoa.
+    const meta = await this.metaDoPedido(body, fuso, agora);
     const ocupada = await tx.execute<{ status: string; to_day: string }>(sql`
       select status, to_char(to_day, 'YYYY-MM-DD') as to_day from liame.content_plan
        where brand_id = ${body.brand_id}
@@ -407,7 +462,7 @@ export class PlanoDeConteudoService {
                                         material_choice, mix_changes, created_by)
         values (${id}, ${auth.tenantId}, ${body.brand_id}, ${loja}, 'montando', ${body.from}::date, ${body.to}::date, ${body.objective},
                 ${body.highlight ? JSON.stringify(body.highlight) : null}::jsonb, ${JSON.stringify([...new Set(body.channels)])}::jsonb, ${JSON.stringify(mix)}::jsonb,
-                ${JSON.stringify(body.daily_cap ?? TETO_PADRAO)}::jsonb, ${body.goal ? JSON.stringify(body.goal) : null}::jsonb,
+                ${JSON.stringify(body.daily_cap ?? TETO_PADRAO)}::jsonb, ${meta ? JSON.stringify(meta) : null}::jsonb,
                 ${escolha}, ${mudancas.length ? JSON.stringify(mudancas) : null}::jsonb, ${auth.userId})`);
     } catch (e) {
       if ((e as { code?: string }).code === '23505') throw problema(409, 'plano-em-andamento', 'Já há um plano', 'Há um plano montando ou esperando a sua aprovação.');
@@ -533,8 +588,33 @@ export class PlanoDeConteudoService {
       // A análise do nicho (PC16, parte 1): só no plano com contas de referência.
       ...(nicho ? { niche: nicho } : {}),
     };
-    if (plano.status !== 'aprovado') return resposta;
-    return { ...resposta, end_notice: await this.avisoDoFim(auth, plano, agora) };
+    // O realizado da meta (D-PC-15): no plano aprovado ou encerrado que tem meta.
+    const comMeta = plano.goal && (plano.status === 'aprovado' || plano.status === 'encerrado') ? { ...resposta, goal_progress: await this.progressoDaMeta(auth, plano, plano.goal, agora) } : resposta;
+    if (plano.status !== 'aprovado') return comMeta;
+    return { ...comMeta, end_notice: await this.avisoDoFim(auth, plano, agora) };
+  }
+
+  /**
+   * O realizado da meta do plano do primeiro dia até ontem (ou até o fim), no fuso da loja do plano, pela conta da proposta
+   * (`meta-do-plano.ts`). É o número da tela do plano e o que o bloco E do resumo do Mister leva (V74).
+   */
+  private async progressoDaMeta(auth: AuthContext, plano: LinhaDoPlano, meta: NonNullable<LinhaDoPlano['goal']>, agora: Date): Promise<ContentPlanGoalProgress> {
+    const tx = currentTx();
+    const fuso = (
+      await tx.execute<{ fuso: string }>(sql`
+        select coalesce((select u.timezone from liame.unit u where u.id = ${plano.unit_id}::uuid),
+                        (select u.timezone from liame.unit u where u.brand_id = ${plano.brand_id} order by u.created_at, u.id limit 1),
+                        'America/Sao_Paulo') as fuso`)
+    ).rows[0]!.fuso;
+    const hoje = diaNoFuso(agora, fuso);
+    const ontem = somarDias(hoje, -1);
+    const ate = plano.to_day < ontem ? plano.to_day : ontem;
+    const periodo = { from: plano.from_day, to: plano.to_day };
+    const alvo = { metric: meta.metric, target: Number(meta.target) };
+    // Antes do primeiro dia completo não há o que ler: a conta diz por quê.
+    if (ate < plano.from_day) return progressoDaMeta(alvo, periodo, { publicacoes: null, semPublicacoes: null, maisAntiga: null, serie: [], pedidos: null }, fuso, hoje);
+    const pedidos = meta.metric === METRICA_DO_OBJETIVO.produto ? await pedidosDoPlano(tx, auth.tenantId!, plano.id, plano.from_day, ate, fuso, agora) : null;
+    return progressoDaMeta(alvo, periodo, await dadosDaMeta(tx, plano.brand_id, plano.from_day, ate, pedidos), fuso, hoje);
   }
 
   /** O aviso do fim do plano aprovado (a regra de `fim-do-plano.ts`, com a função conferida); nulo quando não vale. */
@@ -683,6 +763,47 @@ export class PlanoDeConteudoService {
          set alternatives_status = 'pedido', alternatives = null, alternatives_error = null, alternatives_requested_at = ${quando}::timestamptz, updated_at = ${quando}::timestamptz
        where id = ${itemId} and plan_id = ${id}`);
     await tx.execute(sql`update liame.content_plan set swaps_used = swaps_used + 1, updated_at = ${quando}::timestamptz where id = ${id}`);
+    return this.detalhe(auth, id);
+  }
+
+  /**
+   * "Outro texto" na peça (P47; D-PC-23): o Social media escreve o texto da peça de novo, pelo caminho de sempre (a rotina
+   * das peças, com o mesmo prompt e o mesmo contexto; nada muda no agente). Conta uma troca (até 20 por plano). Só a peça
+   * pronta que ainda espera a aprovação (a agendada não muda por aqui) e fora do Story (que sai sem texto). O pedido dela sai
+   * de Aprovações, o texto que a pessoa escreveu e a decisão sobre a peça de antes saem do item (a peça nova se decide de
+   * novo), e a peça volta à fila da semana. Todas as recusas antes da primeira gravação (V86).
+   */
+  async outroTexto(auth: AuthContext, id: string, itemId: string, agora = new Date()): Promise<ContentPlanDetailResponse> {
+    const tx = currentTx();
+    const atual = await this.travado(auth, id);
+    if (atual.status !== 'proposto' && atual.status !== 'aprovado') {
+      throw problema(409, 'plano-nao-editavel', 'Não dá para mudar', 'Só dá para pedir outro texto no calendário que espera a aprovação ou no aprovado.');
+    }
+    const plano = (await tx.execute<{ swaps_used: number }>(sql`select swaps_used from liame.content_plan where id = ${id}`)).rows[0]!;
+    const item = (
+      await tx.execute<{ status: string; format: string; piece_status: string | null; action_status: string | null }>(sql`
+        select i.status, i.format, i.piece_status, a.status as action_status
+          from liame.content_plan_item i
+          left join liame.social_post p on p.id = i.post_id and p.tenant_id = i.tenant_id
+          left join liame.action_request a on a.id = p.action_id and a.tenant_id = p.tenant_id
+         where i.id = ${itemId} and i.plan_id = ${id}
+           for update of i`)
+    ).rows[0];
+    if (!item) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
+    if (item.status === 'tirado') throw problema(409, 'item-fora', 'O item saiu', 'Volte o item ao calendário antes de pedir outro texto.');
+    if (item.format === 'story') throw problema(409, 'peca-sem-texto', 'O Story não tem texto', 'O Story sai só com a foto ou o vídeo: não há texto para escrever de novo.');
+    if (item.piece_status !== 'pronta' || item.action_status !== 'aguardando_aprovacao') {
+      throw item.piece_status === 'pronta' && ['aprovada', 'executando', 'executada'].includes(item.action_status ?? '')
+        ? problema(409, 'peca-aprovada', 'A peça já foi aprovada', 'A peça aprovada não muda por aqui: o texto fica como saiu na aprovação.')
+        : problema(409, 'peca-nao-pronta', 'A peça não espera a aprovação', 'Outro texto vale para a peça pronta que ainda espera a aprovação. O texto chega com a peça.');
+    }
+    if (plano.swaps_used >= TROCAS_POR_PLANO) throw problema(409, 'trocas-esgotadas', 'As trocas acabaram', `Este plano já usou as ${TROCAS_POR_PLANO} trocas. Edite o texto à mão ou tire a peça.`);
+    const quando = agora.toISOString();
+    await tx.execute(sql`update liame.content_plan_item set person_text = null, decision = null, updated_at = ${quando}::timestamptz where id = ${itemId} and plan_id = ${id}`);
+    await tx.execute(sql`update liame.content_plan set swaps_used = swaps_used + 1, updated_at = ${quando}::timestamptz where id = ${id}`);
+    auditDetail({ after: { item_id: itemId, swaps_used: plano.swaps_used + 1 } });
+    await this.retirarPecas(auth, id, itemId, 'outro_texto', agora);
+    await this.refazerPecaDoItem(auth, id, itemId, agora);
     return this.detalhe(auth, id);
   }
 

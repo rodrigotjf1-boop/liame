@@ -17,7 +17,7 @@ import { disparar } from '@/lib/disparar';
 import { useSessao } from '@/lib/sessao';
 import { GavetaFotoQueChegou, useFotoQueChegou } from './foto-que-chegou';
 import { type CargaDosPosts, PecasDaSemana } from './pecas-da-semana';
-import { corpoDoLote, erroDoLote, MOTIVO_DE_TIRAR, numeroDaSemana, pecasDoLote, semanaPreparando } from './pecas-textos';
+import { avisoDoOutroTexto, corpoDoLote, erroDoLote, erroDoOutroTexto, MOTIVO_DE_TIRAR, numeroDaSemana, pecasDoLote, semanaPreparando } from './pecas-textos';
 
 // Agenda › Peças da semana (mockups/prototipo-plano-conteudo.html, P47 estados 18 e 19, aprovado em 28/11/2026; plano de
 // conteúdo, PC6, parte 2): o plano e a semana pelo endereço (`?plano=&semana=`, a segunda-feira da semana, lidos dentro de
@@ -26,7 +26,7 @@ import { corpoDoLote, erroDoLote, MOTIVO_DE_TIRAR, numeroDaSemana, pecasDoLote, 
 // da semana) e das Fotos da marca (`GET /v1/brand-photos`, com endereços de 5 minutos). Aprovar o lote é
 // `POST /v1/actions/approve-batch`, tudo ou nada, com o hash de cada pedido e a chave de acesso ou o código do app; tirar
 // uma peça é recusar o pedido dela (`POST /v1/actions/:id/reject`); a foto que chegou é
-// `POST /v1/content/plans/:id/items/:itemId/photo`.
+// `POST /v1/content/plans/:id/items/:itemId/photo`; "Outro texto" é `POST /v1/content/plans/:id/items/:itemId/other-text`.
 
 /**
  * Enquanto alguma peça é preparada, a semana é lida de novo a cada 30 segundos: a fila das peças roda a cada minuto, até 6
@@ -63,6 +63,7 @@ export function PecasTela() {
   const [desmarcadas, setDesmarcadas] = useState<ReadonlySet<string>>(new Set());
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [confirmandoTirar, setConfirmandoTirar] = useState<string | null>(null);
+  const [confirmandoOutro, setConfirmandoOutro] = useState<string | null>(null);
   const [errosDasPecas, setErrosDasPecas] = useState<Record<string, string>>({});
   const seq = useRef(0);
   const seqPosts = useRef(0);
@@ -77,6 +78,7 @@ export function PecasTela() {
     setDesmarcadas(new Set());
     setOcupado(null);
     setConfirmandoTirar(null);
+    setConfirmandoOutro(null);
     setErrosDasPecas({});
     setPosts({ tipo: 'carregando' });
   }
@@ -232,6 +234,33 @@ export function PecasTela() {
     if (e.recarregar) reler();
   }
 
+  // "Outro texto" (D-PC-23): conta uma troca e a peça volta à fila do Social media. A página lê a semana de novo antes de
+  // soltar a peça (a pronta vira "preparando"; a leitura de 30 em 30 segundos começa sozinha).
+  async function pedirOutroTexto(itemId: string) {
+    if (!planoId || !semana || (ocupado && ocupado !== `outro:${itemId}`)) return;
+    setOcupado(`outro:${itemId}`);
+    setErrosDasPecas((e) => {
+      const resto = { ...e };
+      delete resto[itemId];
+      return resto;
+    });
+    const r = await chamar(() => api.POST('/v1/content/plans/{id}/items/{itemId}/other-text', { params: { path: { id: planoId, itemId } } }));
+    if (r.ok) {
+      focarEm.current = `[data-p47-peca-t="${itemId}"]`;
+      avisar(avisoDoOutroTexto(r.data.plan.swaps_used));
+      await ler(planoId, semana, true);
+      setOcupado(null);
+      setConfirmandoOutro(null);
+      return;
+    }
+    setOcupado(null);
+    setConfirmandoOutro(null);
+    const e = erroDoOutroTexto(r.problema);
+    setErrosDasPecas((x) => ({ ...x, [itemId]: e.texto }));
+    focarEm.current = `[data-p47-peca-outro="${itemId}"]`;
+    if (e.reler) reler();
+  }
+
   const voltar = planoId ? `/agenda/plano?plano=${encodeURIComponent(planoId)}` : '/agenda';
   const cabecalhoSimples = (
     <div className="p47-cab">
@@ -326,6 +355,7 @@ export function PecasTela() {
         desmarcadas={desmarcadas}
         ocupado={ocupado}
         confirmandoTirar={confirmandoTirar}
+        confirmandoOutro={confirmandoOutro}
         errosDasPecas={errosDasPecas}
         titulo={titulo}
         campoCodigo={campoCodigo}
@@ -339,7 +369,19 @@ export function PecasTela() {
         }}
         aoMarcarTodas={(marcar) => setDesmarcadas(marcar ? new Set() : new Set(ok.w.pieces.map((p) => p.item_id)))}
         aoAprovar={aprovar}
-        aoPerguntarTirar={(id) => setConfirmandoTirar(id)}
+        aoPerguntarTirar={(id) => {
+          setConfirmandoOutro(null);
+          setConfirmandoTirar(id);
+        }}
+        aoPerguntarOutro={(id) => {
+          setConfirmandoTirar(null);
+          setConfirmandoOutro(id);
+        }}
+        aoOutro={(id) => disparar(pedirOutroTexto(id))}
+        aoDesistirOutro={() => {
+          if (confirmandoOutro) focarEm.current = `[data-p47-peca-outro="${confirmandoOutro}"]`;
+          setConfirmandoOutro(null);
+        }}
         aoTirar={(id) => disparar(tirar(id))}
         aoDesistirTirar={() => {
           if (confirmandoTirar) focarEm.current = `[data-p47-peca-tirar="${confirmandoTirar}"]`;

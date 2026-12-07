@@ -739,4 +739,69 @@ describe.skipIf(!hasDb)('o plano completo (PC13): as peças junto do calendário
     expect(await muda(`piece_checked_at = now(), piece_check_failed = '{}'`)).toHaveLength(1);
     expect(await muda(`piece_check_failed = '{produto_fora_de_venda,midia_fora_de_fotos,conta_desconectada,regras_mudaram}'`)).toHaveLength(1);
   });
+
+  // ---------------------------------------------------------------- "Outro texto" na peça (P47; D-PC-23)
+
+  it('"Outro texto": conta uma troca, refaz a peça pelo caminho de sempre (o mesmo prompt e o mesmo contexto) e recusa antes de mudar', async () => {
+    const e = await empresa('Brasa Plano Completo Outro Texto');
+    const batata = await foto(e, 'Batata Rústica', 'A porção');
+    const shake = await foto(e, 'Milk-shake', 'O shake');
+    const { id, itens } = await proposto(e, [
+      { day: dia(1), format: 'foto', foto: batata },
+      { day: dia(2), format: 'story', foto: shake },
+      { day: dia(3), format: 'foto' },
+    ]);
+    await abrir(e, AGORA);
+    await rodar(e, AGORA);
+    const [foto0, story, semFoto] = itens as [string, string, string];
+    expect((await pecaDe(foto0)).piece_status).toBe('pronta');
+    const antes = await pedidoDoItem(foto0);
+    expect(antes.status).toBe('aguardando_aprovacao');
+    const outro = (item: string, cookie = e.cookie) => api.call('POST', `/v1/content/plans/${id}/items/${item}/other-text`, { cookie });
+    const trocas = async () => (await ownerQuery<{ swaps_used: number }>(`select swaps_used from liame.content_plan where id = $1`, [id]))[0]!.swaps_used;
+
+    // As recusas, sem mudar nada: o Story (sem texto), a peça que espera a foto, as trocas acabadas, a peça aprovada.
+    const doStory = await outro(story);
+    expect([doStory.status, doStory.body.code]).toEqual([409, 'peca-sem-texto']);
+    expect((await outro(semFoto)).body.code).toBe('peca-nao-pronta');
+    await ownerQuery(`update liame.content_plan set swaps_used = 20 where id = $1`, [id]);
+    const esgotadas = await outro(foto0);
+    expect([esgotadas.status, esgotadas.body.code]).toEqual([409, 'trocas-esgotadas']);
+    await ownerQuery(`update liame.action_request set status = 'aprovada' where id = $1`, [antes.id]);
+    await ownerQuery(`update liame.content_plan set swaps_used = 3 where id = $1`, [id]);
+    expect((await outro(foto0)).body.code).toBe('peca-aprovada');
+    await ownerQuery(`update liame.action_request set status = 'aguardando_aprovacao' where id = $1`, [antes.id]);
+    expect(await trocas()).toBe(3);
+    expect(await pecaDe(foto0)).toMatchObject({ piece_status: 'pronta', post_id: expect.any(String) });
+    expect((await pedido(antes.id)).status).toBe('aguardando_aprovacao');
+
+    // O caminho feliz: o texto escrito à mão e a decisão saem, a troca conta, o pedido de antes sai de Aprovações e a peça
+    // volta à fila da semana; na volta seguinte, o Social media escreve de novo, com o mesmo prompt e o mesmo contexto.
+    await ownerQuery(`update liame.content_plan_item set person_text = 'O meu texto.', decision = 'editado' where id = $1`, [foto0]);
+    const chamadas = simulado.doGenerateCalls.length;
+    const primeira = JSON.stringify(simulado.doGenerateCalls.find((c) => JSON.stringify(c.prompt).includes('A ideia 0'))?.prompt ?? null);
+    const r = await outro(foto0);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.plan.swaps_used).toBe(4);
+    expect(await pedido(antes.id)).toMatchObject({ status: 'cancelada', status_reason: expect.stringContaining('outro_texto') });
+    expect(await pecaDe(foto0)).toMatchObject({ status: 'proposto', piece_status: 'esperando', post_id: null });
+    expect((await ownerQuery<{ person_text: string | null; decision: string | null }>(`select person_text, decision from liame.content_plan_item where id = $1`, [foto0]))[0]).toEqual({ person_text: null, decision: null });
+    const trilha = await ownerQuery<{ after: { item_id: string; swaps_used: number } }>(`select "after" from liame.audit_event where tenant_id = $1 and action = 'plano_conteudo.outro_texto' order by chain_seq`, [e.tenantId]);
+    expect(trilha.map((t) => t.after)).toEqual([{ item_id: foto0, swaps_used: 4 }]);
+    await rodar(e, depois(5));
+    expect(simulado.doGenerateCalls.length).toBe(chamadas + 1);
+    expect(primeira).not.toBe('null');
+    expect(JSON.stringify(simulado.doGenerateCalls.at(-1)?.prompt)).toBe(primeira);
+    expect((await pecaDe(foto0)).piece_status).toBe('pronta');
+    const depoisDoOutro = await pedidoDoItem(foto0);
+    expect(depoisDoOutro.id).not.toBe(antes.id);
+    expect(depoisDoOutro.status).toBe('aguardando_aprovacao');
+
+    // O item tirado e quem não cria post; nada mais contou.
+    expect((await api.call('POST', `/v1/content/plans/${id}/items/${story}/remove`, { cookie: e.cookie })).status).toBe(200);
+    expect((await outro(story)).body.code).toBe('item-fora');
+    const relatorios = await membro(e, 'so_relatorios');
+    expect((await outro(foto0, relatorios)).status).toBe(403);
+    expect(await trocas()).toBe(4);
+  }, 120_000);
 });

@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
-import type {
-  BrandPhotoRequest,
-  CampaignSuggestion,
-  ContentDatesResponse,
-  ContentPlanAdjustment,
-  ContentPlanCampaignsSummary,
-  ContentPlanReportEntry,
+import {
+  type BrandPhotoRequest,
+  type CampaignSuggestion,
+  type ContentDatesResponse,
+  type ContentPlanAdjustment,
+  type ContentPlanCampaignsSummary,
+  type ContentPlanGoalProgress,
+  type ContentPlanReportEntry,
+  CONTENT_PLAN_GOAL_SITUATIONS,
 } from '@liame/contracts';
 import {
   type AvisoDoMarketing,
@@ -32,9 +34,11 @@ import { diaNoFuso, instanteLocal, segundaDaSemana, somarDias } from './pecas.js
 // dos avisos. Quem lê o banco é `resumo-mister-leitura.ts`; quem guarda a fila e manda, a rotina do worker.
 //
 // O que fica de fora até haver o número numa tela do Liame (dito, nunca inventado):
-//   - B (o desempenho): o Regem pede os seguidores ganhos e as visitas ao perfil no período, que o Liame ainda não lê da
-//     conta do Instagram; sem os dois, o bloco não vai (o motivo fica na fila, `missing`);
-//   - E (o objetivo): o "realizado" da meta do plano (D-PC-15) não é calculado em lugar nenhum; o bloco não vai;
+//   - no B (o desempenho), as visitas ao perfil: a métrica da conta (`profile_views`) foi descontinuada pela Meta em
+//     08/01/2025 (base §20.2) e os toques no perfil (`profile_links_taps`) não são visitas; vai nulo, com o motivo na fila
+//     (`missing`). Os seguidores ganhos vêm da série da região (`seguidores-da-conta.ts`), ou nulo sem ela;
+//   - E (o objetivo): sem a meta no plano, ou antes de haver o realizado na tela do plano (`goal_progress`, a conta de
+//     `meta-do-plano.ts`), o bloco não vai, com o motivo na fila;
 //   - no C, o produto destacado antes e durante; no G, a sugestão do que fazer em cada data.
 
 /** A função da distribuição que libera o envio (desligada; o dono liga). O plano de conteúdo também precisa estar ligado. */
@@ -76,6 +80,9 @@ export function centavosDe(micros: number | bigint | string | null | undefined):
 
 /** O texto é uma palavra-chave do Regem (minúsculas e `_`, até 40): o código curto, com o teto da expressão. */
 const ehChave = (v: string): boolean => FORMATO_DA_CHAVE.test(v);
+/** A situação da meta: na resposta do detalhe é texto (a lista cresce, V23); o bloco E do Regem só aceita as três de hoje. */
+const SITUACOES_DA_META: readonly string[] = CONTENT_PLAN_GOAL_SITUATIONS;
+const ehSituacaoDaMeta = (v: string): v is (typeof CONTENT_PLAN_GOAL_SITUATIONS)[number] => SITUACOES_DA_META.includes(v);
 
 /** Arredonda para até `casas` casas (o Regem aceita até 4). */
 export const arredondar = (n: number, casas = 1): number => {
@@ -211,13 +218,20 @@ export function medidaDoItem(e: Pick<ContentPlanReportEntry, 'measures'>): Conte
   return null;
 }
 
-export type ContaDoPerfil = { seguidores_ganhos: number | null; visitas_perfil: number | null };
+/** O que a conta do Instagram dá ao bloco B: os seguidores ganhos no período (`seguidores-da-conta.ts`), ou nulo sem a série. */
+export type ContaDoPerfil = { seguidores_ganhos: number | null };
+
+/** Por que as visitas ao perfil vão nulas: a métrica da conta saiu da Graph API em 08/01/2025 (base §20.2). */
+export const SEM_VISITAS_AO_PERFIL = 'metrica_de_visitas_descontinuada_pela_meta';
+/** Por que os seguidores ganhos vão nulos: falta a leitura da série num dos dois dias (a função da região, a conta). */
+export const SEM_SEGUIDORES_GANHOS = 'sem_a_serie_dos_seguidores';
 
 /**
  * O bloco B, do relatório da semana do plano (a tela do resultado de cada item, PC8): por formato, os números da medida de
  * cada item que saiu no período; os 3 melhores ("acima da conta", a maior diferença) e os 3 piores ("abaixo da conta", a
- * menor). O Regem pede também os seguidores ganhos e as visitas ao perfil: sem os dois (o Liame ainda não lê), o bloco não
- * vai, com o motivo.
+ * menor). O Regem pede também os seguidores ganhos e as visitas ao perfil, e aceita nulo nos dois ("ainda não medido"):
+ * o bloco vai com o que existe. As visitas vão SEMPRE nulas: a Meta não dá mais a métrica da conta, e os toques no perfil
+ * (o que a região lê) são outra coisa; os seguidores, da série da região. Cada nulo leva o motivo (`faltam`, na fila).
  */
 export function blocoDesempenho(
   entradas: readonly ContentPlanReportEntry[],
@@ -225,8 +239,9 @@ export function blocoDesempenho(
   fuso: string,
   conta: ContaDoPerfil,
   link: string | null,
-): { bloco: BlocoDesempenho | null; falta: string | null } {
-  if (conta.seguidores_ganhos === null || conta.visitas_perfil === null) return { bloco: null, falta: 'sem_seguidores_e_visitas_do_perfil' };
+): { bloco: BlocoDesempenho; faltam: Record<string, string> } {
+  const faltam: Record<string, string> = { 'desempenho.visitas_perfil': SEM_VISITAS_AO_PERFIL };
+  if (conta.seguidores_ganhos === null) faltam['desempenho.seguidores_ganhos'] = SEM_SEGUIDORES_GANHOS;
   const doPeriodo = entradas.filter((e) => e.day >= periodo.de && e.day <= periodo.ate);
   const porFormato = new Map<FormatoDoResumo, { posts: number; alcance: number; visualizacoes: number; envios: number; salvos: number; comentarios: number }>();
   const postDe = (e: ContentPlanReportEntry) => {
@@ -268,12 +283,12 @@ export function blocoDesempenho(
     bloco: {
       formatos: [...porFormato.entries()].map(([formato, c]) => ({ formato, ...c, alcance_medio: c.posts ? arredondar(c.alcance / c.posts) : 0 })),
       seguidores_ganhos: conta.seguidores_ganhos,
-      visitas_perfil: conta.visitas_perfil,
+      visitas_perfil: null,
       melhores: ordenados('acima', 1),
       piores: ordenados('abaixo', -1),
       comparacao: null,
     },
-    falta: null,
+    faltam,
   };
 }
 
@@ -331,6 +346,24 @@ export function blocoCampanhas(c: ContentPlanCampaignsSummary, link: string | nu
     ritmo: ritmoDaSemana(c.rhythm),
     itens,
   };
+}
+
+// ---------------------------------------------------------------- E · o objetivo
+
+/** O plano do período não tem meta (o pedido de antes da meta por código, D-PC-15, ou sem ela). */
+export const SEM_META_NO_PLANO = 'sem_meta_no_plano';
+
+/**
+ * O bloco E: a meta do plano e o realizado como a tela do plano mostra (`goal_progress` do detalhe, a conta de
+ * `meta-do-plano.ts`, V74). Sem número (antes do primeiro dia completo, sem a conta, sem a série), o bloco não vai, com o
+ * motivo da conta.
+ */
+export function blocoObjetivo(progresso: ContentPlanGoalProgress | null | undefined): { bloco: NonNullable<BlocosDoResumo['objetivo']> | null; motivo: string | null } {
+  if (!progresso) return { bloco: null, motivo: SEM_META_NO_PLANO };
+  if (progresso.realized === null || progresso.situation === null) return { bloco: null, motivo: progresso.reason ?? 'sem_realizado' };
+  if (!ehChave(progresso.metric)) return { bloco: null, motivo: 'metrica_fora_do_formato' };
+  if (!ehSituacaoDaMeta(progresso.situation)) return { bloco: null, motivo: 'situacao_fora_do_formato' };
+  return { bloco: { metrica: progresso.metric, meta: arredondar(progresso.target, 4), realizado: arredondar(progresso.realized, 4), situacao: progresso.situation }, motivo: null };
 }
 
 // ---------------------------------------------------------------- F · o material

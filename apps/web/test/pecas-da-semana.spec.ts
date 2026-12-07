@@ -7,13 +7,16 @@ import { GavetaFotoQueChegou } from '@/components/plano-conteudo/foto-que-chegou
 import { LotesDoPlano } from '@/components/plano-conteudo/lotes-do-plano';
 import { PecasDaSemana } from '@/components/plano-conteudo/pecas-da-semana';
 import {
+  avisoDoOutroTexto,
   barradaPor,
   corpoDoLote,
   diasDaSemana,
   enderecoDasPecas,
   erroDaFoto,
   erroDoLote,
+  erroDoOutroTexto,
   fotoDoItem,
+  fraseDoOutroTexto,
   fotoServe,
   fotosQueServem,
   fraseDaSemana,
@@ -22,6 +25,7 @@ import {
   notasDaPeca,
   numeroDaSemana,
   pecaAprovavel,
+  pecaComOutroTexto,
   pecasDoLote,
   prazoDaFoto,
   semanaPreparando,
@@ -244,6 +248,7 @@ const pagina = (extra: Partial<PropsDaPagina> = {}) =>
         desmarcadas: new Set<string>(),
         ocupado: null,
         confirmandoTirar: null,
+        confirmandoOutro: null,
         errosDasPecas: {},
         campoCodigo: createRef<HTMLInputElement>(),
         aoMarcar: nada,
@@ -252,6 +257,9 @@ const pagina = (extra: Partial<PropsDaPagina> = {}) =>
         aoPerguntarTirar: nada,
         aoTirar: nada,
         aoDesistirTirar: nada,
+        aoPerguntarOutro: nada,
+        aoOutro: nada,
+        aoDesistirOutro: nada,
         aoMarcarFoto: nada,
         aoTentarPosts: nada,
         aoFalharImagem: nada,
@@ -534,6 +542,56 @@ describe('a página das peças', () => {
     expect(aAbrir).toContain('No plano');
     expect(aAbrir).not.toContain('Ir para a aprovação');
     expect(pagina({ semana: semana({}, []) })).toContain('Nenhum item do calendário nesta semana.');
+  });
+});
+
+describe('"Outro texto" na peça (P47; D-PC-23)', () => {
+  it('a mesma regra do servidor: a peça pronta que espera a aprovação, fora do Story, com troca sobrando', () => {
+    const daFoto = pronta(5, '2026-12-04', '18:30', 'foto');
+    expect(pecaComOutroTexto(daFoto, 0)).toBe(true);
+    expect(pecaComOutroTexto(daFoto, 19)).toBe(true);
+    expect(pecaComOutroTexto(daFoto, 20)).toBe(false);
+    expect(pecaComOutroTexto(pronta(2, '2026-11-30', '19:30', 'story'), 0)).toBe(false);
+    expect(pecaComOutroTexto(pronta(6, '2026-12-05', '12:00', 'foto', 'aprovada'), 0)).toBe(false);
+    expect(pecaComOutroTexto(peca(5, '2026-12-04', '18:30', 'foto', { status: 'esperando' }), 0)).toBe(false);
+  });
+
+  it('a confirmação diz que o texto de agora sai e quantas trocas já foram; o aviso, as de depois; a recusa e quando ler de novo', () => {
+    expect(fraseDoOutroTexto(3)).toBe(
+      'Pedir outro texto ao Social media? O texto de agora sai, também o que foi editado à mão, e a peça volta para a aprovação quando o novo ficar pronto. Conta como uma troca deste plano (usadas: 3 de 20).',
+    );
+    expect(avisoDoOutroTexto(4)).toBe('Outro texto pedido. A peça volta para a aprovação quando o Social media terminar. Trocas usadas neste plano: 4 de 20.');
+    for (const code of ['peca-aprovada', 'peca-nao-pronta', 'peca-sem-texto', 'trocas-esgotadas', 'item-fora', 'plano-nao-editavel']) {
+      expect(erroDoOutroTexto(problema(409, code, 'Mudou.'))).toEqual({ texto: 'Mudou.', reler: true });
+    }
+    expect(erroDoOutroTexto(problema(500, 'erro', 'Não conseguimos agora.', { trace_id: 'abc123' }))).toEqual({ texto: 'Não conseguimos agora. Código de rastreio: abc123', reler: false });
+    expect(erroDoOutroTexto(problema(403, 'sem-permissao', 'Sem permissão.')).reler).toBe(false);
+  });
+
+  it('o botão só na peça que aceita, para quem cria post, no aprovado e no que espera a aprovação única; a confirmação na linha e a recusa na peça', () => {
+    const html = pagina();
+    // Das quatro prontas: o carrossel que espera a aprovação; o Story, a aprovada e a tirada, não.
+    expect(conta(html, 'data-p47-peca-outro=')).toBe(1);
+    expect(html).toContain(`data-p47-peca-outro="${id(101)}"`);
+    expect(html).toContain('Outro texto<span class="sr-only"> a peça de seg 30/11, 18:00</span>');
+    // Quem cria post e não aprova também pede; quem só vê, não; o plano que saiu de aprovado, não; as trocas acabadas, não.
+    expect(conta(pagina({ podeAprovar: false }), 'data-p47-peca-outro=')).toBe(1);
+    expect(pagina({ podeOperar: false })).not.toContain('data-p47-peca-outro');
+    expect(pagina({ situacaoDoPlano: 'encerrado' })).not.toContain('data-p47-peca-outro');
+    expect(pagina({ plano: plano({ swaps_used: 20 }) })).not.toContain('data-p47-peca-outro');
+    expect(conta(pagina({ situacaoDoPlano: 'proposto' }), 'data-p47-peca-outro=')).toBe(1);
+    // A confirmação na linha, com as trocas usadas; o botão sai do lugar dela.
+    const confirma = pagina({ plano: plano({ swaps_used: 3 }), confirmandoOutro: id(101) });
+    expect(confirma).toContain('Conta como uma troca deste plano (usadas: 3 de 20).');
+    expect(confirma).toContain('>Pedir outro texto</button>');
+    expect(confirma).toContain('>Manter este</button>');
+    expect(confirma).not.toContain('data-p47-peca-outro');
+    expect(pagina({ confirmandoOutro: id(101), ocupado: `outro:${id(101)}` })).toContain('aria-busy="true">Pedindo…</button>');
+    // A recusa fica na peça, ligada ao botão.
+    const comErro = pagina({ errosDasPecas: { [id(101)]: 'A peça aprovada não muda por aqui.' } });
+    expect(comErro).toContain(`data-p47-peca-outro="${id(101)}" aria-describedby="p47-peca-erro-${id(101)}"`);
+    expect(alvosQueFaltam(comErro)).toEqual([]);
+    expect(html).not.toMatch(/undefined|NaN|\[object Object\]/);
   });
 });
 
