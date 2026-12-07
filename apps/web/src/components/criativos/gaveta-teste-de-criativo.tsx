@@ -11,10 +11,12 @@ import { BairrosDaCampanha } from './bairros-da-campanha';
 import { dicaDoRaio, raiosDaLoja } from './campanha-nova-textos';
 import { MidiasDoCriativo } from './midias-do-criativo';
 import {
+  CONFIRMACAO_DO_TESTE,
   type CampoDoTeste,
   type CamposDoTeste,
   conferirTeste,
   corpoDoTeste,
+  DICA_DA_CONFIRMACAO_DO_TESTE,
   efeitoDoTeste,
   erroDoPedidoDoTeste,
   linhaDoCupomNaPrevia,
@@ -26,7 +28,8 @@ import {
 // A gaveta "Testar contra outra peça" (R8; D-RG-96, protótipo `prototipo-campanha-nova.html`, "Telas do teste"): o criativo A
 // é a peça aberta; o B, outra peça aprovada da marca. Cada um com a sua foto ou vídeo de Fotos e o seu cupom; o desconto é o
 // mesmo nos dois; quem vê e a verba do teste inteiro. "Pedir o teste" grava o pedido, que espera o código do app em
-// Aprovações: nada é criado na Meta nem no Regem antes disso.
+// Aprovações: nada é criado na Meta nem no Regem antes disso. A pessoa confirma que a foto ou o vídeo de cada criativo não
+// mostra bebida alcoólica (D-A4-59; o P53): sem a confirmação, a rota recusa, e ela fica na auditoria do pedido.
 
 type Props = {
   brandId: string;
@@ -68,6 +71,7 @@ export function GavetaTesteDeCriativo({ brandId, peca, outras, midias, opcoes, c
     raio: 3,
     bairros: [],
     verba: '40,00',
+    confirmou: false,
   });
   const [erro, setErro] = useState<{ campo: CampoDoTeste | null; texto: string } | null>(null);
   const [focoEm, setFocoEm] = useState<CampoDoTeste | 'erro' | null>(null);
@@ -290,6 +294,27 @@ export function GavetaTesteDeCriativo({ brandId, peca, outras, midias, opcoes, c
                   O texto do anúncio termina com: <code>{linhaDoCupomNaPrevia(campos.cupomB, campos)}</code>
                 </p>
               </section>
+            </div>
+
+            <div className="campo cn-confirma">
+              <label className="check" htmlFor={`${ids}-conf`}>
+                <input
+                  type="checkbox"
+                  id={`${ids}-conf`}
+                  data-campo="confirmacao"
+                  checked={campos.confirmou}
+                  aria-invalid={invalido('confirmacao')}
+                  aria-describedby={descrito('confirmacao', `${ids}-conf-d`)}
+                  onChange={(e) => mudar({ confirmou: e.target.checked })}
+                  disabled={enviando}
+                />
+                <span>
+                  <b>{CONFIRMACAO_DO_TESTE}</b>
+                </span>
+              </label>
+              <span className="campo-dica" id={`${ids}-conf-d`}>
+                {DICA_DA_CONFIRMACAO_DO_TESTE}
+              </span>
             </div>
 
             <fieldset className="campo">

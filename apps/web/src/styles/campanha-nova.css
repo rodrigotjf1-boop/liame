@@ -131,3 +131,16 @@
 /* a gaveta do Instagram em Fotos: o bloco da campanha nova do Reels, separado dos números */
 .ig-campanha { display: grid; gap: var(--sp-2); padding-top: var(--sp-4); border-top: 1px solid var(--border); }
 .ig-campanha h3 { margin: 0; }
+
+/* a bebida alcoólica em toda campanha (D-A4-59, a parte 0 do anúncio de bebida; P53): o post com bebida na legenda,
+   recusado, e a confirmação do que a mídia mostra. Os tokens do tema, como o P53. */
+.cn-recusa { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.cn-recusa b { font-weight: 600; }
+.cn-legenda { margin: 0; padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--border-strong); border-radius: 0 var(--radius) var(--radius) 0; background: var(--surface); min-width: 0; overflow-wrap: anywhere; }
+.cn-legenda p { white-space: pre-line; }
+.cn-legenda mark { padding: 0 2px; border-radius: 4px; background: var(--danger-soft); color: var(--danger); font-weight: 600; }
+.cn-mini { margin: 0; color: var(--text-muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.cn-confirma .check { align-items: flex-start; }
+.cn-confirma .check input { flex: none; margin-top: 3px; }
+.cn-confirma .check span { min-width: 0; overflow-wrap: anywhere; }
+.cn-confirma .check b { font-weight: 600; }

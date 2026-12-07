@@ -4,14 +4,17 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { GavetaTesteDeCriativo } from '../src/components/criativos/gaveta-teste-de-criativo';
 import {
+  CONFIRMACAO_DO_TESTE,
   type CamposDoTeste,
   centavosDe,
   conferirTeste,
   corpoDoTeste,
+  DICA_DA_CONFIRMACAO_DO_TESTE,
   efeitoDoTeste,
   erroDoPedidoDoTeste,
   linhaDoCupomNaPrevia,
   oQueImpedeAGaveta,
+  SEM_CONFIRMACAO_DO_TESTE,
   validadeDosCupons,
 } from '../src/components/criativos/teste-de-criativo-textos';
 import { chanceEscrita, linhaDoTesteDeCriativo, linhaDoTesteDeRegiao, testesDaMarca } from '../src/components/resultados/testes';
@@ -39,6 +42,7 @@ const campos = (parcial: Partial<CamposDoTeste> = {}): CamposDoTeste => ({
   raio: 3,
   bairros: [],
   verba: '40,00',
+  confirmou: true,
   ...parcial,
 });
 const conferir = (c: CamposDoTeste, teto: number | null = null) => conferirTeste(c, { pecaA: ID, tetoMicros: teto, variasLojas: false });
@@ -74,6 +78,7 @@ describe('a gaveta do teste de criativo (D-RG-96)', () => {
       discount: { kind: 'percentual', percent: 10, min_order_cents: 0 },
       radius_km: 3,
       daily_budget_micros: 40_000_000,
+      media_confirmation: 'sem_bebida',
     });
     const porBairros = corpoDoTeste(campos({ quem: 'bairros', bairros: ['3304557001'], tipo: 'valor', valor: '5,00', minimo: '30,00' }), { brandId: ID, pecaA: ID, loja: LOJA });
     expect(porBairros).toMatchObject({ districts: ['3304557001'], discount: { kind: 'valor', value_cents: 500, min_order_cents: 3000 } });
@@ -124,6 +129,36 @@ describe('a gaveta do teste de criativo (D-RG-96)', () => {
     expect(html).toContain('valendo até 29/12 (45 dias)');
     expect(html).toContain('A empresa ainda não definiu o teto por campanha.');
     expect(html).toContain('aria-disabled="true"');
+    // A caixa da confirmação (D-A4-59; P53): desmarcada, ligada ao rótulo e à dica.
+    const caixa = /<label class="check" for="([^"]+)"><input type="checkbox" id="([^"]+)" data-campo="confirmacao"[^>]*aria-describedby="([^"]+)"[^>]*>/.exec(html);
+    expect(caixa).not.toBeNull();
+    expect(caixa![2]).toBe(caixa![1]);
+    expect(caixa![3]).toBe(`${caixa![1]}-d`);
+    expect(html).toContain(`id="${caixa![1]}-d"`);
+    expect(caixa![0]).not.toContain('checked');
+    expect(html).toContain(CONFIRMACAO_DO_TESTE);
+    expect(html).toContain(DICA_DA_CONFIRMACAO_DO_TESTE);
+  });
+});
+
+describe('a bebida alcoólica no teste de criativo (D-A4-59, a parte 0; P53)', () => {
+  it('sem a confirmação, a gaveta pede antes de mandar, com as palavras da rota, depois dos criativos e antes do resto', () => {
+    expect(SEM_CONFIRMACAO_DO_TESTE).toBe('Confirme o que a foto ou o vídeo de cada criativo mostra. Se algum mostra bebida, escolha outra foto ou outro vídeo.');
+    expect(CONFIRMACAO_DO_TESTE).toBe('Confirmo que a foto ou o vídeo de cada criativo não mostra bebida alcoólica: nem copo, garrafa ou lata de bebida, nem alguém bebendo.');
+    expect(DICA_DA_CONFIRMACAO_DO_TESTE).toMatch(/a sua confirmação fica na auditoria do pedido\.$/);
+    expect(conferir(campos({ confirmou: false }))).toEqual({ campo: 'confirmacao', erro: SEM_CONFIRMACAO_DO_TESTE });
+    // Na ordem da gaveta: os criativos (as mídias e os cupons) antes; o desconto e a verba depois.
+    expect(conferir(campos({ confirmou: false, cupomA: 'AB' }))?.campo).toBe('cupomA');
+    expect(conferir(campos({ confirmou: false, verba: '40,01' }))?.campo).toBe('confirmacao');
+    expect(conferir(campos({ confirmou: false, valor: '101' }))?.campo).toBe('confirmacao');
+  });
+
+  it('o corpo leva a confirmação só marcada; a recusa da rota vai para a caixa', () => {
+    expect(corpoDoTeste(campos(), { brandId: ID, pecaA: ID, loja: LOJA }).media_confirmation).toBe('sem_bebida');
+    expect(corpoDoTeste(campos({ confirmou: false }), { brandId: ID, pecaA: ID, loja: LOJA })).not.toHaveProperty('media_confirmation');
+    const recusa = { code: 'midia-sem-confirmacao', title: 'Confirme o que a mídia mostra', detail: SEM_CONFIRMACAO_DO_TESTE };
+    expect(erroDoPedidoDoTeste({ ...recusa, errors: [{ path: 'media_confirmation', message: SEM_CONFIRMACAO_DO_TESTE }] })).toEqual({ campo: 'confirmacao', texto: SEM_CONFIRMACAO_DO_TESTE });
+    expect(erroDoPedidoDoTeste(recusa).campo).toBe('confirmacao');
   });
 });
 

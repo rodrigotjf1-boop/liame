@@ -1,5 +1,6 @@
 import {
   type BrandPhoto,
+  captionWordSpans,
   type InstagramMedia,
   instagramKindForCampaign,
   NEW_CAMPAIGN_DISTRICTS_MAX,
@@ -183,22 +184,33 @@ export type CamposDaCampanha = {
   bairros: string[];
   verba: string;
   fim: string;
+  /** A pessoa confirmou que a mídia não mostra bebida alcoólica (D-A4-59): nasce desmarcada. */
+  confirmou: boolean;
 };
-export type CampoComErro = 'midia' | 'loja' | 'nome' | 'objetivo' | 'bairros' | 'verba' | 'fim';
+export type CampoComErro = 'midia' | 'confirmacao' | 'loja' | 'nome' | 'objetivo' | 'bairros' | 'verba' | 'fim';
 export type ErrosDaCampanha = Partial<Record<CampoComErro, string>>;
 
 /**
- * Confere antes de mandar (o servidor confere de novo, com as mesmas regras): a mídia (o vídeo com capa), a loja no
- * endereço, o cardápio da loja, o nome, a verba (sem fração de centavo, dentro do teto) e o fim depois de hoje.
+ * Confere antes de mandar (o servidor confere de novo, com as mesmas regras): a mídia (o vídeo com capa), a confirmação
+ * de que ela não mostra bebida, a loja no endereço, o cardápio da loja, o nome, a verba (sem fração de centavo, dentro do
+ * teto) e o fim depois de hoje. `tipoDoPost`: o tipo do post do Instagram, para as palavras da confirmação.
  */
-export function conferirCampanha(c: CamposDaCampanha, opcoes: NewCampaignOptionsResponse, midias: BrandPhoto[], hoje: string, doReels = false): ErrosDaCampanha {
+export function conferirCampanha(
+  c: CamposDaCampanha,
+  opcoes: NewCampaignOptionsResponse,
+  midias: BrandPhoto[],
+  hoje: string,
+  doReels = false,
+  tipoDoPost: string | null = null,
+): ErrosDaCampanha {
   const e: ErrosDaCampanha = {};
   // No Reels, a mídia é o próprio post (D-A4-46): não há foto nem vídeo de Fotos a escolher.
+  const m = doReels ? null : (midias.find((x) => x.id === c.midia) ?? null);
   if (!doReels) {
-    const m = midias.find((x) => x.id === c.midia);
     if (!m) e.midia = 'Escolha uma foto ou um vídeo de Fotos.';
     else if (!temCapa(m)) e.midia = 'O anúncio de vídeo leva a capa: escolha a capa do vídeo em Fotos, ou use outro vídeo.';
   }
+  if (!c.confirmou) e.confirmacao = semConfirmacao(doReels ? (tipoDoPost ?? 'post') : null, m ? ehVideo(m) : false);
   const loja = opcoes.units.find((u) => u.id === c.loja);
   if (!loja) e.loja = 'Escolha a loja.';
   else if (!loja.has_address) e.loja = 'A campanha mostra o anúncio em volta da loja, e o ponto dela ainda não está no endereço. Ajuste o endereço da loja em Minha marca antes.';
@@ -229,6 +241,7 @@ export function erroDoPedido(p: Problema): { campo: CampoComErro | null; texto: 
   const texto = p.detail ?? p.title ?? 'Não foi possível pedir a campanha agora.';
   const porCodigo: Record<string, CampoComErro> = {
     'midia-fora-das-fotos': 'midia',
+    'midia-sem-confirmacao': 'confirmacao',
     'acima-do-teto-do-topo': 'verba',
     'sem-instagram-na-pagina': 'objetivo',
     'video-sem-capa': 'midia',
@@ -382,6 +395,76 @@ export function efeitoDaCampanha(verba: string): string {
   const micros = microsDeReais(verba);
   if (micros === null || BigInt(micros) <= 0n) return `${base} Digite a verba diária para ver quanto ela gasta depois de ativada.`;
   return `${base} Ativada, ela gasta até ${reaisDeMicros(BigInt(micros))} por dia.`;
+}
+
+// ------------------------------- a bebida alcoólica em toda campanha (D-A4-59, a parte 0 do anúncio de bebida; P53)
+
+/** A mídia nas frases da confirmação: o post do Instagram (com o gênero dele, V121) ou a foto ou o vídeo de Fotos. */
+function palavrasDaMidia(tipoDoPost: string | null, video: boolean): { a: string; ela: string; outra: string } {
+  if (tipoDoPost !== null) {
+    const p = palavrasDoPost(tipoDoPost);
+    return { a: p.o, ela: p.ele, outra: 'outro post' };
+  }
+  return video ? { a: 'o vídeo', ela: 'ele', outra: 'outro vídeo' } : { a: 'a foto', ela: 'ela', outra: 'outra foto' };
+}
+
+/** A caixa da confirmação, com as palavras do P53: o que a pessoa confirma que a mídia não mostra. */
+export function textoDaConfirmacao(tipoDoPost: string | null, video: boolean): string {
+  return `Confirmo que ${palavrasDaMidia(tipoDoPost, video).a} não mostra bebida alcoólica: nem copo, garrafa ou lata de bebida, nem alguém bebendo.`;
+}
+
+/** A dica da confirmação (P53): por que ela existe e onde fica (a auditoria do pedido, `campanhas-novas.service.ts`). */
+export function dicaDaConfirmacao(tipoDoPost: string | null, video: boolean): string {
+  const m = palavrasDaMidia(tipoDoPost, video);
+  return `Se ${m.a} mostra bebida, a Meta conta o anúncio como de bebida alcoólica, que pede a cláusula de advertência: escolha ${m.outra}. O Liame não vê o que ${m.a} mostra; a sua confirmação fica na auditoria do pedido.`;
+}
+
+/** A recusa sem a confirmação: a mesma frase do servidor (`midia-sem-confirmacao`, `semConfirmacaoDaMidia`). */
+export function semConfirmacao(tipoDoPost: string | null, video: boolean): string {
+  const m = palavrasDaMidia(tipoDoPost, video);
+  return `Confirme o que ${m.a} mostra. Se ${m.ela} mostra bebida, escolha ${m.outra}.`;
+}
+
+/** O post que não vira anúncio pela legenda (D-A4-59; o estado `post-legenda` do P53): a faixa da gaveta. */
+export function recusaDaLegenda(kind: string): { titulo: string; porque: string } {
+  return {
+    titulo: `${comMaiuscula(palavrasDoPost(kind).este)} não vira anúncio: a legenda cita bebida alcoólica.`,
+    porque: 'O anúncio a partir de um post usa a legenda como está, sem lugar para a cláusula de advertência.',
+  };
+}
+
+export const VALE_PARA_TODO_POST = 'Vale para toda campanha a partir de um post ou Reels.';
+/** Só no Pro (P53): de onde vem a recusa. */
+export const DETECTOR_DA_LEGENDA = 'A legenda passa pelo mesmo detector das regras de anúncio do Criativo antes de virar pedido.';
+/**
+ * O que fazer (a parte 0, sem a X10): o Liame não escreve anúncio de bebida (D-A4-34), e o "Pedir uma peça" do P53 é da
+ * peça de bebida, que ainda não existe.
+ */
+export const SEM_ANUNCIO_DE_BEBIDA =
+  'Por enquanto, o Liame não faz anúncio de bebida alcoólica. Escolha outro post, ou anuncie o prato por uma peça de Criativos, com uma foto de Fotos que não mostre bebida.';
+
+/**
+ * A legenda em partes, com as palavras do aviso marcadas (`ad_block.words`), na ordem: a mesma conta de onde elas estão
+ * que o servidor usa (`captionWordSpans`, no contrato). Os trechos que se encostam viram um só.
+ */
+export function partesDaLegenda(legenda: string, palavras: readonly string[]): { texto: string; marcada: boolean }[] {
+  const partes: { texto: string; marcada: boolean }[] = [];
+  let fim = 0;
+  for (const t of captionWordSpans(legenda, palavras)) {
+    if (t.start < fim) {
+      // Dentro do trecho anterior, ou passando dele: o anterior cresce.
+      if (t.end > fim) {
+        partes[partes.length - 1]!.texto += legenda.slice(fim, t.end);
+        fim = t.end;
+      }
+      continue;
+    }
+    if (t.start > fim) partes.push({ texto: legenda.slice(fim, t.start), marcada: false });
+    partes.push({ texto: legenda.slice(t.start, t.end), marcada: true });
+    fim = t.end;
+  }
+  if (fim < legenda.length) partes.push({ texto: legenda.slice(fim), marcada: false });
+  return partes;
 }
 
 // ---------------------------------------------------------------- a situação da campanha (a peça e Aprovações)

@@ -1,10 +1,10 @@
 'use client';
 
 import type { InstagramMedia, NewCampaignObjective } from '@liame/contracts';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { numeroCurto } from '@/components/fotos/do-seu-instagram';
 import { Icone } from '@/components/ui/icone';
-import { comMaiuscula, diaDoReels, OBJETIVOS, palavrasDoPost } from './campanha-nova-textos';
+import { comMaiuscula, diaDoReels, OBJETIVOS, palavrasDoPost, partesDaLegenda } from './campanha-nova-textos';
 
 // A campanha a partir de um post já publicado no Instagram (A4, X5, parte 6; P42 aprovado em 11/11/2026; D-A4-46; a foto
 // e o carrossel desde a PC9, parte 1, sem tela nova): o bloco do post na gaveta (o post como está, o que fica e o que o
@@ -58,6 +58,37 @@ export function BlocoDoPost({ post }: { post: InstagramMedia }) {
         </div>
       </dl>
       <p className="campo-dica">{p.outroTexto}</p>
+    </div>
+  );
+}
+
+/**
+ * O post que não vira anúncio pela legenda (D-A4-59; o estado `post-legenda` do P53): a miniatura, o nome e a legenda
+ * como foi publicada, com as palavras de bebida marcadas.
+ */
+export function PostComBebida({ post, palavras }: { post: InstagramMedia; palavras: readonly string[] }) {
+  const [semCapa, setSemCapa] = useState(!post.thumbnail_url);
+  const p = palavrasDoPost(post.kind);
+  return (
+    <div className="cn-reels">
+      <span className="cn-reels-capa">
+        {semCapa ? (
+          <Icone nome={post.kind === 'reels' ? 'video' : 'image'} />
+        ) : (
+          <img src={post.thumbnail_url!} alt="" referrerPolicy="no-referrer" onError={() => setSemCapa(true)} />
+        )}
+      </span>
+      <div>
+        <b>{`${p.nome} de ${diaDoReels(post.published_at)}`}</b>
+        <small>A legenda, como foi publicada</small>
+        <blockquote className="cn-legenda">
+          <p>
+            {partesDaLegenda(post.caption, palavras).map((x, i) =>
+              x.marcada ? <mark key={i}>{x.texto}</mark> : <Fragment key={i}>{x.texto}</Fragment>,
+            )}
+          </p>
+        </blockquote>
+      </div>
     </div>
   );
 }

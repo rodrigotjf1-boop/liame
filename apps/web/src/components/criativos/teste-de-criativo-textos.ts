@@ -26,9 +26,17 @@ export type CamposDoTeste = {
   bairros: string[];
   /** A verba diária do teste inteiro, em reais. */
   verba: string;
+  /** A pessoa confirmou que a foto ou o vídeo de cada criativo não mostra bebida alcoólica (D-A4-59). */
+  confirmou: boolean;
 };
 
-export type CampoDoTeste = 'nome' | 'midiaA' | 'pecaB' | 'midiaB' | 'cupomA' | 'cupomB' | 'valor' | 'minimo' | 'loja' | 'bairros' | 'verba';
+export type CampoDoTeste = 'nome' | 'midiaA' | 'pecaB' | 'midiaB' | 'cupomA' | 'cupomB' | 'valor' | 'minimo' | 'loja' | 'bairros' | 'verba' | 'confirmacao';
+
+/** A caixa da confirmação (D-A4-59; o P53): o que a pessoa confirma, a dica embaixo e o erro sem ela, o mesmo da rota. */
+export const CONFIRMACAO_DO_TESTE = 'Confirmo que a foto ou o vídeo de cada criativo não mostra bebida alcoólica: nem copo, garrafa ou lata de bebida, nem alguém bebendo.';
+export const DICA_DA_CONFIRMACAO_DO_TESTE =
+  'Se algum mostra bebida, a Meta conta o anúncio como de bebida alcoólica, que pede a cláusula de advertência: escolha outra foto ou outro vídeo. O Liame não vê o que a foto ou o vídeo mostra; a sua confirmação fica na auditoria do pedido.';
+export const SEM_CONFIRMACAO_DO_TESTE = 'Confirme o que a foto ou o vídeo de cada criativo mostra. Se algum mostra bebida, escolha outra foto ou outro vídeo.';
 
 /** O código do cupom: de 4 a 20 letras maiúsculas ou números (o contrato). */
 const CUPOM = /^[A-Z0-9]{4,20}$/;
@@ -79,6 +87,7 @@ export function conferirTeste(c: CamposDoTeste, o: { pecaA: string; tetoMicros: 
   }
   if (codigoDoCupom(c.cupomA) === codigoDoCupom(c.cupomB)) return { campo: 'cupomB', erro: 'Cada criativo tem o seu cupom: os dois códigos não podem ser iguais.' };
   if (c.pecaB === o.pecaA && c.midiaB === c.midiaA) return { campo: 'pecaB', erro: 'Os dois criativos são iguais: escolha outra peça ou outra foto para o segundo.' };
+  if (!c.confirmou) return { campo: 'confirmacao', erro: SEM_CONFIRMACAO_DO_TESTE };
   if (c.minimo.trim() && !Number.isFinite(centavosDe(c.minimo))) return { campo: 'minimo', erro: 'Digite o pedido mínimo em reais, como 30,00, ou deixe vazio.' };
   if (!descontoDoTeste(c)) {
     return { campo: 'valor', erro: c.tipo === 'percentual' ? 'Digite o desconto dos dois cupons: um número inteiro de 1 a 100.' : 'Digite o desconto dos dois cupons em reais, como 5,00.' };
@@ -108,6 +117,7 @@ export function corpoDoTeste(c: CamposDoTeste, o: { brandId: string; pecaA: stri
     discount: descontoDoTeste(c)!,
     ...(c.quem === 'bairros' ? { districts: c.bairros } : { radius_km: c.raio }),
     daily_budget_micros: centavosDe(c.verba) * 10_000,
+    ...(c.confirmou ? { media_confirmation: 'sem_bebida' as const } : {}),
   };
 }
 
@@ -137,7 +147,7 @@ export function erroDoPedidoDoTeste(p: { code: string; title: string; detail?: s
     const campo: CampoDoTeste = braco[2] === 'coupon_code' ? `cupom${letra}` : braco[2] === 'media_id' ? `midia${letra}` : 'pecaB';
     return { campo, texto };
   }
-  const porCaminho: Record<string, CampoDoTeste> = { daily_budget_micros: 'verba', districts: 'bairros', unit_id: 'loja', name: 'nome' };
+  const porCaminho: Record<string, CampoDoTeste> = { daily_budget_micros: 'verba', districts: 'bairros', unit_id: 'loja', name: 'nome', media_confirmation: 'confirmacao' };
   if (porCaminho[caminho]) return { campo: porCaminho[caminho], texto };
   if (caminho.startsWith('discount')) return { campo: caminho.includes('min_order') ? 'minimo' : 'valor', texto };
   const porCodigo: Record<string, CampoDoTeste> = {
@@ -149,6 +159,7 @@ export function erroDoPedidoDoTeste(p: { code: string; title: string; detail?: s
     'loja-sem-endereco': 'loja',
     'bairro-sem-centro': 'bairros',
     'bairro-fora-da-cidade': 'bairros',
+    'midia-sem-confirmacao': 'confirmacao',
   };
   return { campo: porCodigo[p.code] ?? null, texto };
 }
