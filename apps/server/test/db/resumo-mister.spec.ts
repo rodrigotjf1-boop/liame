@@ -189,6 +189,48 @@ describe.skipIf(!hasDb)('o resumo do marketing para o Mister do Regem (plano de 
       );
     }
     await ligarFlagDaEmpresa(api, 'plano_conteudo', tenantId, true);
+    // O Instagram da marca e a Página, com o que a rotina da região grava: a série dos seguidores (1.000 no domingo antes
+    // da semana, 1.021 no último dia dela, e dias de fora que não podem entrar) e, na última leitura, os toques no perfil
+    // (Instagram) e as visitas à Página, que NÃO são as visitas ao perfil do Instagram e não podem ir no lugar delas. A
+    // Página foi lida depois: sem o filtro do Instagram, a série dela (+400) viria primeiro.
+    for (const [provider, nome, lidaEm] of [
+      ['instagram', '@misterburgers', '2026-11-29T15:00:00Z'],
+      ['facebook_page', 'Mister Burgers', '2026-11-29T16:00:00Z'],
+    ] as const) {
+      const conta = randomUUID();
+      await ownerQuery(
+        `insert into liame.connected_account (id, tenant_id, brand_id, provider, external_id, name, currency, timezone) values ($1, $2, $3, $4, $5, $6, null, null)`,
+        [conta, tenantId, brandId, provider, String(Date.now()) + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'), nome],
+      );
+      await ownerQuery(
+        `insert into liame.social_audience (connected_account_id, tenant_id, brand_id, provider, day_from, day_to, followers, follows, unfollows, taps, page_views, read_at)
+         values ($1, $2, $3, $4, '2026-11-01', '2026-11-28', 1021, null, null, $5::jsonb, $6, $7::timestamptz)`,
+        [conta, tenantId, brandId, provider, provider === 'instagram' ? JSON.stringify({ como_chegar: 40, ligar: 30, mensagem: 20, outros: 10 }) : null, provider === 'instagram' ? null : 310, lidaEm],
+      );
+      const serie: [string, number][] =
+        provider === 'instagram'
+          ? [
+              ['2026-11-21', 990],
+              ['2026-11-22', 1000],
+              ['2026-11-25', 1010],
+              ['2026-11-29', 1021],
+              ['2026-11-30', 1030],
+            ]
+          : [
+              ['2026-11-22', 500],
+              ['2026-11-29', 900],
+            ];
+      for (const [dia, seguidores] of serie) {
+        await ownerQuery(`insert into liame.social_follower_daily (connected_account_id, tenant_id, brand_id, provider, day, followers) values ($1, $2, $3, $4, $5::date, $6)`, [
+          conta,
+          tenantId,
+          brandId,
+          provider,
+          dia,
+          seguidores,
+        ]);
+      }
+    }
   }, 120_000);
 
   afterAll(async () => {
@@ -246,11 +288,15 @@ describe.skipIf(!hasDb)('o resumo do marketing para o Mister do Regem (plano de 
     );
     // C · nenhum post saiu: zero pedidos pelo link (zero de verdade, a conta de Resultados).
     expect(blocos.vendas).toEqual({ pedidos: 0, receita_centavos: 0, cupons_usados: 0, produto_destacado: null });
-    // B e E não têm o número numa tela do Liame: ficam de fora, com o motivo na fila.
-    expect(blocos.desempenho).toBeUndefined();
+    // B · vai com o que existe: nenhum item medido; os seguidores ganhos do Instagram pela série da região (1.021 no dia 29
+    // menos 1.000 no dia 22; a Página não entra); as visitas ao perfil nulas — nunca os toques (100) nem as visitas à
+    // Página (310) no lugar — com o motivo na fila.
+    expect(blocos.desempenho).toEqual({ formatos: [], seguidores_ganhos: 21, visitas_perfil: null, melhores: [], piores: [], comparacao: null });
+    // E não tem o número numa tela do Liame: fica de fora, com o motivo na fila.
     expect(blocos.objetivo).toBeUndefined();
     const l = (await linha('semana', '2026-11-23'))!;
-    expect(l.missing).toMatchObject({ desempenho: 'sem_seguidores_e_visitas_do_perfil', objetivo: 'realizado_da_meta_nao_calculado' });
+    expect(l.missing).toMatchObject({ 'desempenho.visitas_perfil': 'metrica_de_visitas_descontinuada_pela_meta', objetivo: 'realizado_da_meta_nao_calculado' });
+    expect(Object.keys(l.missing).filter((k) => k === 'desempenho' || k === 'desempenho.seguidores_ganhos')).toEqual([]);
     expect([l.status, l.regem_id !== null, l.next_at]).toEqual(['gravado', true, null]);
     // Nunca o token nem a ligação no corpo.
     expect(JSON.stringify(corpo)).not.toContain(ligacao.chave);

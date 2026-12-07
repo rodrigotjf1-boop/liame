@@ -32,8 +32,9 @@ import { diaNoFuso, instanteLocal, segundaDaSemana, somarDias } from './pecas.js
 // dos avisos. Quem lê o banco é `resumo-mister-leitura.ts`; quem guarda a fila e manda, a rotina do worker.
 //
 // O que fica de fora até haver o número numa tela do Liame (dito, nunca inventado):
-//   - B (o desempenho): o Regem pede os seguidores ganhos e as visitas ao perfil no período, que o Liame ainda não lê da
-//     conta do Instagram; sem os dois, o bloco não vai (o motivo fica na fila, `missing`);
+//   - no B (o desempenho), as visitas ao perfil: a métrica da conta (`profile_views`) foi descontinuada pela Meta em
+//     08/01/2025 (base §20.2) e os toques no perfil (`profile_links_taps`) não são visitas; vai nulo, com o motivo na fila
+//     (`missing`). Os seguidores ganhos vêm da série da região (`seguidores-da-conta.ts`), ou nulo sem ela;
 //   - E (o objetivo): o "realizado" da meta do plano (D-PC-15) não é calculado em lugar nenhum; o bloco não vai;
 //   - no C, o produto destacado antes e durante; no G, a sugestão do que fazer em cada data.
 
@@ -211,13 +212,20 @@ export function medidaDoItem(e: Pick<ContentPlanReportEntry, 'measures'>): Conte
   return null;
 }
 
-export type ContaDoPerfil = { seguidores_ganhos: number | null; visitas_perfil: number | null };
+/** O que a conta do Instagram dá ao bloco B: os seguidores ganhos no período (`seguidores-da-conta.ts`), ou nulo sem a série. */
+export type ContaDoPerfil = { seguidores_ganhos: number | null };
+
+/** Por que as visitas ao perfil vão nulas: a métrica da conta saiu da Graph API em 08/01/2025 (base §20.2). */
+export const SEM_VISITAS_AO_PERFIL = 'metrica_de_visitas_descontinuada_pela_meta';
+/** Por que os seguidores ganhos vão nulos: falta a leitura da série num dos dois dias (a função da região, a conta). */
+export const SEM_SEGUIDORES_GANHOS = 'sem_a_serie_dos_seguidores';
 
 /**
  * O bloco B, do relatório da semana do plano (a tela do resultado de cada item, PC8): por formato, os números da medida de
  * cada item que saiu no período; os 3 melhores ("acima da conta", a maior diferença) e os 3 piores ("abaixo da conta", a
- * menor). O Regem pede também os seguidores ganhos e as visitas ao perfil: sem os dois (o Liame ainda não lê), o bloco não
- * vai, com o motivo.
+ * menor). O Regem pede também os seguidores ganhos e as visitas ao perfil, e aceita nulo nos dois ("ainda não medido"):
+ * o bloco vai com o que existe. As visitas vão SEMPRE nulas: a Meta não dá mais a métrica da conta, e os toques no perfil
+ * (o que a região lê) são outra coisa; os seguidores, da série da região. Cada nulo leva o motivo (`faltam`, na fila).
  */
 export function blocoDesempenho(
   entradas: readonly ContentPlanReportEntry[],
@@ -225,8 +233,9 @@ export function blocoDesempenho(
   fuso: string,
   conta: ContaDoPerfil,
   link: string | null,
-): { bloco: BlocoDesempenho | null; falta: string | null } {
-  if (conta.seguidores_ganhos === null || conta.visitas_perfil === null) return { bloco: null, falta: 'sem_seguidores_e_visitas_do_perfil' };
+): { bloco: BlocoDesempenho; faltam: Record<string, string> } {
+  const faltam: Record<string, string> = { 'desempenho.visitas_perfil': SEM_VISITAS_AO_PERFIL };
+  if (conta.seguidores_ganhos === null) faltam['desempenho.seguidores_ganhos'] = SEM_SEGUIDORES_GANHOS;
   const doPeriodo = entradas.filter((e) => e.day >= periodo.de && e.day <= periodo.ate);
   const porFormato = new Map<FormatoDoResumo, { posts: number; alcance: number; visualizacoes: number; envios: number; salvos: number; comentarios: number }>();
   const postDe = (e: ContentPlanReportEntry) => {
@@ -268,12 +277,12 @@ export function blocoDesempenho(
     bloco: {
       formatos: [...porFormato.entries()].map(([formato, c]) => ({ formato, ...c, alcance_medio: c.posts ? arredondar(c.alcance / c.posts) : 0 })),
       seguidores_ganhos: conta.seguidores_ganhos,
-      visitas_perfil: conta.visitas_perfil,
+      visitas_perfil: null,
       melhores: ordenados('acima', 1),
       piores: ordenados('abaixo', -1),
       comparacao: null,
     },
-    falta: null,
+    faltam,
   };
 }
 

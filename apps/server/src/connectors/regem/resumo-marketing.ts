@@ -152,8 +152,9 @@ const PostDoResumo = z.strictObject({ formato: Formato, publicado_em: Instante, 
 const Comparacao = z.strictObject({ alcance_semana_anterior_pct: Numero.nullable().optional(), alcance_media_4_semanas_pct: Numero.nullable().optional() });
 export const BlocoDesempenho = z.strictObject({
   formatos: z.array(DesempenhoDoFormato).max(10),
-  seguidores_ganhos: z.number().int().min(-UM_BILHAO).max(UM_BILHAO),
-  visitas_perfil: Contagem,
+  // Como o DTO do Regem (PC11a): "Ainda não medido pelo Liame: null (nunca zero)".
+  seguidores_ganhos: z.number().int().min(-UM_BILHAO).max(UM_BILHAO).nullable().optional(),
+  visitas_perfil: Contagem.nullable().optional(),
   melhores: z.array(PostDoResumo).max(3),
   piores: z.array(PostDoResumo).max(3),
   comparacao: Comparacao.nullable().optional(),
