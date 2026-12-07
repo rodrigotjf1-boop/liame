@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { type Database, runMigrations, withTenant } from '@liame/database';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -320,6 +320,42 @@ describe.skipIf(!hasDb)('escrita na Meta: conector e execução (A4 · X1)', () 
     objetos.delete(apagado.id);
     await ciclo();
     expect((await acao(p.id)).status_reason).toBe('A Meta não tem mais este objeto nesta conta (foi apagado, ou a conta foi desconectada). Nada foi mudado.');
+  });
+
+  it('conta ligada e desconectada (o 401 da leitura diária): o pedido aprovado termina na recusa de credencial sem chamar a Meta; a conectada ao lado executa (achado A2)', async () => {
+    // A conta que caiu: continua ligada e com a autorização no cofre (o sincronizador só grava o status no 401).
+    const numero = String(randomInt(1_000_000_000, 9_999_999_999));
+    const caida = randomUUID();
+    await ownerQuery(
+      `insert into liame.connected_account (id, tenant_id, brand_id, provider, external_id, name, currency, timezone, credential_secret_id)
+       select $1, tenant_id, brand_id, provider, $2, 'CA - caiu', currency, timezone, credential_secret_id from liame.connected_account where id = $3`,
+      [caida, `act_${numero}`, e.conta],
+    );
+    const naCaida = await objeto('campanha', { account_id: numero }, { conta: caida });
+    const naConectada = await objeto('campanha');
+    // Os dois pedidos foram aprovados com as duas contas em dia; antes da execução, a Meta recusou a autorização de uma.
+    const pCaida = await pedidoAprovado(naCaida.recurso, { daily_budget_micros: 24 * REAL }, { conta: caida });
+    const pConectada = await pedidoAprovado(naConectada.recurso, { daily_budget_micros: 24 * REAL });
+    await ownerQuery(`update liame.connected_account set status = 'desconectada' where id = $1`, [caida]);
+    chamadas.length = 0;
+
+    // A leitura da hora do pedido: a recusa de credencial (a rota a mostra como "Conecte a conta de novo"), sem chamar a Meta.
+    await expect(ler(naCaida.recurso, caida)).rejects.toMatchObject({ name: 'ErroConector', tipo: 'autenticacao' });
+    await ciclo();
+    expect(await acao(pCaida.id)).toMatchObject({
+      status: 'falhou',
+      status_reason: 'A Meta recusou o acesso desta conta (a autorização foi revogada ou venceu). Conecte a Meta de novo em Contas conectadas.',
+      next_attempt_at: null,
+    });
+    expect(chamadasDe(naCaida.id)).toEqual([]);
+    expect(objetos.get(naCaida.id)!.daily_budget).toBe('3000');
+    expect(await acao(pConectada.id)).toMatchObject({ status: 'executada' });
+    expect(objetos.get(naConectada.id)!.daily_budget).toBe('2400');
+
+    // Reconectada (o status volta), a mesma conta lê de novo.
+    await ownerQuery(`update liame.connected_account set status = 'ativa' where id = $1`, [caida]);
+    expect((await ler(naCaida.recurso, caida))!.state).toMatchObject({ tipo: 'campanha', id: naCaida.id });
+    await ownerQuery(`update liame.connected_account set disconnected_at = now() where id = $1`, [caida]);
   });
 
   it('A4-3: a Meta manda esperar: a ação é adiada pelo tempo pedido, não é tentada antes da hora e executa depois', async () => {

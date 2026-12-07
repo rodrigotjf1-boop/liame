@@ -4,6 +4,7 @@ import type { Tx } from '@liame/database';
 import { Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { canonicalJson, sha256 } from '../audit/audit.js';
+import { contaConectada } from '../connections/conectada.js';
 import type { CredencialGuardada } from '../connections/oauth.js';
 import { type ClienteConector, ErroConector } from '../connectors/cliente-http.js';
 import { emMenorUnidade, orcamentoEmMicros } from '../connectors/meta/verba.js';
@@ -192,11 +193,14 @@ export class MetaAnunciosConnector implements Connector {
     this.deps = deps;
   }
 
-  /** A conta conectada da empresa, se o Liame leu este objeto dela. */
-  private async conta(tx: Tx, ref: ResourceRef, objeto: Objeto): Promise<Conta | null> {
+  /**
+   * A conta ligada da empresa, se o Liame leu este objeto dela, com a marca de conectada (achado A2 do Hub DMS): quem
+   * prepara não usa a conta que a Meta recusou (401) e diz "conecte de novo".
+   */
+  private async conta(tx: Tx, ref: ResourceRef, objeto: Objeto): Promise<(Conta & { conectada: boolean }) | null> {
     if (!UUID.test(ref.accountId)) return null;
-    const r = await tx.execute<Conta>(sql`
-      select a.id, a.external_id, a.currency, a.credential_secret_id
+    const r = await tx.execute<Conta & { conectada: boolean }>(sql`
+      select a.id, a.external_id, a.currency, a.credential_secret_id, ${contaConectada('a')} as conectada
         from liame.connected_account a
        where a.id = ${ref.accountId} and a.tenant_id = ${ref.tenantId} and a.provider = ${PROVIDER} and a.disconnected_at is null`);
     const conta = r.rows[0];
@@ -265,8 +269,12 @@ export class MetaAnunciosConnector implements Connector {
   /** A parte do banco: a conta conectada da empresa que conhece o objeto, com a autorização dela. Nulo quando não é desta empresa. */
   private async preparar(tx: Tx, ref: ResourceRef, deps: DependenciasDaEscritaMeta): Promise<Preparada | null> {
     const objeto = objetoDoRecurso(ref.resourceId);
-    const conta = objeto ? await this.conta(tx, ref, objeto) : null;
-    if (!objeto || !conta) return null;
+    const achada = objeto ? await this.conta(tx, ref, objeto) : null;
+    if (!objeto || !achada) return null;
+    const { conectada, ...conta } = achada;
+    // A conta que a Meta recusou (401) fica na lista, mas não age: nem a autorização é lida, nem a Meta é chamada. O
+    // pedido termina como a recusa de credencial de sempre ("Conecte a Meta de novo em Contas conectadas").
+    if (!conectada) throw new ErroConector('autenticacao', PROVIDER, 'a conta foi desconectada: a Meta recusou a autorização');
     return { conector: PROVIDER, conta, token: await this.token(tx, conta, deps), objeto, deps };
   }
 

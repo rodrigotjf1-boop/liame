@@ -2,6 +2,7 @@ import type { AdDeliveryCampaign, AdDeliveryQuery, AdDeliveryRefreshRequest, AdD
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { RateLimitService } from '../auth/rate-limit.service.js';
+import { contaConectada } from '../connections/conectada.js';
 import { metricaDoPeriodo } from '../connectors/alcance-do-periodo.js';
 import type { AuthContext } from '../context/request-context.js';
 import { currentTx } from '../context/request-context.js';
@@ -182,7 +183,9 @@ export class DesempenhoService {
   /**
    * "Ler agora": adianta a próxima leitura de cada conta de anúncio da marca (a Meta e o Google), que o worker pega em
    * até meio minuto. Uma vez por janela de 15 minutos por empresa. A conta que já está sendo lida fica como está (a
-   * leitura em andamento termina com os números de agora). A próxima leitura de todo dia conta a partir desta.
+   * leitura em andamento termina com os números de agora). A próxima leitura de todo dia conta a partir desta. Só a
+   * conta conectada é lida (achado A2): a que a plataforma recusou não entra em `accounts` (só com ela, a tela diz que
+   * nenhuma conta está pronta para ler), e a vez dela não anda.
    */
   async lerAgora(auth: AuthContext, body: AdDeliveryRefreshRequest, agora = new Date()): Promise<AdDeliveryRefreshResponse> {
     const tx = currentTx();
@@ -202,7 +205,7 @@ export class DesempenhoService {
     }
     const contas = await tx.execute<{ id: string }>(sql`
       select a.id from liame.connected_account a
-       where a.brand_id = ${body.brand_id} and a.provider in ('meta_ads', 'google_ads') and a.disconnected_at is null`);
+       where a.brand_id = ${body.brand_id} and a.provider in ('meta_ads', 'google_ads') and ${contaConectada('a')}`);
     const ids = contas.rows.map((c) => c.id);
     if (ids.length) {
       // Só adianta (nunca adia), e não mexe na conta com uma leitura em andamento (o worker a pegaria duas vezes).

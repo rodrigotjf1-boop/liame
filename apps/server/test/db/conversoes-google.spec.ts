@@ -436,4 +436,32 @@ describe.skipIf(!hasDb)('conversões para o Google: a venda confirmada volta par
     // Reservada e atendida, a conta só volta na hora seguinte.
     expect(await loop.executarLote(5, { tenantIds: [e.tenantId] })).toHaveLength(0);
   });
+
+  it('conta ligada e desconectada (o 401 da leitura): o laço não a reserva nem a marca e a passagem não envia; a conectada ao lado informa, e a que caiu volta quando conectar de novo (achado A2)', async () => {
+    const caiu = await empresa();
+    const ok = await empresa();
+    const agora = new Date();
+    const vc = await vender(caiu, 200, { ref: agora });
+    const vo = await vender(ok, 200, { ref: agora });
+    // O Google recusou a autorização na leitura: a conta continua ligada, com o destino e a autorização no cofre.
+    await ownerQuery(`update liame.connected_account set status = 'desconectada' where id = $1`, [caiu.google]);
+    const antes = await destinoDe(caiu);
+
+    const volta = await loop.executarLote(5, { tenantIds: [caiu.tenantId, ok.tenantId] }, agora);
+    expect(volta).toHaveLength(1);
+    expect(volta[0]).toMatchObject({ status: 'ok', novos: 1, enviados: 1 });
+    expect(doPedido(ok, vo).filter((x) => !x.validateOnly)).toHaveLength(1);
+    // A que caiu: nem reservada nem marcada (a vez dela não anda), nada na fila, nada enviado, sem erro gravado.
+    expect(await destinoDe(caiu)).toEqual(antes);
+    // A passagem direta (a conta caiu entre a reserva e a passagem) também não envia nem marca.
+    expect(await passar(caiu, agora)).toMatchObject({ status: 'ignorada', novos: 0 });
+    expect(await destinoDe(caiu)).toEqual(antes);
+    expect(envios(caiu)).toHaveLength(0);
+    expect(await ownerQuery(`select 1 from liame.conversion_upload where tenant_id = $1`, [caiu.tenantId])).toHaveLength(0);
+
+    // Conectada de novo, a conta volta na primeira volta do laço.
+    await ownerQuery(`update liame.connected_account set status = 'ativa' where id = $1`, [caiu.google]);
+    expect(await loop.executarLote(5, { tenantIds: [caiu.tenantId] }, agora)).toMatchObject([{ status: 'ok', novos: 1, enviados: 1 }]);
+    expect(doPedido(caiu, vc).filter((x) => !x.validateOnly)).toHaveLength(1);
+  });
 });

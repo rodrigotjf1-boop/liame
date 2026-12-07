@@ -295,6 +295,37 @@ describe.skipIf(!hasDb)('as opções do pedido de mudança (A4 · X8)', () => {
     expect((await opcoes(e, t.campanha.linha)).status).toBe(200);
   });
 
+  it('conta ligada e desconectada (o 401 da leitura diária): a campanha segue com o botão, e as opções dizem "conecte de novo" sem ler a Meta; a conectada ao lado abre (achado A2)', async () => {
+    const caiu = await empresaComMeta(api, meta, 'Empresa Com a Conta Que Caiu');
+    await ligarEscritaNaMeta(api, caiu.tenantId, true);
+    try {
+      await autorizacao(caiu, 'escrita');
+      const t = await arvore(caiu, 'Campanha da conta que caiu');
+      expect((await opcoes(caiu, t.campanha.linha)).status).toBe(200);
+      // A Meta recusou a autorização na leitura diária: a conta continua ligada, com o status do 401.
+      await ownerQuery(`update liame.connected_account set status = 'desconectada' where id = $1`, [caiu.conta]);
+      const antes = leituras();
+      const r = await opcoes(caiu, t.campanha.linha);
+      expect([r.status, r.body.code, r.body.detail], JSON.stringify(r.body)).toEqual([
+        409,
+        'conta-desconectada',
+        'A Meta recusou o acesso desta conta (a autorização foi revogada ou venceu). Conecte de novo em Contas conectadas.',
+      ]);
+      // A conta caída responde "conecte de novo" antes de qualquer outra conferência da campanha (o alvo, as listas).
+      const outroAlvo = await opcoes(caiu, t.campanha.linha, 'conjunto:123456789');
+      expect([outroAlvo.status, outroAlvo.body.code]).toEqual([409, 'conta-desconectada']);
+      expect(leituras()).toBe(antes);
+      // A campanha continua onde dá para pedir: o botão abre a gaveta, que diz para conectar de novo.
+      expect((await alvos(caiu)).map((c) => [c.campaign_id, c.write])).toEqual([[t.campanha.linha, 'ligada']]);
+      // A conectada ao lado lê na Meta.
+      const ok = await arvore(e, 'Campanha da conta em dia');
+      expect((await opcoes(e, ok.campanha.linha)).status).toBe(200);
+      expect(leituras()).toBeGreaterThan(antes);
+    } finally {
+      await ligarEscritaNaMeta(api, caiu.tenantId, false);
+    }
+  });
+
   it('quem só acompanha as campanhas vê onde há pedido em aberto, mas não abre as opções do pedido', async () => {
     const t = await arvore(e, 'Só para olhar');
     // O acesso à cobrança é só do Dono e do Administrador (regra do banco): sai junto com o papel, e volta com ele.

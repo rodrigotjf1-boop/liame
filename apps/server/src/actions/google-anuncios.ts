@@ -3,6 +3,7 @@ import type { Tx } from '@liame/database';
 import { Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { canonicalJson, sha256 } from '../audit/audit.js';
+import { contaConectada } from '../connections/conectada.js';
 import type { CredencialGuardada } from '../connections/oauth.js';
 import { type ClienteConector, ErroConector } from '../connectors/cliente-http.js';
 import { emMenorUnidade } from '../connectors/meta/verba.js';
@@ -233,11 +234,15 @@ export class GoogleAnunciosConnector implements Connector {
     this.deps = deps;
   }
 
-  /** A conta conectada da empresa, se o Liame leu esta campanha dela. */
-  private async conta(tx: Tx, ref: ResourceRef, campanha: string): Promise<Conta | null> {
+  /**
+   * A conta ligada da empresa, se o Liame leu esta campanha dela, com a marca de conectada (achado A2 do Hub DMS): quem
+   * prepara não usa a conta que o Google recusou (401) e diz "conecte de novo".
+   */
+  private async conta(tx: Tx, ref: ResourceRef, campanha: string): Promise<(Conta & { conectada: boolean }) | null> {
     if (!UUID.test(ref.accountId)) return null;
-    const r = await tx.execute<Conta>(sql`
-      select a.id, a.tenant_id, a.external_id, a.currency, a.provider_attributes->>'login_customer_id' as login_customer_id, a.credential_secret_id
+    const r = await tx.execute<Conta & { conectada: boolean }>(sql`
+      select a.id, a.tenant_id, a.external_id, a.currency, a.provider_attributes->>'login_customer_id' as login_customer_id, a.credential_secret_id,
+             ${contaConectada('a')} as conectada
         from liame.connected_account a
        where a.id = ${ref.accountId} and a.tenant_id = ${ref.tenantId} and a.provider = ${PROVIDER} and a.disconnected_at is null`);
     const conta = r.rows[0];
@@ -249,8 +254,12 @@ export class GoogleAnunciosConnector implements Connector {
   /** A parte do banco: a conta conectada da empresa que conhece a campanha, com a autorização dela. Nulo quando não é desta empresa. */
   private async preparar(tx: Tx, ref: ResourceRef, deps: DependenciasDaEscritaGoogle): Promise<Preparada | null> {
     const campanha = campanhaDoRecurso(ref.resourceId);
-    const conta = campanha ? await this.conta(tx, ref, campanha) : null;
-    if (!campanha || !conta) return null;
+    const achada = campanha ? await this.conta(tx, ref, campanha) : null;
+    if (!campanha || !achada) return null;
+    const { conectada, ...conta } = achada;
+    // A conta que o Google recusou (401) fica na lista, mas não age: nem a autorização é lida, nem o Google é chamado. O
+    // pedido termina como a recusa de credencial de sempre ("Conecte o Google de novo em Contas conectadas").
+    if (!conectada) throw new ErroConector('autenticacao', PROVIDER, 'a conta foi desconectada: o Google recusou a autorização');
     const guardada = conta.credential_secret_id ? await deps.lerSegredo(tx, conta.credential_secret_id) : null;
     const credencial = guardada ? (JSON.parse(guardada) as CredencialGuardada) : null;
     if (!credencial || credencial.tipo !== 'google') throw new ErroConector('autenticacao', PROVIDER, 'autorização revogada ou ausente');

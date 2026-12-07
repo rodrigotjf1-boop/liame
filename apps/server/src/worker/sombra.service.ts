@@ -3,6 +3,7 @@ import { type Database, type Tx, uuidv7, withSystem } from '@liame/database';
 import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
+import { contaConectada, STATUS_DESCONECTADA } from '../connections/conectada.js';
 import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
 import { ResultsService } from '../results/results.service.js';
@@ -32,6 +33,11 @@ import { proporPromocoes } from './autonomia-propostas.js';
 //   4. atualiza os sinais de prontidão por conta e ferramenta e, com eles, as propostas de promoção (I13).
 // Lê como a empresa (mesma RLS e mesmas contas da tela) e grava em escopo de sistema, com a empresa
 // explícita em cada instrução. Nada é executado em plataforma nenhuma.
+//
+// A conta de anúncio que a plataforma recusou (o 401 grava `desconectada`; achado A2) sai da vez, como uma fonte
+// parada só dela: as campanhas dela não são observadas, avaliadas nem recomendadas (o estado guardado parou), a
+// recomendação aberta dela espera (só o prazo a descarta) e a fonte dela não segura as outras contas da marca. Ligada
+// de novo e lida, ela volta. A Atenção já avisa que a conta caiu.
 
 const FUSO_PADRAO = 'America/Sao_Paulo';
 /** Decisão que não conseguiu ser comparada até aqui (fonte parada) sai da amostra. */
@@ -44,7 +50,7 @@ export type ResultadoDaSombra =
   | { status: 'dado_velho'; dia: string; descartadas: number }
   | { status: 'ja_rodou'; dia: string };
 
-type LinhaCampanha = { id: string; connected_account_id: string; provider: string; name: string; status: string; daily_budget_micros: string | null };
+type LinhaCampanha = { id: string; connected_account_id: string; provider: string; name: string; status: string; daily_budget_micros: string | null; conectada: boolean };
 type LinhaAberta = {
   id: string;
   campaign_id: string;
@@ -116,24 +122,31 @@ export class SombraService {
       ).rows;
       const campanhas = (
         await tx.execute<LinhaCampanha>(sql`
-          select c.id, c.connected_account_id, c.provider, c.name, c.status, c.daily_budget_micros::text as daily_budget_micros
+          select c.id, c.connected_account_id, c.provider, c.name, c.status, c.daily_budget_micros::text as daily_budget_micros,
+                 ${contaConectada('a')} as conectada
             from liame.campaign c join liame.connected_account a on a.id = c.connected_account_id
            where a.brand_id = ${brandId} and a.provider in ('meta_ads', 'google_ads') and a.disconnected_at is null`)
       ).rows;
+      // As campanhas da conta que caiu: a recomendação aberta delas espera a conta voltar (nem a janela é lida).
+      const caidas = new Set(campanhas.filter((c) => !c.conectada).map((c) => c.id));
       const inicio = await tx.execute<{ inicio: Date | string }>(sql`select (${hoje}::date::timestamp at time zone ${fuso}) as inicio`);
       const inicioDoDia = new Date(inicio.rows[0]!.inicio);
 
       const janela = { from: somarDias(hoje, -JANELA_DIAS), to: somarDias(hoje, -1) };
       const atual = await this.results.closedLoop({ brand_id: brandId, ...janela }, agora);
       // Em dia: toda fonte dentro do prazo e, nas contas de anúncio, a leitura de hoje já feita (só ela
-      // traz o dia de ontem inteiro).
+      // traz o dia de ontem inteiro). A conta de anúncio que caiu não conta: as campanhas dela ficam de fora da rodada.
       const emDia =
         atual.sources.length > 0 &&
-        atual.sources.every((s) => s.freshness === 'fresh' && (s.dataset !== 'metricas' || (s.last_success_at !== null && new Date(s.last_success_at) >= inicioDoDia)));
+        atual.sources.every(
+          (s) =>
+            (s.dataset === 'metricas' && s.status === STATUS_DESCONECTADA) ||
+            (s.freshness === 'fresh' && (s.dataset !== 'metricas' || (s.last_success_at !== null && new Date(s.last_success_at) >= inicioDoDia))),
+        );
 
       const depois = new Map<string, ClosedLoopResponse>();
       if (emDia) {
-        const devidas = [...new Set(abertas.filter((a) => a.evaluate_on <= hoje).map((a) => a.decided_on))].slice(0, JANELAS_POR_RODADA);
+        const devidas = [...new Set(abertas.filter((a) => a.evaluate_on <= hoje && !caidas.has(a.campaign_id)).map((a) => a.decided_on))].slice(0, JANELAS_POR_RODADA);
         for (const dia of devidas) depois.set(dia, await this.results.closedLoop({ brand_id: brandId, from: dia, to: somarDias(dia, JANELA_DIAS - 1) }, agora));
       }
       return { hoje, repetida: false as const, fuso, janela, atual, emDia, abertas, campanhas, depois };
@@ -154,7 +167,8 @@ export class SombraService {
         fechadas.add(a.campaign_id);
         continue;
       }
-      if (!emDia) {
+      // Sem dado em dia, ou a conta da campanha caiu (o estado guardado dela parou): espera, e só o prazo descarta.
+      if (!emDia || !agoraDaCampanha.conectada) {
         if (somarDias(a.evaluate_on, PRAZO_PARA_AVALIAR_DIAS) < hoje) {
           descartadas.push({ id: a.id, motivo: 'sem dado em dia para comparar dentro do prazo' });
           fechadas.add(a.campaign_id);
@@ -205,7 +219,7 @@ export class SombraService {
     if (emDia) {
       for (const c of atual.campaigns) {
         const e = estado.get(c.campaign_id);
-        if (!e || emAberto.has(c.campaign_id)) continue;
+        if (!e || !e.conectada || emAberto.has(c.campaign_id)) continue;
         const r = recomendar(naJanela(c, e));
         if (!r) continue;
         novas.push({

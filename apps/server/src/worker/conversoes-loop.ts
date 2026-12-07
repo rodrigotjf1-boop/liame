@@ -2,6 +2,7 @@ import { type Database, withSystem } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { APP_CONFIG, type AppConfig } from '../config.js';
+import { contaConectada } from '../connections/conectada.js';
 import { ConversoesGoogle, type ResultadoConversoes } from '../conversoes/conversoes-google.js';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
@@ -42,7 +43,9 @@ export class ConversoesLoop {
             from liame.conversion_destination d
             join liame.connected_account a on a.id = d.connected_account_id
            where d.stopped_at is null and d.next_run_at <= ${referencia}
-             and a.provider = 'google_ads' and a.disconnected_at is null
+             -- Só a conta conectada (achado A2): a que o Google recusou (401) não é reservada nem marcada, e volta na
+             -- primeira volta depois de conectada de novo (a vez dela já passou).
+             and a.provider = 'google_ads' and ${contaConectada('a')}
              ${tenantFilter(scope, sql`d.tenant_id`)}
            order by d.next_run_at
            limit ${limite}

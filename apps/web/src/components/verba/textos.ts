@@ -137,7 +137,7 @@ export function avisosDaVerba(v: Verba, agora: Date): AvisoDaVerba[] {
       texto:
         `O gasto ${f.da} abaixo vale até ${diaMes(p.read_through)}; ${faltou} na previsão pelo ritmo. O Liame tenta ler de novo sozinho.` +
         // Só onde o pedido existe: a plataforma com a escrita ligada (a resposta de antes de 09/10/2026 não dizia: valia a Meta).
-        ((p.writes ?? p.provider === 'meta_ads') ? ` Enquanto isso, um pedido novo continua lendo a campanha ${f.na} na hora.` : ''),
+        ((p.writes ?? p.provider === 'meta_ads') ? ` Enquanto isso, com a conta conectada, um pedido novo continua lendo a campanha ${f.na} na hora.` : ''),
       acao: 'contas',
     });
   }

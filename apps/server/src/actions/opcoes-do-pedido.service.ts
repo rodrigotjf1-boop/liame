@@ -3,6 +3,8 @@ import type { Database, Tx } from '@liame/database';
 import { Inject, Injectable } from '@nestjs/common';
 import { type SQL, sql } from 'drizzle-orm';
 import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
+import { contaConectada } from '../connections/conectada.js';
+import { ErroConector } from '../connectors/cliente-http.js';
 import { type AuthContext, currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
 import { AppProblem } from '../errors/problems.js';
@@ -113,6 +115,8 @@ export class OpcoesDoPedidoService {
     const quem = quemPede(auth);
     if (!PROVEDORES_COM_PEDIDO.length) return { campaigns: [] };
     const tx = currentTx();
+    // As contas ligadas, também a que a plataforma recusou (401): como a da conexão só de leitura, a campanha dela fica
+    // com o botão, que abre a gaveta com o "conecte de novo" (`preparar` confere a conectada), e com o pedido que espera.
     const contas = await tx.execute<{ id: string; provider: string; requested_access: string | null }>(sql`
       select a.id, a.provider, o.requested_access
         from liame.connected_account a left join liame.oauth_connection o on o.id = a.connection_id
@@ -211,8 +215,10 @@ export class OpcoesDoPedidoService {
       conta_nome: string;
       brand_id: string;
       requested_access: string | null;
+      conectada: boolean;
     }>(sql`
-      select c.id, c.name, c.external_id, c.provider, c.last_seen_at as visto, a.id as conta, a.name as conta_nome, a.brand_id, o.requested_access
+      select c.id, c.name, c.external_id, c.provider, c.last_seen_at as visto, a.id as conta, a.name as conta_nome, a.brand_id, o.requested_access,
+             ${contaConectada('a')} as conectada
         from liame.campaign c
         join liame.connected_account a on a.id = c.connected_account_id and a.disconnected_at is null
         left join liame.oauth_connection o on o.id = a.connection_id
@@ -232,6 +238,9 @@ export class OpcoesDoPedidoService {
       if (!on) throw new AppProblem(403, 'escrita-desligada', 'Escrita desligada', `A escrita em ${conector.provider} não está liberada para esta conta.`);
     }
     if (conector.needsWriteAuthorization && campanha.requested_access !== 'escrita') throw conexaoSoLeitura(campanha.provider);
+    // A conta que a plataforma recusou (401; achado A2 do Hub DMS) continua na lista, mas a gaveta não gasta a leitura:
+    // é o mesmo "conecte de novo" de quando a leitura na plataforma volta recusada.
+    if (!campanha.conectada) throw problemaDaLeitura(campanha.provider, new ErroConector('autenticacao', campanha.provider, 'a conta foi desconectada'))!;
 
     // Os conjuntos e os anúncios da campanha, pela leitura diária (o que saiu da lista da conta não aparece). Só nos
     // níveis em que a plataforma aceita pedido: no Google a mudança é na campanha inteira, e as listas saem vazias.
