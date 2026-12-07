@@ -62,6 +62,7 @@ import {
   recusaNaHoraDeSair,
   type SituacaoDoCanal,
 } from '../posts/post-plano.js';
+import { ORIGEM_DO_LINK_NO_PERFIL } from '../posts/link-do-post.js';
 import { postComMidiaDeIa } from '../posts/midia-de-ia.js';
 import { PRIMEIRA_LEITURA_MIN } from '../posts/numeros-do-post.js';
 import { cabeNaProporcao, type ProporcaoDoCarrossel, recortarNaProporcao, recortarParaOInstagram } from '../posts/recorte.js';
@@ -441,12 +442,12 @@ export function comAMarcaDeIa(corpo: Record<string, string>, ia: boolean): Recor
 }
 
 /**
- * O botão "Pedir online" do Perfil no Google (D-A6-16): o link só deste post, montado como na criação e na Agenda (o
- * mesmo endereço que vai no fim do texto da Página); nulo sem link.
+ * O botão "Pedir online" do Perfil no Google (D-A6-16): o link só deste post, montado como na criação e na Agenda, com o
+ * mesmo código (`lk`) do link gravado e a origem do Perfil (`google`), também no post que leva a Página; nulo sem link.
  */
 function botaoDoPost(post: Pick<LinhaDoPost, 'link_destino' | 'link_origem' | 'link_meio' | 'link_campanha' | 'link_codigo'>): string | null {
   if (!post.link_destino || !post.link_origem || !post.link_meio || !post.link_codigo) return null;
-  return linkComRastreio(post.link_destino, { utmSource: post.link_origem, utmMedium: post.link_meio, utmCampaign: post.link_campanha, codigo: post.link_codigo });
+  return linkComRastreio(post.link_destino, { utmSource: ORIGEM_DO_LINK_NO_PERFIL, utmMedium: post.link_meio, utmCampaign: post.link_campanha, codigo: post.link_codigo });
 }
 
 /** O estado do post como o trilho o vê; nulo quando o post não é desta empresa (ou o recurso não é um post). */

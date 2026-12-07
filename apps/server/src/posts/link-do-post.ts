@@ -20,10 +20,14 @@ export type SemLinkDoPost = 'sem_cardapio' | 'varias_lojas' | 'outra_plataforma'
 export type DestinoDoPost = { ok: true; unitId: string; url: string } | { ok: false; motivo: SemLinkDoPost };
 
 /**
- * A origem e o meio do link do post em cada rede (o `utm_source`; o meio é sempre `social`). Um link só por post: no
- * post com a Página e o Perfil no Google, a origem é a da Página (o mesmo link nos dois).
+ * A origem do botão "Pedir online" do Perfil no Google. Um link só por post (o mesmo código `lk`, que é o que atribui o
+ * pedido): no post com a Página e o Perfil, o link gravado leva a origem da Página, e o botão do Perfil troca só a
+ * origem para esta — senão o clique vindo do Google chegaria ao Analytics como `facebook`.
  */
-const ORIGEM_DO_LINK: Record<string, string> = { facebook: 'facebook', google: 'google', tiktok: 'tiktok', youtube: 'youtube' };
+export const ORIGEM_DO_LINK_NO_PERFIL = 'google';
+
+/** A origem e o meio do link do post em cada rede (o `utm_source`; o meio é sempre `social`). */
+const ORIGEM_DO_LINK: Record<string, string> = { facebook: 'facebook', google: ORIGEM_DO_LINK_NO_PERFIL, tiktok: 'tiktok', youtube: 'youtube' };
 export const MEIO_DO_LINK_DO_POST = 'social';
 export const CAMPANHA_DO_LINK_DO_POST = 'post';
 

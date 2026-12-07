@@ -218,14 +218,18 @@ describe.skipIf(!hasDb)('o post no Perfil da Empresa no Google (A6, Z5)', () => 
       { channel: 'facebook', text: TEXTO_DA_PAGINA },
       { channel: 'google', text: TEXTO_DO_PERFIL },
     ]);
-    // Um link só: o da Página (a origem dela), no fim do texto dela e no botão do Perfil; o texto do Perfil vai como veio.
-    expect(link).toMatch(/^https:\/\/cardapio\.exemplo\.com\.br\/casa-brasa-centro\?utm_source=facebook&utm_medium=social&utm_campaign=post&lk=/);
+    // Um link só (o mesmo código `lk`): o da Página, com a origem dela, no fim do texto dela; no botão do Perfil, o mesmo
+    // link com a origem `google` — o clique vindo do Google não chega ao Analytics como `facebook`. O texto vai como veio.
+    expect(link).toMatch(/^https:\/\/cardapio\.exemplo\.com\.br\/casa-brasa-centro\?utm_source=facebook&utm_medium=social&utm_campaign=post&lk=[0-9A-Z]+$/);
+    const botao = link!.replace('utm_source=facebook&', 'utm_source=google&');
+    expect(botao).not.toBe(link);
+    expect(new URL(botao).searchParams.get('lk')).toBe(new URL(link!).searchParams.get('lk'));
     const p = await pedidoDe(pedido);
     expect(p).toMatchObject({ tool: 'post_publicar', provider: 'instagram', account_id: e.instagram!.id });
     expect(p.before_state.canais.map((c) => [c.canal, c.texto, c.botao])).toEqual([
       ['instagram', LEGENDA, undefined],
       ['facebook', `${TEXTO_DA_PAGINA}\n\n${link}`, undefined],
-      ['google', TEXTO_DO_PERFIL, link],
+      ['google', TEXTO_DO_PERFIL, botao],
     ]);
 
     expect(await executar(e)).toBe(1);
@@ -239,7 +243,7 @@ describe.skipIf(!hasDb)('o post no Perfil da Empresa no Google (A6, Z5)', () => 
       summary: TEXTO_DO_PERFIL,
       topicType: 'STANDARD',
       media: [{ mediaFormat: 'PHOTO', sourceUrl: expect.stringMatching(new RegExp(`^memoria://imagens/${foto.chave.replace(/[.]/g, '\\.')}\\?valido=\\d+$`)) }],
-      callToAction: { actionType: 'ORDER', url: link },
+      callToAction: { actionType: 'ORDER', url: botao },
     });
     // A primeira tentativa não lê a lista (nada deste post estava no Perfil).
     expect(google.listas()).toHaveLength(0);
