@@ -150018,6 +150018,42 @@
                                 ],
                                 "format": "uuid",
                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "reach": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "people": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "impressions": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "frequency": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "pattern": "^-?[0-9]+\\.[0-9]{2}$"
+                                  },
+                                  "to": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                  }
+                                },
+                                "required": [
+                                  "people",
+                                  "impressions",
+                                  "frequency",
+                                  "to"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -150042,7 +150078,8 @@
                               "return",
                               "coupon",
                               "in_rhythm",
-                              "action_id"
+                              "action_id",
+                              "reach"
                             ],
                             "additionalProperties": false
                           }
@@ -150270,7 +150307,7 @@
     },
     "/v1/content/plans": {
       "post": {
-        "description": "Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`. `material_choice` (PC12, parte 2): `montar_e_pedir` (o padrão: o que falta vira \"Foto a produzir\") ou `montar_com_o_que_tem` (o mix é ajustado ao material antes do Estrategista, pela conta de `POST /v1/content/plans/material-check`, e o plano guarda o \"de → para\" em `mix_changes`; sem material para nenhum post, 422 `material-insuficiente`).",
+        "description": "Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`. `material_choice` (PC12, parte 2): `montar_e_pedir` (o padrão: o que falta vira \"Foto a produzir\") ou `montar_com_o_que_tem` (o mix é ajustado ao material antes do Estrategista, pela conta de `POST /v1/content/plans/material-check`, e o plano guarda o \"de → para\" em `mix_changes`; sem material para nenhum post, 422 `material-insuficiente`). `goal` (D-PC-15): a métrica do objetivo (a de `GET /v1/content/plans/goal-proposal`; outra, 422 `meta-fora-do-objetivo`) e o alvo que a pessoa deixou; o plano guarda também a base que a proposta usa agora.",
         "operationId": "PlanoDeConteudoController_pedir",
         "parameters": [],
         "requestBody": {
@@ -150420,12 +150457,17 @@
                     "properties": {
                       "metric": {
                         "type": "string",
-                        "maxLength": 60,
-                        "pattern": "^[a-z0-9_]+$"
+                        "enum": [
+                          "alcance_medio_por_post",
+                          "envios_e_salvos_por_mil",
+                          "seguidores_por_semana",
+                          "pedidos_pelo_link"
+                        ]
                       },
                       "target": {
                         "type": "number",
                         "minimum": 0,
+                        "exclusiveMinimum": true,
                         "maximum": 1000000
                       }
                     },
@@ -150622,11 +150664,37 @@
                           "type": "number",
                           "minimum": 0,
                           "maximum": 1000000
+                        },
+                        "base": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "number"
+                            },
+                            "from": {
+                              "type": "string",
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                            },
+                            "to": {
+                              "type": "string",
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "from",
+                            "to"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
                         "metric",
-                        "target"
+                        "target",
+                        "base"
                       ],
                       "additionalProperties": false
                     },
@@ -151273,11 +151341,37 @@
                                 "type": "number",
                                 "minimum": 0,
                                 "maximum": 1000000
+                              },
+                              "base": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "value": {
+                                    "type": "number"
+                                  },
+                                  "from": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                  },
+                                  "to": {
+                                    "type": "string",
+                                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                  }
+                                },
+                                "required": [
+                                  "value",
+                                  "from",
+                                  "to"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
                               "metric",
-                              "target"
+                              "target",
+                              "base"
                             ],
                             "additionalProperties": false
                           },
@@ -152334,9 +152428,405 @@
         ]
       }
     },
+    "/v1/content/plans/goal-proposal": {
+      "get": {
+        "description": "A proposta da meta de cada objetivo do plano (D-PC-15; P47), por código, sem IA, sem custo e sem gravar nada: a média das 4 semanas completas até ontem da conta (no fuso da primeira loja da marca) mais 20%, arredondada ao passo do campo. As métricas: Força da marca, o alcance médio por post (a média da tendência do raio-x); Engajamento e \"Deixar o Liame sugerir\", os envios e os salvos por mil alcançados; Seguidores, os seguidores ganhos por semana (a série diária da região); Divulgar um produto, os pedidos pelo link dos posts do plano, sem base para propor (`sem_base_de_pedidos`). Sem as 4 semanas de dado, `target` e `base` nulos e o motivo em `reason` (`sem_instagram`, `duas_contas`, `menos_de_4_semanas`, `sem_posts_nas_4_semanas`, `sem_serie_de_4_semanas`, `sem_crescimento`): a pessoa escreve a meta. O pedido do plano (`POST /v1/content/plans`) recusa a métrica de outro objetivo (422 `meta-fora-do-objetivo`) e guarda a base desta conta. Quem pede o plano lê (`campanhas.operar`); com a função `plano_conteudo` desligada, 409 `funcao-desligada`.",
+        "operationId": "PlanoDeConteudoController_propostaDaMeta",
+        "parameters": [
+          {
+            "name": "brand_id",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "brand_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "generated_at": {
+                      "type": "string"
+                    },
+                    "proposals": {
+                      "maxItems": 5,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "objective": {
+                            "type": "string",
+                            "enum": [
+                              "marca",
+                              "engajamento",
+                              "seguidores",
+                              "produto",
+                              "sugerir"
+                            ]
+                          },
+                          "metric": {
+                            "type": "string",
+                            "enum": [
+                              "alcance_medio_por_post",
+                              "envios_e_salvos_por_mil",
+                              "seguidores_por_semana",
+                              "pedidos_pelo_link"
+                            ]
+                          },
+                          "base": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "value": {
+                                "type": "number"
+                              },
+                              "from": {
+                                "type": "string",
+                                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                              },
+                              "to": {
+                                "type": "string",
+                                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                              }
+                            },
+                            "required": [
+                              "value",
+                              "from",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "target": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 1000000
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "sem_instagram",
+                              "duas_contas",
+                              "menos_de_4_semanas",
+                              "sem_posts_nas_4_semanas",
+                              "sem_serie_de_4_semanas",
+                              "sem_crescimento",
+                              "sem_base_de_pedidos",
+                              null
+                            ]
+                          }
+                        },
+                        "required": [
+                          "objective",
+                          "metric",
+                          "base",
+                          "target",
+                          "reason"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "brand_id",
+                    "generated_at",
+                    "proposals"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "liame_sessao": []
+          }
+        ],
+        "summary": "A meta proposta para o plano de conteúdo",
+        "tags": [
+          "conteudo"
+        ]
+      }
+    },
     "/v1/content/plans/{id}": {
       "get": {
-        "description": "O plano e os itens do calendário, na ordem do dia e da hora, cada um com as conferências do código (R1 a R7). No plano aprovado, `end_notice` traz o aviso do fim (D-PC-28): o plano termina em até 5 dias e nenhum plano que começa depois dele foi pedido, com a mesma regra e as mesmas frases do aviso `plano_conteudo_no_fim` da Atenção; nulo fora disso ou com a função `plano_conteudo` desligada.",
+        "description": "O plano e os itens do calendário, na ordem do dia e da hora, cada um com as conferências do código (R1 a R7). No plano aprovado, `end_notice` traz o aviso do fim (D-PC-28): o plano termina em até 5 dias e nenhum plano que começa depois dele foi pedido, com a mesma regra e as mesmas frases do aviso `plano_conteudo_no_fim` da Atenção; nulo fora disso ou com a função `plano_conteudo` desligada. No plano aprovado ou encerrado com meta, `goal_progress` (D-PC-15): o realizado do primeiro dia até ontem (ou até o fim), no fuso da loja, pela conta da proposta, e a situação contra a meta; é o número do bloco E do resumo do Mister.",
         "operationId": "PlanoDeConteudoController_detalhe",
         "parameters": [
           {
@@ -152509,11 +152999,37 @@
                               "type": "number",
                               "minimum": 0,
                               "maximum": 1000000
+                            },
+                            "base": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "from": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                },
+                                "to": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "from",
+                                "to"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
                             "metric",
-                            "target"
+                            "target",
+                            "base"
                           ],
                           "additionalProperties": false
                         },
@@ -153599,6 +154115,71 @@
                         "used_by_strategist"
                       ],
                       "additionalProperties": false
+                    },
+                    "goal_progress": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "metric": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "target": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1000000
+                        },
+                        "realized": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "from": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "to": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "situation": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "no_caminho",
+                            "abaixo",
+                            "acima",
+                            null
+                          ]
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        }
+                      },
+                      "required": [
+                        "metric",
+                        "target",
+                        "realized",
+                        "from",
+                        "to",
+                        "situation",
+                        "reason"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -153923,11 +154504,37 @@
                           "type": "number",
                           "minimum": 0,
                           "maximum": 1000000
+                        },
+                        "base": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "number"
+                            },
+                            "from": {
+                              "type": "string",
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                            },
+                            "to": {
+                              "type": "string",
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "from",
+                            "to"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
                         "metric",
-                        "target"
+                        "target",
+                        "base"
                       ],
                       "additionalProperties": false
                     },
@@ -154444,11 +155051,37 @@
                               "type": "number",
                               "minimum": 0,
                               "maximum": 1000000
+                            },
+                            "base": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "from": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                },
+                                "to": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "from",
+                                "to"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
                             "metric",
-                            "target"
+                            "target",
+                            "base"
                           ],
                           "additionalProperties": false
                         },
@@ -155532,6 +156165,71 @@
                         "source",
                         "read_at",
                         "used_by_strategist"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "goal_progress": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "metric": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "target": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1000000
+                        },
+                        "realized": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "from": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "to": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "situation": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "no_caminho",
+                            "abaixo",
+                            "acima",
+                            null
+                          ]
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        }
+                      },
+                      "required": [
+                        "metric",
+                        "target",
+                        "realized",
+                        "from",
+                        "to",
+                        "situation",
+                        "reason"
                       ],
                       "additionalProperties": false
                     }
@@ -156419,11 +157117,37 @@
                           "type": "number",
                           "minimum": 0,
                           "maximum": 1000000
+                        },
+                        "base": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "number"
+                            },
+                            "from": {
+                              "type": "string",
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                            },
+                            "to": {
+                              "type": "string",
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "from",
+                            "to"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
                         "metric",
-                        "target"
+                        "target",
+                        "base"
                       ],
                       "additionalProperties": false
                     },
@@ -156955,11 +157679,37 @@
                               "type": "number",
                               "minimum": 0,
                               "maximum": 1000000
+                            },
+                            "base": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "from": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                },
+                                "to": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "from",
+                                "to"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
                             "metric",
-                            "target"
+                            "target",
+                            "base"
                           ],
                           "additionalProperties": false
                         },
@@ -158043,6 +158793,71 @@
                         "source",
                         "read_at",
                         "used_by_strategist"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "goal_progress": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "metric": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "target": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1000000
+                        },
+                        "realized": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "from": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "to": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "situation": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "no_caminho",
+                            "abaixo",
+                            "acima",
+                            null
+                          ]
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        }
+                      },
+                      "required": [
+                        "metric",
+                        "target",
+                        "realized",
+                        "from",
+                        "to",
+                        "situation",
+                        "reason"
                       ],
                       "additionalProperties": false
                     }
@@ -158508,11 +159323,37 @@
                               "type": "number",
                               "minimum": 0,
                               "maximum": 1000000
+                            },
+                            "base": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "from": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                },
+                                "to": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "from",
+                                "to"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
                             "metric",
-                            "target"
+                            "target",
+                            "base"
                           ],
                           "additionalProperties": false
                         },
@@ -159596,6 +160437,71 @@
                         "source",
                         "read_at",
                         "used_by_strategist"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "goal_progress": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "metric": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "target": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1000000
+                        },
+                        "realized": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "from": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "to": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "situation": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "no_caminho",
+                            "abaixo",
+                            "acima",
+                            null
+                          ]
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        }
+                      },
+                      "required": [
+                        "metric",
+                        "target",
+                        "realized",
+                        "from",
+                        "to",
+                        "situation",
+                        "reason"
                       ],
                       "additionalProperties": false
                     }
@@ -159997,11 +160903,37 @@
                               "type": "number",
                               "minimum": 0,
                               "maximum": 1000000
+                            },
+                            "base": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "from": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                },
+                                "to": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "from",
+                                "to"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
                             "metric",
-                            "target"
+                            "target",
+                            "base"
                           ],
                           "additionalProperties": false
                         },
@@ -161085,6 +162017,71 @@
                         "source",
                         "read_at",
                         "used_by_strategist"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "goal_progress": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "metric": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "target": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1000000
+                        },
+                        "realized": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "from": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "to": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "situation": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "no_caminho",
+                            "abaixo",
+                            "acima",
+                            null
+                          ]
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        }
+                      },
+                      "required": [
+                        "metric",
+                        "target",
+                        "realized",
+                        "from",
+                        "to",
+                        "situation",
+                        "reason"
                       ],
                       "additionalProperties": false
                     }
@@ -161490,11 +162487,37 @@
                                   "type": "number",
                                   "minimum": 0,
                                   "maximum": 1000000
+                                },
+                                "base": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "value": {
+                                      "type": "number"
+                                    },
+                                    "from": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                    },
+                                    "to": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "value",
+                                    "from",
+                                    "to"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
                                 "metric",
-                                "target"
+                                "target",
+                                "base"
                               ],
                               "additionalProperties": false
                             },
@@ -162578,6 +163601,71 @@
                             "source",
                             "read_at",
                             "used_by_strategist"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "goal_progress": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "metric": {
+                              "type": "string",
+                              "maxLength": 60,
+                              "pattern": "^[a-z0-9_]+$"
+                            },
+                            "target": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1000000
+                            },
+                            "realized": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "from": {
+                              "type": "string",
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                            },
+                            "to": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                            },
+                            "situation": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "no_caminho",
+                                "abaixo",
+                                "acima",
+                                null
+                              ]
+                            },
+                            "reason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60,
+                              "pattern": "^[a-z0-9_]+$"
+                            }
+                          },
+                          "required": [
+                            "metric",
+                            "target",
+                            "realized",
+                            "from",
+                            "to",
+                            "situation",
+                            "reason"
                           ],
                           "additionalProperties": false
                         }
@@ -163016,11 +164104,37 @@
                                   "type": "number",
                                   "minimum": 0,
                                   "maximum": 1000000
+                                },
+                                "base": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "value": {
+                                      "type": "number"
+                                    },
+                                    "from": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                    },
+                                    "to": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "value",
+                                    "from",
+                                    "to"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
                                 "metric",
-                                "target"
+                                "target",
+                                "base"
                               ],
                               "additionalProperties": false
                             },
@@ -164104,6 +165218,71 @@
                             "source",
                             "read_at",
                             "used_by_strategist"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "goal_progress": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "metric": {
+                              "type": "string",
+                              "maxLength": 60,
+                              "pattern": "^[a-z0-9_]+$"
+                            },
+                            "target": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1000000
+                            },
+                            "realized": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "from": {
+                              "type": "string",
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                            },
+                            "to": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                            },
+                            "situation": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "no_caminho",
+                                "abaixo",
+                                "acima",
+                                null
+                              ]
+                            },
+                            "reason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60,
+                              "pattern": "^[a-z0-9_]+$"
+                            }
+                          },
+                          "required": [
+                            "metric",
+                            "target",
+                            "realized",
+                            "from",
+                            "to",
+                            "situation",
+                            "reason"
                           ],
                           "additionalProperties": false
                         }
@@ -164664,11 +165843,37 @@
                                   "type": "number",
                                   "minimum": 0,
                                   "maximum": 1000000
+                                },
+                                "base": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "value": {
+                                      "type": "number"
+                                    },
+                                    "from": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                    },
+                                    "to": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "value",
+                                    "from",
+                                    "to"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
                                 "metric",
-                                "target"
+                                "target",
+                                "base"
                               ],
                               "additionalProperties": false
                             },
@@ -165754,6 +166959,71 @@
                             "used_by_strategist"
                           ],
                           "additionalProperties": false
+                        },
+                        "goal_progress": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "metric": {
+                              "type": "string",
+                              "maxLength": 60,
+                              "pattern": "^[a-z0-9_]+$"
+                            },
+                            "target": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1000000
+                            },
+                            "realized": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "from": {
+                              "type": "string",
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                            },
+                            "to": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                            },
+                            "situation": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "no_caminho",
+                                "abaixo",
+                                "acima",
+                                null
+                              ]
+                            },
+                            "reason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60,
+                              "pattern": "^[a-z0-9_]+$"
+                            }
+                          },
+                          "required": [
+                            "metric",
+                            "target",
+                            "realized",
+                            "from",
+                            "to",
+                            "situation",
+                            "reason"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -166290,11 +167560,37 @@
                               "type": "number",
                               "minimum": 0,
                               "maximum": 1000000
+                            },
+                            "base": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "from": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                },
+                                "to": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "from",
+                                "to"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
                             "metric",
-                            "target"
+                            "target",
+                            "base"
                           ],
                           "additionalProperties": false
                         },
@@ -167378,6 +168674,71 @@
                         "source",
                         "read_at",
                         "used_by_strategist"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "goal_progress": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "metric": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "target": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1000000
+                        },
+                        "realized": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "from": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "to": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "situation": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "no_caminho",
+                            "abaixo",
+                            "acima",
+                            null
+                          ]
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        }
+                      },
+                      "required": [
+                        "metric",
+                        "target",
+                        "realized",
+                        "from",
+                        "to",
+                        "situation",
+                        "reason"
                       ],
                       "additionalProperties": false
                     }
@@ -167779,11 +169140,37 @@
                               "type": "number",
                               "minimum": 0,
                               "maximum": 1000000
+                            },
+                            "base": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "from": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                },
+                                "to": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "from",
+                                "to"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
                             "metric",
-                            "target"
+                            "target",
+                            "base"
                           ],
                           "additionalProperties": false
                         },
@@ -168867,6 +170254,71 @@
                         "source",
                         "read_at",
                         "used_by_strategist"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "goal_progress": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "metric": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "target": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1000000
+                        },
+                        "realized": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "from": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "to": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "situation": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "no_caminho",
+                            "abaixo",
+                            "acima",
+                            null
+                          ]
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        }
+                      },
+                      "required": [
+                        "metric",
+                        "target",
+                        "realized",
+                        "from",
+                        "to",
+                        "situation",
+                        "reason"
                       ],
                       "additionalProperties": false
                     }
@@ -169085,10 +170537,10 @@
         ]
       }
     },
-    "/v1/content/plans/{id}/items/{itemId}/swap": {
+    "/v1/content/plans/{id}/items/{itemId}/other-text": {
       "post": {
-        "description": "Troca o item pela alternativa escolhida (a posição dela em `alternatives`): o dia, a hora e o formato ficam, o resto vem da alternativa, e o item passa a `trocado`. O `content_hash` do calendário muda. Sem a alternativa pronta, 409 `alternativa-indisponivel`.",
-        "operationId": "PlanoDeConteudoController_trocar",
+        "description": "O Social media escreve de novo o texto da peça pronta que ainda espera a aprovação (P47; D-PC-23), pelo caminho de sempre: a peça volta à fila da semana (`piece_status` `esperando`), o pedido dela sai de Aprovações e o texto escrito à mão e a decisão sobre a peça de antes saem do item. Conta uma troca: até 20 por plano (409 `trocas-esgotadas`). Fora do calendário proposto ou aprovado, 409 `plano-nao-editavel`; o item tirado, 409 `item-fora`; o Story (sem texto), 409 `peca-sem-texto`; a peça que não está pronta esperando a aprovação, 409 `peca-nao-pronta`; a já aprovada, 409 `peca-aprovada`. Nada muda antes de todas as conferências.",
+        "operationId": "PlanoDeConteudoController_outroTexto",
         "parameters": [
           {
             "name": "id",
@@ -169107,27 +170559,6 @@
             }
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "alternative": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 2
-                  }
-                },
-                "required": [
-                  "alternative"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "",
@@ -169289,11 +170720,37 @@
                               "type": "number",
                               "minimum": 0,
                               "maximum": 1000000
+                            },
+                            "base": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "from": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                },
+                                "to": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "from",
+                                "to"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
                             "metric",
-                            "target"
+                            "target",
+                            "base"
                           ],
                           "additionalProperties": false
                         },
@@ -170377,6 +171834,1672 @@
                         "source",
                         "read_at",
                         "used_by_strategist"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "goal_progress": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "metric": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "target": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1000000
+                        },
+                        "realized": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "from": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "to": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "situation": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "no_caminho",
+                            "abaixo",
+                            "acima",
+                            null
+                          ]
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        }
+                      },
+                      "required": [
+                        "metric",
+                        "target",
+                        "realized",
+                        "from",
+                        "to",
+                        "situation",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "plan",
+                    "items",
+                    "content_hash"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "liame_sessao": []
+          }
+        ],
+        "summary": "Pedir outro texto para a peça de um item",
+        "tags": [
+          "conteudo"
+        ]
+      }
+    },
+    "/v1/content/plans/{id}/items/{itemId}/swap": {
+      "post": {
+        "description": "Troca o item pela alternativa escolhida (a posição dela em `alternatives`): o dia, a hora e o formato ficam, o resto vem da alternativa, e o item passa a `trocado`. O `content_hash` do calendário muda. Sem a alternativa pronta, 409 `alternativa-indisponivel`.",
+        "operationId": "PlanoDeConteudoController_trocar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "alternative": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
+                  }
+                },
+                "required": [
+                  "alternative"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "plan": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "brand_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "unit_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "status": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "from": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "to": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "objective": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "highlight": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "produto",
+                                "oferta",
+                                "evento"
+                              ]
+                            },
+                            "ref": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "label": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "ref",
+                            "label"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "channels": {
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          }
+                        },
+                        "mix": {
+                          "type": "object",
+                          "properties": {
+                            "reels": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 31
+                            },
+                            "carrossel": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 31
+                            },
+                            "foto": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 31
+                            },
+                            "story": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 93
+                            }
+                          },
+                          "required": [
+                            "reels",
+                            "carrossel",
+                            "foto",
+                            "story"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "daily_cap": {
+                          "type": "object",
+                          "properties": {
+                            "feed": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 3
+                            },
+                            "stories": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 5
+                            },
+                            "feed_gap_min": {
+                              "type": "integer",
+                              "minimum": 60,
+                              "maximum": 720
+                            }
+                          },
+                          "required": [
+                            "feed",
+                            "stories",
+                            "feed_gap_min"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "goal": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "metric": {
+                              "type": "string",
+                              "maxLength": 60,
+                              "pattern": "^[a-z0-9_]+$"
+                            },
+                            "target": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1000000
+                            },
+                            "base": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "from": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                },
+                                "to": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "from",
+                                "to"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "metric",
+                            "target",
+                            "base"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "material_choice": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "mix_changes": {
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "format": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "from": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              },
+                              "to": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              }
+                            },
+                            "required": [
+                              "format",
+                              "from",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "summary": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 600
+                        },
+                        "swaps_used": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 20
+                        },
+                        "ai_cost_usd": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "error": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 500
+                        },
+                        "requested_by": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 200
+                        },
+                        "approved_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "reference_accounts": {
+                          "maxItems": 5,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 30
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "brand_id",
+                        "unit_id",
+                        "status",
+                        "from",
+                        "to",
+                        "objective",
+                        "highlight",
+                        "channels",
+                        "mix",
+                        "daily_cap",
+                        "goal",
+                        "material_choice",
+                        "mix_changes",
+                        "summary",
+                        "swaps_used",
+                        "ai_cost_usd",
+                        "error",
+                        "requested_by",
+                        "approved_at",
+                        "created_at"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "items": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "position": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "day": {
+                            "type": "string",
+                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                          },
+                          "time": {
+                            "type": "string",
+                            "pattern": "^[0-9]{2}:[0-9]{2}$"
+                          },
+                          "format": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "pillar": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "metric": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "photo_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "photo_to_produce": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "what": {
+                                "type": "string",
+                                "maxLength": 300
+                              },
+                              "format": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "due": {
+                                "type": "string",
+                                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                              }
+                            },
+                            "required": [
+                              "what",
+                              "format",
+                              "due"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "template": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 60
+                          },
+                          "idea": {
+                            "type": "string",
+                            "maxLength": 600
+                          },
+                          "cta": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 300
+                          },
+                          "link_url": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 500
+                          },
+                          "product_code": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 200
+                          },
+                          "date_ref": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 200
+                          },
+                          "why": {
+                            "type": "string",
+                            "maxLength": 600
+                          },
+                          "trial_reel": {
+                            "type": "boolean"
+                          },
+                          "collaborators": {
+                            "maxItems": 3,
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "items": {
+                              "type": "string",
+                              "maxLength": 100
+                            }
+                          },
+                          "status": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "checks": {
+                            "maxItems": 10,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "rule": {
+                                  "type": "string",
+                                  "pattern": "^R[1-7]$"
+                                },
+                                "ok": {
+                                  "type": "boolean"
+                                },
+                                "note": {
+                                  "type": "string",
+                                  "maxLength": 300
+                                }
+                              },
+                              "required": [
+                                "rule",
+                                "ok",
+                                "note"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "alternatives_status": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "alternatives": {
+                            "maxItems": 3,
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "pillar": {
+                                  "type": "string",
+                                  "maxLength": 60,
+                                  "pattern": "^[a-z0-9_]+$"
+                                },
+                                "metric": {
+                                  "type": "string",
+                                  "maxLength": 60,
+                                  "pattern": "^[a-z0-9_]+$"
+                                },
+                                "photo_id": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "photo_to_produce": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "what": {
+                                      "type": "string",
+                                      "maxLength": 300
+                                    },
+                                    "format": {
+                                      "type": "string",
+                                      "maxLength": 60,
+                                      "pattern": "^[a-z0-9_]+$"
+                                    },
+                                    "due": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "what",
+                                    "format",
+                                    "due"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "idea": {
+                                  "type": "string",
+                                  "maxLength": 600
+                                },
+                                "cta": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "maxLength": 300
+                                },
+                                "product_code": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "maxLength": 200
+                                },
+                                "date_ref": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "maxLength": 200
+                                },
+                                "why": {
+                                  "type": "string",
+                                  "maxLength": 600
+                                },
+                                "trial_reel": {
+                                  "type": "boolean"
+                                },
+                                "checks": {
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "rule": {
+                                        "type": "string",
+                                        "pattern": "^R[1-7]$"
+                                      },
+                                      "ok": {
+                                        "type": "boolean"
+                                      },
+                                      "note": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      }
+                                    },
+                                    "required": [
+                                      "rule",
+                                      "ok",
+                                      "note"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "pillar",
+                                "metric",
+                                "photo_id",
+                                "photo_to_produce",
+                                "idea",
+                                "cta",
+                                "product_code",
+                                "date_ref",
+                                "why",
+                                "trial_reel",
+                                "checks"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "alternatives_error": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 300
+                          },
+                          "decision": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "removal": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 300
+                              }
+                            },
+                            "required": [
+                              "reason",
+                              "note"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "text_by_person": {
+                            "type": "boolean"
+                          },
+                          "cover_photo_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "cover_offset_ms": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 900000
+                          },
+                          "ai_media": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "photo_id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "original_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "options": {
+                                "type": "object",
+                                "properties": {
+                                  "light": {
+                                    "type": "boolean"
+                                  },
+                                  "background": {
+                                    "type": "boolean"
+                                  },
+                                  "framing": {
+                                    "type": "string",
+                                    "enum": [
+                                      "original",
+                                      "1:1",
+                                      "9:16",
+                                      "16:9"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "light",
+                                  "background",
+                                  "framing"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "prompt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 200
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "photo_id",
+                              "original_id",
+                              "options",
+                              "prompt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "position",
+                          "day",
+                          "time",
+                          "format",
+                          "pillar",
+                          "metric",
+                          "photo_id",
+                          "photo_to_produce",
+                          "template",
+                          "idea",
+                          "cta",
+                          "link_url",
+                          "product_code",
+                          "date_ref",
+                          "why",
+                          "trial_reel",
+                          "collaborators",
+                          "status",
+                          "checks",
+                          "alternatives_status",
+                          "alternatives",
+                          "alternatives_error"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "content_hash": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "end_notice": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "ends_on": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "next_day": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "title": {
+                          "type": "string",
+                          "maxLength": 300
+                        },
+                        "detail": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      },
+                      "required": [
+                        "ends_on",
+                        "next_day",
+                        "title",
+                        "detail"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "creation_ai": {
+                      "type": "boolean"
+                    },
+                    "niche": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "accounts": {
+                          "maxItems": 5,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "username": {
+                                "type": "string",
+                                "maxLength": 30
+                              },
+                              "status": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "meta_code": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 30
+                              },
+                              "followers_count": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "media_count": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "read_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "pattern": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "posts": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  },
+                                  "window_days": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 90
+                                  },
+                                  "per_week": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  },
+                                  "formats": {
+                                    "maxItems": 4,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "maxLength": 60,
+                                          "pattern": "^[a-z0-9_]+$"
+                                        },
+                                        "posts": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 10000
+                                        },
+                                        "share": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        "comments": {
+                                          "type": "object",
+                                          "properties": {
+                                            "median": {
+                                              "type": [
+                                                "number",
+                                                "null"
+                                              ],
+                                              "minimum": 0
+                                            },
+                                            "posts": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 10000
+                                            }
+                                          },
+                                          "required": [
+                                            "median",
+                                            "posts"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "views": {
+                                          "type": "object",
+                                          "properties": {
+                                            "median": {
+                                              "type": [
+                                                "number",
+                                                "null"
+                                              ],
+                                              "minimum": 0
+                                            },
+                                            "posts": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 10000
+                                            }
+                                          },
+                                          "required": [
+                                            "median",
+                                            "posts"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "likes": {
+                                          "type": "object",
+                                          "properties": {
+                                            "median": {
+                                              "type": [
+                                                "number",
+                                                "null"
+                                              ],
+                                              "minimum": 0
+                                            },
+                                            "posts": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 10000
+                                            }
+                                          },
+                                          "required": [
+                                            "median",
+                                            "posts"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "required": [
+                                        "format",
+                                        "posts",
+                                        "share",
+                                        "comments",
+                                        "views",
+                                        "likes"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "hours": {
+                                    "maxItems": 3,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "from": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 22
+                                        },
+                                        "to": {
+                                          "type": "integer",
+                                          "minimum": 2,
+                                          "maximum": 24
+                                        },
+                                        "posts": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 10000
+                                        },
+                                        "share": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        }
+                                      },
+                                      "required": [
+                                        "from",
+                                        "to",
+                                        "posts",
+                                        "share"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "hashtags": {
+                                    "maxItems": 10,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "tag": {
+                                          "type": "string",
+                                          "maxLength": 100
+                                        },
+                                        "posts": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 10000
+                                        }
+                                      },
+                                      "required": [
+                                        "tag",
+                                        "posts"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "timezone": {
+                                    "type": "string",
+                                    "maxLength": 60
+                                  }
+                                },
+                                "required": [
+                                  "posts",
+                                  "window_days",
+                                  "per_week",
+                                  "formats",
+                                  "hours",
+                                  "hashtags",
+                                  "timezone"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "username",
+                              "status",
+                              "meta_code",
+                              "followers_count",
+                              "media_count",
+                              "read_at",
+                              "pattern"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "pattern": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "posts": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "window_days": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 90
+                            },
+                            "per_week": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "formats": {
+                              "maxItems": 4,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "format": {
+                                    "type": "string",
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "posts": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  },
+                                  "share": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "comments": {
+                                    "type": "object",
+                                    "properties": {
+                                      "median": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ],
+                                        "minimum": 0
+                                      },
+                                      "posts": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 10000
+                                      }
+                                    },
+                                    "required": [
+                                      "median",
+                                      "posts"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "views": {
+                                    "type": "object",
+                                    "properties": {
+                                      "median": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ],
+                                        "minimum": 0
+                                      },
+                                      "posts": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 10000
+                                      }
+                                    },
+                                    "required": [
+                                      "median",
+                                      "posts"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "likes": {
+                                    "type": "object",
+                                    "properties": {
+                                      "median": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ],
+                                        "minimum": 0
+                                      },
+                                      "posts": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 10000
+                                      }
+                                    },
+                                    "required": [
+                                      "median",
+                                      "posts"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "format",
+                                  "posts",
+                                  "share",
+                                  "comments",
+                                  "views",
+                                  "likes"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "hours": {
+                              "maxItems": 3,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 22
+                                  },
+                                  "to": {
+                                    "type": "integer",
+                                    "minimum": 2,
+                                    "maximum": 24
+                                  },
+                                  "posts": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  },
+                                  "share": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "to",
+                                  "posts",
+                                  "share"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "hashtags": {
+                              "maxItems": 10,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "tag": {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  },
+                                  "posts": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  }
+                                },
+                                "required": [
+                                  "tag",
+                                  "posts"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "timezone": {
+                              "type": "string",
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "posts",
+                            "window_days",
+                            "per_week",
+                            "formats",
+                            "hours",
+                            "hashtags",
+                            "timezone"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "read_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "used_by_strategist": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "accounts",
+                        "pattern",
+                        "source",
+                        "read_at",
+                        "used_by_strategist"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "goal_progress": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "metric": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "target": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1000000
+                        },
+                        "realized": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "from": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "to": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "situation": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "no_caminho",
+                            "abaixo",
+                            "acima",
+                            null
+                          ]
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        }
+                      },
+                      "required": [
+                        "metric",
+                        "target",
+                        "realized",
+                        "from",
+                        "to",
+                        "situation",
+                        "reason"
                       ],
                       "additionalProperties": false
                     }
