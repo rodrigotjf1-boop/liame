@@ -2,7 +2,7 @@
 
 import type { ContentPlanAdjustment, ContentPlanCampaignsResponse, ContentPlanCampaignsSummary, ContentPlanDetailResponse, ContentPlanReportEntry, HighlightChoice } from '@liame/contracts';
 import Link from 'next/link';
-import type { ReactNode, RefObject } from 'react';
+import { Fragment, type ReactNode, type RefObject } from 'react';
 import { ddmm } from '@/components/agenda/textos';
 import type { Decisao } from '@/components/aprovacoes/barra-da-decisao';
 import { Faixa } from '@/components/ui/faixa';
@@ -17,6 +17,7 @@ import { BlocoDaCampanhaDoDestaque } from './campanha-do-destaque';
 import { CartaoCampanhasDoPlano } from './campanhas-do-plano';
 import { linhaDoPlano } from './campanhas-do-plano-textos';
 import { aceitaveis, contaDaDecisao, foraPelaDecisao, itensDecididos, linhaDoQueLeva, podeAceitar, podeDesfazerAceite } from './decisao-textos';
+import { ArrobaDaConta } from './arroba-da-conta';
 import { andamentoDasContas } from './contas-de-referencia-textos';
 import { ItemDoCalendario } from './item-do-calendario';
 import { type CargaDasPecas, LotesDoPlano } from './lotes-do-plano';
@@ -678,7 +679,7 @@ function ResumoDoPlano({
   const p = d.plan;
   const linhaDasCampanhas = campanhas ? linhaDoPlano(campanhas) : null;
   const destaque = destaqueEmPalavras(p.highlight);
-  const pedido: Array<[string, string]> = [
+  const pedido: Array<[string, ReactNode]> = [
     ['Período', periodoEmPalavras(p)],
     ['Objetivo', nomeDoObjetivo(p.objective)],
     ['Destaque', destaque ?? 'nenhum'],
@@ -686,7 +687,20 @@ function ResumoDoPlano({
     ['Quantos de cada formato', mixEmPalavras(p.mix)],
     ['Teto por dia', tetoEmPalavras(p.daily_cap)],
     ['O material que falta', escolhaEmPalavras(p.material_choice)],
-    ...(p.reference_accounts?.length ? [['Contas de referência', p.reference_accounts.map((c) => `@${c}`).join(', ')] as [string, string]] : []),
+    // Cada @ com a quebra depois de "." e "_" (o @ de 30 letras não parte no meio de uma palavra na coluna estreita).
+    ...(p.reference_accounts?.length
+      ? [
+          [
+            'Contas de referência',
+            p.reference_accounts.map((c, i) => (
+              <Fragment key={c}>
+                {i > 0 && ', '}
+                <ArrobaDaConta conta={c} />
+              </Fragment>
+            )),
+          ] as [string, ReactNode],
+        ]
+      : []),
   ];
   // "O que o plano cobre" (P51; PC12, parte 2): o "de → para" do mix ajustado ao material.
   const mixAjustado = linhaDoMixAjustado(p.mix_changes);

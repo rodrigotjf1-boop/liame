@@ -440,6 +440,12 @@
 .p51-nicho-nome { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); min-width: 0; }
 .p51-nicho-nome b { font-weight: 600; overflow-wrap: anywhere; }
 .p51-nicho-txt { min-width: 0; color: var(--text-muted); overflow-wrap: anywhere; }
+/* O resumo do plano no estreito (PC16, parte 1; a medida em 16 larguras): as linhas do pedido e de "O padrão do nicho"
+   empilham o rótulo sobre o valor, como os itens do calendário; lado a lado, o valor ficava com ~100 px em 320 px e
+   "#smashburger" e "#belohorizonte" partiam no meio da palavra. */
+@container p47card (max-width: 400px) {
+  .p47-item-linhas > div { grid-template-columns: minmax(0, 1fr); }
+}
 .p51-chave-or { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-xs); color: var(--text-muted); }
 .p51-chave-or li { display: inline-flex; align-items: center; gap: 6px; }
 .p51-chave-or i { width: 18px; height: 10px; flex: none; border-radius: 3px; }

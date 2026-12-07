@@ -2,6 +2,7 @@
 
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { Icone } from '@/components/ui/icone';
+import { ArrobaDaConta } from './arroba-da-conta';
 import { conferirContaNova, contagemDasContas, type ErrosDasContas, MAXIMO_DE_CONTAS } from './contas-de-referencia-textos';
 
 // "Contas de referência" na gaveta "Planejar conteúdo" (PC16, parte 1; o `refsHtml` do P51; D-PC-68): só com a função
@@ -110,7 +111,9 @@ export function CampoDasContas({ contas, erros, desligado, aoMudar }: Props) {
         <ul className="p51-refs" aria-label="Contas de referência" ref={lista}>
           {contas.map((c, i) => (
             <li key={c} className={`p51-ref${erros.porConta[i] ? ' p51-ref--erro' : ''}`}>
-              <span>@{c}</span>
+              <span>
+                <ArrobaDaConta conta={c} />
+              </span>
               <button className="btn btn--sm btn--icon btn--ghost" type="button" aria-label={`Tirar @${c}`} aria-describedby={erros.porConta[i] ? `${ids}-e-${i}` : undefined} onClick={() => tirar(i)} disabled={desligado}>
                 <Icone nome="x" pequeno />
               </button>
@@ -123,7 +126,10 @@ export function CampoDasContas({ contas, erros, desligado, aoMudar }: Props) {
           {contas.map((c, i) =>
             erros.porConta[i] ? (
               <li key={c} className="campo-erro" id={`${ids}-e-${i}`}>
-                <b>@{c}:</b> {erros.porConta[i]}
+                <b>
+                  <ArrobaDaConta conta={c} />:
+                </b>{' '}
+                {erros.porConta[i]}
               </li>
             ) : null,
           )}

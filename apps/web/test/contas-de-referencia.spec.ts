@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CalendarioConteudo } from '@/components/plano-conteudo/calendario-conteudo';
+import { ArrobaDaConta } from '@/components/plano-conteudo/arroba-da-conta';
 import { CampoDasContas } from '@/components/plano-conteudo/campo-das-contas';
 import { CartaoDoPlanoVista } from '@/components/plano-conteudo/cartao-do-plano';
 import {
@@ -37,7 +38,8 @@ const HOJE = '2026-12-06';
 const MARCA = '0190d2b0-0000-7000-8000-000000000050';
 const PLANO = '0190d2b0-0000-7000-8000-000000000070';
 const NBSP = String.fromCharCode(160);
-const sem = (s: string) => s.replaceAll(NBSP, ' ');
+/** O HTML como texto: o espaço duro vira espaço, e os pontos de quebra do @ (`<wbr/>`, conferidos à parte) saem. */
+const sem = (s: string) => s.replaceAll(NBSP, ' ').replaceAll('<wbr/>', '');
 const nada = () => {};
 
 function plano(extra: Partial<ContentPlan> = {}): ContentPlan {
@@ -299,45 +301,58 @@ describe('as telas das contas de referência', () => {
 
   it('na página do plano: a faixa do montando com o andamento; o resumo com "O padrão do nicho" e as contas no pedido', () => {
     const d = (p: Partial<ContentPlan>, n?: ContentPlanNiche): ContentPlanDetailResponse => ({ plan: plano(p), items: [], content_hash: 'a'.repeat(64), ...(n ? { niche: n } : {}) });
-    const desenhar = (det: ContentPlanDetailResponse) =>
-      sem(
-        renderToStaticMarkup(
-          createElement(ModoProvider, {
-            inicial: 'pro',
-            children: createElement(CalendarioConteudo, {
-              d: det,
-              hoje: HOJE,
-              agora: AGORA,
-              podeOperar: true,
-              podeAprovar: true,
-              nomesDosProdutos: new Map(),
-              semana: 1,
-              ocupado: null,
-              mudou: false,
-              erroDoPlano: null,
-              confirmando: null,
-              aberto: null,
-              trocando: null,
-              aoSemana: nada,
-              aoAbrir: nada,
-              aoTrocar: nada,
-              aoTirar: nada,
-              aoVoltar: nada,
-              aoAprovar: nada,
-              aoPerguntar: nada,
-              aoConfirmar: nada,
-              aoDesistir: nada,
-            }),
+    const cru = (det: ContentPlanDetailResponse) =>
+      renderToStaticMarkup(
+        createElement(ModoProvider, {
+          inicial: 'pro',
+          children: createElement(CalendarioConteudo, {
+            d: det,
+            hoje: HOJE,
+            agora: AGORA,
+            podeOperar: true,
+            podeAprovar: true,
+            nomesDosProdutos: new Map(),
+            semana: 1,
+            ocupado: null,
+            mudou: false,
+            erroDoPlano: null,
+            confirmando: null,
+            aberto: null,
+            trocando: null,
+            aoSemana: nada,
+            aoAbrir: nada,
+            aoTrocar: nada,
+            aoTirar: nada,
+            aoVoltar: nada,
+            aoAprovar: nada,
+            aoPerguntar: nada,
+            aoConfirmar: nada,
+            aoDesistir: nada,
           }),
-        ),
+        }),
       );
+    const desenhar = (det: ContentPlanDetailResponse) => sem(cru(det));
     const contas = ['burguer.rei', 'smash_da_vila', 'pessoal.123', 'outra.loja', 'nao.existe'];
     const montando = desenhar(d({ status: 'montando', reference_accounts: contas }, nicho()));
     expect(montando).toContain('As 5 contas de referência: 1 lida, 1 na fila e 3 com problema.');
     expect(montando).toContain('O padrão do nicho');
     expect(montando).toContain('<dt>Contas de referência</dt><dd>@burguer.rei, @smash_da_vila, @pessoal.123, @outra.loja, @nao.existe</dd>');
+    // Cada @ do pedido com a quebra depois de "." e "_" (a medida em 375 px partia "artes/anal" no meio).
+    expect(cru(d({ reference_accounts: contas }, nicho()))).toContain('<dd>@burguer.<wbr/>rei, @smash_<wbr/>da_<wbr/>vila, @pessoal.<wbr/>123, @outra.<wbr/>loja, @nao.<wbr/>existe</dd>');
     const semContas = desenhar(d({}));
     expect(semContas).not.toContain('O padrão do nicho');
     expect(semContas).not.toContain('Contas de referência');
+  });
+
+  it('o @ quebra só depois de "." e "_" (a coluna estreita não parte a palavra no meio): no campo, no erro da conta e no nicho', () => {
+    expect(renderToStaticMarkup(createElement(ArrobaDaConta, { conta: 'hamburgueria.artesanal_bhz2026' }))).toBe('@hamburgueria.<wbr/>artesanal_<wbr/>bhz2026');
+    expect(renderToStaticMarkup(createElement(ArrobaDaConta, { conta: 'casabrasa' }))).toBe('@casabrasa');
+    const doCampo = renderToStaticMarkup(createElement(CampoDasContas, { contas: ['smash_da_vila'], erros: { campo: null, porConta: { 0: 'Esta é a conta da própria marca.' } }, desligado: false, aoMudar: nada }));
+    expect(doCampo).toContain('<span>@smash_<wbr/>da_<wbr/>vila</span>');
+    expect(doCampo).toContain('<b>@smash_<wbr/>da_<wbr/>vila:</b> Esta é a conta da própria marca.');
+    expect(doCampo).toContain('aria-label="Tirar @smash_da_vila"');
+    const doNicho = renderToStaticMarkup(createElement(PadraoDoNicho, { nicho: nicho(), agora: AGORA }));
+    expect(doNicho).toContain('<b>@burguer.<wbr/>rei</b>');
+    expect(doNicho).toContain('<b>@smash_<wbr/>da_<wbr/>vila</b>');
   });
 });

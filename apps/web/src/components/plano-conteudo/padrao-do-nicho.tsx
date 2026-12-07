@@ -1,6 +1,7 @@
 import type { ContentPlanNiche } from '@liame/contracts';
 import Link from 'next/link';
 import { Icone } from '@/components/ui/icone';
+import { ArrobaDaConta } from './arroba-da-conta';
 import { fonteDoNicho, linhasDoPadrao, numerosDaConta, situacaoDaConta } from './contas-de-referencia-textos';
 
 // "O padrão do nicho" no resumo do plano (PC16, parte 1; P51; D-PC-68): os números escritos (formatos, posts por semana,
@@ -39,7 +40,9 @@ export function PadraoDoNicho({ nicho, agora }: { nicho: ContentPlanNiche; agora
           return (
             <li key={c.username} className="p51-nicho-conta">
               <span className="p51-nicho-nome">
-                <b>@{c.username}</b>
+                <b>
+                  <ArrobaDaConta conta={c.username} />
+                </b>
                 <span className={`st ${TIPO_DA_SITUACAO[s.tipo]}`}>{s.nome}</span>
               </span>
               {numeros && <span className="p51-nicho-txt">{numeros}</span>}
