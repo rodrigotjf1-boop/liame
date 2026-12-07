@@ -461,6 +461,33 @@ describe.skipIf(!hasDb)('a campanha do destaque, o cupom exclusivo e as campanha
     expect(resumo.count).toBe(1);
     expect(resumo.items![0]).toMatchObject({ id: c.id, origin_kind: 'destaque', objective: 'cardapio', situation: 'no_ar', orders: 0, coupon: { code: codigo, status: 'criado', uses: 0 } });
     expect(resumo.totals).toMatchObject({ orders: 0, orders_campaigns: 1 });
+    // Sem a leitura do alcance, nulo.
+    expect(resumo.items![0]!.reach).toBeNull();
+
+    // O alcance e a frequência (P50): o alcance de 30 dias mais recente da campanha (a leitura de Resultados) e as
+    // impressões dos anúncios dela na mesma janela; a impressão de fora da janela não conta, nem o alcance mais antigo.
+    await ownerQuery(`update liame.ad_campaign_new set activated_at = now() - interval '5 days' where id = $1`, [c.id]);
+    const grupo = randomUUID();
+    const anuncio = randomUUID();
+    await ownerQuery(`insert into liame.ad_group (id, tenant_id, connected_account_id, campaign_id, provider, external_id, name, status) values ($1, $2, $3, $4, 'meta_ads', 'g-trio', 'Raio', 'ativa')`, [grupo, e.tenantId, e.conta, campanha]);
+    await ownerQuery(`insert into liame.ad (id, tenant_id, connected_account_id, ad_group_id, provider, external_id, name, status) values ($1, $2, $3, $4, 'meta_ads', 'a-trio', 'TRIO', 'ativa')`, [anuncio, e.tenantId, e.conta, grupo]);
+    const ontem = somarDias(diaNoFuso(new Date(), SP), -1);
+    const ponto = (nivel: string, externo: string, entidade: string, dia: string, nome: string, valor: number) =>
+      ownerQuery(
+        `insert into liame.metric_latest (connected_account_id, level, external_entity_id, metric_date, metric_name, attribution_window, tenant_id, brand_id, provider, entity_id, metric_value, currency, observed_at, changed_at)
+         values ($1, $2, $3, $4, $5, '', $6, $7, 'meta_ads', $8, $9, 'BRL', now(), now())`,
+        [e.conta, nivel, externo, dia, nome, e.tenantId, e.brandId, entidade, valor],
+      );
+    await ponto('campaign', linha!.meta_campaign_id!, campanha, ontem, 'reach_30d', 400);
+    await ponto('campaign', linha!.meta_campaign_id!, campanha, somarDias(ontem, -1), 'reach_30d', 350);
+    await ponto('ad', 'a-trio', anuncio, ontem, 'impressions', 300);
+    await ponto('ad', 'a-trio', anuncio, somarDias(ontem, -3), 'impressions', 500);
+    await ponto('ad', 'a-trio', anuncio, somarDias(ontem, -29), 'impressions', 2);
+    await ponto('ad', 'a-trio', anuncio, somarDias(ontem, -30), 'impressions', 9999);
+    expect((await lerCampanhas(e)).campaigns.items![0]!.reach).toEqual({ people: 400, impressions: 802, frequency: '2.01', to: ontem });
+    // A campanha que começou antes da janela de 30 dias: o alcance lido não é o dela inteira; nulo.
+    await ownerQuery(`update liame.ad_campaign_new set activated_at = now() - interval '40 days' where id = $1`, [c.id]);
+    expect((await lerCampanhas(e)).campaigns.items![0]!.reach).toBeNull();
   }, 180_000);
 
   it('o Regem que recusa o cupom: nada é criado na Meta; a Meta que recusa depois do cupom: o cupom é desativado', async () => {

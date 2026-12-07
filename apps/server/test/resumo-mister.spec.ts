@@ -338,6 +338,7 @@ describe('os blocos, com os números das telas', () => {
         coupon: { code: 'TRIO10', status: 'ativo', uses: 4 },
         in_rhythm: true,
         action_id: null,
+        reach: null,
       },
       {
         id: UUID,
@@ -362,6 +363,7 @@ describe('os blocos, com os números das telas', () => {
         coupon: null,
         in_rhythm: false,
         action_id: null,
+        reach: null,
       },
     ],
     rhythm: { week_from: '2026-11-30', in_rhythm: 1, warnings: 0, checked_on: '2026-11-30' },

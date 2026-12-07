@@ -17,6 +17,7 @@ import { BlocoDaCampanhaDoDestaque, GavetaDaEscolha } from '@/components/plano-c
 import { MiniaturaDaSugestao } from '@/components/plano-conteudo/gaveta-da-sugestao';
 import { CartaoCampanhasDoPlano } from '@/components/plano-conteudo/campanhas-do-plano';
 import {
+  alcanceEmPalavras,
   avisoSemCupom,
   linhaDoCupom,
   linhaDoPlano,
@@ -354,6 +355,7 @@ const campanha = (o: Partial<ContentPlanCampaign> = {}): ContentPlanCampaign => 
   coupon: { code: 'LIAME1A2B3', status: 'criado', uses: 3 },
   in_rhythm: true,
   action_id: null,
+  reach: null,
   ...o,
 });
 const alcance = campanha({
@@ -401,6 +403,15 @@ describe('as campanhas no resumo do plano (D-PC-63 e D-PC-64)', () => {
     ]);
     expect(semMarcas(numerosDaCampanha(campanha()))).toBe('R$ 17,10 de R$ 30,00 · 4 pedidos, R$ 166,40 · cupom LIAME1A2B3 usado 3 vezes');
     expect(semMarcas(numerosDaCampanha(alcance))).toBe('R$ 29,40 de R$ 30,00 · sem pedido atribuído (objetivo de alcance)');
+    // O alcance e a frequência (P50), quando o servidor leu: depois da verba; abaixo de 2, "vez"; sem a frequência, só o alcance.
+    const lido = { people: 5870, impressions: 8630, frequency: '1.47', to: '2026-12-11' };
+    expect(semMarcas(numerosDaCampanha({ ...alcance, reach: lido }))).toBe('R$ 29,40 de R$ 30,00 · 5.870 alcançados até 11/12, 1,5 vez por pessoa · sem pedido atribuído (objetivo de alcance)');
+    expect(alcanceEmPalavras({ reach: { ...lido, people: 1, frequency: '2.00' } })).toBe('1 alcançado até 11/12, 2,0 vezes por pessoa');
+    // A palavra segue o número escrito: 1,96 sai "2,0 vezes"; 1,94, "1,9 vez".
+    expect(alcanceEmPalavras({ reach: { ...lido, frequency: '1.96' } })).toBe('5.870 alcançados até 11/12, 2,0 vezes por pessoa');
+    expect(alcanceEmPalavras({ reach: { ...lido, frequency: '1.94' } })).toBe('5.870 alcançados até 11/12, 1,9 vez por pessoa');
+    expect(alcanceEmPalavras({ reach: { ...lido, frequency: null } })).toBe('5.870 alcançados até 11/12');
+    expect(alcanceEmPalavras({ reach: null })).toBeNull();
     expect(linhaDoRitmo(resumo())).toBe('as duas entraram no ritmo como as outras campanhas; nenhum aviso nesta semana (conferido em 10/12).');
     const html = semMarcas(em(createElement(CartaoCampanhasDoPlano, { s: resumo(), fuso: FUSO, de: '2026-11-30' })));
     expect(html).toContain('As campanhas do plano');

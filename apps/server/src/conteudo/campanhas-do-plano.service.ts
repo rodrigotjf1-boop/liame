@@ -58,6 +58,23 @@ type LinhaDaCampanha = {
 const DIA_MS = 86_400_000;
 const diasEntre = (de: string, ate: string): number => Math.round((Date.parse(`${ate}T12:00:00Z`) - Date.parse(`${de}T12:00:00Z`)) / DIA_MS);
 
+/** O alcance de 30 dias lido da Meta para uma campanha (P23) e as impressões dos anúncios dela na mesma janela. */
+export type AlcanceLido = { ate: string; pessoas: number; impressoes: number };
+
+/** A janela do alcance de 30 dias: do 29º dia antes de `ate` até `ate` (os 30 dias completos até a véspera da leitura). */
+export const DIAS_DO_ALCANCE = 30;
+
+/**
+ * O alcance e a frequência da campanha (P50), por conta pura: só quando a campanha começou dentro da janela de 30 dias da
+ * leitura (aí o alcance de 30 dias é o da campanha inteira até `ate`; o de antes não se soma) e com alguém alcançado. A
+ * frequência é a das impressões sobre o alcance, com duas casas (a régua de `razao`).
+ */
+export function alcanceDaCampanha(inicio: string, lido: AlcanceLido | undefined): ContentPlanCampaign['reach'] {
+  if (!lido || lido.pessoas <= 0) return null;
+  if (inicio < somarDias(lido.ate, -(DIAS_DO_ALCANCE - 1)) || inicio > lido.ate) return null;
+  return { people: lido.pessoas, impressions: lido.impressoes, frequency: razao(BigInt(lido.impressoes), BigInt(lido.pessoas)), to: lido.ate };
+}
+
 /** A situação da campanha no cartão: no ar, pausada, terminou (o fim passou), ou o que a campanha nova diz. */
 export function situacaoDaCampanhaDoPlano(c: { status: string; active: boolean; end_date: string | null }, hoje: string): string {
   if (c.status !== 'criada') return c.status;
@@ -202,6 +219,7 @@ export class CampanhasDoPlanoService {
     const ciclo = podeVerNumeros ? await this.results.closedLoop({ brand_id: plano.brandId, from: de <= hoje ? de : hoje, to: hoje }, agora) : null;
     const porCampanha = new Map((ciclo?.campaigns ?? []).map((c) => [c.campaign_id, c]));
     const ritmo = await this.ritmoDaSemana(plano, hoje);
+    const alcances = podeVerNumeros ? await this.alcanceLido(plano.brandId, linhas.flatMap((l) => (l.campaign_id ? [l.campaign_id] : []))) : new Map<string, AlcanceLido>();
 
     const items: ContentPlanCampaign[] = linhas.map((l) => {
       const r = l.campaign_id ? porCampanha.get(l.campaign_id) : undefined;
@@ -238,6 +256,7 @@ export class CampanhasDoPlanoService {
           : null,
         in_rhythm: ritmo.recursos.has(`campanha:${l.meta_campaign_id}`) || ritmo.recursos.has(`conjunto:${l.meta_adset_id}`),
         action_id: l.action_id,
+        reach: alcanceDaCampanha(inicio, l.campaign_id ? alcances.get(l.campaign_id) : undefined),
       };
     });
     const resumo = resumoDasCampanhas(items, podeVerNumeros);
@@ -246,6 +265,38 @@ export class CampanhasDoPlanoService {
       rhythm: podeVerNumeros && ritmo.semana ? { week_from: ritmo.semana, in_rhythm: items.filter((c) => c.in_rhythm).length, warnings: ritmo.avisos, checked_on: ritmo.conferidoEm } : null,
       period: podeVerNumeros ? { from: de <= hoje ? de : hoje, to: hoje } : null,
     };
+  }
+
+  /**
+   * O alcance de 30 dias mais recente de cada campanha (a leitura da Meta de Resultados, P23: `reach_30d` por campanha, com
+   * `metric_date` = o último dia da janela) e as impressões dos anúncios dela na mesma janela (a leitura diária por
+   * anúncio, que sobe para a campanha pelo grupo, como em Resultados). Só as contas da Meta da marca; nada é lido da Meta agora.
+   */
+  private async alcanceLido(brandId: string, campanhas: readonly string[]): Promise<Map<string, AlcanceLido>> {
+    if (!campanhas.length) return new Map();
+    const linhas = (
+      await currentTx().execute<{ campaign_id: string; ate: string; pessoas: string; impressoes: string | null }>(sql`
+        with contas as (
+          select id from liame.connected_account where brand_id = ${brandId} and provider = 'meta_ads'
+        ),
+        alcance as (
+          select distinct on (ml.entity_id) ml.entity_id as campaign_id, ml.metric_date, ml.metric_value
+            from liame.metric_latest ml
+            join contas c on c.id = ml.connected_account_id
+           where ml.level = 'campaign' and ml.metric_name = 'reach_30d' and ml.attribution_window = ''
+             and ml.entity_id = any(${`{${campanhas.join(',')}}`}::uuid[])
+           order by ml.entity_id, ml.metric_date desc
+        )
+        select a.campaign_id, to_char(a.metric_date, 'YYYY-MM-DD') as ate, round(a.metric_value)::text as pessoas,
+               (select round(sum(m.metric_value))::text
+                  from liame.ad_group g
+                  join liame.ad an on an.ad_group_id = g.id
+                  join liame.metric_latest m on m.level = 'ad' and m.entity_id = an.id and m.connected_account_id = an.connected_account_id
+                 where g.campaign_id = a.campaign_id and m.metric_name = 'impressions' and m.attribution_window = ''
+                   and m.metric_date between a.metric_date - ${DIAS_DO_ALCANCE - 1}::int and a.metric_date) as impressoes
+          from alcance a`)
+    ).rows;
+    return new Map(linhas.map((l) => [l.campaign_id, { ate: l.ate, pessoas: Number(l.pessoas), impressoes: Number(l.impressoes ?? 0) }]));
   }
 
   /** O ritmo da semana aprovado da marca (R7), nesta semana: as campanhas e os conjuntos dele e os avisos da última conferência. */

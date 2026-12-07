@@ -241,15 +241,29 @@ export function objetivoEDatas(c: ContentPlanCampaign): string {
   return c.ends_on ? `${objetivo} · de ${ddmm(c.starts_on)} a ${ddmm(c.ends_on)}` : `${objetivo} · desde ${ddmm(c.starts_on)}, sem data de fim`;
 }
 
-/** Os números de uma campanha: "R$ 17,10 de R$ 30,00 · 4 pedidos, R$ 166,40 · cupom X usado 3 vezes". */
+/**
+ * O alcance e a frequência da campanha (P50), como o servidor leu: "5.870 alcançados até 11/12, 1,5 vez por pessoa" (a
+ * frequência com uma casa; abaixo de 2, "vez"). Sem a leitura, nulo: a linha segue sem eles.
+ */
+export function alcanceEmPalavras(c: Pick<ContentPlanCampaign, 'reach'>): string | null {
+  const a = c.reach;
+  if (!a) return null;
+  // A palavra pelo número ESCRITO (com uma casa): 1,96 sai "2,0", e "2,0 vez" estaria errado.
+  const f = a.frequency === null ? null : Math.round(Number(a.frequency) * 10) / 10;
+  const frequencia = f === null ? '' : `, ${f.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${f < 2 ? 'vez' : 'vezes'} por pessoa`;
+  return `${inteiro(a.people)} ${a.people === 1 ? 'alcançado' : 'alcançados'} até ${ddmm(a.to)}${frequencia}`;
+}
+
+/** Os números de uma campanha: "R$ 17,10 de R$ 30,00 · 5.870 alcançados até 11/12, 1,5 vez por pessoa · 4 pedidos, R$ 166,40 · cupom X usado 3 vezes". */
 export function numerosDaCampanha(c: ContentPlanCampaign): string {
   const verba = c.planned_micros !== null ? `${reaisDeMicros(String(c.spend_micros))} de ${reaisDeMicros(String(c.planned_micros))}` : `${reaisDeMicros(String(c.spend_micros))} gastos`;
+  const alcance = alcanceEmPalavras(c);
   const pedidos =
     c.orders === null
       ? `sem pedido atribuído (objetivo de ${c.objective === 'seguidores' ? 'seguidores' : 'alcance'})`
       : `${inteiro(c.orders)} ${c.orders === 1 ? 'pedido' : 'pedidos'}, ${reaisDeMicros(String(c.revenue_micros ?? 0))}`;
   const usos = c.coupon && c.coupon.uses !== null ? ` · cupom ${c.coupon.code} usado ${inteiro(c.coupon.uses)} ${c.coupon.uses === 1 ? 'vez' : 'vezes'}` : '';
-  return `${verba} · ${pedidos}${usos}`;
+  return `${verba}${alcance ? ` · ${alcance}` : ''} · ${pedidos}${usos}`;
 }
 
 /** A razão do retorno escrita ("9,7 vezes"). */

@@ -68,6 +68,7 @@ function campanha(n: number, extra: Partial<ContentPlanCampaign> = {}): ContentP
     coupon: null,
     in_rhythm: false,
     action_id: null,
+    reach: null,
     ...extra,
   };
 }

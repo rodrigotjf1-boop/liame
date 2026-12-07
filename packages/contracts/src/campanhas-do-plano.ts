@@ -108,6 +108,14 @@ export const ContentPlanCampaign = z.strictObject({
   coupon: z.strictObject({ code: z.string(), status: Slug, uses: z.int().min(0).nullable() }).nullable(),
   in_rhythm: z.boolean(),
   action_id: z.uuid().nullable(),
+  /**
+   * O alcance (pessoas diferentes) e a frequência (as impressões sobre o alcance: quantas vezes, em média, cada pessoa viu)
+   * da campanha até `to`, pela leitura da Meta que já existe: o alcance de 30 dias da campanha (`reach_30d`, P23, até a
+   * véspera da última leitura) e as impressões dos anúncios dela na mesma janela. Nulo para quem não vê os números, sem a
+   * leitura, no Google e na campanha que começou antes da janela de 30 dias (o alcance não se soma, e a janela não a cobre
+   * inteira).
+   */
+  reach: z.strictObject({ people: z.int().min(0), impressions: z.int().min(0), frequency: Razao.nullable(), to: Dia }).nullable(),
 });
 export type ContentPlanCampaign = z.infer<typeof ContentPlanCampaign>;
 
