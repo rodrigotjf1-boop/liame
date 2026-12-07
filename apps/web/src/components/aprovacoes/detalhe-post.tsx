@@ -7,6 +7,7 @@ import type { Prova } from '@/lib/chave-de-acesso';
 import { ApagarDasRedes, type FeitoDoApagar } from '@/components/agenda/apagar-das-redes';
 import { contagemDoCarrossel, ehCarrossel, fotosDoCarrossel, PROPORCAO_EM_PALAVRAS, proporcaoDoPost } from '@/components/agenda/carrossel-do-post';
 import { FotosDoCarrossel } from '@/components/agenda/fotos-do-carrossel';
+import { MarcadoComoIa, SeloDeIa } from '@/components/agenda/marca-de-ia';
 import { PreviasDoPost } from '@/components/agenda/previas-do-post';
 import { SituacaoDosCanais } from '@/components/agenda/situacao-dos-canais';
 import { ehStory, NOTA_DO_STORY } from '@/components/agenda/story-do-post';
@@ -193,6 +194,8 @@ export function DetalhePost({
     <>
       <div className="secao">
         <p className="rotulo-marca">Como sai</p>
+        {/* A marca de IA (PC15, parte 1; L3, L4): quem aprova vê antes que o post sai marcado como IA no Instagram. */}
+        {post.ai_media && <MarcadoComoIa midia={post.ai_media} carrossel={!!carrossel} />}
         <PreviasDoPost key={acao.id} post={post} foto={fotoDaPrevia} capaFoto={capaFoto} fotos={fotos} aoFalharImagem={aoFalharImagem} />
       </div>
       {carrossel && (
@@ -381,6 +384,7 @@ export function DetalhePost({
             {ehStory(post) && <span className="lite-chip">{video ? `Vídeo · ${duracaoDoVideo(video)}` : 'Foto'} · 24 h no ar</span>}
             {video && !ehStory(post) && <span className="lite-chip">Vídeo · {duracaoDoVideo(video)}</span>}
             {carrossel && <span className="lite-chip">{contagemDoCarrossel(carrossel.length)}</span>}
+            {post.ai_media && <SeloDeIa midia={post.ai_media} />}
             <span className="risco risco--medio">{ehStory(post) ? 'Story público' : 'Post público'}</span>
             <span className="lite-chip">{prazo}</span>
           </div>
@@ -426,7 +430,7 @@ export function DetalhePost({
               <Icone nome="image" />
               <span>
                 {editadasNoCarrossel.length
-                  ? `${editadasNoCarrossel.join(' ')} A Meta pode mostrar que a imagem foi editada com IA. As outras são das Fotos da marca, como elas são.`
+                  ? `${editadasNoCarrossel.join(' ')} O carrossel sai marcado como IA no Instagram (a marca vale para o post inteiro). As outras são das Fotos da marca, como elas são.`
                   : 'As fotos são das Fotos da marca, como elas são: sem edição e sem imagem feita por IA.'}
               </span>
             </p>
@@ -445,7 +449,7 @@ export function DetalhePost({
               <Icone nome="image" />
               <span>
                 <b>{verOriginal && fotoOriginal ? 'Mostrando a foto original. ' : ''}</b>
-                {resumoEditada} A Meta pode mostrar que a imagem foi editada com IA.
+                {resumoEditada} O post sai marcado como IA no Instagram.
               </span>
             </p>
             {fotoOriginal && (

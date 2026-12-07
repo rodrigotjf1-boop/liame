@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FOTO_EDICAO_PEDIDO_MAX, FotoEdicaoOpcoes } from './dms-graph.js';
 import { ChaveNoLugarDoCodigo } from './passkeys.js';
 
 // O plano de conteúdo (`docs/plano-conteudo.md`, aprovado pelo dono em 28/11/2026; base de conhecimento §20). PC4, parte
@@ -680,6 +681,24 @@ export const ContentPlanItem = z.strictObject({
   /** A capa do Reels escolhida na edição (PC14): uma foto de Fotos ou um quadro do vídeo do item; nulas = a capa do próprio vídeo. */
   cover_photo_id: z.uuid().nullable().optional(),
   cover_offset_ms: z.int().min(0).max(900_000).nullable().optional(),
+  /**
+   * A mídia do item que a IA mexeu (PC15, parte 1; L3 e 18.6 do `plano-conteudo.md`): a foto do item (ou a que chegou para a
+   * "Foto a produzir") é uma foto editada pelo DMS Graph. `kind`: `ajustada` (a lista pode crescer: `criada`); `photo_id`:
+   * a foto ajustada; `original_id`: a original, só quando ela continua pronta em Fotos (nula quando foi apagada: "Usar o
+   * original" não tem para onde voltar); o que foi feito (`options`, as opções da edição) e o pedido escrito (`prompt`).
+   * Derivada da mídia: não entra no hash do calendário. Nula sem mídia de IA. Opcional: a resposta de antes de 06/12/2026
+   * não traz.
+   */
+  ai_media: z
+    .strictObject({
+      kind: Slug,
+      photo_id: z.uuid(),
+      original_id: z.uuid().nullable(),
+      options: FotoEdicaoOpcoes,
+      prompt: z.string().max(FOTO_EDICAO_PEDIDO_MAX).nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 export type ContentPlanItem = z.infer<typeof ContentPlanItem>;
 
@@ -815,8 +834,13 @@ export const ContentPlanPiece = z.strictObject({
   photo_due_at: Instante.nullable(),
   /** A foto de Fotos que chegou para a "Foto a produzir" (marcada no item). */
   produced_photo_id: z.uuid().nullable(),
-  /** O post da peça na Agenda (na peça pronta). */
-  post: z.strictObject({ id: z.uuid(), media: Slug, format: Slug, photo_id: z.uuid().nullable(), publish_at: Instante }).nullable(),
+  /**
+   * O post da peça na Agenda (na peça pronta). `ai_media` (PC15, parte 1): `ajustada` quando a mídia do post tem uma foto
+   * editada pelo DMS Graph (a mesma regra do post e da publicação: sai marcado como IA no Instagram); ausente sem ela.
+   */
+  post: z
+    .strictObject({ id: z.uuid(), media: Slug, format: Slug, photo_id: z.uuid().nullable(), publish_at: Instante, ai_media: Slug.optional() })
+    .nullable(),
   /**
    * O pedido de publicar a peça em Aprovações, com o hash do plano que vai no lote: `aguardando_aprovacao`, `aprovada`,
    * `executando`, `concluida`, `cancelada` (a peça tirada: o pedido recusado) e as outras situações do trilho.

@@ -3,6 +3,7 @@ import type { Tx } from '@liame/database';
 import { type SQL, sql } from 'drizzle-orm';
 import { naoTerminouDePreparar, pedeUmPostNovo } from '../actions/post-publicacao.js';
 import { linkComRastreio } from '../links/construtor.js';
+import { MIDIA_AJUSTADA, postComMidiaDeIa } from './midia-de-ia.js';
 import { pedidosDosPosts } from '../results/post-do-pedido.js';
 import { poucasPessoasNaUltimaConferencia, temNumeros } from './numeros-do-post.js';
 import { novaTentativa, recursoDoPost, situacaoDoApagar, situacaoDoPacote, situacaoDoPost } from './post-plano.js';
@@ -35,6 +36,8 @@ type LinhaDoPost = {
   link_meio: string | null;
   link_campanha: string | null;
   link_codigo: string | null;
+  /** A mídia que a IA mexeu (PC15, parte 1): a mesma regra da publicação. */
+  midia_de_ia: boolean | null;
 };
 type LinhaDoCanal = {
   post_id: string;
@@ -110,7 +113,8 @@ export async function lerPosts(tx: Tx, tenantId: string, filtro: SQL, prefixoDaR
   const p = await tx.execute<LinhaDoPost>(sql`
     select p.id, p.brand_id, p.kind, p.photo_id, p.crop_pos, p.media, p.format, p.carousel_aspect, p.cover_photo_id, p.cover_offset_ms, p.publish_at, p.action_id, p.created_at,
            r.status as pedido_status, r.status_reason as pedido_motivo,
-           tl.destination_url as link_destino, tl.utm_source as link_origem, tl.utm_medium as link_meio, tl.utm_campaign as link_campanha, tl.code as link_codigo
+           tl.destination_url as link_destino, tl.utm_source as link_origem, tl.utm_medium as link_meio, tl.utm_campaign as link_campanha, tl.code as link_codigo,
+           ${postComMidiaDeIa(sql`p`)} as midia_de_ia
       from liame.social_post p
       left join liame.action_request r on r.id = p.action_id and r.tenant_id = p.tenant_id
       left join liame.tracking_link tl on tl.post_id = p.id and tl.tenant_id = p.tenant_id and tl.kind = 'post'
@@ -237,6 +241,8 @@ export async function lerPosts(tx: Tx, tenantId: string, filtro: SQL, prefixoDaR
             return { orders: x?.orders ?? 0, revenue_micros: (x?.revenue ?? 0n).toString(), with_ad_orders: x?.comAnuncio ?? 0 };
           })()
         : null,
+      // A mídia que a IA mexeu (PC15, parte 1): o selo e a frase de que sai marcado como IA no Instagram; sem ela, sem a chave.
+      ...(l.midia_de_ia ? { ai_media: MIDIA_AJUSTADA } : {}),
     };
   });
 }

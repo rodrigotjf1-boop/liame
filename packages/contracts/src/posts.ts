@@ -299,6 +299,13 @@ export const PostResponse = z.strictObject({
     })
     .nullable()
     .optional(),
+  /**
+   * A mídia que a IA mexeu (PC15, parte 1; L3 e D-PC-77 do `plano-conteudo.md` §18): `ajustada` quando a foto do post, a do
+   * Story, a capa do Reels, uma foto do carrossel ou uma das fotos do vídeo montado é uma foto editada pelo DMS Graph. O
+   * post com ela sai marcado como IA no Instagram (`is_ai_generated`; no carrossel, só no contêiner). Ausente sem mídia de
+   * IA (como antes). A lista pode crescer (`criada`, a imagem criada pela IA).
+   */
+  ai_media: z.string().regex(/^[a-z_]{2,30}$/).optional(),
 });
 export type PostResponse = z.infer<typeof PostResponse>;
 

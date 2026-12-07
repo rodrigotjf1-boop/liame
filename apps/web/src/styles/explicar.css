@@ -26,6 +26,11 @@
 .explica-quem p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--text-muted); }
 .st--ia { background: var(--ai-soft); color: var(--ai); }
 .st--ia .ic { width: 12px; height: 12px; }
+/* A marca de IA da Meta no post (PC15, parte 1): a frase ao lado do selo, nas cores da IA. */
+.marca-de-ia { display: flex; align-items: flex-start; gap: var(--sp-2); min-width: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--ai-soft); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.marca-de-ia > .ic { flex: none; margin-top: 2px; color: var(--ai); }
+.marca-de-ia > span { min-width: 0; }
+.marca-de-ia b { color: var(--ai); }
 .explica-corpo { display: grid; gap: var(--sp-4); max-width: 74ch; }
 .explica-texto { font-size: var(--text-md); line-height: 1.6; }
 .explica-sec { display: grid; gap: var(--sp-2); }

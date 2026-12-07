@@ -2,6 +2,7 @@
 
 import type { BrandPhoto, ContentPlanItem, ContentPlanPiece, PostResponse } from '@liame/contracts';
 import Link from 'next/link';
+import { MarcadoComoIa, SeloDeIa } from '@/components/agenda/marca-de-ia';
 import { PreviasDoPost } from '@/components/agenda/previas-do-post';
 import { ConfirmaNaLinha } from '@/components/ui/confirma-na-linha';
 import { Icone, type NomeIcone } from '@/components/ui/icone';
@@ -64,6 +65,8 @@ export function PecaDaSemana(props: Props) {
   const verEmAprovacoes = aprovavel && !!peca.request && !props.semAprovacoes;
   // Os botões de cada peça têm o mesmo rótulo visível: o leitor de tela ouve de qual peça é.
   const daPeca = <span className="sr-only"> a peça de {quando}</span>;
+  // A marca de IA (PC15, parte 1): o post da peça (o da Agenda, ou o resumo da peça) diz a mídia que a IA ajustou.
+  const midiaDeIa = s.fim ? null : (post?.ai_media ?? peca.post?.ai_media ?? null);
 
   let previa = null;
   if (mostraPrevia) {
@@ -83,6 +86,7 @@ export function PecaDaSemana(props: Props) {
     } else {
       previa = (
         <div className="p47-peca-previa">
+          {midiaDeIa && <MarcadoComoIa midia={midiaDeIa} carrossel={post.media === 'carrossel'} />}
           <PreviasDoPost
             key={`previa-${post.id}`}
             post={post}
@@ -105,6 +109,7 @@ export function PecaDaSemana(props: Props) {
           {f.nome}
         </span>
         <span className={`st ${s.classe}`}>{s.rotulo}</span>
+        {midiaDeIa && <SeloDeIa midia={midiaDeIa} />}
       </div>
       <h3 className="p47-peca-t" tabIndex={-1} data-p47-peca-t={id}>
         {peca.idea}

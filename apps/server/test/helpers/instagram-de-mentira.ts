@@ -940,11 +940,14 @@ export class InstagramDeMentira {
    * O carrossel no Instagram (PC7; a referência de `/{ig-user-id}/media`, lida em 28/11/2026): a foto do carrossel
    * (`is_carousel_item=true`, com `image_url` e sem legenda), que a Meta busca na hora e fica pronta; e o carrossel
    * (`media_type=CAROUSEL`, os `children` e a legenda), que nasce com a situação de `situacaoAoCriar`. Nulo para o resto.
+   * A marca de IA (`is_ai_generated`; o changelog da Instagram Platform de 22/06/2026: "Setting this parameter on carousel
+   * children will result in an error"; PC15, parte 1): só no contêiner do carrossel, e o item que a leva é recusado.
    */
   private conteinerDoCarrossel(ig: string, corpo: Record<string, unknown> | null): Resposta | null {
     const item = corpo?.is_carousel_item === true || corpo?.is_carousel_item === 'true';
     if (item) {
       if (corpo?.caption !== undefined) return erro(400, 100, '(#100) The parameter caption is not supported on carousel items');
+      if (corpo?.is_ai_generated !== undefined) return erro(400, 100, '(#100) The parameter is_ai_generated is not supported on carousel children');
       const endereco = typeof corpo?.image_url === 'string' ? corpo.image_url : '';
       const imagem = this.buscarImagem(endereco);
       if (!imagem) return erro(400, 9004, "Media download has failed. The media URI doesn't meet our requirements.");

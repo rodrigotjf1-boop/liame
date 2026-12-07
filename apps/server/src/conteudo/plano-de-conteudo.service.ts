@@ -68,6 +68,7 @@ import { FUSO_DO_PLANO } from './ajuste-leitura.js';
 import { criacaoLigada } from './criacao-ia.js';
 import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
 import type { FieldError } from '../errors/problems.js';
+import { MIDIA_AJUSTADA, midiaDeIaDoItem, postComMidiaDeIa } from '../posts/midia-de-ia.js';
 
 // O plano de conteúdo (PC5, partes 1 e 3): o pedido do plano, a lista, o detalhe, a aprovação do calendário com um clique
 // e o tirar e voltar de cada item. Quem cria post pede e mexe nos itens (`campanhas.operar`, D-PC-19); quem aprova post
@@ -403,16 +404,19 @@ export class PlanoDeConteudoService {
         select id, position, to_char(day, 'YYYY-MM-DD') as day, to_char(time_local, 'HH24:MI') as time, format, pillar, metric, photo_id, photo_to_produce,
                template, idea, cta, link_url, product_code, date_ref, why, trial_reel, collaborators, status, checks,
                alternatives_status, alternatives, alternatives_error, decision, removal_reason, removal_note, cover_photo_id, cover_offset_ms,
-               case when person_text is null then null else encode(sha256(convert_to(person_text, 'UTF8')), 'hex') end as text_sha
-          from liame.content_plan_item where plan_id = ${id} order by day, time_local, position limit 200`)
+               case when person_text is null then null else encode(sha256(convert_to(person_text, 'UTF8')), 'hex') end as text_sha,
+               ${midiaDeIaDoItem(sql`i`)} as ai_media
+          from liame.content_plan_item i where i.plan_id = ${id} order by day, time_local, position limit 200`)
     ).rows;
     const textos = new Map<string, string>();
-    const itens = linhas.map(({ removal_reason, removal_note, text_sha, ...i }): ContentPlanItem => {
+    const itens = linhas.map(({ removal_reason, removal_note, text_sha, ai_media, ...i }): ContentPlanItem => {
       if (text_sha) textos.set(i.id, text_sha);
       return {
         ...i,
         removal: i.status === 'tirado' && (removal_reason || removal_note) ? { reason: removal_reason, note: removal_note } : null,
         text_by_person: text_sha !== null,
+        // A mídia que a IA mexeu (PC15, parte 1): só no item com ela (fora do hash; o item sem ela segue sem a chave).
+        ...(ai_media ? { ai_media } : {}),
       };
     });
     return { itens, hash: hashDosItens(itens, textos) };
@@ -841,6 +845,7 @@ export class PlanoDeConteudoService {
       post_media: string | null;
       post_format: string | null;
       post_photo_id: string | null;
+      post_ia: boolean | null;
       publish_at: Date | string | null;
       request_id: string | null;
       request_status: string | null;
@@ -861,6 +866,7 @@ export class PlanoDeConteudoService {
                i.piece_status, i.piece_reason, i.piece_notes, i.piece_next_at, i.produced_photo_id,
                (select f.kind from liame.brand_photo f where f.id = i.photo_id and f.status = 'pronta' and f.removed_at is null) as media_kind,
                p.id as post_id, p.media as post_media, p.format as post_format, p.photo_id as post_photo_id, p.publish_at,
+               case when p.id is null then false else ${postComMidiaDeIa(sql`p`)} end as post_ia,
                a.id as request_id, a.status as request_status, a.plan_hash, i.piece_approved_at, i.piece_checked_at, i.piece_check_failed, i.product_code
           from liame.content_plan_item i
           left join liame.social_post p on p.id = i.post_id
@@ -903,7 +909,17 @@ export class PlanoDeConteudoService {
             notes: l.piece_notes ?? [],
             photo_due_at: prazo,
             produced_photo_id: l.produced_photo_id,
-            post: l.post_id ? { id: l.post_id, media: l.post_media ?? 'foto', format: l.post_format ?? 'post', photo_id: l.post_photo_id, publish_at: instante(l.publish_at) ?? '' } : null,
+            post: l.post_id
+              ? {
+                  id: l.post_id,
+                  media: l.post_media ?? 'foto',
+                  format: l.post_format ?? 'post',
+                  photo_id: l.post_photo_id,
+                  publish_at: instante(l.publish_at) ?? '',
+                  // A mídia que a IA mexeu (PC15, parte 1): a regra da publicação; sem ela, sem a chave.
+                  ...(l.post_ia ? { ai_media: MIDIA_AJUSTADA } : {}),
+                }
+              : null,
             request: l.request_id ? { id: l.request_id, status: l.request_status ?? 'desconhecida', plan_hash: l.plan_hash } : null,
             scheduled_at: instante(l.piece_approved_at),
             pre_publish_check: l.piece_checked_at

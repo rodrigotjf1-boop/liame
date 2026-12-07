@@ -270,6 +270,10 @@
 .ag-carrossel { display: block; width: fit-content; max-width: 100%; margin: 0 0 2px; padding: 1px 6px; border-radius: var(--radius-sm); background: var(--bg-subtle); color: var(--text); font-size: 11px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
 .ag-carrossel .ic { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px; }
 .ag-carrossel--gaveta { justify-self: start; margin: 0; padding: 2px 10px; border-radius: var(--radius-full); font-size: var(--text-xs); }
+/* A marca de IA na gaveta do post (PC15, parte 1): o selo e a frase, um embaixo do outro. */
+.ag-ia { display: grid; justify-items: start; gap: var(--sp-2); min-width: 0; }
+/* No cartão do post: a etiqueta curta, como a do Story, nas cores da IA. */
+.ag-ia-tag { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: var(--radius-full); background: var(--ai-soft); color: var(--ai); font-size: 11px; font-weight: 600; }
 /* O número do lugar da foto no canto (a contagem do P47), na grade, na ordem e na lista. */
 .po-car-n { position: absolute; z-index: 1; left: 4px; top: 4px; min-width: 20px; padding: 0 5px; border-radius: 4px; background: var(--text); color: var(--bg); font-family: var(--font-mono); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; pointer-events: none; }
 .po-car-op { position: relative; }
