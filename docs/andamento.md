@@ -1243,6 +1243,28 @@ A W3, parte 4 (o fim da assinatura), foi aprovada pelo dono em 03/11/2026, como 
 - **03/11/2026, à noite:** o dono aprovou o texto do aceite (Política 4 e 9, e a frase dos Termos 15 sobre a tela do dia). Falta ligar a função `termos_novos` e declarar a primeira versão, decisão do dono; antes, a Política e os Termos no site precisam ser reimportados.
 - **04/11/2026: a W14 ligada para todos (migration `0115_termos_novos_para_todos.sql`).** O dono escolheu 07/12/2026 e aprovou a lista "O que muda" (9 itens: a conta do Dono, as agências, as fotos, o aceite, o que se guarda, as contas conectadas, os funcionários de IA, com quem se compartilha e a agência no contrato de operador). Os três textos foram publicados em endereços próprios (`agencialiame.com/termos/2026-12-07/`, `/privacidade/2026-12-07/` e `/operador/2026-12-07/`, a partir do commit da data de vigência, #436), conferidos no ar (a mesma impressão digital em três leituras), e a versão "2026-12-07" foi declarada pelo comando às 04h30 (lida na produção: relevante, vale em 07/12/2026 à 0h de Brasília, 9 mudanças, as três impressões digitais). A regra do ambiente de produção liga a função: o aviso por e-mail sai pelo worker, a faixa aparece por 30 dias, e em 07/12/2026 quem não aceitou vê a tela do aceite. As páginas atuais do site passam ao texto novo em 07/12/2026.
 
+**A W15, a chave de IA da empresa: o plano e o protótipo P52 (07/12/2026; só documentos, sem código e sem migration; ramo `plano/chave-de-ia-da-empresa`; decisões D-A7-110 a D-A7-125 propostas; a aprovar).** A pendência final 2 do roadmap, decidida pelo dono em 07/11/2026 (a empresa informa o token do provedor de IA que preferir, inclusive para criar imagem e vídeo do zero), virou a W15 do `plano-a7.md` (seção 3.1):
+- **o plano:** seis partes. A W15a é o servidor: as credenciais da empresa, a permissão `ia_chave.gerenciar`, as rotas e a função `chave_ia`, desligada. A W15b é o roteamento por finalidade e provedor, com a falha em quatro classes. A W15c é o custo e o teto. A W15d é criar imagem e vídeo do zero, depois dos evals. A W15e são os avisos, e a W15f, as telas do P52. Duas migrations estão previstas (W15a e W15b). O piloto é numa empresa de teste da DMS, com conta própria na Anthropic, e os textos jurídicos vão no PR que liga a função. A D-A7-5 foi revista, e a emenda do ADR-016 está proposta (D-A7-125);
+- **as fontes:** a `base-conhecimento.md` §10.3 é nova:
+  - a chave, a conferência mais barata, os erros e o uso dos dados da Anthropic, do Google (Gemini API) e da OpenAI, lidos nas páginas oficiais em 07/12/2026;
+  - a LGPD (arts. 5º, 33, 37, 39 e 46) e o guia de agentes de tratamento da ANPD;
+  - o que as páginas não dizem ficou [NC]: o custo de listar os modelos no Google e na OpenAI, o saldo por API, o nível do projeto no Google, quantos dias o Google guarda os registros no nível pago e o preço de hoje da imagem da OpenAI;
+- **o protótipo P52** (`mockups/prototipo-chave-de-ia.html`, versão 1), em quatro telas mais as "Notas e decisões" no fim:
+  - Contas conectadas, com o cartão "Chave de IA da empresa": vazia, informar, conferindo, recusada, conferida, sem crédito, trocar, trocada, apagar com a confirmação, apagada e o teto; o Administrador vê só a situação, e quem vem de uma agência não vê o cartão;
+  - Sua equipe, com a chave que caiu (o Dono, com a reserva ligada e o Gestor) e o uso pelas duas chaves (a franquia e o teto próprio, 70% e 100%);
+  - o e-mail ao Dono;
+  - a peça do plano, com criar imagem e vídeo do zero (pela chave, em avaliação e sem a chave).
+
+  São 26 estados e 9 fluxos. Um roteiro de navegador fora do repositório, com as fontes do Google bloqueadas, fez 280 medições: o claro em 320, 375, 768, 1024, 1440 e 1920 px e o escuro em 375 e 1440. Nenhuma mostrou rolagem lateral, erro no console, id repetido, campo sem rótulo nem referência solta;
+- **o que depende do dono:**
+  - aprovar o P52 e as decisões;
+  - a emenda do ADR-016;
+  - em que planos vale e se a mensalidade muda (D-A7-116);
+  - a reserva do Liame desligada de fábrica (D-A7-114);
+  - os textos da Política 7, 8 e 8.1, dos Termos 6 e 10.2 e do Contrato de operador 6 e Anexo III;
+  - uma conta de teste da DMS na Anthropic para o piloto;
+  - a franquia de cada plano (D-A7-5).
+
 ## Plano da região (`plano-regiao.md`, aprovado em 11/11/2026)
 
 **R9, o ritmo com a Performance Max: não entra (27/11/2026; só documentos; D-RG-108; base §19.8).** A D-RG-88 punha a campanha do Google criada pelo Liame no ritmo da semana depois da primeira semana na Meta, mas pedia antes do código a conferência de dois pontos na documentação oficial. Conferidos na ajuda do Google Ads e na documentação da API: (1) a verba diária do Google é uma média, e ele já gasta até o dobro num dia de mais busca, sem passar de 30,4 vezes no mês; (2) no dia em que a verba muda, o limite é o dobro da maior verba do dia, e no mês em que muda, o gasto a mais de antes não é compensado; (3) a ajuda da Performance Max pede para não mudar a verba com frequência (pode reiniciar o aprendizado); (4) não há, nas páginas do Google, o "até 10% por mudança, 3 mudanças por hora" que a D-RG-88 citava. Como a semana com ritmo usa a mesma verba que usaria sem ele, no Google o ritmo só refaria a divisão entre os dias que o Google já faz, e tiraria a garantia do mês. A D-RG-108 tira o Google do ritmo; nada muda no código, e a prévia e o pedido da semana seguem só com a Meta.
