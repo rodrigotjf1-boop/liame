@@ -15,7 +15,7 @@ import { ddmm, quando, somaDias } from '@/components/agenda/textos';
 import { erroDaDecisao } from '@/components/aprovacoes/textos';
 import type { Prova } from '@/lib/chave-de-acesso';
 import type { Problema } from '@/lib/api';
-import { diaCurto, emFrase, formatoDoItem, produtoEmPalavras } from './textos';
+import { diaCurto, emFrase, formatoDoItem, produtoEmPalavras, TROCAS_POR_PLANO } from './textos';
 
 // As peças da semana na tela (mockups/prototipo-plano-conteudo.html, P47 estados 18 e 19, aprovado em 28/11/2026; plano de
 // conteúdo, PC6, parte 2; D-PC-3, D-PC-22, D-PC-24 e D-PC-25). Funções puras: o que `GET /v1/content/plans/{id}/pieces`
@@ -323,6 +323,29 @@ export function erroDoLote(p: Problema, enviadas: readonly ContentPlanPiece[]): 
 
 /** O motivo que vai na recusa do pedido da peça tirada (fica no pedido e na auditoria). */
 export const MOTIVO_DE_TIRAR = 'Tirada do lote da semana';
+
+// ------------------------------------------------------------------ outro texto (P47; D-PC-23)
+
+/**
+ * "Outro texto" na peça, pela regra do servidor (`PlanoDeConteudoService.outroTexto`, V74): a peça pronta que espera a
+ * aprovação, fora do Story (que sai sem texto), com troca sobrando no plano (o teto de 20, D-PC-23).
+ */
+export const pecaComOutroTexto = (p: Pick<ContentPlanPiece, 'status' | 'request' | 'format'>, trocasUsadas: number): boolean =>
+  pecaAprovavel(p) && p.format !== 'story' && trocasUsadas < TROCAS_POR_PLANO;
+
+/** O que a confirmação na linha diz antes de pedir: o texto de agora sai e a troca conta. */
+export const fraseDoOutroTexto = (trocasUsadas: number): string =>
+  `Pedir outro texto ao Social media? O texto de agora sai, também o que foi editado à mão, e a peça volta para a aprovação quando o novo ficar pronto. Conta como uma troca deste plano (usadas: ${trocasUsadas} de ${TROCAS_POR_PLANO}).`;
+
+/** O aviso depois do pedido, com as trocas que o servidor devolveu. */
+export const avisoDoOutroTexto = (trocasUsadas: number): string =>
+  `Outro texto pedido. A peça volta para a aprovação quando o Social media terminar. Trocas usadas neste plano: ${trocasUsadas} de ${TROCAS_POR_PLANO}.`;
+
+/** A recusa do "Outro texto" fica na peça; a que diz que a peça ou o plano mudou lê a semana de novo. */
+export function erroDoOutroTexto(p: Problema): { texto: string; reler: boolean } {
+  const texto = p.status >= 500 && p.trace_id ? `${p.detail ?? p.title} Código de rastreio: ${p.trace_id}` : (p.detail ?? p.errors?.[0]?.message ?? p.title);
+  return { texto, reler: ['plano-nao-editavel', 'item-fora', 'peca-sem-texto', 'peca-aprovada', 'peca-nao-pronta', 'trocas-esgotadas', 'nao-encontrado', 'funcao-desligada'].includes(p.code) };
+}
 
 // ------------------------------------------------------------------ a foto que chegou
 

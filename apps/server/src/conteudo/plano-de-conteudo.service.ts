@@ -761,6 +761,47 @@ export class PlanoDeConteudoService {
     return this.detalhe(auth, id);
   }
 
+  /**
+   * "Outro texto" na peça (P47; D-PC-23): o Social media escreve o texto da peça de novo, pelo caminho de sempre (a rotina
+   * das peças, com o mesmo prompt e o mesmo contexto; nada muda no agente). Conta uma troca (até 20 por plano). Só a peça
+   * pronta que ainda espera a aprovação (a agendada não muda por aqui) e fora do Story (que sai sem texto). O pedido dela sai
+   * de Aprovações, o texto que a pessoa escreveu e a decisão sobre a peça de antes saem do item (a peça nova se decide de
+   * novo), e a peça volta à fila da semana. Todas as recusas antes da primeira gravação (V86).
+   */
+  async outroTexto(auth: AuthContext, id: string, itemId: string, agora = new Date()): Promise<ContentPlanDetailResponse> {
+    const tx = currentTx();
+    const atual = await this.travado(auth, id);
+    if (atual.status !== 'proposto' && atual.status !== 'aprovado') {
+      throw problema(409, 'plano-nao-editavel', 'Não dá para mudar', 'Só dá para pedir outro texto no calendário que espera a aprovação ou no aprovado.');
+    }
+    const plano = (await tx.execute<{ swaps_used: number }>(sql`select swaps_used from liame.content_plan where id = ${id}`)).rows[0]!;
+    const item = (
+      await tx.execute<{ status: string; format: string; piece_status: string | null; action_status: string | null }>(sql`
+        select i.status, i.format, i.piece_status, a.status as action_status
+          from liame.content_plan_item i
+          left join liame.social_post p on p.id = i.post_id and p.tenant_id = i.tenant_id
+          left join liame.action_request a on a.id = p.action_id and a.tenant_id = p.tenant_id
+         where i.id = ${itemId} and i.plan_id = ${id}
+           for update of i`)
+    ).rows[0];
+    if (!item) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
+    if (item.status === 'tirado') throw problema(409, 'item-fora', 'O item saiu', 'Volte o item ao calendário antes de pedir outro texto.');
+    if (item.format === 'story') throw problema(409, 'peca-sem-texto', 'O Story não tem texto', 'O Story sai só com a foto ou o vídeo: não há texto para escrever de novo.');
+    if (item.piece_status !== 'pronta' || item.action_status !== 'aguardando_aprovacao') {
+      throw item.piece_status === 'pronta' && ['aprovada', 'executando', 'executada'].includes(item.action_status ?? '')
+        ? problema(409, 'peca-aprovada', 'A peça já foi aprovada', 'A peça aprovada não muda por aqui: o texto fica como saiu na aprovação.')
+        : problema(409, 'peca-nao-pronta', 'A peça não espera a aprovação', 'Outro texto vale para a peça pronta que ainda espera a aprovação. O texto chega com a peça.');
+    }
+    if (plano.swaps_used >= TROCAS_POR_PLANO) throw problema(409, 'trocas-esgotadas', 'As trocas acabaram', `Este plano já usou as ${TROCAS_POR_PLANO} trocas. Edite o texto à mão ou tire a peça.`);
+    const quando = agora.toISOString();
+    await tx.execute(sql`update liame.content_plan_item set person_text = null, decision = null, updated_at = ${quando}::timestamptz where id = ${itemId} and plan_id = ${id}`);
+    await tx.execute(sql`update liame.content_plan set swaps_used = swaps_used + 1, updated_at = ${quando}::timestamptz where id = ${id}`);
+    auditDetail({ after: { item_id: itemId, swaps_used: plano.swaps_used + 1 } });
+    await this.retirarPecas(auth, id, itemId, 'outro_texto', agora);
+    await this.refazerPecaDoItem(auth, id, itemId, agora);
+    return this.detalhe(auth, id);
+  }
+
   /** Troca o item pela alternativa escolhida: o dia, a hora e o formato ficam; o resto vem da alternativa (já conferida). */
   async trocar(auth: AuthContext, id: string, itemId: string, body: SwapContentPlanItemRequest, agora = new Date()): Promise<ContentPlanDetailResponse> {
     const tx = currentTx();

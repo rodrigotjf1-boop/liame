@@ -389,6 +389,23 @@ export class PlanoDeConteudoController {
     return this.planos.pedirAlternativas(auth, id, itemId);
   }
 
+  @Post('content/plans/:id/items/:itemId/other-text')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.outro_texto', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Pedir outro texto para a peça de um item',
+    description:
+      'O Social media escreve de novo o texto da peça pronta que ainda espera a aprovação (P47; D-PC-23), pelo caminho de sempre: a peça volta à fila da semana (`piece_status` `esperando`), o pedido dela sai de Aprovações e o texto escrito à mão e a decisão sobre a peça de antes saem do item. Conta uma troca: até 20 por plano (409 `trocas-esgotadas`). Fora do calendário proposto ou aprovado, 409 `plano-nao-editavel`; o item tirado, 409 `item-fora`; o Story (sem texto), 409 `peca-sem-texto`; a peça que não está pronta esperando a aprovação, 409 `peca-nao-pronta`; a já aprovada, 409 `peca-aprovada`. Nada muda antes de todas as conferências.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  outroTexto(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Param('itemId', new ParseUUIDPipe()) itemId: string): Promise<ContentPlanDetailResponse> {
+    return this.planos.outroTexto(auth, id, itemId);
+  }
+
   @Post('content/plans/:id/items/:itemId/swap')
   @HttpCode(200)
   @Permissao('campanhas.operar')
