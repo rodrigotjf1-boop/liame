@@ -20,7 +20,7 @@ import { PostTrouxe } from './post-trouxe-secao';
 import { PreviasDoPost } from './previas-do-post';
 import { SituacaoDosCanais } from './situacao-dos-canais';
 import { ehStory } from './story-do-post';
-import { avisoDoApagar, deOndeSai, fraseDaSituacao, linkCurto, NO_CANAL, noFuso, podeApagar, podeTentarDeNovo, quando, situacaoDoCartao, storyFicaNaPagina } from './textos';
+import { avisoDeTentarDeNovo, avisoDoApagar, deOndeSai, fraseDaSituacao, linkCurto, noFuso, podeApagar, podeTentarDeNovo, quando, situacaoDoCartao, storyFicaNaPagina } from './textos';
 import { ehPostComVideo, ehVideoPronto, fatoDoVideo, SEM_PREPARO, videoSemPreparo } from './video-do-post';
 
 // Um post da Agenda (P19, gaveta à direita): a situação, a prévia de cada canal (a foto, com o recorte do Instagram, e
@@ -161,7 +161,7 @@ export function GavetaPost({
     }
     aoMudar(r.data);
     // O vídeo que a Meta não terminou de preparar: a nova tentativa vale para os canais que faltam (P37).
-    setAviso(semPreparo ? SEM_PREPARO.deNovo : `Tentando de novo ${NO_CANAL[canal] ?? canal}: o mesmo post aprovado, só no canal que faltou. A Agenda mostra quando ele sair.`);
+    setAviso(semPreparo ? SEM_PREPARO.deNovo : `${avisoDeTentarDeNovo(post, canal)} A Agenda mostra quando ele sair.`);
     setFocarAviso((n) => n + 1);
   }
 

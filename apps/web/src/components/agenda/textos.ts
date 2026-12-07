@@ -1,4 +1,13 @@
-import { type BrandPhoto, PACKAGE_CHANNELS, POST_TEXT_LIMITS, type PostChannelResponse, type PostListResponse, type PostResponse } from '@liame/contracts';
+import {
+  type BrandPhoto,
+  GOOGLE_POST_PHOTO_LIMITS,
+  PACKAGE_CHANNELS,
+  POST_TEXT_LIMITS,
+  type PostChannelAccounts,
+  type PostChannelResponse,
+  type PostListResponse,
+  type PostResponse,
+} from '@liame/contracts';
 import { duracaoCurta, duracaoPorExtenso } from '@/components/fotos/textos';
 import type { NomeIcone } from '@/components/ui/icone';
 import { ehCarrossel } from './carrossel-do-post';
@@ -15,21 +24,36 @@ import { ehPostComVideo, ehVideoPronto, PREPARANDO } from './video-do-post';
 export const DIAS_CURTOS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const;
 export const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'] as const;
 
-/** Os canais em que o Liame publica, depois de aprovado, na ordem do post. */
-export const CANAIS_DO_LIAME = ['instagram', 'facebook'] as const;
+/**
+ * Os canais em que o Liame publica, depois de aprovado, na ordem do post. O Perfil no Google (A6, Z5) só aparece quando
+ * o servidor o manda na lista dos canais (a marca com a loja do Perfil e a função ligada): `canaisDoLiame`.
+ */
+export const CANAIS_DO_LIAME = ['instagram', 'facebook', 'google'] as const;
+/** O canal do Perfil no Google (A6, Z5): uma foto só, sem Story, vídeo ou carrossel, e o link no botão "Pedir online". */
+export const CANAL_DO_PERFIL = 'google';
+
+/**
+ * Os canais do Liame que esta marca pode usar no novo post: o Instagram e a Página sempre (sem a conta, dizem por quê);
+ * o Perfil no Google só quando o servidor o manda (sem a loja do Perfil ou com a função desligada, ele não aparece).
+ */
+export function canaisDoLiame(canais: readonly Pick<PostChannelAccounts, 'channel'>[]): string[] {
+  return CANAIS_DO_LIAME.filter((c) => c !== CANAL_DO_PERFIL || canais.some((x) => x.channel === c));
+}
 /** Os canais do pacote pronto (P22): o Liame monta, a pessoa publica. */
 export const CANAIS_DO_PACOTE: readonly string[] = PACKAGE_CHANNELS;
 /** O canal é do pacote (a pessoa publica), e não do Liame. */
 export const ehDoPacote = (canal: string): boolean => CANAIS_DO_PACOTE.includes(canal);
 
 /** O nome de cada canal nas frases e nas abas. */
-export const NOME_DO_CANAL: Record<string, string> = { instagram: 'Instagram', facebook: 'Página do Facebook', tiktok: 'TikTok', youtube: 'YouTube' };
+export const NOME_DO_CANAL: Record<string, string> = { instagram: 'Instagram', facebook: 'Página do Facebook', google: 'Perfil no Google', tiktok: 'TikTok', youtube: 'YouTube' };
 /** O nome curto, no cartão do dia. */
-const NOME_CURTO: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', youtube: 'YouTube' };
+const NOME_CURTO: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', google: 'Google', tiktok: 'TikTok', youtube: 'YouTube' };
 /** "no Instagram", "na Página do Facebook" (V121: a preposição vai com o nome). */
-export const NO_CANAL: Record<string, string> = { instagram: 'no Instagram', facebook: 'na Página do Facebook', tiktok: 'no TikTok', youtube: 'no YouTube' };
+export const NO_CANAL: Record<string, string> = { instagram: 'no Instagram', facebook: 'na Página do Facebook', google: 'no Perfil no Google', tiktok: 'no TikTok', youtube: 'no YouTube' };
 /** "do TikTok", "do Instagram": o pacote de cada rede, e o canal de onde o post sai (apagar das redes), na frase. */
-const DO_CANAL: Record<string, string> = { instagram: 'do Instagram', facebook: 'da Página do Facebook', tiktok: 'do TikTok', youtube: 'do YouTube' };
+const DO_CANAL: Record<string, string> = { instagram: 'do Instagram', facebook: 'da Página do Facebook', google: 'do Perfil no Google', tiktok: 'do TikTok', youtube: 'do YouTube' };
+/** O botão que abre o post na rede, na gaveta ("Em cada canal"). */
+const VER_NO_CANAL: Record<string, string> = { instagram: 'Ver no Instagram', facebook: 'Ver na Página', google: 'Ver no Google' };
 
 /** Os nomes na frase, com "e" antes do último: "do TikTok e do YouTube". */
 const emFrase = (partes: string[]): string => (partes.length > 1 ? `${partes.slice(0, -1).join(', ')} e ${partes[partes.length - 1]}` : (partes[0] ?? ''));
@@ -229,7 +253,7 @@ export type LinhaDoCanal = { canal: string; nome: string; icone: NomeIcone; tom:
 /** O que aconteceu em cada canal do post, como o servidor guarda, em palavras (a hora no fuso da empresa). */
 export function linhaDoCanal(c: PostChannelResponse, post: PostResponse, fuso: string, hoje: string): LinhaDoCanal {
   const nome = NOME_DO_CANAL[c.channel] ?? c.channel;
-  const base = { canal: c.channel, nome, endereco: null as string | null, rotuloDoEndereco: c.channel === 'instagram' ? 'Ver no Instagram' : 'Ver na Página' };
+  const base = { canal: c.channel, nome, endereco: null as string | null, rotuloDoEndereco: VER_NO_CANAL[c.channel] ?? 'Ver na Página' };
   if (c.status === 'publicado') {
     const em = c.published_at ? noFuso(new Date(c.published_at), fuso) : null;
     const frase = em ? `publicado ${em.dia === hoje ? 'hoje' : `em ${ddmm(em.dia)}`}, às ${em.hora}.` : 'publicado.';
@@ -259,6 +283,16 @@ export function linhaDoCanal(c: PostChannelResponse, post: PostResponse, fuso: s
  */
 export function podeTentarDeNovo(c: Pick<PostChannelResponse, 'retry_until'>, agora: Date): boolean {
   return c.retry_until !== null && new Date(c.retry_until).getTime() > agora.getTime();
+}
+
+/**
+ * O aviso depois de "Tentar de novo": os canais que faltam tentam juntos (com o Perfil no Google, podem ser dois; A6, Z5),
+ * pelos que o servidor deixa tentar; com um só, o do botão.
+ */
+export function avisoDeTentarDeNovo(post: Pick<PostResponse, 'channels'>, canal: string, agora: Date = new Date()): string {
+  const faltam = post.channels.filter((c) => podeTentarDeNovo(c, agora)).map((c) => c.channel);
+  if (faltam.length > 1) return `Tentando de novo ${emFrase(faltam.map((c) => NO_CANAL[c] ?? c))}: o mesmo post aprovado, só nos canais que faltaram.`;
+  return `Tentando de novo ${NO_CANAL[canal] ?? canal}: o mesmo post aprovado, só no canal que faltou.`;
 }
 
 /** O endereço do post na rede, só `https` (o servidor já confere o domínio; a tela não abre outra coisa). */
@@ -363,7 +397,7 @@ export const ehDia = ehDiaIso;
 
 // ---- o novo post (P19; Z5c, parte 3) ------------------------------------------------------------------------------
 
-/** O limite do texto de cada canal, o mesmo do servidor: a legenda do Instagram até 2.200; a Página, até 10.000. */
+/** O limite do texto de cada canal, o mesmo do servidor: a legenda do Instagram até 2.200; a Página, até 10.000; o Perfil no Google, até 1.500. */
 export const LIMITE_DO_TEXTO: Record<string, number> = { ...POST_TEXT_LIMITS };
 /** Com quanta antecedência mínima o post pode ser marcado (a tela; o servidor aceita até agora). */
 export const ANTECEDENCIA_MINIMA_MIN = 15;
@@ -389,7 +423,42 @@ export type ErrosDoNovo = Record<string, string>;
 
 const numero = (n: number) => n.toLocaleString('pt-BR');
 /** O texto de cada canal, no rótulo do campo e no erro: "Escreva o texto da legenda no Instagram." */
-export const DO_TEXTO: Record<string, string> = { instagram: 'da legenda no Instagram', facebook: 'na Página do Facebook', tiktok: 'no TikTok', youtube: 'no YouTube' };
+export const DO_TEXTO: Record<string, string> = { instagram: 'da legenda no Instagram', facebook: 'na Página do Facebook', google: 'no Perfil no Google', tiktok: 'no TikTok', youtube: 'no YouTube' };
+
+/**
+ * O Perfil no Google fora do novo post (A6, Z5): ele leva o post com uma foto; o Story, o vídeo e o carrossel saem só no
+ * Instagram e na Página (o servidor recusa com `perfil-so-com-uma-foto`). Nulo: o Perfil pode entrar.
+ */
+export function perfilForaDoNovo(n: { story: boolean; midia: string }): string | null {
+  if (n.story) return 'O Story não sai no Perfil no Google: só no Instagram e na Página do Facebook.';
+  if (n.midia === 'video') return 'O vídeo não sai no Perfil no Google pelo Liame: lá, o post leva uma foto.';
+  if (n.midia === 'carrossel') return 'O carrossel não sai no Perfil no Google: lá, o post leva uma foto.';
+  return null;
+}
+
+/**
+ * A foto pequena demais para o Perfil no Google (a referência do Google, lida em 07/12/2026: pelo menos 250 px no lado
+ * menor e 10 KB). O servidor confere de novo (`foto-pequena-para-o-google`). Nulo: a foto serve.
+ */
+export function fotoPequenaParaOPerfil(f: Pick<BrandPhoto, 'width' | 'height' | 'bytes'>): string | null {
+  if (Math.min(f.width, f.height) >= GOOGLE_POST_PHOTO_LIMITS.minShortEdgePx && f.bytes >= GOOGLE_POST_PHOTO_LIMITS.minBytes) return null;
+  return `O Perfil no Google aceita a foto com pelo menos ${GOOGLE_POST_PHOTO_LIMITS.minShortEdgePx} px no lado menor e 10 KB. Escolha outra foto, ou tire o Perfil no Google deste post.`;
+}
+
+/**
+ * Onde a foto vai inteira, na dica do recorte do Instagram: " Na Página, no Perfil no Google e no pacote, a foto vai
+ * inteira." `quem`: como a frase chama a foto ("a foto"; na prévia do post, "ela").
+ */
+export function ondeVaiInteira(canais: readonly string[], quem = 'a foto'): string {
+  const lugares = [
+    ...(canais.includes('facebook') ? ['na Página'] : []),
+    ...(canais.includes(CANAL_DO_PERFIL) ? ['no Perfil no Google'] : []),
+    ...(canais.some(ehDoPacote) ? ['no pacote'] : []),
+  ];
+  if (!lugares.length) return '';
+  const frase = emFrase(lugares);
+  return ` ${frase.charAt(0).toUpperCase()}${frase.slice(1)}, ${quem} vai inteira.`;
+}
 
 /** O que a tela confere antes de mandar (o servidor confere de novo, com as mesmas regras). */
 export function conferirNovo(n: NovoPost, agora: Date, fuso: string): ErrosDoNovo {
@@ -458,7 +527,19 @@ export function dicaDoTexto(canal: string, postLink?: { ok: boolean; reason: str
   if (canal === 'instagram') return 'No Instagram, a legenda não tem link que abre: diga onde pedir (“Peça pelo link da bio”).';
   if (canal === 'tiktok') return 'No TikTok, a legenda não tem link que abre: diga onde pedir (“Peça pelo link da bio”). Quem publica é você: o Liame monta o pacote.';
   if (canal === 'youtube') return `Quem publica é você: o Liame monta o pacote com o texto e ${midia}.`;
+  if (canal === CANAL_DO_PERFIL) return `O texto que sai no Perfil no Google, com a foto. ${dicaDoBotaoDoPerfil(postLink)}`;
   return `O texto que sai na Página, com ${midia}. ${dicaDoLinkDoPost(postLink)}`;
+}
+
+/**
+ * O que o novo post diz do link no Perfil no Google (A6, Z5; D-A6-16): ele vai no botão "Pedir online", não no texto; sem
+ * o link (os mesmos motivos da Página), o post sai sem o botão.
+ */
+export function dicaDoBotaoDoPerfil(postLink: { ok: boolean; reason: string | null } | undefined): string {
+  if (!postLink || postLink.ok) return 'O link do post vai no botão “Pedir online”, com o código só deste post.';
+  if (postLink.reason === 'varias_lojas') return 'A marca tem mais de uma loja com o cardápio ligado: por enquanto, o post sai sem o botão “Pedir online”.';
+  if (postLink.reason === 'outra_plataforma') return 'A loja recebe os pedidos online por outra plataforma (em Links e cupons): o post sai sem o botão “Pedir online”.';
+  return 'Sem o cardápio do Regem ligado a uma loja desta marca, o post sai sem o botão “Pedir online”.';
 }
 
 /** O link do post como a tela o mostra: o cardápio sem os parâmetros ("cardapio.regem.com/casa-brasa"). */
@@ -501,6 +582,8 @@ export function campoDaRecusa(code: string): 'foto' | 'capa' | 'canais' | 'hora'
   if (code.startsWith('foto-') || code.startsWith('video-')) return 'foto';
   if (code.startsWith('capa-') || code.startsWith('quadro-')) return 'capa';
   if (code.startsWith('canal-')) return 'canais';
+  // O Perfil no Google (A6, Z5): o formato que ele não leva fica nos canais.
+  if (code === 'perfil-so-com-uma-foto') return 'canais';
   if (code.startsWith('texto-')) return 'texto';
   // O Story (A6, Z13): a mídia fora do limite fica no campo dela; o pacote, nos canais.
   if (code === 'story-fora-do-limite') return 'foto';

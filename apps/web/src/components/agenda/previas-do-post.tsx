@@ -8,14 +8,15 @@ import { PreviaDoCanal } from './previa-do-canal';
 import { PreviaDoReels } from './previa-do-reels';
 import { PreviaDoStory } from './previa-do-story';
 import { avisoDasFaixas, ehStory, emPeNoStory, NOTA_DO_STORY } from './story-do-post';
-import { formatoDaPrevia, NOME_DO_CANAL } from './textos';
+import { CANAL_DO_PERFIL, formatoDaPrevia, NOME_DO_CANAL, ondeVaiInteira } from './textos';
 import { capaDoPost, ehPostComVideo, ehVideoPronto } from './video-do-post';
 
 // Como o post sai em cada canal (P19): as abas dos canais (quando são dois), a prévia do canal escolhido e as notas do
 // Instagram (o recorte que ele pede e a legenda sem link). Na gaveta do post da Agenda e no pedido em Aprovações. Quem
 // usa troca a `key` quando o post muda: a aba volta para o primeiro canal. O post com vídeo (P37, parte B; A6, Z10,
 // parte 4b) mostra o Reels, com a capa escolhida no pedido. O carrossel (PC7, parte 2) mostra as fotos dele: no
-// Instagram, na proporção da primeira, com os pontos; na Página, inteiras.
+// Instagram, na proporção da primeira, com os pontos; na Página, inteiras. O Perfil no Google (A6, Z5): a foto, o texto e
+// o botão "Pedir online" com o link do post.
 
 type Props = {
   post: Pick<PostResponse, 'channels' | 'crop_pos' | 'photo_id' | 'media' | 'cover_photo_id' | 'cover_offset_ms' | 'format' | 'items' | 'carousel_aspect'> & { link?: string | null };
@@ -148,6 +149,7 @@ export function PreviasDoPost({ post, foto, capaFoto = null, fotos, semFoto, aoF
           semFoto={post.photo_id ? naoMostra : apagada}
           aoFalharImagem={aoFalharImagem}
           link={post.link ?? null}
+          botao={Boolean(post.link)}
         />
       )}
       {canal?.channel === 'instagram' && formato !== 'inteira' && (
@@ -155,7 +157,7 @@ export function PreviasDoPost({ post, foto, capaFoto = null, fotos, semFoto, aoF
           <Icone nome="info" pequeno />
           <span>
             No Instagram, a foto sai recortada em {formato === 'alta' ? '4:5, em pé' : '1,91:1, deitada'}: a foto inteira é {formato === 'alta' ? 'mais alta' : 'mais larga'} do que o Instagram aceita.
-            {post.channels.length > 1 ? ' Na Página, ela vai inteira.' : ''}
+            {ondeVaiInteira(post.channels.map((c) => c.channel), 'ela')}
           </span>
         </p>
       )}
@@ -169,6 +171,17 @@ export function PreviasDoPost({ post, foto, capaFoto = null, fotos, semFoto, aoF
         <p className="po-nota">
           <Icone nome="link" pequeno />
           <span>O link do post vai no fim do texto da Página, com o código só deste post: o pedido por ele fica separado dos anúncios.</span>
+        </p>
+      )}
+      {/* O Perfil no Google (A6, Z5; P19): o link do post vai no botão "Pedir online"; sem ele, o post sai sem o botão. */}
+      {canal?.channel === CANAL_DO_PERFIL && (
+        <p className="po-nota">
+          <Icone nome="link" pequeno />
+          <span>
+            {post.link
+              ? 'No Perfil no Google, o link do post vai no botão “Pedir online”, com o código só deste post: o pedido por ele fica separado dos anúncios.'
+              : 'No Perfil no Google, o post sai sem o botão “Pedir online”: ele não tem o link do post.'}
+          </span>
         </p>
       )}
     </>
