@@ -2,6 +2,7 @@ import type { ContentPlan, ContentPlanItem, ContentPlanPiece, EditContentPlanIte
 import { oQueMudou } from '@/components/fotos/edicao';
 import type { Problema } from '@/lib/api';
 import { avisoDaEdicao, erroDaEdicao } from './decisao-textos';
+import { ajustadaPeloPlano, CUSTO_DA_FOTO_DO_PLANO } from './ia-na-midia-textos';
 import { OBJETIVOS, custoDeIa, dataEmPalavras, ehObjetivo, formatoDoItem, itemVale, nomeDaMetrica, nomeDoObjetivo, produtoEmPalavras } from './textos';
 
 // "Ver" e "Analisar" por código (PC15, parte 1; §18.6 do `plano-conteudo.md`; o P51): tudo sai dos campos que o item, a
@@ -143,13 +144,19 @@ export function oQueOPlanoCobre(
 /** A original saiu de Fotos (a mesma frase do servidor, `ORIGINAL_SAIU`). */
 export const ORIGINAL_SAIU = 'A foto original saiu de Fotos: não dá para voltar a ela. O item continua com a foto ajustada com IA.';
 
-/** "O que foi feito" na mídia ajustada, em palavras simples: das opções gravadas da edição (luz, fundo, enquadramento) e do pedido. */
-export function oQueFoiFeito(m: NonNullable<ContentPlanItem['ai_media']>): string[] {
+/**
+ * "O que foi feito" na mídia ajustada, em palavras simples: das opções gravadas da edição (luz, fundo, enquadramento) e do
+ * pedido. Com a foto ajustada pela IA do plano (PC15, parte 2), quem conferiu foi o Compliance da imagem, não uma pessoa.
+ */
+export function oQueFoiFeito(m: NonNullable<ContentPlanItem['ai_media']>, peloPlano = false): string[] {
   const mudou = oQueMudou(m.options);
+  const quem = peloPlano ? 'A IA do plano ajustou a foto' : 'A IA ajustou a foto';
   return [
-    mudou === 'só o pedido escrito' ? 'A IA ajustou a foto só pelo pedido escrito.' : `A IA ajustou a foto: ${mudou}.`,
-    ...(m.prompt ? [`O pedido escrito: “${m.prompt}”.`] : []),
-    'Quem ajustou conferiu, em Fotos, que o produto continua igual.',
+    mudou === 'só o pedido escrito' ? `${quem} só pelo pedido escrito.` : `${quem}: ${mudou}.`,
+    ...(m.prompt ? [`${peloPlano ? 'O pedido ao editor' : 'O pedido escrito'}: “${m.prompt}”.`] : []),
+    peloPlano
+      ? 'O Compliance da imagem conferiu o antes e o depois: o produto igual, nenhuma pessoa criada e nenhum texto novo.'
+      : 'Quem ajustou conferiu, em Fotos, que o produto continua igual.',
   ];
 }
 
@@ -200,11 +207,16 @@ export function objetivoDoItem(item: Pick<ContentPlanItem, 'metric'>, plano: Pic
  * resto é do Social media, cujo custo não fica guardado por item). "Sem custo de IA" só quando é verdade.
  */
 export function custoDoItem(
-  item: Pick<ContentPlanItem, 'ai_media' | 'photo_id' | 'photo_to_produce' | 'format' | 'template' | 'text_by_person'>,
+  item: Pick<ContentPlanItem, 'ai_media' | 'photo_id' | 'photo_to_produce' | 'format' | 'template' | 'text_by_person'> & Partial<Pick<ContentPlanItem, 'ai_work'>>,
   peca: Pick<ContentPlanPiece, 'post' | 'produced_photo_id' | 'notes'> | null,
   plano: Pick<ContentPlan, 'ai_cost_usd'>,
 ): { semIa: boolean; texto: string } {
   const origem = origemDoItem(item, peca);
+  // A foto ajustada pela IA do plano (PC15, parte 2) gastou a franquia e a IA aqui: nunca "sem custo de IA".
+  if (ajustadaPeloPlano(item)) {
+    const doTexto = item.format === 'story' ? 'O Story sai sem texto.' : item.text_by_person ? 'O texto é o seu: a peça é montada com ele, sem chamar a IA.' : 'O texto da peça é escrito pela IA (o Social media).';
+    return { semIa: false, texto: `${CUSTO_DA_FOTO_DO_PLANO} ${doTexto}` };
+  }
   const midia =
     origem === 'ajustado' || origem === 'criado'
       ? 'A mídia já estava em Fotos, ajustada com IA: usá-la aqui não chama a IA de novo.'
