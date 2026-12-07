@@ -123,5 +123,10 @@ describe('conversões para o Google: a permissão pedida e a situação da conta
     expect(situacaoDaConta({ ...normal, autorizada: false, temDestino: false })).toBe('sem_permissao');
     expect(situacaoDaConta({ ...normal, autorizada: false, parado: true })).toBe('sem_permissao');
     expect(situacaoDaConta({ parada: true, autorizada: false, temDestino: false, parado: true, falha: 'permissao' })).toBe('equipe_parada');
+    // A conta que o Google recusou na leitura (o 401; achado A2): a rotina não passa por ela, e é autorizar de novo.
+    expect(situacaoDaConta({ ...normal, desconectada: true })).toBe('sem_permissao');
+    expect(situacaoDaConta({ ...normal, desconectada: true, temDestino: false, parado: true })).toBe('sem_permissao');
+    expect(situacaoDaConta({ ...normal, desconectada: false })).toBe('informando');
+    expect(situacaoDaConta({ ...normal, desconectada: true, parada: true })).toBe('equipe_parada');
   });
 });

@@ -11,6 +11,7 @@ import { sql } from 'drizzle-orm';
 import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
 import { activeTraceId, writeAudit } from '../audit/audit.js';
 import { APP_CONFIG, type AppConfig } from '../config.js';
+import { contaConectada } from '../connections/conectada.js';
 import { acessoGoogle, type CredencialGuardada } from '../connections/oauth.js';
 import { ClienteConector, ErroConector } from '../connectors/cliente-http.js';
 import { enderecosDasPlataformas } from '../connectors/enderecos.js';
@@ -51,6 +52,7 @@ type LinhaDaConta = {
   name: string;
   external_id: string;
   authorized: boolean;
+  conectada: boolean;
   conversion_action_id: string | null;
   conversion_action_name: string | null;
   starts_at: Date | string | null;
@@ -92,6 +94,8 @@ const contaNaoEncontrada = () => new AppProblem(404, 'nao-encontrado', 'Não enc
 const desligada = () =>
   new AppProblem(409, 'conversoes-desligadas', 'A função não está ligada', 'Informar as vendas ao Google ainda não está ligado para esta empresa. Quem liga é a Liame, a pedido do dono.');
 const semPermissao = (detalhe: string) => new AppProblem(409, 'google-sem-permissao', 'Autorize o Google de novo', detalhe);
+/** A recusa da autorização pelo Google: na leitura das conversões, ou antes dela, com a conta que caiu (o 401). */
+const GOOGLE_RECUSOU = 'O Google recusou a leitura das conversões desta conta (a autorização foi revogada, venceu ou não alcança a conta). Autorize o Google de novo em Contas conectadas.';
 
 function quemPede(auth: AuthContext): Quem {
   if (!auth.tenantId) throw new AppProblem(403, 'sem-empresa-ativa', 'Escolha uma empresa', 'Selecione uma empresa com acesso ativo.');
@@ -100,11 +104,13 @@ function quemPede(auth: AuthContext): Quem {
 
 /**
  * A situação da conta, do que mais pesa ao que menos, na ordem em que a rotina confere antes de enviar: a parada, a
- * autorização, o destino e, por fim, como foi a última passagem.
+ * autorização, o destino e, por fim, como foi a última passagem. `desconectada`: o Google recusou a autorização na
+ * leitura (o status do 401; achado A2): a rotina não passa por ela até a conta ser conectada de novo, e a tela pede
+ * para autorizar de novo, como na recusa do envio.
  */
-export function situacaoDaConta(c: { parada: boolean; autorizada: boolean; temDestino: boolean; parado: boolean; falha: TipoDaFalha | null }): string {
+export function situacaoDaConta(c: { parada: boolean; autorizada: boolean; desconectada?: boolean; temDestino: boolean; parado: boolean; falha: TipoDaFalha | null }): string {
   if (c.parada) return 'equipe_parada';
-  if (!c.autorizada) return 'sem_permissao';
+  if (!c.autorizada || c.desconectada) return 'sem_permissao';
   if (!c.temDestino) return 'sem_destino';
   if (c.parado) return 'parado';
   if (c.falha === 'permissao') return 'sem_permissao';
@@ -133,7 +139,7 @@ export class ConversoesService {
 
     const r = await tx.execute<LinhaDaConta>(sql`
       select a.id, a.name, a.external_id,
-             coalesce(${ESCOPO_DATA_MANAGER} = any(c.scopes), false) as authorized,
+             coalesce(${ESCOPO_DATA_MANAGER} = any(c.scopes), false) as authorized, ${contaConectada('a')} as conectada,
              d.conversion_action_id, d.conversion_action_name, d.starts_at, d.stopped_at,
              d.set_by, quem.name as setter, d.stopped_by, parou.name as stopper,
              d.last_run_at, d.next_run_at, d.last_error, d.last_error_kind,
@@ -182,7 +188,7 @@ export class ConversoesService {
         );
         aCaminho = n.rows[0]?.n ?? 0;
       }
-      const status = situacaoDaConta({ parada: trava !== null, autorizada: l.authorized, temDestino, parado, falha: l.last_error_kind });
+      const status = situacaoDaConta({ parada: trava !== null, autorizada: l.authorized, desconectada: !l.conectada, temDestino, parado, falha: l.last_error_kind });
       const falhou = temDestino && !parado && l.last_error !== null && l.last_error_kind !== null && l.last_error_kind !== 'parada';
       accounts.push({
         connected_account_id: l.id,
@@ -245,9 +251,11 @@ export class ConversoesService {
     }
     return naTransacaoDaEmpresa(database, quem, async () => {
       const tx = currentTx();
-      // A conta pode ter sido desligada enquanto o Google respondia.
-      const ainda = await tx.execute(sql`select 1 from liame.connected_account where id = ${conta.id} and provider = 'google_ads' and disconnected_at is null`);
+      // A conta pode ter sido desligada (ou recusada pelo Google, o 401 da leitura) enquanto o Google respondia.
+      const ainda = await tx.execute<{ conectada: boolean }>(sql`
+        select ${contaConectada('a')} as conectada from liame.connected_account a where a.id = ${conta.id} and a.provider = 'google_ads' and a.disconnected_at is null`);
       if (!ainda.rows[0]) throw contaNaoEncontrada();
+      if (!ainda.rows[0].conectada) throw semPermissao(GOOGLE_RECUSOU);
       const lida = await tx.execute<{ conversion_action_id: string; stopped_at: Date | string | null }>(
         sql`select conversion_action_id, stopped_at from liame.conversion_destination where connected_account_id = ${conta.id} for update`,
       );
@@ -331,19 +339,23 @@ export class ConversoesService {
    */
   private async contaParaMexer(quem: Quem, contaId: string): Promise<ContaPronta> {
     const tx = currentTx();
-    const r = await tx.execute<Omit<ContaPronta, 'refreshToken'> & { credential_secret_id: string | null }>(sql`
-      select a.id, a.brand_id, a.external_id, a.timezone, a.currency, a.provider_attributes->>'login_customer_id' as login_customer_id, a.credential_secret_id
+    const r = await tx.execute<Omit<ContaPronta, 'refreshToken'> & { credential_secret_id: string | null; conectada: boolean }>(sql`
+      select a.id, a.brand_id, a.external_id, a.timezone, a.currency, a.provider_attributes->>'login_customer_id' as login_customer_id, a.credential_secret_id,
+             ${contaConectada('a')} as conectada
         from liame.connected_account a
        where a.id = ${contaId} and a.provider = 'google_ads' and a.disconnected_at is null`);
     const conta = r.rows[0];
     if (!conta) throw contaNaoEncontrada();
     if (!(await this.ligada(quem, conta.brand_id))) throw desligada();
+    // A conta que o Google recusou (401; achado A2): nem a autorização é lida, nem o Google é chamado. É o mesmo "autorize
+    // de novo" de quando a leitura das conversões volta recusada.
+    if (!conta.conectada) throw semPermissao(GOOGLE_RECUSOU);
     const segredo = conta.credential_secret_id ? await this.vault.readSecret(tx, conta.credential_secret_id) : null;
     const credencial = segredo ? (JSON.parse(segredo) as CredencialGuardada) : null;
     if (credencial?.tipo !== 'google' || !credencial.escopos.includes(ESCOPO_DATA_MANAGER)) {
       throw semPermissao('A autorização do Google desta conta não inclui a permissão de informar vendas. Autorize o Google de novo em Contas conectadas: as contas ligadas continuam como estão.');
     }
-    const { credential_secret_id: _segredo, ...resto } = conta;
+    const { credential_secret_id: _segredo, conectada: _conectada, ...resto } = conta;
     return { ...resto, refreshToken: credencial.refresh_token };
   }
 
@@ -365,7 +377,7 @@ export class ConversoesService {
     } catch (err) {
       if (!(err instanceof ErroConector)) throw err;
       if (err.tipo === 'autenticacao' || err.tipo === 'permissao') {
-        throw semPermissao('O Google recusou a leitura das conversões desta conta (a autorização foi revogada, venceu ou não alcança a conta). Autorize o Google de novo em Contas conectadas.');
+        throw semPermissao(GOOGLE_RECUSOU);
       }
       if (err.tipo === 'definitivo') {
         throw new AppProblem(422, 'plataforma-recusou', 'O Google recusou a leitura', 'O Google não deixou ler as conversões desta conta. Nada mudou.');

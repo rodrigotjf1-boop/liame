@@ -49,6 +49,9 @@ describe.skipIf(!hasDb)('conversões para o Google pelas rotas: ver, escolher e 
   const consultas: Consulta[] = [];
   const modos = new Map<string, Modo>();
   let renovacoes = 0;
+  /** O que acontece no banco enquanto o Google responde à consulta de um cliente (a conta que cai no meio da leitura). */
+  const noMeio = new Map<string, () => Promise<unknown>>();
+  let emCurso: Promise<unknown> | null = null;
 
   function responder(req: IncomingMessage, texto: string): { status: number; corpo: unknown } {
     const url = new URL(req.url ?? '/', base);
@@ -61,6 +64,11 @@ describe.skipIf(!hasDb)('conversões para o Google pelas rotas: ver, escolher e 
     const cliente = m[1]!;
     const gerente = req.headers['login-customer-id'];
     consultas.push({ cliente, query: (JSON.parse(texto) as { query: string }).query, autorizacao: req.headers.authorization, gerente: Array.isArray(gerente) ? gerente[0] : gerente });
+    const gancho = noMeio.get(cliente);
+    if (gancho) {
+      noMeio.delete(cliente);
+      emCurso = gancho();
+    }
     if (req.headers.authorization !== `Bearer ${ACESSO}`) return { status: 401, corpo: { error: { code: 401, status: 'UNAUTHENTICATED', message: 'Request had invalid authentication credentials.' } } };
     const modo = modos.get(cliente) ?? 'normal';
     if (modo === 'fora_do_ar') return { status: 503, corpo: { error: { code: 503, status: 'UNAVAILABLE', message: 'The service is currently unavailable.' } } };
@@ -222,8 +230,19 @@ describe.skipIf(!hasDb)('conversões para o Google pelas rotas: ver, escolher e 
       req.on('data', (d: Buffer) => (texto += d.toString('utf8')));
       req.on('end', () => {
         const r = responder(req, texto);
-        res.writeHead(r.status, { 'content-type': 'application/json' });
-        res.end(JSON.stringify(r.corpo));
+        // A resposta sai depois do que acontece no meio da leitura (quando o teste pede).
+        const antes = emCurso ?? Promise.resolve();
+        emCurso = null;
+        antes.then(
+          () => {
+            res.writeHead(r.status, { 'content-type': 'application/json' });
+            res.end(JSON.stringify(r.corpo));
+          },
+          (err: unknown) => {
+            res.writeHead(500, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ error: { code: 500, message: String(err) } }));
+          },
+        );
       });
     });
     await new Promise<void>((ok) => google.listen(0, '127.0.0.1', ok));
@@ -596,5 +615,36 @@ describe.skipIf(!hasDb)('conversões para o Google pelas rotas: ver, escolher e 
     expect((await destino(e))!).toMatchObject({ conversion_action_id: PRINCIPAL.id, stopped_at: null });
     // Nenhuma dessas recusas chegou ao Google.
     expect(doCliente(e)).toHaveLength(0);
+  });
+
+  const GOOGLE_RECUSOU = 'O Google recusou a leitura das conversões desta conta (a autorização foi revogada, venceu ou não alcança a conta). Autorize o Google de novo em Contas conectadas.';
+  const cair = (e: Empresa) => ownerQuery(`update liame.connected_account set status = 'desconectada' where id = $1`, [e.conta]);
+
+  it('conta ligada e desconectada (o 401 da leitura): a tela pede para autorizar de novo, e ler ou escolher recusa sem falar com o Google; a conectada ao lado lê (achado A2)', async () => {
+    const caiu = await empresa();
+    expect((await escolher(caiu, PRINCIPAL.id)).status).toBe(200);
+    // O Google recusou a autorização na leitura: a conta continua ligada, com o destino e a autorização no cofre.
+    await cair(caiu);
+    consultas.length = 0;
+    renovacoes = 0;
+
+    // A tela: a mesma situação da autorização recusada no envio ("autorize de novo"), com o destino que já estava.
+    expect(await conta(caiu)).toMatchObject({ authorized: true, status: 'sem_permissao', destination: { conversion_action_id: PRINCIPAL.id } });
+    const lista = await acoes(caiu);
+    expect([lista.status, lista.body.code, lista.body.detail]).toEqual([409, 'google-sem-permissao', GOOGLE_RECUSOU]);
+    const troca = await escolher(caiu, ANTIGA.id);
+    expect([troca.status, troca.body.code]).toEqual([409, 'google-sem-permissao']);
+    expect(doCliente(caiu)).toHaveLength(0);
+    expect(renovacoes).toBe(0);
+    expect((await destino(caiu))!).toMatchObject({ conversion_action_id: PRINCIPAL.id, stopped_at: null });
+
+    // A conectada ao lado lê no Google; e a conta que cai enquanto o Google responde não grava a escolha.
+    const ok = await empresa();
+    expect((await acoes(ok)).status).toBe(200);
+    noMeio.set(ok.cliente, () => cair(ok));
+    const noMeioDaLeitura = await escolher(ok, PRINCIPAL.id);
+    expect([noMeioDaLeitura.status, noMeioDaLeitura.body.code, noMeioDaLeitura.body.detail]).toEqual([409, 'google-sem-permissao', GOOGLE_RECUSOU]);
+    expect(await destino(ok)).toBeUndefined();
+    expect(await auditoria(ok, 'conversao.destino_definir')).toHaveLength(0);
   });
 });

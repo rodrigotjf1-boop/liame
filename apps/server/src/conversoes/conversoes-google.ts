@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { type SQL, sql } from 'drizzle-orm';
 import { MODELO_PADRAO } from '../attribution/motor.js';
 import type { AppConfig } from '../config.js';
+import { contaConectada } from '../connections/conectada.js';
 import { acessoGoogle, type CredencialGuardada } from '../connections/oauth.js';
 import { ClienteConector, ErroConector } from '../connectors/cliente-http.js';
 import { enderecosDasPlataformas } from '../connectors/enderecos.js';
@@ -159,7 +160,8 @@ export class ConversoesGoogle {
           from liame.conversion_destination d
           join liame.connected_account a on a.id = d.connected_account_id
          where d.connected_account_id = ${contaId} and d.stopped_at is null
-           and a.provider = 'google_ads' and a.disconnected_at is null`);
+           and a.provider = 'google_ads' and ${contaConectada('a')}`);
+      // A conta que caiu entre a reserva e a passagem (o 401 da leitura) não envia nem é marcada (achado A2).
       const destino = r.rows[0];
       if (!destino) return null;
       const trava = await this.switches.check(tx, { tenantId, provider: 'google_ads', brandId: destino.brand_id, accountId: destino.connected_account_id });

@@ -91,12 +91,14 @@ const LISTA: Record<string, { usos: number; porque: string }> = {
       `${MOSTRA}: a tela da verba, lida do que já está guardado — onde a escrita está ligada (a flag, conta a conta; o pedido na conta que caiu diz "conecte de novo"), a maior verba diária (a dica do teto por campanha) e o gasto do mês, que conta a conta que caiu (o gasto dela é real: tirá-la do teto deixaria passar aumento acima dele)`,
   },
   'autonomia/autonomia.service.ts': { usos: 1, porque: PENDENTE },
-  'conversoes/conversoes-google.ts': { usos: 1, porque: PENDENTE },
-  'conversoes/conversoes.service.ts': { usos: 3, porque: PENDENTE },
+  // As conversões ao Google: o laço e a passagem usam só `contaConectada` (fora da lista); a tela e a escolha, aqui.
+  'conversoes/conversoes.service.ts': {
+    usos: 3,
+    porque: `${MOSTRA} (a conta que caiu sai como "sem permissão", autorize de novo); ler as conversões e escolher o destino: ${ACHA_E_CONFERE}`,
+  },
   'results/desempenho.service.ts': { usos: 1, porque: PENDENTE },
   'worker/autonomia-propostas.ts': { usos: 2, porque: PENDENTE },
   'worker/conferencia-do-gasto.ts': { usos: 1, porque: PENDENTE },
-  'worker/conversoes-loop.ts': { usos: 1, porque: PENDENTE },
   'worker/estrategista-agenda.ts': { usos: 1, porque: PENDENTE },
   'worker/pedidos-do-gestor.ts': { usos: 1, porque: PENDENTE },
   'worker/sombra-loop.ts': { usos: 1, porque: PENDENTE },
