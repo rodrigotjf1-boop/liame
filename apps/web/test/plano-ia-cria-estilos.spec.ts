@@ -36,6 +36,11 @@ describe('a folha do plano de conteúdo: o que a medida em 16 larguras corrigiu'
     expect(bloco('@container p47card (max-width: 560px)')).toContain('.p47-prod { grid-template-columns: 64px minmax(0, 1fr); }');
   });
 
+  it('o resumo do plano empilha o rótulo e o valor das linhas até 400 px (PC16: o pedido e "O padrão do nicho")', () => {
+    // Lado a lado, o valor ficava com ~100 px em 320 px e as hashtags do nicho ("#smashburger") partiam no meio da palavra.
+    expect(bloco('@container p47card (max-width: 400px)')).toContain('.p47-item-linhas > div { grid-template-columns: minmax(0, 1fr); }');
+  });
+
   it('o "Editar" empilha o Dia e a Hora até 420 px, como o `.datas` do P51', () => {
     // O campo de data tem ~149 px de largura mínima; em 320 px a coluna tinha 134 px e o campo passava da borda.
     expect(bloco('@media (max-width: 420px)')).toContain('.p51-editar .p47-duas { grid-template-columns: minmax(0, 1fr); }');

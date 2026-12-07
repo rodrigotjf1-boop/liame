@@ -31,7 +31,9 @@ import {
   textoDoMix,
 } from './textos';
 import { somaDias } from '@/components/agenda/textos';
+import { CampoDasContas } from './campo-das-contas';
 import { type CargaDaConferencia, ConferenciaDoMaterial } from './conferencia-do-material';
+import { contasIniciais, type ErrosDasContas, errosDasContas } from './contas-de-referencia-textos';
 import { chaveDaConferencia, enderecoDoEnvio, escolhaDoMaterial, faltaMaterial, pedidoDaConferencia, type SaidaDoMaterial } from './material-textos';
 
 // A gaveta "Planejar conteúdo" (P47, estados 5 a 7; D-PC-4, D-PC-20 e D-PC-21): o período (de hoje em diante, até 31 dias,
@@ -43,9 +45,14 @@ import { chaveDaConferencia, enderecoDoEnvio, escolhaDoMaterial, faltaMaterial, 
 // A conferência do material (P51; PC12, parte 2; D-PC-70): com o período e o mix fechados, a gaveta pede
 // `POST /v1/content/plans/material-check` depois de uma espera (nada a cada clique do − e do +), e só a resposta da leitura
 // mais nova vale (V64). Faltando material, "Como seguir" dá as três saídas; o erro da conferência não impede pedir o plano.
+//
+// As contas de referência (PC16, parte 1; P51; D-PC-68): só com a função `criacao_ia`, o campo do P51 (`CampoDasContas`)
+// por último, começando das contas do "Pedir de novo" ou do último pedido; vão em `reference_accounts`, e a recusa do
+// servidor (422 `contas-de-referencia`, 409 `funcao-desligada`) volta a cada conta.
 
 /** A espera antes de pedir a conferência de novo (a mesma dos campos que leem enquanto a pessoa mexe). */
 const ESPERA_DA_CONFERENCIA_MS = 350;
+const SEM_ERROS_NAS_CONTAS: ErrosDasContas = { campo: null, porConta: {} };
 
 type Props = {
   brandId: string;
@@ -57,6 +64,10 @@ type Props = {
   base: ContentPlan | null;
   /** Vê Minha marca (`dossie.ver`): os produtos do ranking e as ofertas de Minha marca para o destaque. */
   podeVerMarca: boolean;
+  /** A função `criacao_ia` (PC16, parte 1): só com ela a gaveta mostra "Contas de referência". */
+  criacaoIa?: boolean;
+  /** O último plano pedido da marca: o pedido novo começa das contas de referência dele. */
+  ultimo?: ContentPlan | null;
   reserva?: RefObject<HTMLElement | null>;
   aoFechar: () => void;
   aoPedir: (plano: ContentPlan) => void;
@@ -64,14 +75,17 @@ type Props = {
 
 type Opcoes = { produtos: Array<{ code: string; name: string }> | null; ofertas: string[] | null };
 
-export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, reserva, aoFechar, aoPedir }: Props) {
+export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, criacaoIa = false, ultimo = null, reserva, aoFechar, aoPedir }: Props) {
   const ids = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
   const { ref, fechar, devolverFoco } = useDialogo({ focoInicial: titulo, reserva });
   const [campos, setCampos] = useState<CamposDoPedido>(() => pedidoInicial(hoje, vigente, base));
   const [erros, setErros] = useState<ErrosDoPedido>({});
   const [erroGeral, setErroGeral] = useState<string | null>(null);
-  const [focoEm, setFocoEm] = useState<CampoDoPedido | 'geral' | null>(null);
+  const [focoEm, setFocoEm] = useState<CampoDoPedido | 'geral' | 'contas' | null>(null);
+  // As contas de referência (PC16, parte 1): as do "Pedir de novo" ou as do último pedido; as recusas do servidor por conta.
+  const [contas, setContas] = useState<string[]>(() => (criacaoIa ? contasIniciais(base, ultimo) : []));
+  const [errosContas, setErrosContas] = useState<ErrosDasContas>(SEM_ERROS_NAS_CONTAS);
   const [enviando, setEnviando] = useState(false);
   const [opcoes, setOpcoes] = useState<Opcoes>({ produtos: null, ofertas: null });
   const [lidas, setLidas] = useState(!podeVerMarca);
@@ -222,7 +236,12 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, re
       return;
     }
     setEnviando(true);
-    const corpo = { ...corpoDoPedido(campos, brandId, opcoes.produtos ?? []), material_choice: escolhaDoMaterial(saida, comFalta) };
+    setErrosContas(SEM_ERROS_NAS_CONTAS);
+    const corpo = {
+      ...corpoDoPedido(campos, brandId, opcoes.produtos ?? []),
+      material_choice: escolhaDoMaterial(saida, comFalta),
+      ...(criacaoIa && contas.length ? { reference_accounts: contas } : {}),
+    };
     const r = await chamar(() => api.POST('/v1/content/plans', { body: corpo }));
     setEnviando(false);
     if (r.ok) {
@@ -237,6 +256,14 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, re
       setSemMaterial(true);
       setErroGeral(r.problema.detail ?? r.problema.title);
       setFocoEm('geral');
+      return;
+    }
+    // A recusa das contas de referência: cada uma na conta dela (pela posição do que foi enviado), e nada foi salvo.
+    const dasContas = errosDasContas(r.problema);
+    if (dasContas) {
+      setErrosContas(dasContas);
+      setErroGeral(r.problema.detail ?? r.problema.title);
+      setFocoEm('contas');
       return;
     }
     const recusa = erroDoPedido(r.problema, corpo, vigente);
@@ -631,6 +658,19 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, re
             </div>
             {erroDe('canais')}
           </fieldset>
+
+          {criacaoIa && (
+            <CampoDasContas
+              contas={contas}
+              erros={errosContas}
+              desligado={enviando}
+              aoMudar={(novas) => {
+                setContas(novas);
+                setErrosContas(SEM_ERROS_NAS_CONTAS);
+                setErroGeral(null);
+              }}
+            />
+          )}
         </div>
         <div className="dialogo-acoes">
           <button className="btn" type="button" onClick={fechar} disabled={enviando}>

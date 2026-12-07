@@ -233,6 +233,11 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   // A vez de cada semana do plano de conteúdo (PC6, parte 1; migration 0176): a semana, a situação, a fila e quando o
   // lote chegou. Nenhum texto nem pessoa: o texto da peça fica no post.
   content_plan_week: { class: 'INTERNAL', retention: 'com o plano' },
+  // As contas de referência do plano (PC16, parte 1; migration 0194; D-PC-68): o @ que a pessoa indicou, a situação da
+  // leitura pelo Business Discovery, os números públicos da conta e o padrão calculado pelo código (contagens, horas,
+  // formatos e hashtags). A legenda, as imagens e os vídeos não ficam. A conta profissional pode ser de uma pessoa (a
+  // conta de criador): PERSONAL. Sai em 90 dias desde a leitura, e com o plano.
+  content_plan_reference: { class: 'PERSONAL', retention: '90 dias desde a leitura (ou desde o pedido, se não foi lida); antes, com o plano', purge: { job: 'conta_referencia', days: 90 } },
   // A medida de cada item publicado do plano de conteúdo (PC8, parte 1; migration 0177; D-PC-27): a janela, o número da
   // métrica do item, a base da conta, o selo e os números lidos da Meta (só contagens). Nenhum texto nem pessoa.
   content_plan_measure: { class: 'INTERNAL', retention: 'com o plano' },

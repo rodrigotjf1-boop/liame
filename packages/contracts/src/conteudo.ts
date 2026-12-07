@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FOTO_EDICAO_PEDIDO_MAX, FotoEdicaoOpcoes } from './dms-graph.js';
 import { ChaveNoLugarDoCodigo } from './passkeys.js';
 
 // O plano de conteúdo (`docs/plano-conteudo.md`, aprovado pelo dono em 28/11/2026; base de conhecimento §20). PC4, parte
@@ -491,6 +492,10 @@ export const CONTENT_PLAN_CHANNELS = ['instagram', 'pagina', 'threads', 'google'
 export const CONTENT_PLAN_MAX_DAYS = 31;
 /** O que fazer com o material que falta, no pedido do plano (PC12, parte 2; §18.3). O padrão é `montar_e_pedir`. */
 export const CONTENT_MATERIAL_CHOICES = ['montar_com_o_que_tem', 'montar_e_pedir'] as const;
+/** O máximo de contas de referência num pedido do plano (PC16, parte 1; D-PC-68). */
+export const CONTENT_PLAN_REFERENCE_MAX = 5;
+/** O tamanho máximo do nome de uma conta do Instagram (letras, números, ponto e sublinhado). */
+export const INSTAGRAM_HANDLE_MAX = 30;
 
 const Mix = z.strictObject({
   reels: z.number().int().min(0).max(31),
@@ -527,8 +532,90 @@ export const CreateContentPlanRequest = z.strictObject({
    * para" em `mix_changes`). Sem material para nenhum post, 422 `material-insuficiente`.
    */
   material_choice: z.enum(CONTENT_MATERIAL_CHOICES).optional(),
+  /**
+   * As contas de referência (PC16, parte 1; D-PC-68; só com a função `criacao_ia`: sem ela, 409 `funcao-desligada`): até 5
+   * contas profissionais do Instagram, concorrentes ou inspirações, pelo @. O servidor tira o "@" e os espaços, põe em
+   * minúsculas e tira as repetidas; recusa, campo a campo e sem salvar nada (422 `contas-de-referencia`), o nome fora do
+   * formato do Instagram (letras, números, ponto e sublinhado, até 30), a conta da própria marca e mais de 5. O worker lê
+   * cada uma pelo Business Discovery da Meta depois do pedido, sem segurar o calendário.
+   */
+  reference_accounts: z.array(z.string().max(100)).max(20).optional(),
 });
 export type CreateContentPlanRequest = z.infer<typeof CreateContentPlanRequest>;
+
+/** Uma mediana do padrão do nicho e quantos posts trouxeram o número (a Meta não manda o número em todo post). */
+const MedianaDoNicho = z.strictObject({ median: z.number().min(0).nullable(), posts: z.number().int().min(0).max(10_000) });
+/**
+ * O padrão do nicho de uma conta de referência, ou das contas lidas juntas (PC16, parte 1), calculado pelo código com os
+ * posts dos últimos 90 dias: a parte de cada formato, os posts por semana, as faixas de 2 horas mais usadas no fuso da
+ * marca, as medianas de comentários, visualizações e curtidas por formato (curtidas só quando a Meta manda) e as hashtags
+ * mais usadas. Só números, horas, formatos e hashtags: a legenda não fica.
+ */
+export const ContentPlanNichePattern = z.strictObject({
+  /** Quantos posts entraram na conta (os dos últimos 90 dias, entre os 50 mais novos de cada conta). */
+  posts: z.number().int().min(0).max(10_000),
+  /** O período que os posts cobrem, em dias: 90, ou menos quando os 50 mais novos não chegam aos 90 dias. */
+  window_days: z.number().int().min(1).max(90),
+  per_week: z.number().min(0).max(10_000),
+  /** `reels`, `carrossel`, `foto` ou `video` (o vídeo do feed que não é Reels), do maior para o menor. */
+  formats: z
+    .array(
+      z.strictObject({
+        format: Slug,
+        posts: z.number().int().min(0).max(10_000),
+        share: z.number().min(0).max(1),
+        comments: MedianaDoNicho,
+        views: MedianaDoNicho,
+        likes: MedianaDoNicho,
+      }),
+    )
+    .max(4),
+  /** As faixas de 2 horas com mais posts, no fuso da marca (`from` e `to` em horas), até 3. */
+  hours: z.array(z.strictObject({ from: z.number().int().min(0).max(22), to: z.number().int().min(2).max(24), posts: z.number().int().min(0).max(10_000), share: z.number().min(0).max(1) })).max(3),
+  /** As hashtags mais usadas, sem o "#", em minúsculas, até 10; cada uma com quantos posts a usaram. */
+  hashtags: z.array(z.strictObject({ tag: z.string().max(100), posts: z.number().int().min(0).max(10_000) })).max(10),
+  /** O fuso das horas (o da loja da marca). */
+  timezone: z.string().max(60),
+});
+export type ContentPlanNichePattern = z.infer<typeof ContentPlanNichePattern>;
+
+/** Uma conta de referência do plano e a sua leitura. */
+export const ContentPlanReferenceAccount = z.strictObject({
+  /** O @, sem o "@". */
+  username: z.string().max(30),
+  /**
+   * `na_fila`, `lida`, `nao_encontrada` (não existe, não é profissional ou a Meta não devolve: tirar ou trocar),
+   * `sem_permissao` (a conexão da Meta da marca não pode ler: reconectar), `limite` (a cota da Meta: o Liame tenta de novo)
+   * ou `erro` (com o código da Meta).
+   */
+  status: Slug,
+  /** O código da Meta da última recusa (`110` ou `110/2207013`); nulo sem recusa. */
+  meta_code: z.string().max(30).nullable(),
+  followers_count: z.number().int().min(0).nullable(),
+  media_count: z.number().int().min(0).nullable(),
+  read_at: z.string().nullable(),
+  /** O padrão desta conta; nulo enquanto não foi lida. */
+  pattern: ContentPlanNichePattern.nullable(),
+});
+export type ContentPlanReferenceAccount = z.infer<typeof ContentPlanReferenceAccount>;
+
+/**
+ * A análise do nicho do plano (PC16, parte 1; D-PC-68): as contas de referência com a situação de cada uma e o padrão das
+ * lidas, juntas. Nesta parte o padrão é só do código: o Pesquisador e o Estrategista ainda não o leem
+ * (`used_by_strategist` falso), e o calendário não espera a leitura.
+ */
+export const ContentPlanNiche = z.strictObject({
+  accounts: z.array(ContentPlanReferenceAccount).max(5),
+  /** O padrão das contas lidas, juntas; nulo sem nenhuma lida. */
+  pattern: ContentPlanNichePattern.nullable(),
+  /** De onde vêm os números: `business_discovery` (o Business Discovery da Meta). */
+  source: Slug,
+  /** A leitura mais recente das contas lidas; nula sem nenhuma. */
+  read_at: z.string().nullable(),
+  /** O calendário usou o padrão? Falso nesta parte: o Pesquisador ainda não lê as contas. */
+  used_by_strategist: z.boolean(),
+});
+export type ContentPlanNiche = z.infer<typeof ContentPlanNiche>;
 
 /** O que o código mudou no mix de um formato com `montar_com_o_que_tem`: de quantos para quantos. */
 const MudancaDoMix = z.strictObject({ format: Slug, from: z.number().int().min(0).max(93), to: z.number().int().min(0).max(93) });
@@ -680,6 +767,24 @@ export const ContentPlanItem = z.strictObject({
   /** A capa do Reels escolhida na edição (PC14): uma foto de Fotos ou um quadro do vídeo do item; nulas = a capa do próprio vídeo. */
   cover_photo_id: z.uuid().nullable().optional(),
   cover_offset_ms: z.int().min(0).max(900_000).nullable().optional(),
+  /**
+   * A mídia do item que a IA mexeu (PC15, parte 1; L3 e 18.6 do `plano-conteudo.md`): a foto do item (ou a que chegou para a
+   * "Foto a produzir") é uma foto editada pelo DMS Graph. `kind`: `ajustada` (a lista pode crescer: `criada`); `photo_id`:
+   * a foto ajustada; `original_id`: a original, só quando ela continua pronta em Fotos (nula quando foi apagada: "Usar o
+   * original" não tem para onde voltar); o que foi feito (`options`, as opções da edição) e o pedido escrito (`prompt`).
+   * Derivada da mídia: não entra no hash do calendário. Nula sem mídia de IA. Opcional: a resposta de antes de 06/12/2026
+   * não traz.
+   */
+  ai_media: z
+    .strictObject({
+      kind: Slug,
+      photo_id: z.uuid(),
+      original_id: z.uuid().nullable(),
+      options: FotoEdicaoOpcoes,
+      prompt: z.string().max(FOTO_EDICAO_PEDIDO_MAX).nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 export type ContentPlanItem = z.infer<typeof ContentPlanItem>;
 
@@ -716,6 +821,11 @@ export const ContentPlan = z.strictObject({
   requested_by: z.string().max(200).nullable(),
   approved_at: z.string().nullable(),
   created_at: z.string(),
+  /**
+   * As contas de referência do pedido, na ordem, sem o "@" (PC16, parte 1): o próximo pedido começa delas. Ausente no plano
+   * sem nenhuma.
+   */
+  reference_accounts: z.array(z.string().max(30)).max(5).optional(),
 });
 export type ContentPlan = z.infer<typeof ContentPlan>;
 
@@ -729,6 +839,11 @@ export const ContentPlansResponse = z.strictObject({
   /** Os últimos planos da marca, do mais novo ao mais antigo, até 10. */
   plans: z.array(ContentPlan).max(10),
   generated_at: z.string(),
+  /**
+   * A criação com IA vale para a marca agora (a função `criacao_ia`, pela mesma leitura das rotas): a gaveta "Planejar
+   * conteúdo" mostra as contas de referência só com ela (PC16, parte 1). Ausente com a função `plano_conteudo` desligada.
+   */
+  creation_ai: z.boolean().optional(),
 });
 export type ContentPlansResponse = z.infer<typeof ContentPlansResponse>;
 
@@ -763,6 +878,11 @@ export const ContentPlanDetailResponse = z.strictObject({
    * campo em vez de deduzir pelas peças. Opcional: a resposta de antes de 05/12/2026 não traz.
    */
   creation_ai: z.boolean().optional(),
+  /**
+   * A análise do nicho (PC16, parte 1): as contas de referência do pedido, a situação da leitura de cada uma e o padrão das
+   * lidas, calculado pelo código. Ausente no plano sem contas de referência.
+   */
+  niche: ContentPlanNiche.nullable().optional(),
 });
 export type ContentPlanDetailResponse = z.infer<typeof ContentPlanDetailResponse>;
 
@@ -815,8 +935,13 @@ export const ContentPlanPiece = z.strictObject({
   photo_due_at: Instante.nullable(),
   /** A foto de Fotos que chegou para a "Foto a produzir" (marcada no item). */
   produced_photo_id: z.uuid().nullable(),
-  /** O post da peça na Agenda (na peça pronta). */
-  post: z.strictObject({ id: z.uuid(), media: Slug, format: Slug, photo_id: z.uuid().nullable(), publish_at: Instante }).nullable(),
+  /**
+   * O post da peça na Agenda (na peça pronta). `ai_media` (PC15, parte 1): `ajustada` quando a mídia do post tem uma foto
+   * editada pelo DMS Graph (a mesma regra do post e da publicação: sai marcado como IA no Instagram); ausente sem ela.
+   */
+  post: z
+    .strictObject({ id: z.uuid(), media: Slug, format: Slug, photo_id: z.uuid().nullable(), publish_at: Instante, ai_media: Slug.optional() })
+    .nullable(),
   /**
    * O pedido de publicar a peça em Aprovações, com o hash do plano que vai no lote: `aguardando_aprovacao`, `aprovada`,
    * `executando`, `concluida`, `cancelada` (a peça tirada: o pedido recusado) e as outras situações do trilho.

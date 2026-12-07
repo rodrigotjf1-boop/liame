@@ -414,6 +414,11 @@ export {
   ContentPlanAdjustment,
   ContentPlanAdjustmentsResponse,
   ApproveContentPlanAdjustmentRequest,
+  CONTENT_PLAN_REFERENCE_MAX,
+  INSTAGRAM_HANDLE_MAX,
+  ContentPlanNichePattern,
+  ContentPlanReferenceAccount,
+  ContentPlanNiche,
 } from './conteudo.js';
 export {
   CONVERSATION_MESSAGE_MAX,

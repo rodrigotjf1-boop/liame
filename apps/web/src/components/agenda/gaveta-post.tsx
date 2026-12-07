@@ -14,6 +14,7 @@ import { disparar } from '@/lib/disparar';
 import { ApagarDasRedes, type FeitoDoApagar } from './apagar-das-redes';
 import { contagemDoCarrossel, ehCarrossel, fatoDoCarrossel, fotosDoCarrossel, proporcaoDoPost } from './carrossel-do-post';
 import { FotosDoCarrossel } from './fotos-do-carrossel';
+import { MarcadoComoIa, SeloDeIa } from './marca-de-ia';
 import { oQueOPostTrouxe } from './post-trouxe';
 import { PostTrouxe } from './post-trouxe-secao';
 import { PreviasDoPost } from './previas-do-post';
@@ -242,6 +243,13 @@ export function GavetaPost({
             </p>
           )}
           {trouxe && <PostTrouxe trouxe={trouxe} podeVerResultados={podeVerResultados} podeVerContas={podeVerContas} />}
+          {/* A marca de IA (PC15, parte 1): o post com a mídia que a IA ajustou sai marcado como IA no Instagram. */}
+          {post.ai_media && (
+            <div className="ag-ia">
+              <SeloDeIa midia={post.ai_media} />
+              <MarcadoComoIa midia={post.ai_media} carrossel={!!carrossel} />
+            </div>
+          )}
           {carrossel && (
             <p className="ag-carrossel ag-carrossel--gaveta">
               <Icone nome="layers" pequeno />

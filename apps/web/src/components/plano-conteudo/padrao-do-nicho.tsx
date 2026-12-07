@@ -1,0 +1,66 @@
+import type { ContentPlanNiche } from '@liame/contracts';
+import Link from 'next/link';
+import { Icone } from '@/components/ui/icone';
+import { ArrobaDaConta } from './arroba-da-conta';
+import { fonteDoNicho, linhasDoPadrao, numerosDaConta, situacaoDaConta } from './contas-de-referencia-textos';
+
+// "O padrão do nicho" no resumo do plano (PC16, parte 1; P51; D-PC-68): os números escritos (formatos, posts por semana,
+// horários no fuso da loja, medianas e hashtags) das contas lidas juntas, a fonte com a data da leitura e o que é verdade
+// nesta parte (o Liame leu os números; o Estrategista não os usou), e cada conta com a situação e o que fazer: a que a
+// Meta não devolve (não profissional), tirar ou trocar; sem permissão, conectar a Meta de novo em Contas conectadas.
+
+const TIPO_DA_SITUACAO = { ok: 'st--concluido', espera: 'st--espera', problema: 'st--perigo' } as const;
+
+export function PadraoDoNicho({ nicho, agora }: { nicho: ContentPlanNiche; agora: Date }) {
+  return (
+    <section className="p51-nicho" aria-labelledby="p51-nicho-t" data-p51-nicho>
+      <h3 className="p47-sub-t" id="p51-nicho-t">
+        O padrão do nicho
+      </h3>
+      <p className="campo-dica">{fonteDoNicho(nicho, agora)}</p>
+      {nicho.pattern ? (
+        <dl className="p47-item-linhas">
+          {linhasDoPadrao(nicho.pattern).map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className="p47-nota">
+          <Icone nome="clock" pequeno />
+          <span>Nenhuma conta lida ainda: o padrão aparece aqui quando a primeira for lida.</span>
+        </p>
+      )}
+      <ul className="p51-nicho-contas" aria-label="As contas de referência">
+        {nicho.accounts.map((c) => {
+          const s = situacaoDaConta(c);
+          const numeros = numerosDaConta(c);
+          return (
+            <li key={c.username} className="p51-nicho-conta">
+              <span className="p51-nicho-nome">
+                <b>
+                  <ArrobaDaConta conta={c.username} />
+                </b>
+                <span className={`st ${TIPO_DA_SITUACAO[s.tipo]}`}>{s.nome}</span>
+              </span>
+              {numeros && <span className="p51-nicho-txt">{numeros}</span>}
+              {s.oQueFazer && (
+                <span className="p51-nicho-txt">
+                  {s.oQueFazer}
+                  {c.status === 'sem_permissao' && (
+                    <>
+                      {' '}
+                      <Link href="/contas">Abrir Contas conectadas</Link>
+                    </>
+                  )}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

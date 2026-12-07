@@ -2,6 +2,7 @@ import { type BrandPhoto, PACKAGE_CHANNELS, POST_TEXT_LIMITS, type PostChannelRe
 import { duracaoCurta, duracaoPorExtenso } from '@/components/fotos/textos';
 import type { NomeIcone } from '@/components/ui/icone';
 import { ehCarrossel } from './carrossel-do-post';
+import { nomeDaMidiaDeIa } from './marca-de-ia-textos';
 import { ehStory, fimDoStory, storyNoAr } from './story-do-post';
 import { ehPostComVideo, ehVideoPronto, PREPARANDO } from './video-do-post';
 
@@ -201,7 +202,8 @@ export function telaDaAgenda(dados: PostListResponse, inicio: string, hoje: stri
       duracao: video ? duracaoCurta(video.video.duration_ms) : null,
       story: ehStory(post),
       carrossel: fotosDoCarrossel,
-      rotulo: `${nome} de ${quando(dia, hora, hoje)}, ${nomes}: ${situacao.rotulo.toLowerCase()}${pedidos ? `, ${pedidos} pelo link` : ''}`,
+      // A marca de IA (PC15, parte 1): o leitor de tela ouve também a etiqueta do cartão.
+      rotulo: `${nome} de ${quando(dia, hora, hoje)}, ${nomes}: ${situacao.rotulo.toLowerCase()}${pedidos ? `, ${pedidos} pelo link` : ''}${post.ai_media ? `, ${nomeDaMidiaDeIa(post.ai_media).toLowerCase()}` : ''}`,
     };
     porDia.set(dia, [...(porDia.get(dia) ?? []), item]);
   }

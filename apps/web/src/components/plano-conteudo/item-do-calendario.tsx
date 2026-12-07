@@ -1,6 +1,7 @@
 'use client';
 
 import type { ContentPlan, ContentPlanItem, ContentPlanReportEntry } from '@liame/contracts';
+import { SeloDeIa } from '@/components/agenda/marca-de-ia';
 import { Icone } from '@/components/ui/icone';
 import { useDetalhes } from '@/lib/modo';
 import { motivoDaRecusa, seloDaDecisao } from './decisao-textos';
@@ -47,6 +48,11 @@ type Props = {
   podeDesfazer?: boolean;
   aoAceitar?: (id: string) => void;
   aoDesfazerAceite?: (id: string) => void;
+  /**
+   * A mídia de IA do item ou do post da peça (PC15, parte 1; `ai_media`): o selo "Ajustado com IA" na linha, com a função
+   * ligada ou não (o post sai marcado como IA no Instagram). Nula sem mídia de IA.
+   */
+  midiaDeIa?: string | null;
 };
 
 export function ItemDoCalendario({
@@ -70,6 +76,7 @@ export function ItemDoCalendario({
   podeDesfazer = false,
   aoAceitar,
   aoDesfazerAceite,
+  midiaDeIa = null,
 }: Props) {
   const { pro, aberto: detalhesAbertos, mostraPro, alternar } = useDetalhes();
   const f = formatoDoItem(item);
@@ -122,6 +129,7 @@ export function ItemDoCalendario({
             tirado && <span className="st st--espera">Tirado do plano</span>
           )}
           {parado && <span className="st st--perigo">Parado na conferência</span>}
+          {midiaDeIa && !tirado && <SeloDeIa midia={midiaDeIa} />}
           {selo && <SeloDoResultadoNaTela selo={selo} />}
         </div>
         <h4>{item.idea}</h4>

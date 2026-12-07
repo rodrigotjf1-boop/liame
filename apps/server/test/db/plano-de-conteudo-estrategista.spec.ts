@@ -255,6 +255,30 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
     expect((await api.call('POST', `/v1/content/plans/${id}/cancel`, { cookie: comIa.cookie })).status).toBe(200);
   });
 
+  it('as contas de referência (PC16, parte 1): o plano segue sem esperar a leitura delas, e o Estrategista não as recebe (o Pesquisador ainda não as usa)', async () => {
+    const d = await novoDono('Plano com referencias', true);
+    await ligarFlagDaEmpresa(api, 'criacao_ia', d.tenantId, true);
+    try {
+      const id = await pedir(d, { reference_accounts: ['@Burguer.Rei', 'smash_da_vila'] });
+      const mock = responderPorParte();
+      // As contas ainda na fila (a leitura delas não rodou): o plano é montado assim mesmo, na primeira vez.
+      expect(await rodar(d)).toEqual([{ id, tenantId: d.tenantId, status: 'proposto' }]);
+      expect(await ownerQuery(`select username, status from liame.content_plan_reference where plan_id = $1 order by position`, [id])).toEqual([
+        { username: 'burguer.rei', status: 'na_fila' },
+        { username: 'smash_da_vila', status: 'na_fila' },
+      ]);
+      const prompt = JSON.stringify(mock.doGenerateCalls.map((c) => c.prompt));
+      expect(prompt).not.toContain('burguer.rei');
+      expect(prompt).not.toContain('smash_da_vila');
+      const detalhe = (await api.call('GET', `/v1/content/plans/${id}`, { cookie: d.cookie })).body;
+      expect(detalhe.plan).toMatchObject({ status: 'proposto', reference_accounts: ['burguer.rei', 'smash_da_vila'] });
+      expect(detalhe.niche).toMatchObject({ pattern: null, used_by_strategist: false });
+    } finally {
+      await ligarFlagDaEmpresa(api, 'criacao_ia', d.tenantId, false);
+      await ligarFlagDaEmpresa(api, 'plano_conteudo', d.tenantId, false);
+    }
+  });
+
   it('a R8 (PC12, parte 1): o Reels com foto vale como montagem com o vídeo montado ligado (a marca no item); sem ele, vira o pedido de vídeo no calendário', async () => {
     const comReels = () => ({
       resumo: 'O trio num Reels e um Story com a equipe para criar conversa.',

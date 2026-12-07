@@ -16,6 +16,7 @@ import { contagemDoCarrossel } from './carrossel-do-post';
 import { GavetaNovoPost } from './gaveta-novo-post';
 import { GavetaPacote } from './gaveta-pacote';
 import { GavetaPost } from './gaveta-post';
+import { nomeDaMidiaDeIa } from './marca-de-ia-textos';
 import { avisoDoNovo, type DiaDaAgenda, ehPacote, inicioDaSemana, noFuso, periodo, somaDias, telaDaAgenda } from './textos';
 
 // A Agenda (mockups/prototipo-post.html, P19 aprovado em 21/10/2026; Z5c da A6): os posts da marca na semana, de
@@ -514,6 +515,8 @@ function Dia({
                     <span className="ag-canais">
                       {/* P41: o Story leva a etiqueta. */}
                       {p.story && <span className="ag-story">Story</span>}
+                      {/* PC15, parte 1: a mídia que a IA ajustou (o post sai marcado como IA no Instagram). */}
+                      {p.post.ai_media && <span className="ag-ia-tag">{nomeDaMidiaDeIa(p.post.ai_media)}</span>}
                       {/* PC7, parte 2: o carrossel leva a etiqueta com quantas fotos (a capa é a miniatura). */}
                       {p.carrossel !== null && (
                         <span className="ag-carrossel">

@@ -2,6 +2,7 @@
 
 import type { BrandPhoto } from '@liame/contracts';
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { FOTO_EDITADA_NO_INSTAGRAM } from '@/components/agenda/marca-de-ia-textos';
 import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
 import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
@@ -211,7 +212,9 @@ export function GavetaFoto({
           {foto.edited && (
             <p className="ft-nota">
               <Icone nome="info" pequeno />
-              <span>{resumoDaEdicao(foto)} Ela sai em post e Story; a campanha paga e o vídeo montado usam a foto original.</span>
+              <span>
+                {resumoDaEdicao(foto)} Ela sai em post, carrossel e Story; a campanha paga e o vídeo montado usam a foto original. {FOTO_EDITADA_NO_INSTAGRAM}
+              </span>
             </p>
           )}
           {foto.montage_id && (

@@ -485,6 +485,38 @@ describe('o carrossel na tela (PC7, parte 2): a Agenda e Aprovações', () => {
     const editada = { ...DEITADA, edited: { from_id: id(990), at: sp(HOJE, '08:00'), by: 'Rodrigo', prompt: null, options: { light: true, background: false, framing: 'original' } } } as unknown as BrandPhoto;
     const comEditada = semMarcas(desenho(new Map([...MAPA, [DEITADA.id, editada]])));
     expect(comEditada).toContain('Foto 2: Foto editada com IA por Rodrigo');
-    expect(comEditada).toContain('A Meta pode mostrar que a imagem foi editada com IA.');
+    expect(comEditada).toContain('O carrossel sai marcado como IA no Instagram (a marca vale para o post inteiro).');
+    // PC15, parte 1: o servidor diz a mídia de IA do post (`ai_media`), e o pedido mostra o selo e a frase antes de aprovar;
+    // sem ela, nada de IA aparece.
+    expect(html).not.toContain('data-ia-selo');
+    expect(html).not.toContain('Marcado como IA no Instagram');
+    const comIa = renderToStaticMarkup(
+      createElement(DetalhePost, {
+        acao: { ...acao, post: { ...acao.post, ai_media: 'ajustada' } } as AcaoDePost,
+        grupo: grupoDe(acao, agora),
+        agora,
+        pro: false,
+        podeDecidir: true,
+        podeOperar: true,
+        podeVerContas: true,
+        temApp: true,
+        foto: EM_PE,
+        fotos: MAPA,
+        titulo: createRef<HTMLHeadingElement>(),
+        campoCodigo: createRef<HTMLInputElement>(),
+        aoVoltar: () => {},
+        aoAprovar: async () => ({ ok: true }) as const,
+        aoRecusar: async () => ({ ok: true }) as const,
+        aoCancelar: async () => ({ ok: true }) as const,
+        aoTentarDeNovo: async () => ({ ok: true }) as const,
+        aoMudarAHora: async () => ({ ok: true }) as const,
+        aoApagar: async () => ({ ok: true }) as const,
+        aoFalharImagem: () => {},
+      }),
+    );
+    expect(comIa).toContain('data-ia-selo="ajustada"');
+    expect(semMarcas(comIa)).toContain('Ajustado com IA');
+    expect(semMarcas(comIa)).toContain('Marcado como IA no Instagram. O post sai com a marca de IA da Meta, que no carrossel vale para o post inteiro.');
+    expect(semMarcas(comIa)).toContain('Na Página do Facebook, o Liame não manda a marca: lá, quem marca é a detecção da Meta.');
   });
 });

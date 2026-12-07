@@ -2273,6 +2273,12 @@ Esta é a base da revisão "A IA cria com você" (`plano-conteudo.md` §18; D-PC
    - `media_url` some em vídeo com áudio protegido e em Reels cujo dono desligou o download (changelog de 30/07/2026).
    - Limite: segue o Platform Rate Limit (200 chamadas por hora × usuários, por app): https://developers.facebook.com/docs/graph-api/overview/rate-limiting/ (sem data).
    - **Serve para a análise do nicho?** Sim, para as contas **profissionais** que a pessoa indicar pelo @. Conta pessoal fica de fora.
+   - **Relido em 06/12/2026, para a PC16, parte 1** (as duas páginas acima; a referência com os exemplos em v27.0, sem data):
+     - confirmado: o pedido `GET /{ig-user-id}?fields=business_discovery.username(<conta>){...}`, feito na conta da própria marca; as três permissões, e `ads_management` ou `ads_read` quando o papel na Página vem do Business Manager; a conta com restrição de idade não volta; o `GET` na mídia devolvida falha por permissão;
+     - novo: a resposta traz os cursores `before` e `after`, mas não `previous` nem `next`; o `view_count` soma o pago e o orgânico; o `media_url` também some "on requests that read another user's media" (o Liame não o pede: D-PC-68);
+     - **medido na produção em 06/12/2026:** a conexão ativa da Meta do piloto já tem `instagram_basic`, `instagram_manage_insights` e `pages_read_engagement`;
+     - continua [confirmar]: nenhuma das páginas traz os códigos de erro (a conta que não existe, a que não é profissional) nem o limite de chamadas; a página de códigos de erro do Instagram respondeu 404 nos dois endereços tentados. O Liame guarda o código que a Meta mandar, e todo código fora dos que ele conhece (o limite, a autorização, a permissão) vira `erro` com o código; o teste usa o 110, subcódigo 2207013, para a conta que não existe [confirmar o código real num teste com a conta do piloto];
+     - continua [confirmar]: o `like_count` (nos exemplos ele some em alguns posts, sem dizer por quê; o Liame só conta as curtidas quando vêm) e o máximo de `media.limit(N)` por página (o Liame pede 50 e não segue o cursor).
 
 4. **Mídia da própria conta**
    - O `media_url` de vídeo/Reels vem, **exceto** quando o áudio é protegido ou licenciado (inclusive o da biblioteca do Instagram) ou o vídeo foi marcado por direitos autorais. A exceção vale até para a própria conta.

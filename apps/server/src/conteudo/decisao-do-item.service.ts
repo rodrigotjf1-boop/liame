@@ -1,4 +1,5 @@
 import type { ContentPlanDecisionsResponse, ContentPlanDetailResponse, EditContentPlanItemRequest, EditContentPlanItemResponse, UndoContentPlanAcceptsRequest } from '@liame/contracts';
+import type { Tx } from '@liame/database';
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { ActionService } from '../actions/action.service.js';
@@ -44,6 +45,20 @@ const PARTE_DA_CONFERENCIA: Record<string, string> = {
 
 function problema(status: number, codigo: string, titulo: string, detalhe: string): AppProblem {
   return new AppProblem(status, codigo, titulo, detalhe);
+}
+
+/** "Usar o original" (PC15, parte 1; 18.6) com a original fora de Fotos: o motivo, e nada é salvo. */
+export const ORIGINAL_SAIU = 'A foto original saiu de Fotos: não dá para voltar a ela. O item continua com a foto ajustada com IA.';
+
+/**
+ * A mídia pedida é a original da foto ajustada pela IA que o item usa agora (a dele, ou a que chegou para a "Foto a
+ * produzir"): "Usar o original" (PC15, parte 1) é a edição comum da mídia, e a recusa diz que a original saiu.
+ */
+async function voltaAoOriginal(tx: Tx, itemId: string, fotoId: string): Promise<boolean> {
+  const r = await tx.execute<{ ok: boolean }>(sql`
+    select true as ok from liame.content_plan_item i join liame.brand_photo f on f.id = coalesce(i.photo_id, i.produced_photo_id) and f.tenant_id = i.tenant_id
+     where i.id = ${itemId} and f.edited_at is not null and f.edited_from_id = ${fotoId}`);
+  return r.rows.length > 0;
 }
 
 /** O item travado para decidir, com o que a edição confere. */
@@ -327,7 +342,7 @@ export class DecisaoDoItemService {
             from liame.brand_photo f left join liame.brand_photo_analysis a on a.photo_id = f.id
            where f.id = ${novo.photoId} and f.brand_id = ${brandId} and f.status = 'pronta' and f.removed_at is null`)
       ).rows[0];
-      if (!m) erros.push({ path: 'photo_id', message: 'A mídia não está em Fotos desta marca (ou ainda não terminou de chegar).' });
+      if (!m) erros.push({ path: 'photo_id', message: (await voltaAoOriginal(tx, i.id, novo.photoId)) ? ORIGINAL_SAIU : 'A mídia não está em Fotos desta marca (ou ainda não terminou de chegar).' });
       else {
         tipo = m.kind;
         duracaoMs = m.duration_ms === null ? null : Number(m.duration_ms);

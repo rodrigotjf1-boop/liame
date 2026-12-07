@@ -31,9 +31,11 @@ type Props = {
    * Sem ela, o bloco segue como na PC13.
    */
   decisao?: { leva: string; fora: readonly string[] } | null;
+  /** Quantos dos que vão saem marcados como IA no Instagram (PC15, parte 1): a mídia que a IA ajustou. */
+  comIa?: number;
 };
 
-export function AprovarEAgendar({ prontos, fora, recusados, temApp, temChave, campoCodigo, aoAprovar, decisao = null }: Props) {
+export function AprovarEAgendar({ prontos, fora, recusados, temApp, temChave, campoCodigo, aoAprovar, decisao = null, comIa = 0 }: Props) {
   const lista = recusados.length > 0 && (
     <ul className="p51-lista campo-erro" aria-label="Os itens que não foram agendados">
       {recusados.map((r) => (
@@ -64,6 +66,17 @@ export function AprovarEAgendar({ prontos, fora, recusados, temApp, temChave, ca
       <p>
         {decisao ? `${decisao.leva.replace(/\.$/, '')}` : `Leva ${prontos === 1 ? 'o item' : `os ${prontos} itens`} com a peça pronta`}; confira as peças em &ldquo;As peças, semana a semana&rdquo;. Antes de cada publicação, o código confere de novo: o produto à venda no Regem, a mídia em Fotos, a conta conectada e a versão das regras. Se algo falhar, o item para e avisa; nada muda sozinho.
       </p>
+      {comIa > 0 && (
+        <p className="marca-de-ia" data-ia-agendar>
+          <Icone nome="sparkles" pequeno />
+          <span>
+            <b>
+              Marcado como IA no Instagram: {comIa} de {prontos}
+            </b>
+            , os que a IA ajustou (no carrossel, a marca vale para o post inteiro). Desde 02/12/2026, a Meta tira das recomendações o conteúdo de IA realista sem a marca.
+          </span>
+        </p>
+      )}
       {todosFora.length > 0 && (
         <p className="p47-nota">
           <Icone nome="info" pequeno />

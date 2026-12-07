@@ -4,8 +4,10 @@ import {
   type ApproveContentPlanRequest,
   type ContentPlanAlternative,
   CONTENT_PLAN_MAX_DAYS,
+  CONTENT_PLAN_REFERENCE_MAX,
   type ContentPlan,
   type ContentPlanDetailResponse,
+  type ContentPlanNiche,
   type ContentPlanItem,
   type ContentPlanMaterialCheck,
   type ContentPlanMaterialCheckRequest,
@@ -66,8 +68,10 @@ import {
 import { diasEntre } from './regras.js';
 import { FUSO_DO_PLANO } from './ajuste-leitura.js';
 import { criacaoLigada } from './criacao-ia.js';
+import { conferirContas, FONTE_DO_NICHO, juntarPadroes, normalizarConta, type PadraoGuardado, padraoParaResposta } from './padrao-do-nicho.js';
 import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
 import type { FieldError } from '../errors/problems.js';
+import { MIDIA_AJUSTADA, midiaDeIaDoItem, postComMidiaDeIa } from '../posts/midia-de-ia.js';
 
 // O plano de conteúdo (PC5, partes 1 e 3): o pedido do plano, a lista, o detalhe, a aprovação do calendário com um clique
 // e o tirar e voltar de cada item. Quem cria post pede e mexe nos itens (`campanhas.operar`, D-PC-19); quem aprova post
@@ -123,6 +127,8 @@ type LinhaDoPlano = {
   requested_by: string | null;
   approved_at: Date | string | null;
   created_at: Date | string;
+  /** As contas de referência do pedido, na ordem (PC16, parte 1); vazio sem nenhuma. */
+  reference_accounts: string[] | null;
 };
 
 function problema(status: number, codigo: string, titulo: string, detalhe: string): AppProblem {
@@ -135,7 +141,9 @@ const paraOContrato = (mudancas: readonly MudancaDoMix[]): ContentPlan['mix_chan
 const COLUNAS = sql`
   p.id, p.brand_id, p.unit_id, p.status, to_char(p.from_day, 'YYYY-MM-DD') as from_day, to_char(p.to_day, 'YYYY-MM-DD') as to_day,
   p.objective, p.highlight, p.channels, p.mix, p.daily_cap, p.goal, p.material_choice, p.mix_changes, p.summary, p.swaps_used,
-  p.ai_cost_usd_micros::text as ai_cost_usd_micros, p.error, u.name as requested_by, p.approved_at, p.created_at`;
+  p.ai_cost_usd_micros::text as ai_cost_usd_micros, p.error, u.name as requested_by, p.approved_at, p.created_at,
+  (select coalesce(jsonb_agg(r.username order by r.position), '[]'::jsonb) from liame.content_plan_reference r
+    where r.plan_id = p.id and r.tenant_id = p.tenant_id) as reference_accounts`;
 
 function paraResposta(l: LinhaDoPlano): ContentPlan {
   return {
@@ -160,6 +168,8 @@ function paraResposta(l: LinhaDoPlano): ContentPlan {
     requested_by: l.requested_by,
     approved_at: l.approved_at ? new Date(l.approved_at).toISOString() : null,
     created_at: new Date(l.created_at).toISOString(),
+    // As contas de referência (PC16, parte 1): só no plano que tem; o próximo pedido começa delas.
+    ...(l.reference_accounts?.length ? { reference_accounts: l.reference_accounts } : {}),
   };
 }
 
@@ -323,10 +333,40 @@ export class PlanoDeConteudoService {
     };
   }
 
+  /**
+   * As contas de referência do pedido (PC16, parte 1; D-PC-68), conferidas por `conferirContas`: só com a função
+   * `criacao_ia` (sem ela, 409 `funcao-desligada` no campo); cada recusa no campo dela, 422 `contas-de-referencia`, e nada
+   * é salvo. A própria conta é qualquer conta do Instagram da marca, ligada ou não (o @ de `provider_attributes.usuario`,
+   * como a conexão grava, ou o nome).
+   */
+  private async contasDeReferencia(auth: AuthContext, body: CreateContentPlanRequest): Promise<string[]> {
+    const brutas = body.reference_accounts ?? [];
+    if (brutas.length === 0) return [];
+    if (!(await this.criacao(auth, body.brand_id))) {
+      const frase = 'As contas de referência ainda não estão ligadas para esta empresa. Peça o plano sem elas.';
+      throw new AppProblem(409, 'funcao-desligada', 'Função desligada', frase, {}, [{ path: 'reference_accounts', message: frase }]);
+    }
+    const proprias = (
+      await currentTx().execute<{ usuario: string | null }>(sql`
+        select coalesce(a.provider_attributes->>'usuario', a.name) as usuario from liame.connected_account a
+         where a.brand_id = ${body.brand_id} and a.provider = ${PROVEDOR_INSTAGRAM}`)
+    ).rows
+      .map((r) => normalizarConta(r.usuario ?? ''))
+      .filter((u) => u !== '');
+    const { contas, erros } = conferirContas(brutas, new Set(proprias));
+    if (erros.length) {
+      const detalhe = erros.length === 1 ? erros[0]!.message : `${erros.length} pontos nas contas de referência. Nada foi salvo.`;
+      throw new AppProblem(422, 'contas-de-referencia', 'Confira as contas de referência', detalhe, {}, erros);
+    }
+    return contas;
+  }
+
   /** Cria o pedido do plano (`montando`). Um por marca montando ou proposto, e o aprovado só se o pedido começa depois dele. */
   async pedir(auth: AuthContext, body: CreateContentPlanRequest, agora = new Date()): Promise<ContentPlan> {
     const tx = currentTx();
     const { loja, fuso } = await this.conferirPedido(auth, body, agora);
+    // As contas de referência (PC16, parte 1; D-PC-68): conferidas antes de qualquer gravação; gravadas com o plano.
+    const contas = await this.contasDeReferencia(auth, body);
     const ocupada = await tx.execute<{ status: string; to_day: string }>(sql`
       select status, to_char(to_day, 'YYYY-MM-DD') as to_day from liame.content_plan
        where brand_id = ${body.brand_id}
@@ -373,7 +413,16 @@ export class PlanoDeConteudoService {
       if ((e as { code?: string }).code === '23505') throw problema(409, 'plano-em-andamento', 'Já há um plano', 'Há um plano montando ou esperando a sua aprovação.');
       throw e;
     }
-    const criado = (await tx.execute<LinhaDoPlano>(sql`select ${COLUNAS} from liame.content_plan p left join liame.app_user u on u.id = p.created_by where p.id = ${id}`)).rows[0]!;
+    if (contas.length) {
+      // Na fila do worker desde já (`contas-de-referencia.service.ts`): o plano não espera a leitura.
+      const linhas = contas.map((username, i) => ({ id: uuidv7(), position: i + 1, username }));
+      await tx.execute(sql`
+        insert into liame.content_plan_reference (id, tenant_id, plan_id, position, username, status, next_attempt_at)
+        select x.id, ${auth.tenantId}, ${id}, x.position, x.username, 'na_fila', ${agora.toISOString()}::timestamptz
+          from jsonb_to_recordset(${JSON.stringify(linhas)}::jsonb) as x (id uuid, position smallint, username text)`);
+      auditDetail({ after: { reference_accounts: contas.length } });
+    }
+    const criado =(await tx.execute<LinhaDoPlano>(sql`select ${COLUNAS} from liame.content_plan p left join liame.app_user u on u.id = p.created_by where p.id = ${id}`)).rows[0]!;
     return paraResposta(criado);
   }
 
@@ -388,7 +437,50 @@ export class PlanoDeConteudoService {
         select ${COLUNAS} from liame.content_plan p left join liame.app_user u on u.id = p.created_by
          where p.brand_id = ${brandId} order by p.created_at desc, p.id limit 10`)
     ).rows;
-    return { ...base, availability: { status: 'disponivel' }, plans: linhas.map(paraResposta) };
+    // `creation_ai` (PC16, parte 1): a gaveta "Planejar conteúdo" da Agenda mostra as contas de referência só com a função.
+    return { ...base, availability: { status: 'disponivel' }, plans: linhas.map(paraResposta), creation_ai: await this.criacao(auth, brandId) };
+  }
+
+  /**
+   * A análise do nicho do plano (PC16, parte 1): as contas de referência na ordem do pedido, cada uma com a situação e o
+   * padrão dela, e o padrão das lidas, juntas, pelo código (`padrao-do-nicho.ts`). Nula sem contas. O Estrategista ainda
+   * não lê o padrão (`used_by_strategist` falso): fica para a rodada paga.
+   */
+  private async nichoDoPlano(id: string): Promise<ContentPlanNiche | null> {
+    type Linha = {
+      username: string;
+      status: string;
+      meta_code: string | null;
+      followers_count: string | null;
+      media_count: string | null;
+      pattern: PadraoGuardado | null;
+      read_at: Date | string | null;
+    };
+    const linhas = (
+      await currentTx().execute<Linha>(sql`
+        select username, status, meta_code, followers_count::text, media_count::text, pattern, read_at
+          from liame.content_plan_reference where plan_id = ${id} order by position limit ${CONTENT_PLAN_REFERENCE_MAX}`)
+    ).rows;
+    if (linhas.length === 0) return null;
+    const numero = (v: string | null): number | null => (v === null ? null : Number(v));
+    const lidas = linhas.filter((l) => l.status === 'lida' && l.pattern !== null && l.read_at !== null);
+    const juntas = juntarPadroes(lidas.map((l) => l.pattern!));
+    const ultima = lidas.reduce<number | null>((m, l) => Math.max(m ?? 0, new Date(l.read_at!).getTime()), null);
+    return {
+      accounts: linhas.map((l) => ({
+        username: l.username,
+        status: l.status,
+        meta_code: l.meta_code,
+        followers_count: numero(l.followers_count),
+        media_count: numero(l.media_count),
+        read_at: l.read_at ? new Date(l.read_at).toISOString() : null,
+        pattern: l.status === 'lida' && l.pattern ? padraoParaResposta(l.pattern) : null,
+      })),
+      pattern: juntas ? padraoParaResposta(juntas) : null,
+      source: FONTE_DO_NICHO,
+      read_at: ultima === null ? null : new Date(ultima).toISOString(),
+      used_by_strategist: false,
+    };
   }
 
   /**
@@ -403,16 +495,19 @@ export class PlanoDeConteudoService {
         select id, position, to_char(day, 'YYYY-MM-DD') as day, to_char(time_local, 'HH24:MI') as time, format, pillar, metric, photo_id, photo_to_produce,
                template, idea, cta, link_url, product_code, date_ref, why, trial_reel, collaborators, status, checks,
                alternatives_status, alternatives, alternatives_error, decision, removal_reason, removal_note, cover_photo_id, cover_offset_ms,
-               case when person_text is null then null else encode(sha256(convert_to(person_text, 'UTF8')), 'hex') end as text_sha
-          from liame.content_plan_item where plan_id = ${id} order by day, time_local, position limit 200`)
+               case when person_text is null then null else encode(sha256(convert_to(person_text, 'UTF8')), 'hex') end as text_sha,
+               ${midiaDeIaDoItem(sql`i`)} as ai_media
+          from liame.content_plan_item i where i.plan_id = ${id} order by day, time_local, position limit 200`)
     ).rows;
     const textos = new Map<string, string>();
-    const itens = linhas.map(({ removal_reason, removal_note, text_sha, ...i }): ContentPlanItem => {
+    const itens = linhas.map(({ removal_reason, removal_note, text_sha, ai_media, ...i }): ContentPlanItem => {
       if (text_sha) textos.set(i.id, text_sha);
       return {
         ...i,
         removal: i.status === 'tirado' && (removal_reason || removal_note) ? { reason: removal_reason, note: removal_note } : null,
         text_by_person: text_sha !== null,
+        // A mídia que a IA mexeu (PC15, parte 1): só no item com ela (fora do hash; o item sem ela segue sem a chave).
+        ...(ai_media ? { ai_media } : {}),
       };
     });
     return { itens, hash: hashDosItens(itens, textos) };
@@ -429,7 +524,15 @@ export class PlanoDeConteudoService {
     if (!plano) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Plano não encontrado nesta empresa.');
     const { itens, hash } = await this.itensDoPlano(id);
     // A criação com IA vale para o plano agora (PC14): a mesma leitura da função que as rotas usam, para a tela não deduzir.
-    const resposta: ContentPlanDetailResponse = { plan: paraResposta(plano), items: itens, content_hash: hash, creation_ai: await this.criacao(auth, plano.brand_id) };
+    const nicho = await this.nichoDoPlano(id);
+    const resposta: ContentPlanDetailResponse = {
+      plan: paraResposta(plano),
+      items: itens,
+      content_hash: hash,
+      creation_ai: await this.criacao(auth, plano.brand_id),
+      // A análise do nicho (PC16, parte 1): só no plano com contas de referência.
+      ...(nicho ? { niche: nicho } : {}),
+    };
     if (plano.status !== 'aprovado') return resposta;
     return { ...resposta, end_notice: await this.avisoDoFim(auth, plano, agora) };
   }
@@ -841,6 +944,7 @@ export class PlanoDeConteudoService {
       post_media: string | null;
       post_format: string | null;
       post_photo_id: string | null;
+      post_ia: boolean | null;
       publish_at: Date | string | null;
       request_id: string | null;
       request_status: string | null;
@@ -861,6 +965,7 @@ export class PlanoDeConteudoService {
                i.piece_status, i.piece_reason, i.piece_notes, i.piece_next_at, i.produced_photo_id,
                (select f.kind from liame.brand_photo f where f.id = i.photo_id and f.status = 'pronta' and f.removed_at is null) as media_kind,
                p.id as post_id, p.media as post_media, p.format as post_format, p.photo_id as post_photo_id, p.publish_at,
+               case when p.id is null then false else ${postComMidiaDeIa(sql`p`)} end as post_ia,
                a.id as request_id, a.status as request_status, a.plan_hash, i.piece_approved_at, i.piece_checked_at, i.piece_check_failed, i.product_code
           from liame.content_plan_item i
           left join liame.social_post p on p.id = i.post_id
@@ -903,7 +1008,17 @@ export class PlanoDeConteudoService {
             notes: l.piece_notes ?? [],
             photo_due_at: prazo,
             produced_photo_id: l.produced_photo_id,
-            post: l.post_id ? { id: l.post_id, media: l.post_media ?? 'foto', format: l.post_format ?? 'post', photo_id: l.post_photo_id, publish_at: instante(l.publish_at) ?? '' } : null,
+            post: l.post_id
+              ? {
+                  id: l.post_id,
+                  media: l.post_media ?? 'foto',
+                  format: l.post_format ?? 'post',
+                  photo_id: l.post_photo_id,
+                  publish_at: instante(l.publish_at) ?? '',
+                  // A mídia que a IA mexeu (PC15, parte 1): a regra da publicação; sem ela, sem a chave.
+                  ...(l.post_ia ? { ai_media: MIDIA_AJUSTADA } : {}),
+                }
+              : null,
             request: l.request_id ? { id: l.request_id, status: l.request_status ?? 'desconhecida', plan_hash: l.plan_hash } : null,
             scheduled_at: instante(l.piece_approved_at),
             pre_publish_check: l.piece_checked_at

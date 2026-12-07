@@ -56,6 +56,7 @@ import {
   recusaNaHoraDeSair,
   type SituacaoDoCanal,
 } from '../posts/post-plano.js';
+import { postComMidiaDeIa } from '../posts/midia-de-ia.js';
 import { PRIMEIRA_LEITURA_MIN } from '../posts/numeros-do-post.js';
 import { cabeNaProporcao, type ProporcaoDoCarrossel, recortarNaProporcao, recortarParaOInstagram } from '../posts/recorte.js';
 import type { ApplyOptions, ApplyResult, Connector, ReadResult, ResourceRef } from './connectors.js';
@@ -300,6 +301,8 @@ type LinhaDoPost = {
   instagram_height: number | null;
   // O carrossel (PC7, parte 1): a proporção de todas as fotos no Instagram.
   carousel_aspect: string | null;
+  // A mídia que a IA mexeu (PC15, parte 1): `postComMidiaDeIa`.
+  midia_de_ia: boolean | null;
 };
 type LinhaDoCanal = { channel: string; conta: string | null; body: string; status: string };
 /** Uma foto do carrossel como a execução a lê (PC7, parte 1). */
@@ -359,7 +362,24 @@ export type PostLido = {
   /** O carrossel (PC7, parte 1): as fotos na ordem e a proporção delas no Instagram; nulos fora do carrossel. */
   itens: ItemLido[] | null;
   proporcao: ProporcaoDoCarrossel | null;
+  /**
+   * A mídia que a IA mexeu (PC15, parte 1; L3, D-PC-77): o contêiner do Instagram leva `is_ai_generated=true` (no carrossel,
+   * só o contêiner dele). Só da execução, fora do `estado`: derivada da mídia que o pedido já prende, o hash não muda.
+   */
+  ia: boolean;
 };
+
+/**
+ * O corpo do contêiner principal do Instagram com a marca de IA (PC15, parte 1; L3 e D-PC-77; a referência de
+ * `/{ig-user-id}/media` v27.0 e o changelog de 22/06/2026, base §20.6): `is_ai_generated=true` quando a IA mexeu na mídia
+ * do post. No carrossel, só no contêiner do carrossel: nos itens de dentro a Meta recusa ("Setting this parameter on
+ * carousel children will result in an error"), e o `carrosselDoInstagram` nunca o põe neles. No Story, a referência não diz
+ * se vale [confirmar]: vai também (o parâmetro é do endpoint; a recomendada da L3). A nova tentativa refaz o corpo pelo
+ * mesmo caminho e manda o mesmo campo. A Página do Facebook não leva nada: o campo equivalente está [confirmar].
+ */
+export function comAMarcaDeIa(corpo: Record<string, string>, ia: boolean): Record<string, string> {
+  return ia ? { ...corpo, is_ai_generated: 'true' } : corpo;
+}
 
 const ehCanal = (c: string): c is CanalDoPost => (CANAIS_DO_POST as readonly string[]).includes(c);
 
@@ -374,7 +394,8 @@ export async function lerEstadoDoPost(tx: Tx, tenantId: string, resourceId: stri
            p.media, (f.kind = 'video' and f.status = 'pronta' and f.removed_at is null) as video_pronto, f.duration_ms as video_duracao,
            f.has_cover as video_tem_capa, f.cover_version as video_capa_versao, p.cover_photo_id, p.cover_sha256, p.cover_version, p.cover_offset_ms,
            (cf.status = 'pronta' and cf.removed_at is null and cf.sha256 = p.cover_sha256) as capa_foto_pronta, cf.object_key as capa_foto_chave,
-           p.format, f.instagram_status, f.instagram_bytes, f.instagram_width, f.instagram_height, p.carousel_aspect
+           p.format, f.instagram_status, f.instagram_bytes, f.instagram_width, f.instagram_height, p.carousel_aspect,
+           ${postComMidiaDeIa(sql`p`)} as midia_de_ia
       from liame.social_post p
       join liame.organization o on o.id = p.tenant_id
       left join liame.brand_photo f on f.id = p.photo_id
@@ -436,6 +457,7 @@ export async function lerEstadoDoPost(tx: Tx, tenantId: string, resourceId: stri
         }))
       : null,
     proporcao,
+    ia: post.midia_de_ia === true,
   };
 }
 
@@ -765,14 +787,17 @@ export class PostPublicacaoConnector implements Connector {
 
       // 4. O contêiner: a foto (recortada, se não cabe no Instagram) e a legenda; ou o vídeo como Reels (A6, Z10), com a
       // capa; ou o carrossel (PC7), com os contêineres das fotos criados antes. A Meta busca a imagem na hora; o vídeo,
-      // ela prepara antes de deixar publicar.
-      const corpo = post.story
-        ? await this.storyDoInstagram(post, deps)
-        : post.video
-          ? await this.reelsDoInstagram(post.video, canal.body, deps)
-          : post.itens
-            ? await this.carrosselDoInstagram(tx, ref, post, canal.body, g)
-            : { image_url: await this.imagemDoInstagram(tx, ref, post, deps), caption: canal.body };
+      // ela prepara antes de deixar publicar. A mídia que a IA mexeu leva a marca de IA (PC15, parte 1), só aqui.
+      const corpo = comAMarcaDeIa(
+        post.story
+          ? await this.storyDoInstagram(post, deps)
+          : post.video
+            ? await this.reelsDoInstagram(post.video, canal.body, deps)
+            : post.itens
+              ? await this.carrosselDoInstagram(tx, ref, post, canal.body, g)
+              : { image_url: await this.imagemDoInstagram(tx, ref, post, deps), caption: canal.body },
+        post.ia,
+      );
       const conteiner = idDaResposta(await this.chamar<unknown>(g, 'POST', `${ig}/media`, 'instagram_publish', { corpo, custo: 3 }));
       if (!conteiner) throw new CanalNaoSaiu(NAO_ACEITOU('instagram'));
       // O preparo do vídeo começa a contar aqui (D-A6-69: até 5 minutos); a foto não tem esse prazo.

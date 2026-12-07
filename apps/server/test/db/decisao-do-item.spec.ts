@@ -855,6 +855,72 @@ describe.skipIf(!hasDb)('a decisão de cada item (PC14): aceitar, "Aceitar todos
     expect(await naRota()).toMatchObject({ product: { code: 'XBACON', name: null } });
   }, 120_000);
 
+  // ---------------------------------------------------------------- PC15, parte 1: a mídia que a IA mexeu e "Usar o original"
+
+  it('PC15: o item e a peça dizem a mídia ajustada pela IA; "Usar o original" pela edição (a original apagada recusa sem salvar); com a original, sem a marca', async () => {
+    const e = await empresa('Brasa Decisão Original');
+    const original = await foto(e, 'Smash Clássico', 'O smash');
+    const outra = await foto(e, 'Batata Rústica', 'A porção');
+    const editada = await foto(e, 'Smash Clássico', 'O smash com mais luz');
+    const opcoes = { light: true, background: false, framing: '1:1' };
+    await ownerQuery(
+      `update liame.brand_photo set kind = 'foto_produto', edited_at = now(), edited_from_id = $2, edit_options = $3::jsonb, edit_prompt = 'Mais luz no balcão',
+              edit_confirmed_at = now() where id = $1`,
+      [editada, original, JSON.stringify(opcoes)],
+    );
+    const { id, itens } = await proposto(e, [
+      { day: dia(1), format: 'foto', foto: editada },
+      { day: dia(3), format: 'foto', foto: outra },
+    ]);
+    const [alvo, semIa] = [itens[0]!, itens[1]!];
+
+    // O detalhe: o item com a ajustada diz o que foi feito e a original; o outro, sem a chave. O hash não conta a chave.
+    const d0 = await detalhe(e, id);
+    expect(doItem(d0, alvo).ai_media).toEqual({ kind: 'ajustada', photo_id: editada, original_id: original, options: opcoes, prompt: 'Mais luz no balcão' });
+    expect('ai_media' in doItem(d0, semIa)).toBe(false);
+
+    // A peça: o post com a ajustada leva a marca, na peça e na Agenda; o outro, não.
+    await abrir(e, AGORA);
+    await rodar(e, AGORA);
+    const daPeca = async (itemId: string) => {
+      const r = await api.call('GET', `/v1/content/plans/${id}/pieces`, { cookie: e.cookie });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      return ContentPlanPiecesResponse.parse(r.body).weeks.flatMap((w) => w.pieces).find((p) => p.item_id === itemId)!;
+    };
+    expect((await daPeca(alvo)).post).toMatchObject({ photo_id: editada, ai_media: 'ajustada' });
+    expect('ai_media' in (await daPeca(semIa)).post!).toBe(false);
+    const postAntes = (await pedidoDoItem(alvo)).post_id;
+    expect((await api.call('GET', `/v1/posts/${postAntes}`, { cookie: e.cookie })).body.ai_media).toBe('ajustada');
+
+    // A original saiu de Fotos: "Usar o original" recusa com o motivo, e nada muda (o item segue com a ajustada).
+    await ownerQuery(`update liame.brand_photo set removed_at = now() where id = $1`, [original]);
+    expect(doItem(await detalhe(e, id), alvo).ai_media).toMatchObject({ original_id: null });
+    const antes = await linha(alvo);
+    const barrada = await editar(e.cookie, id, alvo, { content_hash: (await detalhe(e, id)).content_hash, photo_id: original });
+    expect([barrada.status, barrada.body.code]).toEqual([422, 'edicao-barrada']);
+    expect(barrada.body.errors).toEqual([{ path: 'photo_id', message: 'A foto original saiu de Fotos: não dá para voltar a ela. O item continua com a foto ajustada com IA.' }]);
+    expect(await linha(alvo)).toEqual(antes);
+    // Outra foto que não está em Fotos segue com a frase de sempre.
+    await ownerQuery(`update liame.brand_photo set removed_at = now() where id = $1`, [outra]);
+    const fora = await editar(e.cookie, id, semIa, { content_hash: (await detalhe(e, id)).content_hash, photo_id: outra, time: '19:00' });
+    expect(fora.body.errors).toEqual(expect.arrayContaining([{ path: 'photo_id', message: 'A mídia não está em Fotos desta marca (ou ainda não terminou de chegar).' }]));
+    await ownerQuery(`update liame.brand_photo set removed_at = null where id in ($1, $2)`, [original, outra]);
+
+    // "Usar o original" com a original em Fotos: a edição comum (decisão "editado"), a peça refeita com a original, sem a marca.
+    const usou = await editar(e.cookie, id, alvo, { content_hash: (await detalhe(e, id)).content_hash, photo_id: original });
+    expect(usou.status, JSON.stringify(usou.body)).toBe(200);
+    expect(usou.body).toMatchObject({ changed: true, piece: 'refeita' });
+    const depoisDeUsar = doItem(usou.body.detail, alvo);
+    expect(depoisDeUsar).toMatchObject({ decision: 'editado', photo_id: original });
+    expect('ai_media' in depoisDeUsar).toBe(false);
+    expect((await trilha(e, 'editar_item')).at(-1)!.after).toMatchObject({ changed: true, campos: ['photo'], decision: 'editado' });
+    await rodar(e, depois(30));
+    const peca = await daPeca(alvo);
+    expect(peca.post).toMatchObject({ photo_id: original });
+    expect('ai_media' in peca.post!).toBe(false);
+    expect((await api.call('GET', `/v1/posts/${peca.post!.id}`, { cookie: e.cookie })).body.ai_media).toBeUndefined();
+  }, 120_000);
+
   // ---------------------------------------------------------------- as regras do banco
 
   it('as regras novas da 0193: a decisão, o motivo só no item tirado, o texto da pessoa e a capa', async () => {

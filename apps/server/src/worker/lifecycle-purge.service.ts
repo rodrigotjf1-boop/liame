@@ -241,6 +241,15 @@ export class LifecyclePurgeService {
           returning tenant_id`,
       true,
     );
+    // As contas de referência do plano (PC16, parte 1; migration 0194): o padrão do nicho de 90 dias atrás já não serve.
+    await run(
+      'conta_referencia',
+      sql`delete from liame.content_plan_reference where id in (
+            select id from liame.content_plan_reference e where coalesce(e.read_at, e.created_at) < now() - interval '90 days'
+               and ${noHold('e')} ${t('e.tenant_id')} limit ${BATCH})
+          returning tenant_id`,
+      true,
+    );
     await run(
       'conteudo_ia',
       sql`delete from liame.ai_exchange where usage_id in (

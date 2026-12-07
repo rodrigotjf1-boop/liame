@@ -32,6 +32,7 @@ import { GavetaFotoQueChegou, useFotoQueChegou } from './foto-que-chegou';
 import { GavetaDoItem, type Recusar } from './gaveta-do-item';
 import { GavetaTrocar } from './gaveta-trocar';
 import type { CargaDasPecas } from './lotes-do-plano';
+import { avisoDoOriginal, erroDoUsarOriginal } from './ver-e-analisar';
 import {
   comAprovacaoUnica,
   corpoDeAgendar,
@@ -127,6 +128,8 @@ export function CalendarioTela() {
   const [editando, setEditando] = useState<string | null>(null);
   const [recusaAberta, setRecusaAberta] = useState<string | null>(null);
   const [aceitouTodos, setAceitouTodos] = useState<{ titulo: string; texto: string; ids: string[] } | null>(null);
+  /** A recusa do "Usar o original" (PC15, parte 1), na gaveta do item. */
+  const [erroDoOriginal, setErroDoOriginal] = useState<{ id: string; texto: string } | null>(null);
   /** A ação de decisão que está indo segura as outras até a resposta (o clique duplo não manda duas vezes). */
   const decisaoIndo = useRef(false);
   const campoCodigo = useRef<HTMLInputElement>(null);
@@ -477,6 +480,34 @@ export function CalendarioTela() {
     return { ok: false, topo: e.topo, campos: e.campos };
   }
 
+  // "Usar o original" (PC15, parte 1; §18.6): a MESMA edição do "Editar", só com a foto original (`photo_id`) e o
+  // `content_hash` da tela; o servidor reconfere tudo (R1 a R8 e o Compliance por código), e a decisão vira "editado". A
+  // recusa (a original que saiu de Fotos, a R4…) fica na gaveta; nada é salvo.
+  async function usarOriginal(id: string, originalId: string) {
+    if (!d || ocupado || decisaoIndo.current) return;
+    decisaoIndo.current = true;
+    setOcupado(`original:${id}`);
+    setErroDoOriginal(null);
+    const planId = d.plan.id;
+    const corpo: EditContentPlanItemRequest = { content_hash: d.content_hash, photo_id: originalId };
+    const r = await chamar(() => api.POST('/v1/content/plans/{id}/items/{itemId}/edit', { params: { path: { id: planId, itemId: id } }, body: corpo }));
+    decisaoIndo.current = false;
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data.detail);
+      setMudou(false);
+      if (unica) disparar(lerPecas(planId, true));
+      avisar(avisoDoOriginal(r.data));
+      return;
+    }
+    const e = erroDoUsarOriginal(r.problema);
+    setErroDoOriginal({ id, texto: e.texto });
+    if (e.reler) {
+      disparar(ler(planId, true));
+      if (unica) disparar(lerPecas(planId, true));
+    }
+  }
+
   async function pedirAlternativas(id: string) {
     if (!d || ocupado) return;
     setOcupado(`alternativas:${id}`);
@@ -763,8 +794,8 @@ export function CalendarioTela() {
   const podeDecidir = decide && podeOperar && (d?.plan.status === 'proposto' || d?.plan.status === 'aprovado');
   const itemEditando = d && editando && podeDecidir ? (d.items.find((i) => i.id === editando && i.status !== 'tirado') ?? null) : null;
   const pecaEditando = itemEditando && cargaDasPecas?.tipo === 'ok' ? (pecasPorItem(cargaDasPecas.r.weeks).get(itemEditando.id) ?? null) : null;
-  const ocupadoNaGaveta = (id: string): 'aceitar' | 'desfazer' | 'recusar' | 'voltar' | null => {
-    for (const a of ['aceitar', 'desfazer', 'recusar', 'voltar'] as const) if (ocupado === `${a}:${id}`) return a;
+  const ocupadoNaGaveta = (id: string): 'aceitar' | 'desfazer' | 'recusar' | 'voltar' | 'original' | null => {
+    for (const a of ['aceitar', 'desfazer', 'recusar', 'voltar', 'original'] as const) if (ocupado === `${a}:${id}`) return a;
     return null;
   };
 
@@ -789,7 +820,10 @@ export function CalendarioTela() {
             setAberto(null);
             setRecusaAberta(null);
             setEditando(null);
+            setErroDoOriginal(null);
           }}
+          podeVerFotos={podeVerFotos}
+          erroDoOriginal={erroDoOriginal?.id === itemAberto.id ? erroDoOriginal.texto : null}
           aoTrocar={abrirTroca}
           aoTirar={(id) => disparar(mudarItem(id, 'tirar'))}
           aoVoltar={(id) => disparar(mudarItem(id, 'voltar'))}
@@ -806,6 +840,7 @@ export function CalendarioTela() {
                 aoDesfazerAceite: (id: string) => disparar(decidirItem(id, 'desfazer')),
                 aoEditar: (id: string) => setEditando(id),
                 editando: editando === itemAberto.id,
+                aoUsarOriginal: (id: string, originalId: string) => disparar(usarOriginal(id, originalId)),
               }
             : {})}
           resultado={
@@ -839,6 +874,8 @@ export function CalendarioTela() {
           vigente={d.plan}
           base={null}
           podeVerMarca={podeVerMarca}
+          criacaoIa={d.creation_ai === true}
+          ultimo={d.plan}
           reserva={titulo}
           aoFechar={() => setPlanejando(false)}
           aoPedir={() => {

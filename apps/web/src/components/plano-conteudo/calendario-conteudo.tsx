@@ -2,7 +2,7 @@
 
 import type { ContentPlanAdjustment, ContentPlanCampaignsResponse, ContentPlanCampaignsSummary, ContentPlanDetailResponse, ContentPlanReportEntry, HighlightChoice } from '@liame/contracts';
 import Link from 'next/link';
-import type { ReactNode, RefObject } from 'react';
+import { Fragment, type ReactNode, type RefObject } from 'react';
 import { ddmm } from '@/components/agenda/textos';
 import type { Decisao } from '@/components/aprovacoes/barra-da-decisao';
 import { Faixa } from '@/components/ui/faixa';
@@ -17,9 +17,13 @@ import { BlocoDaCampanhaDoDestaque } from './campanha-do-destaque';
 import { CartaoCampanhasDoPlano } from './campanhas-do-plano';
 import { linhaDoPlano } from './campanhas-do-plano-textos';
 import { aceitaveis, contaDaDecisao, foraPelaDecisao, itensDecididos, linhaDoQueLeva, podeAceitar, podeDesfazerAceite } from './decisao-textos';
+import { ArrobaDaConta } from './arroba-da-conta';
+import { andamentoDasContas } from './contas-de-referencia-textos';
 import { ItemDoCalendario } from './item-do-calendario';
 import { type CargaDasPecas, LotesDoPlano } from './lotes-do-plano';
 import { escolhaEmPalavras, linhaDoMixAjustado } from './material-textos';
+import { OQueOPlanoCobre } from './o-que-o-plano-cobre';
+import { PadraoDoNicho } from './padrao-do-nicho';
 import {
   avisoDoParado,
   deForaAntes,
@@ -54,6 +58,7 @@ import {
   TROCAS_POR_PLANO,
   tetoEmPalavras,
 } from './textos';
+import { midiaDeIaDoItem, oQueOPlanoCobre } from './ver-e-analisar';
 
 // O corpo da página do calendário (P47, estados 12, 13, 15 e 17; PC5, parte 4), já com o detalhe do plano: o cabeçalho com
 // a situação, as faixas (montando, falhou, recusado, cancelado, encerrado, o calendário que mudou e quem não decide), o
@@ -189,6 +194,8 @@ export function CalendarioConteudo(props: Props) {
   const decididos = decide ? itensDecididos(d.items) : null;
   const levadas = semanasDasPecas ? pecasParaAgendar(semanasDasPecas, decididos).slice(0, LIMITE_DE_AGENDAR) : [];
   const decisaoDoAgendar = decide && semanasDasPecas ? { leva: linhaDoQueLeva(contaDaDecisao(levadas, d.items)), fora: foraPelaDecisao(contaDaDecisao(pecasParaAgendar(semanasDasPecas), d.items)) } : null;
+  // Os que vão no "Aprovar e agendar" e saem marcados como IA no Instagram (PC15, parte 1).
+  const comIaNoAgendar = levadas.filter((x) => midiaDeIaDoItem(itemPorId.get(x.item_id) ?? { ai_media: null }, x) !== null).length;
 
   const faixas: ReactNode[] = [];
   if (props.agendou) {
@@ -247,7 +254,7 @@ export function CalendarioConteudo(props: Props) {
         tipo="acao"
         icone={<span className="girando" />}
         titulo="O Estrategista está montando o calendário"
-        texto={`${nomeDoObjetivo(p.objective)}, ${periodoEmPalavras(p)}. Leva alguns minutos. Esta página lê de novo sozinha; você também pode sair e voltar depois.`}
+        texto={`${nomeDoObjetivo(p.objective)}, ${periodoEmPalavras(p)}. Leva alguns minutos. Esta página lê de novo sozinha; você também pode sair e voltar depois.${p.reference_accounts?.length ? ` ${andamentoDasContas(p.reference_accounts, d.niche)}` : ''}`}
       />,
     );
   } else if (p.status === 'falhou') {
@@ -388,10 +395,12 @@ export function CalendarioConteudo(props: Props) {
             </span>
           </p>
         )}
-        <ResumoDoPlano d={d} valem={valem.length} contagem={contagemDosFormatos(valem)} produzir={produzir.length} custo={custo} campanhas={campanhas?.campaigns ?? null} />
+        <ResumoDoPlano d={d} agora={agora} valem={valem.length} contagem={contagemDosFormatos(valem)} produzir={produzir.length} custo={custo} campanhas={campanhas?.campaigns ?? null} />
         {campanhas && (campanhas.campaigns.count > 0 || hoje >= p.from) && <CartaoCampanhasDoPlano s={campanhas.campaigns} fuso={campanhas.timezone} de={p.from} />}
         {props.sugestoes}
         {pecas && <LotesDoPlano plano={p} carga={pecas} podeAprovar={podeAprovar} agora={agora} aoTentar={props.aoTentarPecas ?? (() => {})} aprovacaoUnica={unica} />}
+        {/* "O que o plano cobre" (PC15, parte 1): com a função, contado pelo código a partir dos itens. */}
+        {decide && valem.length > 0 && <OQueOPlanoCobre c={oQueOPlanoCobre(d.items, pecaDoItem, p, nomesDosProdutos)} />}
         {d.items.length > 0 && <RegrasConferidas d={d} />}
         {d.items.length > 0 && (
           <section className="card p47-card" aria-labelledby="p47-cal-t">
@@ -457,6 +466,7 @@ export function CalendarioConteudo(props: Props) {
                             resultado={props.resultados?.get(i.id) ?? null}
                             destaque={itensDoDestaque.has(i.id)}
                             parado={unica && !!pecaDoItem?.get(i.id) && paradaNaConferencia(pecaDoItem.get(i.id)!)}
+                            midiaDeIa={midiaDeIaDoItem(i, pecaDoItem?.get(i.id))}
                             {...(decide
                               ? {
                                   decide: true,
@@ -580,6 +590,7 @@ export function CalendarioConteudo(props: Props) {
             prontos={levadas.length}
             fora={deForaAntes(semanasDasPecas, agora)}
             decisao={decisaoDoAgendar}
+            comIa={comIaNoAgendar}
             recusados={props.recusados ?? []}
             temApp={!!props.temApp}
             temChave={!!props.temChave}
@@ -648,6 +659,7 @@ function ocupadoDoItem(ocupado: string | null, id: string): 'tirar' | 'voltar' |
 /** O resumo do plano: os números, o que o Estrategista propõe e, em "Ver detalhes" no Lite, o pedido inteiro. */
 function ResumoDoPlano({
   d,
+  agora,
   valem,
   contagem,
   produzir,
@@ -655,6 +667,7 @@ function ResumoDoPlano({
   campanhas,
 }: {
   d: ContentPlanDetailResponse;
+  agora: Date;
   valem: number;
   contagem: string;
   produzir: number;
@@ -666,7 +679,7 @@ function ResumoDoPlano({
   const p = d.plan;
   const linhaDasCampanhas = campanhas ? linhaDoPlano(campanhas) : null;
   const destaque = destaqueEmPalavras(p.highlight);
-  const pedido: Array<[string, string]> = [
+  const pedido: Array<[string, ReactNode]> = [
     ['Período', periodoEmPalavras(p)],
     ['Objetivo', nomeDoObjetivo(p.objective)],
     ['Destaque', destaque ?? 'nenhum'],
@@ -674,6 +687,20 @@ function ResumoDoPlano({
     ['Quantos de cada formato', mixEmPalavras(p.mix)],
     ['Teto por dia', tetoEmPalavras(p.daily_cap)],
     ['O material que falta', escolhaEmPalavras(p.material_choice)],
+    // Cada @ com a quebra depois de "." e "_" (o @ de 30 letras não parte no meio de uma palavra na coluna estreita).
+    ...(p.reference_accounts?.length
+      ? [
+          [
+            'Contas de referência',
+            p.reference_accounts.map((c, i) => (
+              <Fragment key={c}>
+                {i > 0 && ', '}
+                <ArrobaDaConta conta={c} />
+              </Fragment>
+            )),
+          ] as [string, ReactNode],
+        ]
+      : []),
   ];
   // "O que o plano cobre" (P51; PC12, parte 2): o "de → para" do mix ajustado ao material.
   const mixAjustado = linhaDoMixAjustado(p.mix_changes);
@@ -739,6 +766,8 @@ function ResumoDoPlano({
           </span>
         </p>
       )}
+      {/* O padrão do nicho (PC16, parte 1): só no plano pedido com contas de referência. */}
+      {d.niche && <PadraoDoNicho nicho={d.niche} agora={agora} />}
       <div id="p47-pedido" hidden={!mostraPro}>
         <h3 className="p47-sub-t">O pedido</h3>
         <dl className="p47-item-linhas">
