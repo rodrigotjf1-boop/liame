@@ -46,7 +46,28 @@ export function lojaNoCaminho(conta: string | null, loja: string): string {
   return `accounts/${idc}/locations/${idl}`;
 }
 
-const NOME_DO_POST = /^accounts\/\d{1,30}\/locations\/\d{1,30}\/localPosts\/[A-Za-z0-9_-]{1,200}$/;
+// As conferências de formato são letra a letra, sem regex: o que chega do Google é o primeiro parâmetro das funções, e o
+// Semgrep do CI (`regex_dos`) barra a regex sobre ele mesmo quando ela é segura (V48, ERR-049).
+
+/** Só letras, números, `_` e `-`, de 1 a `max` (o id do post no fim do nome). */
+function ehIdDoPost(valor: string | undefined, max: number): valor is string {
+  if (typeof valor !== 'string' || valor.length === 0 || valor.length > max) return false;
+  for (const c of valor) if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '_' || c === '-')) return false;
+  return true;
+}
+
+/** O nome do post no Google: `accounts/{n}/locations/{n}/localPosts/{id}`, conferido parte a parte. */
+function ehNomeDoPost(nome: string): boolean {
+  const p = nome.split('/');
+  return p.length === 6 && p[0] === 'accounts' && soDigitos(p[1], 30) && p[2] === 'locations' && soDigitos(p[3], 30) && p[4] === 'localPosts' && ehIdDoPost(p[5], 200);
+}
+
+/** A situação do post (`LIVE`, `PROCESSING`, `REJECTED`…): só maiúsculas e `_`, de 1 a 40. */
+function ehSituacao(valor: string): boolean {
+  if (valor.length === 0 || valor.length > 40) return false;
+  for (const c of valor) if (!((c >= 'A' && c <= 'Z') || c === '_')) return false;
+  return true;
+}
 
 /** O post da loja como o Liame o usa: o nome no Google, a situação e o endereço na busca. */
 export type PostDoPerfil = { nome: string; situacao: string | null; endereco: string | null; texto: string | null; criadoEm: Date | null };
@@ -55,8 +76,8 @@ export type PostDoPerfil = { nome: string; situacao: string | null; endereco: st
 export function postDoPerfil(corpo: unknown, loja: string): PostDoPerfil | null {
   const o = (corpo && typeof corpo === 'object' ? corpo : {}) as { name?: unknown; state?: unknown; searchUrl?: unknown; summary?: unknown; createTime?: unknown };
   const nome = typeof o.name === 'string' ? o.name : '';
-  if (!NOME_DO_POST.test(nome) || !nome.startsWith(`${loja}/localPosts/`)) return null;
-  const situacao = typeof o.state === 'string' && /^[A-Z_]{1,40}$/.test(o.state) ? o.state : null;
+  if (!ehNomeDoPost(nome) || !nome.startsWith(`${loja}/localPosts/`)) return null;
+  const situacao = typeof o.state === 'string' && ehSituacao(o.state) ? o.state : null;
   // O endereço na busca, só `https` de um domínio do Google (como o da Página, só do Facebook) e no tamanho da coluna
   // (500): a tela o abre num botão. O que não serve fica de fora, e o post continua publicado.
   let endereco: string | null = null;
@@ -144,7 +165,7 @@ export function postsRecentesDoPerfil(deps: DependenciasDoPerfil, accessToken: s
  * como a resposta à avaliação que já não existe (Z2): devolve `false` nesse caso, `true` quando o Google apagou agora.
  */
 export async function apagarNoPerfil(deps: DependenciasDoPerfil, accessToken: string, nome: string): Promise<boolean> {
-  if (!NOME_DO_POST.test(nome)) throw new ErroConector('definitivo', PROVIDER, 'post do Perfil no Google inválido');
+  if (!ehNomeDoPost(nome)) throw new ErroConector('definitivo', PROVIDER, 'post do Perfil no Google inválido');
   try {
     await pedir<unknown>(deps, accessToken, { metodo: 'DELETE', caminho: nome, endpoint: 'localPosts.delete' });
     return true;

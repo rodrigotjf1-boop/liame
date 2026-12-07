@@ -67,10 +67,18 @@ describe('a loja do Perfil no caminho e o que o Google devolve', () => {
     // O nome de outra loja, fora do formato ou ausente: nulo.
     expect(postDoPerfil({ ...bom, name: 'accounts/111/locations/999/localPosts/abc' }, LOJA)).toBeNull();
     expect(postDoPerfil({ ...bom, name: `${LOJA}/localPosts/../x` }, LOJA)).toBeNull();
+    // A conferência é letra a letra (sem regex, V48): parte a mais, id vazio, longo ou com outro caractere, número com letra.
+    for (const ruim of [`${LOJA}/localPosts/abc/x`, `${LOJA}/localPosts/`, `${LOJA}/localPosts/${'a'.repeat(201)}`, `${LOJA}/localPosts/a.b`, `${LOJA}/localPosts/a%2Fb`, 'accounts/1a/locations/2/localPosts/x', `/${LOJA}/localPosts/x`]) {
+      expect(postDoPerfil({ ...bom, name: ruim }, LOJA), ruim).toBeNull();
+    }
+    expect(postDoPerfil({ ...bom, name: `${LOJA}/localPosts/${'a'.repeat(200)}` }, LOJA)?.nome).toBe(`${LOJA}/localPosts/${'a'.repeat(200)}`);
+    expect(postDoPerfil({ ...bom, name: `${LOJA}/localPosts/aZ_9-x` }, LOJA)?.nome).toBe(`${LOJA}/localPosts/aZ_9-x`);
     expect(postDoPerfil({ ...bom, name: undefined }, LOJA)).toBeNull();
     expect(postDoPerfil(null, LOJA)).toBeNull();
     // A situação fora do formato e a hora que não é hora ficam nulas.
     expect(postDoPerfil({ ...bom, state: 'live; drop' }, LOJA)?.situacao).toBeNull();
+    for (const ruim of ['', 'Live', 'LIVE ', 'A'.repeat(41)]) expect(postDoPerfil({ ...bom, state: ruim }, LOJA)?.situacao, ruim).toBeNull();
+    expect(postDoPerfil({ ...bom, state: 'LOCAL_POST_STATE_UNSPECIFIED' }, LOJA)?.situacao).toBe('LOCAL_POST_STATE_UNSPECIFIED');
     expect(postDoPerfil({ ...bom, createTime: 'ontem' }, LOJA)?.criadoEm).toBeNull();
   });
 
