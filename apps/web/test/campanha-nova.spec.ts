@@ -2,14 +2,16 @@ import type { BrandPhoto, InstagramMedia, NewCampaignOptionsResponse, NewCampaig
 import { createElement, createRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { BlocoDoPost, PreviaDoPost } from '../src/components/criativos/campanha-do-reels';
+import { BlocoDoPost, PostComBebida, PreviaDoPost } from '../src/components/criativos/campanha-do-reels';
 import {
   bairroEscolhivel,
   bairrosEmAprovacoes,
   type CamposDaCampanha,
   comoVaiNaMeta,
   conferirCampanha,
+  DETECTOR_DA_LEGENDA,
   deOndeVemOBairro,
+  dicaDaConfirmacao,
   dicaDosBairros,
   diaDoReels,
   efeitoDaCampanha,
@@ -23,17 +25,23 @@ import {
   notaDaElegibilidade,
   notaDoLinkDaBio,
   palavrasDoPost,
+  partesDaLegenda,
   passosDaCriacao,
   pessoasEscritas,
   postViraCampanha,
   raiosDaLoja,
+  recusaDaLegenda,
+  SEM_ANUNCIO_DE_BEBIDA,
   SEM_INSTAGRAM_NA_PAGINA,
+  semConfirmacao,
   situacaoDaCampanha,
+  textoDaConfirmacao,
 } from '../src/components/criativos/campanha-nova-textos';
 import { EstimativaDoRaio } from '../src/components/criativos/estimativa-do-raio';
-import { GavetaCampanhaNova } from '../src/components/criativos/gaveta-campanha-nova';
+import { GavetaCampanhaNova, type SugestaoNaGaveta } from '../src/components/criativos/gaveta-campanha-nova';
 import { PreviaDosBairros } from '../src/components/criativos/previa-dos-bairros';
 import { GavetaDoInstagram } from '../src/components/fotos/gaveta-do-instagram';
+import { type Modo, ModoProvider } from '../src/lib/modo';
 
 // A campanha nova (A4, X5, parte 5; P42): a tela confere o mesmo que o servidor antes de mandar, a recusa do servidor vai
 // para o campo certo, e Aprovações mostra a criação passo a passo.
@@ -58,7 +66,7 @@ const opcoes = (o: Partial<NewCampaignOptionsResponse> = {}): NewCampaignOptions
 });
 const midia = (o: Partial<BrandPhoto> = {}): BrandPhoto =>
   ({ id: 'f1', brand_id: 'b', product: 'Smash', description: '', width: 1080, height: 1350, kind: 'foto_produto', thumbnail_url: 'x', url: 'x', ...o }) as BrandPhoto;
-const campos = (o: Partial<CamposDaCampanha> = {}): CamposDaCampanha => ({ midia: 'f1', loja: LOJA, nome: 'Combo sexta', objetivo: 'cardapio', raio: 5, quem: 'raio', bairros: [], verba: '30,00', fim: '', ...o });
+const campos = (o: Partial<CamposDaCampanha> = {}): CamposDaCampanha => ({ midia: 'f1', loja: LOJA, nome: 'Combo sexta', objetivo: 'cardapio', raio: 5, quem: 'raio', bairros: [], verba: '30,00', fim: '', confirmou: true, ...o });
 
 describe('campanha nova: a conferência da gaveta', () => {
   it('o pedido certo passa; cada recusa vai para o seu campo, com as palavras do servidor', () => {
@@ -402,3 +410,116 @@ describe('campanha nova: a foto e o carrossel publicados (PC9, parte 1; a X5, pa
 });
 
 const OUTRO_DA_FOTO = 'Para outro texto, o caminho é uma peça aprovada em Criativos, com uma foto de Fotos.';
+
+describe('a bebida alcoólica na campanha nova (D-A4-59, a parte 0; P53)', () => {
+  const semMarcas = (html: string) => html.replace(/<[^>]+>/g, '');
+  const post = (o: Partial<InstagramMedia> = {}): InstagramMedia => ({
+    id: '17900000000000088',
+    kind: 'reels',
+    caption: 'Smash + CHOPP  gelado 🍺 e Caipirinha de limão.',
+    permalink: 'https://www.instagram.com/reel/abc123/',
+    thumbnail_url: 'https://scontent.cdninstagram.com/v/reels.jpg?oe=1',
+    has_file: true,
+    published_at: '2026-09-18T21:00:00.000Z',
+    metrics: { views: 1200, reach: 900, likes: 80, comments: 4, saved: 12, shares: 3 },
+    metrics_read_at: '2026-09-20T09:00:00.000Z',
+    ad_block: { reason: 'legenda_com_bebida', words: ['chopp', 'caipirinha'] },
+    ...o,
+  });
+  const gaveta = (p: InstagramMedia, modo: Modo = 'lite', sugestao: SugestaoNaGaveta | null = null) =>
+    renderToStaticMarkup(
+      createElement(ModoProvider, {
+        inicial: modo,
+        children: createElement(GavetaCampanhaNova, { brandId: 'b', origem: { tipo: 'instagram', post: p }, sugestao, opcoes: opcoes(), hoje: '2026-11-30', aoFechar: () => undefined, aoCriado: () => undefined }),
+      }),
+    );
+
+  it('sem a confirmação, a gaveta pede antes de mandar, com as palavras do servidor; a recusa do servidor vai para a caixa', () => {
+    const hoje = '2026-11-11';
+    expect(conferirCampanha(campos({ confirmou: false }), opcoes(), [midia()], hoje).confirmacao).toBe('Confirme o que a foto mostra. Se ela mostra bebida, escolha outra foto.');
+    const video = midia({ id: 'v1', kind: 'video', video: { width: 1080, height: 1920, duration_ms: 18_000, media_type: 'video/mp4', has_audio: true, has_cover: true } });
+    expect(conferirCampanha(campos({ midia: 'v1', confirmou: false }), opcoes(), [video], hoje).confirmacao).toBe('Confirme o que o vídeo mostra. Se ele mostra bebida, escolha outro vídeo.');
+    const doPost = (kind: string) => conferirCampanha(campos({ midia: null, confirmou: false }), opcoes(), [], hoje, true, kind).confirmacao;
+    expect(doPost('reels')).toBe('Confirme o que o Reels mostra. Se ele mostra bebida, escolha outro post.');
+    expect(doPost('foto')).toBe('Confirme o que a foto mostra. Se ela mostra bebida, escolha outro post.');
+    expect(doPost('carrossel')).toBe('Confirme o que o carrossel mostra. Se ele mostra bebida, escolha outro post.');
+    // Marcada, nada a dizer; a recusa da rota vai para a caixa.
+    expect(conferirCampanha(campos(), opcoes(), [midia()], hoje)).toEqual({});
+    expect(conferirCampanha(campos({ midia: null }), opcoes(), [], hoje, true, 'reels')).toEqual({});
+    expect(erroDoPedido({ status: 422, code: 'midia-sem-confirmacao', title: 't', detail: 'Confirme o que a foto mostra.' })).toEqual({ campo: 'confirmacao', texto: 'Confirme o que a foto mostra.' });
+    expect(semConfirmacao(null, false)).toBe('Confirme o que a foto mostra. Se ela mostra bebida, escolha outra foto.');
+  });
+
+  it('os textos da caixa (P53): a mídia de Fotos e o post de cada tipo, com o gênero; a dica diz onde a confirmação fica', () => {
+    expect(textoDaConfirmacao(null, false)).toBe('Confirmo que a foto não mostra bebida alcoólica: nem copo, garrafa ou lata de bebida, nem alguém bebendo.');
+    expect(textoDaConfirmacao(null, true)).toMatch(/^Confirmo que o vídeo não mostra bebida alcoólica: /);
+    expect([textoDaConfirmacao('reels', true), textoDaConfirmacao('foto', false), textoDaConfirmacao('carrossel', false)].map((t) => t.split(' não mostra')[0])).toEqual([
+      'Confirmo que o Reels',
+      'Confirmo que a foto',
+      'Confirmo que o carrossel',
+    ]);
+    expect(dicaDaConfirmacao(null, false)).toBe(
+      'Se a foto mostra bebida, a Meta conta o anúncio como de bebida alcoólica, que pede a cláusula de advertência: escolha outra foto. O Liame não vê o que a foto mostra; a sua confirmação fica na auditoria do pedido.',
+    );
+    expect(dicaDaConfirmacao(null, true)).toContain(': escolha outro vídeo. O Liame não vê o que o vídeo mostra;');
+    expect(dicaDaConfirmacao('reels', true)).toContain(': escolha outro post. O Liame não vê o que o Reels mostra;');
+  });
+
+  it('a legenda com as palavras marcadas: como foi escrita, com maiúsculas e espaços; os trechos que se encostam viram um', () => {
+    expect(partesDaLegenda('Smash + CHOPP  gelado e Caipirinha.', ['chopp', 'caipirinha'])).toEqual([
+      { texto: 'Smash + ', marcada: false },
+      { texto: 'CHOPP', marcada: true },
+      { texto: '  gelado e ', marcada: false },
+      { texto: 'Caipirinha', marcada: true },
+      { texto: '.', marcada: false },
+    ]);
+    expect(partesDaLegenda('Long   Neck no balde', ['long neck', 'neck'])).toEqual([
+      { texto: 'Long   Neck', marcada: true },
+      { texto: ' no balde', marcada: false },
+    ]);
+    expect(partesDaLegenda('Sem bebida', ['cerveja'])).toEqual([{ texto: 'Sem bebida', marcada: false }]);
+    expect(partesDaLegenda('', ['cerveja'])).toEqual([]);
+    const legenda = renderToStaticMarkup(createElement(PostComBebida, { post: post(), palavras: ['chopp', 'caipirinha'] }));
+    expect(legenda).toContain('<p>Smash + <mark>CHOPP</mark>  gelado 🍺 e <mark>Caipirinha</mark> de limão.</p>');
+  });
+
+  it('a gaveta do post com bebida na legenda: o motivo, a legenda marcada e o que fazer, sem o formulário; o Pro diz de onde vem', () => {
+    const lite = gaveta(post());
+    const texto = semMarcas(lite);
+    const { titulo, porque } = recusaDaLegenda('reels');
+    expect(titulo).toBe('Este Reels não vira anúncio: a legenda cita bebida alcoólica.');
+    expect(porque).toBe('O anúncio a partir de um post usa a legenda como está, sem lugar para a cláusula de advertência.');
+    for (const t of [titulo, porque, 'Reels de 18/09', 'A legenda, como foi publicada', 'Vale para toda campanha a partir de um post ou Reels.', SEM_ANUNCIO_DE_BEBIDA, 'Escolher outro post']) {
+      expect(texto, t).toContain(t);
+    }
+    expect(lite).toContain('<mark>CHOPP</mark>');
+    expect(lite).toContain('role="alert"');
+    expect(lite).not.toContain('<form');
+    expect(lite).not.toContain('type="checkbox"');
+    expect(texto).not.toContain(DETECTOR_DA_LEGENDA);
+    expect(semMarcas(gaveta(post(), 'pro'))).toContain(DETECTOR_DA_LEGENDA);
+    // A foto e o carrossel com o gênero de cada um; aberta pela sugestão, "Fechar".
+    expect(semMarcas(gaveta(post({ kind: 'foto' })))).toContain('Esta foto não vira anúncio: a legenda cita bebida alcoólica.');
+    expect(semMarcas(gaveta(post({ kind: 'carrossel' })))).toContain('Este carrossel não vira anúncio: a legenda cita bebida alcoólica.');
+    const sugestao: SugestaoNaGaveta = { id: 's1', rotulo: 'Impulsionar o que foi bem', objetivo: 'alcance', lojaId: LOJA, raio: 5, verbaMicros: 6_000_000, fim: '2026-12-05' };
+    const daSugestao = semMarcas(gaveta(post(), 'lite', sugestao));
+    expect(daSugestao).toContain('Fechar');
+    expect(daSugestao).not.toContain('Escolher outro post');
+  });
+
+  it('a gaveta do post sem bebida: a caixa da confirmação desmarcada, ligada ao rótulo e à dica; a resposta de antes, igual', () => {
+    const html = gaveta(post({ ad_block: null, caption: 'Smash duplo saindo da chapa.' }));
+    const caixa = /<label class="check" for="([^"]+)"><input type="checkbox" id="([^"]+)" data-campo="confirmacao"[^>]*aria-describedby="([^"]+)"[^>]*>/.exec(html);
+    expect(caixa).not.toBeNull();
+    expect(caixa![2]).toBe(caixa![1]);
+    expect(caixa![3]).toBe(`${caixa![1]}-d`);
+    expect(html).toContain(`id="${caixa![1]}-d"`);
+    expect(caixa![0]).not.toContain('checked');
+    expect(semMarcas(html)).toContain(textoDaConfirmacao('reels', true));
+    expect(semMarcas(html)).toContain(dicaDaConfirmacao('reels', true));
+    expect(html).toContain('<form');
+    // A resposta de antes de 07/12/2026, sem `ad_block`: o formulário com a caixa.
+    const { ad_block: _semCampo, ...antiga } = post();
+    expect(gaveta(antiga as InstagramMedia)).toContain('data-campo="confirmacao"');
+  });
+});

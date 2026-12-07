@@ -10,7 +10,8 @@ import { microsDeReais } from '@/components/links/cupons-textos';
 import { api, chamar } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import { reaisDeMicros } from '@/lib/formato';
-import { BlocoDoPost, PreviaDoPost } from './campanha-do-reels';
+import { useModo } from '@/lib/modo';
+import { BlocoDoPost, PostComBebida, PreviaDoPost } from './campanha-do-reels';
 import { BairrosDaCampanha } from './bairros-da-campanha';
 import { EstimativaDoRaio, type EstimativaNaGaveta } from './estimativa-do-raio';
 import {
@@ -21,7 +22,9 @@ import {
   type CampoComErro,
   conferirCampanha,
   destinoDoObjetivo,
+  DETECTOR_DA_LEGENDA,
   diaDoReels,
+  dicaDaConfirmacao,
   dicaDoObjetivo,
   dicaDoRaio,
   duracaoCurta,
@@ -36,15 +39,21 @@ import {
   OBJETIVOS,
   palavrasDoPost,
   raiosDaLoja,
+  recusaDaLegenda,
+  SEM_ANUNCIO_DE_BEBIDA,
   SEM_INSTAGRAM_NA_PAGINA,
   temCapa,
+  textoDaConfirmacao,
+  VALE_PARA_TODO_POST,
 } from './campanha-nova-textos';
 
 // A gaveta "Campanha nova, pausada" (A4, X5, partes 5 e 6; protótipo P42 aprovado em 11/11/2026, D-A4-42 a D-A4-46): a
 // peça de texto aprovada com a foto ou o vídeo de Fotos (aberta em Criativos), ou um post já publicado no Instagram, como
 // está (aberta em Fotos › Do seu Instagram): o Reels e, desde a PC9, parte 1, a foto e o carrossel, com as palavras de
 // cada um, sem tela nova; o objetivo, o raio em volta da loja, a verba e o fim, quem assina e para onde leva, e a prévia
-// ao lado. "Pedir a criação" grava o pedido, que espera o código do app em Aprovações.
+// ao lado. "Pedir a criação" grava o pedido, que espera o código do app em Aprovações. Desde a parte 0 do anúncio de bebida
+// (D-A4-59; P53, aprovado em 07/12/2026): a pessoa confirma que a mídia não mostra bebida alcoólica, e o post com a
+// legenda que cita bebida abre na recusa, sem o formulário.
 
 /** De onde a campanha sai: a peça com as fotos e os vídeos de Fotos (nulo quando Fotos não abriu), ou o post do Instagram. */
 export type OrigemDaCampanha = { tipo: 'peca'; peca: AdPieceResponse; midias: BrandPhoto[] | null } | { tipo: 'instagram'; post: InstagramMedia };
@@ -112,7 +121,13 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
     bairros: [],
     verba: sugestao ? (sugestao.verbaMicros / 1_000_000).toFixed(2).replace('.', ',') : '30,00',
     fim: sugestao ? sugestao.fim : '',
+    // A confirmação de que a mídia não mostra bebida nasce desmarcada (D-A4-59; P53).
+    confirmou: false,
   });
+  const { modo } = useModo();
+  // O post com a legenda que cita bebida alcoólica não vira anúncio (D-A4-59): a gaveta diz antes de pedir, no lugar do
+  // formulário (o estado `post-legenda` do P53). O servidor confere de novo no pedido e antes de criar na Meta.
+  const naLegenda = post?.ad_block?.reason === 'legenda_com_bebida' ? post.ad_block : null;
   const [tipo, setTipo] = useState<'foto' | 'video'>('foto');
   const [aba, setAba] = useState<'instagram' | 'facebook'>('instagram');
   const [erros, setErros] = useState<ErrosDaCampanha>({});
@@ -150,7 +165,8 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
   // resposta da leitura mais nova (a troca rápida de raio não deixa uma resposta velha por cima).
   const lojaId = loja?.id ?? null;
   const lojaComPonto = loja?.has_address ?? false;
-  const temBloqueio = bloqueio !== null;
+  // O post que não vira anúncio pela legenda (D-A4-59) também não pergunta o público à Meta.
+  const temBloqueio = bloqueio !== null || naLegenda !== null;
   const porBairros = campos.quem === 'bairros';
   const bairrosTexto = campos.bairros.join(',');
   useEffect(() => {
@@ -185,7 +201,7 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
   }
 
   function focar(e: ErrosDaCampanha) {
-    const ordem: CampoComErro[] = ['midia', 'loja', 'nome', 'objetivo', 'bairros', 'verba', 'fim'];
+    const ordem: CampoComErro[] = ['midia', 'confirmacao', 'loja', 'nome', 'objetivo', 'bairros', 'verba', 'fim'];
     const primeiro = ordem.find((c) => e[c]);
     if (primeiro) setFocoEm(primeiro);
   }
@@ -195,7 +211,7 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
     if (enviando) return;
     // O que impede pedir (a conta, a Página, a loja sem o endereço, o público pequeno no raio): o aviso recebe o foco.
     if (bloqueio || semEndereco || publicoPequeno) return aviso.current?.focus();
-    const e = conferirCampanha(campos, opcoes, prontas, hoje, post !== null);
+    const e = conferirCampanha(campos, opcoes, prontas, hoje, post !== null, post?.kind ?? null);
     setErros(e);
     if (Object.values(e).some(Boolean)) return focar(e);
     setEnviando(true);
@@ -211,6 +227,8 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
           daily_budget_micros: Number(microsDeReais(campos.verba)),
           ...(campos.fim ? { end_date: campos.fim } : {}),
           ...(sugestao ? { suggestion_id: sugestao.id } : {}),
+          // A conferência acima garante a caixa marcada (D-A4-59).
+          ...(campos.confirmou ? { media_confirmation: 'sem_bebida' as const } : {}),
         },
       }),
     );
@@ -283,6 +301,32 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
                 Ver em Aprovações
               </Link>
             )}
+          </div>
+        </div>
+      ) : post && naLegenda ? (
+        <div className="dialogo-form">
+          {cab}
+          <div className="dialogo-corpo">
+            <p className="dialogo-erro cn-recusa" role="alert">
+              <Icone nome="alert" pequeno />
+              <span>
+                <b>{recusaDaLegenda(post.kind).titulo}</b> {recusaDaLegenda(post.kind).porque}
+              </span>
+            </p>
+            <PostComBebida post={post} palavras={naLegenda.words} />
+            <p className="cn-mini">
+              {VALE_PARA_TODO_POST}
+              {modo === 'pro' ? ` ${DETECTOR_DA_LEGENDA}` : ''}
+            </p>
+            <p className="dialogo-nota">
+              <Icone nome="sparkles" pequeno />
+              <span>{SEM_ANUNCIO_DE_BEBIDA}</span>
+            </p>
+          </div>
+          <div className="dialogo-acoes">
+            <button className="btn" type="button" onClick={fechar}>
+              {sugestao ? 'Fechar' : 'Escolher outro post'}
+            </button>
           </div>
         </div>
       ) : (
@@ -423,6 +467,28 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
                   {erroDe('midia')}
                 </div>
                 )}
+                {/* A confirmação do que a mídia mostra (D-A4-59; P53): o Liame não vê o que a foto mostra. */}
+                <div className="campo cn-confirma">
+                  <label className="check" htmlFor={`${ids}-conf`}>
+                    <input
+                      type="checkbox"
+                      id={`${ids}-conf`}
+                      data-campo="confirmacao"
+                      checked={campos.confirmou}
+                      aria-invalid={erros.confirmacao ? true : undefined}
+                      aria-describedby={descrito('confirmacao', `${ids}-conf-d`)}
+                      onChange={(e) => mudar({ confirmou: e.target.checked }, 'confirmacao')}
+                      disabled={enviando}
+                    />
+                    <span>
+                      <b>{textoDaConfirmacao(post ? post.kind : null, midia ? ehVideo(midia) : tipo === 'video')}</b>
+                    </span>
+                  </label>
+                  <span className="campo-dica" id={`${ids}-conf-d`}>
+                    {dicaDaConfirmacao(post ? post.kind : null, midia ? ehVideo(midia) : tipo === 'video')}
+                  </span>
+                  {erroDe('confirmacao')}
+                </div>
               </div>
 
               <section className="cn-lado" aria-labelledby={`${ids}-previa-t`}>

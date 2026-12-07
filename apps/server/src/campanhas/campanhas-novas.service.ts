@@ -44,7 +44,9 @@ import {
   VALIDADE_DA_BUSCA_DA_META_MS,
 } from './bairros-da-campanha.js';
 import {
+  bloqueioDaLegenda,
   CupomDaCampanhaNova,
+  legendaComBebida,
   levaAoCardapio,
   OBJETIVOS_DO_TOPO,
   type ObjetivoDaCampanhaNova,
@@ -53,6 +55,7 @@ import {
   PARTE_DO_TOPO_NO_MES,
   PUBLICO_MINIMO_NO_RAIO,
   recursoDaCampanhaNova,
+  semConfirmacaoDaMidia,
   type TipoDoPost,
   tipoQueViraAnuncio,
 } from './campanha-nova-plano.js';
@@ -357,6 +360,7 @@ export class CampanhasNovasService {
     const post = body.instagram_media_id ?? null;
     let versaoDaPeca: number | null = null;
     let tipoDoPost: TipoDoPost | null = null;
+    let tipoDaMidia: 'foto' | 'video' = 'foto';
     if (post === null) {
       const peca = (
         await tx.execute<{ status: string; version: number }>(sql`
@@ -376,6 +380,7 @@ export class CampanhasNovasService {
       if (midia.kind === 'video' && !midia.has_cover) {
         throw recusa('video-sem-capa', 'O vídeo não tem capa', 'O anúncio de vídeo leva a capa: escolha a capa do vídeo em Fotos, ou use outro vídeo.', 'media_id');
       }
+      if (midia.kind === 'video') tipoDaMidia = 'video';
     }
 
     // A conta de anúncios da Meta e a Página da marca (D-A4-35): uma de cada.
@@ -397,8 +402,8 @@ export class CampanhasNovasService {
         );
       }
       const doPerfil = (
-        await tx.execute<{ kind: string }>(sql`
-          select im.kind from liame.instagram_media im
+        await tx.execute<{ kind: string; caption: string | null }>(sql`
+          select im.kind, im.caption from liame.instagram_media im
             join liame.connected_account ig on ig.id = im.connected_account_id and ig.tenant_id = im.tenant_id
            where im.tenant_id = ${quem.tenantId} and im.brand_id = ${body.brand_id} and im.media_id = ${post}
              and ig.provider = 'instagram' and ig.external_id = ${instagramDaPagina} and ${contaConectada('ig')}
@@ -424,6 +429,22 @@ export class CampanhasNovasService {
           'instagram_media_id',
         );
       }
+      // A legenda vai como está, sem lugar para a cláusula de advertência: a que cita bebida alcoólica não vira anúncio
+      // (D-A4-59), pelo mesmo detector do Criativo. Antes de qualquer pedido, e o conector confere de novo antes da Meta.
+      const naLegenda = bloqueioDaLegenda(doPerfil.caption);
+      if (naLegenda) {
+        throw recusa(
+          'legenda-com-bebida',
+          'A legenda cita bebida alcoólica',
+          `${legendaComBebida(tipoDoPost, doPerfil.caption ?? '', naLegenda.words)} Escolha outro post.`,
+          'instagram_media_id',
+        );
+      }
+    }
+    // A pessoa confirma que a mídia não mostra bebida alcoólica (D-A4-59): o Liame não vê o que a foto mostra. A
+    // confirmação vai para a auditoria do pedido.
+    if (body.media_confirmation !== 'sem_bebida') {
+      throw recusa('midia-sem-confirmacao', 'Confirme o que a mídia mostra', semConfirmacaoDaMidia(tipoDaMidia, tipoDoPost), 'media_confirmation');
     }
     // A sugestão do plano de onde o pedido saiu ("Usar a sugestão", PC9, parte 2): a aberta, do mesmo post, conferida de
     // novo agora (D-PC-57); a origem e o porquê vão congelados no pedido e na campanha (D-PC-65).
@@ -597,6 +618,8 @@ export class CampanhasNovasService {
         daily_budget_micros: body.daily_budget_micros,
         end_date: body.end_date ?? null,
         audience: publico ? { lower: publico.de, upper: publico.ate } : null,
+        // O que a pessoa confirmou sobre a mídia (D-A4-59): o Liame não vê o que a foto mostra.
+        media_confirmation: body.media_confirmation,
         action_id: pedido,
         ...(origem ? { suggestion_id: origem.suggestion_id } : {}),
         ...(cupom ? { coupon: { code: cupom.code, source: cupom.source.code } } : {}),

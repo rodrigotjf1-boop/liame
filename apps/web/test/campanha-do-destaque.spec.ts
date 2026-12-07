@@ -177,6 +177,8 @@ describe('a campanha do destaque no calendário (D-PC-59 e D-PC-60)', () => {
     const empate = [cand({ orders: 2 }), { ...carrossel, orders: 2 }];
     expect(vereditoEmPalavras(empate[0]!, empate)).toBe('Escolhido: a maior diferença');
     expect(vereditoEmPalavras(cand({ verdict: 'medindo' }), [])).toBe('Não: a medida de 48 horas ainda não tinha saído');
+    // A legenda que cita bebida alcoólica (D-A4-59): o post não é escolhido, e a régua diz por quê.
+    expect(vereditoEmPalavras(cand({ verdict: 'legenda_com_bebida' }), [])).toBe('Não: a legenda cita bebida alcoólica');
     expect(medidaEmPalavras(cand({ measure_status: 'esperando', result: null }))).toBe('Medindo');
     expect(porqueDoEscolhido(escolha({ candidates: [cand({})] }))).toBe('O Reels de ter 01/12 ficou acima da conta em 48 horas.');
   });

@@ -190,6 +190,7 @@ describe.skipIf(!hasDb)('o teste de criativo na Meta (plano da região, R8)', ()
         discount: { kind: 'percentual', percent: 10 },
         radius_km: 3,
         daily_budget_micros: 40_000_000,
+        media_confirmation: 'sem_bebida',
         ...extra,
       },
     });
@@ -238,6 +239,17 @@ describe.skipIf(!hasDb)('o teste de criativo na Meta (plano da região, R8)', ()
     expect(await codigo(await pedir(e, fotos))).toEqual([422, 'peca-nao-aprovada']);
     await ownerQuery(`update liame.ad_piece set status = 'aprovada' where id = $1`, [e.pecas[1]]);
     expect(await codigo(await pedir(e, [fotos[0], randomUUID()]))).toEqual([422, 'midia-fora-das-fotos']);
+    // Sem a confirmação de que a foto ou o vídeo de cada criativo não mostra bebida alcoólica (D-A4-59): recusado, com o
+    // motivo, e nada criado; o valor fora da lista não passa do contrato.
+    const semConfirmacao = await pedir(e, fotos, { media_confirmation: undefined });
+    expect([semConfirmacao.status, semConfirmacao.body.code, semConfirmacao.body.detail, (semConfirmacao.body.errors as Array<{ path: string }> | undefined)?.[0]?.path]).toEqual([
+      422,
+      'midia-sem-confirmacao',
+      'Confirme o que a foto ou o vídeo de cada criativo mostra. Se algum mostra bebida, escolha outra foto ou outro vídeo.',
+      'media_confirmation',
+    ]);
+    expect((await pedir(e, fotos, { media_confirmation: 'com_bebida' })).status).toBe(400);
+    expect(await ownerQuery(`select 1 from liame.campaign_test where tenant_id = $1`, [e.tenantId])).toHaveLength(0);
     // R$ 40,01 por dia: a metade não fecha em centavos.
     expect(await codigo(await pedir(e, fotos, { daily_budget_micros: 40_010_000 }))).toEqual([422, 'verba-invalida']);
     // O teto por campanha vale para a verba do teste INTEIRO.
@@ -268,6 +280,12 @@ describe.skipIf(!hasDb)('o teste de criativo na Meta (plano da região, R8)', ()
     const pedido = await pedidoDe(r.body.action_id as string);
     expect(pedido).toMatchObject({ status: 'aguardando_aprovacao', tool: 'teste_de_criativo_criar' });
     expect(pedido.before_state).toMatchObject({ nome: 'Combo sexta: a foto ou a outra', objetivo: 'cardapio', verba_diaria_micros: 40_000_000, raio_km: 3, situacao: 'pedido', ativa: false, pagina: { id: e.pagina } });
+    // A confirmação das mídias (D-A4-59) fica na auditoria do pedido.
+    const [auditoria] = await ownerQuery<{ after: Record<string, unknown> }>(
+      `select "after" from liame.audit_event where chain_key = $1 and resource_id = $2 and action = 'teste_de_criativo.pedir'`,
+      [e.tenantId, r.body.id],
+    );
+    expect(auditoria!.after.media_confirmation).toBe('sem_bebida');
     // Nada vai à Meta antes da aprovação, e a marca só tem um teste vivo por vez.
     expect(doTeste(r.body.id as string, 'campaigns')).toEqual([]);
     expect(await codigo(await pedir(e, fotos))).toEqual([409, 'teste-em-andamento']);

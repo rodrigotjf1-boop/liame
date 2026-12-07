@@ -21,7 +21,8 @@ import { hasDb } from './env.js';
 //   - as funções desligadas: a conta espera um dia, sem chamar a Meta, e a rota diz `desligada`;
 //   - sem conta, a primeira leitura e duas contas na marca;
 //   - sem a permissão de ler a lista; sem a de ler os números (a lista fica); a falha passageira (1 hora);
-//   - o banco recusa o que está fora do desenho (V119) e a rota não abre a marca de outra empresa.
+//   - o banco recusa o que está fora do desenho (V119) e a rota não abre a marca de outra empresa;
+//   - a legenda que cita bebida alcoólica (D-A4-59): a rota diz por que o post não vira anúncio, com as palavras achadas.
 
 const DIA_MS = 86_400_000;
 const HORA_MS = 3_600_000;
@@ -33,7 +34,16 @@ type Resposta = {
   account: { name: string } | null;
   situation: string;
   read_at: string | null;
-  items: Array<{ id: string; kind: string; caption: string; thumbnail_url: string | null; has_file: boolean; metrics: Record<string, number | null>; metrics_read_at: string | null }>;
+  items: Array<{
+    id: string;
+    kind: string;
+    caption: string;
+    thumbnail_url: string | null;
+    has_file: boolean;
+    metrics: Record<string, number | null>;
+    metrics_read_at: string | null;
+    ad_block?: { reason: string; words: string[] } | null;
+  }>;
 };
 
 describe.skipIf(!hasDb)('"Do seu Instagram": a leitura e a rota (A6 · Z10, parte 5)', () => {
@@ -153,6 +163,17 @@ describe.skipIf(!hasDb)('"Do seu Instagram": a leitura e a rota (A6 · Z10, part
     expect(ig.chamadas).toEqual([]);
     expect(await ownerQuery(`select media_id from liame.instagram_media where connected_account_id = $1`, [e.instagram!.id])).toEqual([]);
     expect(await rota(e)).toMatchObject({ situation: 'sem_conta', items: [] });
+  }, 120_000);
+
+  it('a legenda que cita bebida alcoólica (D-A4-59): a rota diz por que o post não vira anúncio, pelo detector do Criativo; a sem bebida, nada', async () => {
+    const e = await empresa('Casa Brasa Instagram Bebida');
+    const conta = e.instagram!.externo;
+    const comChopp = ig.publicadoForaDoLiame(conta, { caption: 'Sexta tem CHOPP em dobro e Caipirinha 🍺', horas: 6, like_count: 40, comments_count: 2 });
+    const semBebida = ig.publicadoForaDoLiame(conta, { caption: 'Smash duplo e suco natural', horas: 8, like_count: 30, comments_count: 1 });
+    expect(await ler(e)).toMatchObject([{ conta: e.instagram!.id, status: 'ok', publicacoes: 2 }]);
+    const r = await rota(e);
+    expect(r.items.find((x) => x.id === comChopp)!.ad_block).toEqual({ reason: 'legenda_com_bebida', words: ['chopp', 'caipirinha'] });
+    expect(r.items.find((x) => x.id === semBebida)!.ad_block).toBeNull();
   }, 120_000);
 
   it('o raio-x do plano de conteúdo (D-PC-6): pagina até 12 meses, lê 60 números por volta com a seguinte em 1 hora, e a rota mostra as 50 mais novas', async () => {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ActionStatus } from './actions.js';
-import { DistrictCode, NEW_CAMPAIGN_DISTRICTS_MAX } from './campanhas-novas.js';
+import { DistrictCode, MediaConfirmation, NEW_CAMPAIGN_DISTRICTS_MAX } from './campanhas-novas.js';
 
 // O teste de criativo (plano da região, R8; protótipo dos testes aprovado pelo dono em 13/11/2026; D-RG-76 a D-RG-80 e
 // D-RG-91). Duas peças aprovadas em Criativos rodam lado a lado numa campanha de teste da Meta: dois conjuntos iguais (o
@@ -89,6 +89,12 @@ export const CreateCreativeTestRequest = z
       .optional(),
     /** A verba diária do teste INTEIRO, em micros (R$ 40,00 = 40000000): metade para cada criativo, com a metade exata em centavos. */
     daily_budget_micros: z.int().min(CREATIVE_TEST_MIN_DAILY_BUDGET_MICROS).max(100_000_000_000),
+    /**
+     * A pessoa confirma que as fotos ou os vídeos dos dois criativos não mostram bebida alcoólica (`sem_bebida`; D-A4-59).
+     * Opcional no schema, para não apertar o pedido de antes (V97); sem ela, o pedido é recusado (422
+     * `midia-sem-confirmacao`). Fica na auditoria do pedido.
+     */
+    media_confirmation: MediaConfirmation.optional(),
   })
   .refine((b) => (b.radius_km === undefined) !== (b.districts === undefined), { error: 'Mande o raio em volta da loja ou os bairros: um dos dois.' })
   .refine((b) => b.arms.length !== 2 || b.arms[0]!.coupon_code !== b.arms[1]!.coupon_code, { error: 'Cada criativo tem o seu cupom: os dois códigos não podem ser iguais.', path: ['arms'] })

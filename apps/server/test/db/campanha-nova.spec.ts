@@ -176,7 +176,7 @@ describe.skipIf(!hasDb)('a campanha nova na Meta (A4 · X5, parte 1)', () => {
   const pedir = (e: Cenario, extra: Record<string, unknown> = {}) =>
     api.call('POST', '/v1/new-campaigns', {
       cookie: e.cookie,
-      body: { brand_id: e.brandId, piece_id: e.peca, unit_id: e.unitId, name: 'Combo sexta · novembro', objective: 'cardapio', radius_km: 5, daily_budget_micros: 30_000_000, ...extra },
+      body: { brand_id: e.brandId, piece_id: e.peca, unit_id: e.unitId, name: 'Combo sexta · novembro', objective: 'cardapio', radius_km: 5, daily_budget_micros: 30_000_000, media_confirmation: 'sem_bebida', ...extra },
     });
   const pedidoDe = async (id: string) =>
     (await ownerQuery<{ status: string; status_reason: string | null; plan_hash: string; tool: string; before_state: Record<string, unknown> }>(
@@ -707,7 +707,7 @@ describe.skipIf(!hasDb)('a campanha nova na Meta (A4 · X5, parte 1)', () => {
   const pedirReels = (e: Cenario, reels: string, extra: Record<string, unknown> = {}) =>
     api.call('POST', '/v1/new-campaigns', {
       cookie: e.cookie,
-      body: { brand_id: e.brandId, instagram_media_id: reels, unit_id: e.unitId, name: 'Reels de 18/09 · novembro', objective: 'cardapio', radius_km: 5, daily_budget_micros: 30_000_000, ...extra },
+      body: { brand_id: e.brandId, instagram_media_id: reels, unit_id: e.unitId, name: 'Reels de 18/09 · novembro', objective: 'cardapio', radius_km: 5, daily_budget_micros: 30_000_000, media_confirmation: 'sem_bebida', ...extra },
     });
 
   it('a campanha a partir de um Reels (parte 6): o post do Instagram da Página, como está; a Meta pergunta antes; o que não pode não cria nada', async () => {
@@ -880,6 +880,80 @@ describe.skipIf(!hasDb)('a campanha nova na Meta (A4 · X5, parte 1)', () => {
     expect(comPeca.status, JSON.stringify(comPeca.body)).toBe(201);
     expect(comPeca.body.instagram_kind).toBeNull();
     await expect(ownerQuery(`update liame.ad_campaign_new set instagram_media_kind = 'foto' where id = $1`, [comPeca.body.id])).rejects.toMatchObject(regra);
+    expect(meta.defeitos).toEqual([]);
+  }, 180_000);
+
+  it('a bebida alcoólica (D-A4-59, a parte 0): a legenda que cita não vira pedido e, mudada depois, não chega à Meta; sem a confirmação da mídia, recusa; com ela, a auditoria guarda', async () => {
+    const e = await cenario('Brasa Campanha Bebida');
+    const problema = (r: { status: number; body: Record<string, unknown> }) => [r.status, r.body.code, r.body.detail, (r.body.errors as Array<{ path: string }> | undefined)?.[0]?.path];
+    const contar = async () =>
+      (
+        await ownerQuery<{ campanhas: number; pedidos: number }>(
+          `select (select count(*)::int from liame.ad_campaign_new where tenant_id = $1) as campanhas,
+                  (select count(*)::int from liame.action_request where tenant_id = $1 and tool = 'campanha_criar') as pedidos`,
+          [e.tenantId],
+        )
+      )[0]!;
+
+    // A legenda que cita bebida alcoólica: o Reels e a foto recusados antes de qualquer pedido, com a confirmação ou sem,
+    // com o motivo e as palavras como foram escritas; nada na Meta.
+    const reelsComChopp = await postNoInstagram(e, { caption: 'Smash + CHOPP gelado na sexta 🍺' });
+    expect(problema(await pedirReels(e, reelsComChopp))).toEqual([
+      422,
+      'legenda-com-bebida',
+      'Este Reels não vira anúncio: a legenda cita bebida alcoólica (“CHOPP”). O anúncio a partir de um post usa a legenda como está, sem lugar para a cláusula de advertência. Escolha outro post.',
+      'instagram_media_id',
+    ]);
+    expect((await pedirReels(e, reelsComChopp, { media_confirmation: undefined })).body.code).toBe('legenda-com-bebida');
+    const fotoComVinho = await postNoInstagram(e, { kind: 'foto', caption: 'Massa da casa com uma taça de Vinho tinto' });
+    const daFoto = await pedirReels(e, fotoComVinho, { name: 'Foto de 18/09 · novembro' });
+    expect([daFoto.status, daFoto.body.code]).toEqual([422, 'legenda-com-bebida']);
+    expect(daFoto.body.detail).toMatch(/^Esta foto não vira anúncio: a legenda cita bebida alcoólica \(“Vinho”\)\. /);
+    expect(await contar()).toEqual({ campanhas: 0, pedidos: 0 });
+    expect(meta.chamadas.some((c) => c.id === reelsComChopp || c.id === fotoComVinho)).toBe(false);
+
+    // Sem a confirmação de que a mídia não mostra bebida: recusado, com as palavras de cada mídia; nada criado. O valor fora
+    // da lista não passa do contrato.
+    const foto = await fotoGuardada(e, armazem, { largura: 1080, altura: 1350 });
+    expect(problema(await pedir(e, { media_id: foto.id, media_confirmation: undefined }))).toEqual([
+      422,
+      'midia-sem-confirmacao',
+      'Confirme o que a foto mostra. Se ela mostra bebida, escolha outra foto.',
+      'media_confirmation',
+    ]);
+    const video = await videoGuardado(e, armazem, { capa: true });
+    expect((await pedir(e, { media_id: video.id, media_confirmation: undefined })).body.detail).toBe('Confirme o que o vídeo mostra. Se ele mostra bebida, escolha outro vídeo.');
+    const reels = await postNoInstagram(e, { caption: 'Smash duplo e suco natural.' });
+    expect((await pedirReels(e, reels, { media_confirmation: undefined })).body.detail).toBe('Confirme o que o Reels mostra. Se ele mostra bebida, escolha outro post.');
+    expect((await pedirReels(e, reels, { media_confirmation: 'com_bebida' })).status).toBe(400);
+    expect(await contar()).toEqual({ campanhas: 0, pedidos: 0 });
+
+    // A legenda sem bebida e a confirmação: o pedido sai, e a confirmação fica na auditoria do pedido.
+    const comFoto = await pedir(e, { media_id: foto.id });
+    expect(comFoto.status, JSON.stringify(comFoto.body)).toBe(201);
+    const r = await pedirReels(e, reels);
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    for (const id of [comFoto.body.id, r.body.id]) {
+      const [auditoria] = await ownerQuery<{ after: Record<string, unknown> }>(
+        `select "after" from liame.audit_event where chain_key = $1 and resource_id = $2 and action = 'campanha_nova.pedir' order by chain_seq`,
+        [e.tenantId, id],
+      );
+      expect(auditoria!.after.media_confirmation).toBe('sem_bebida');
+    }
+
+    // A legenda mudada no Instagram depois do pedido aprovado: o conector confere de novo antes de qualquer chamada à Meta.
+    await aprovar(e, r.body.action_id as string);
+    await ownerQuery(`update liame.instagram_media set caption = $3 where tenant_id = $1 and media_id = $2`, [e.tenantId, reels, 'Smash duplo e uma Heineken bem gelada.']);
+    meta.reels.set(reels, true);
+    await executar(e);
+    const linha = await linhaDe(r.body.id as string);
+    expect(linha).toMatchObject({ status: 'nao_criada', meta_campaign_id: null });
+    expect(linha.error).toBe(
+      'Este Reels não vira anúncio: a legenda cita bebida alcoólica (“Heineken”). O anúncio a partir de um post usa a legenda como está, sem lugar para a cláusula de advertência. A campanha não foi criada, e nada foi criado na Meta.',
+    );
+    expect((await pedidoDe(r.body.action_id as string)).status).toBe('falhou');
+    expect(meta.chamadas.some((c) => c.id === reels)).toBe(false);
+    expect(daCampanha(r.body.id as string, 'campaigns')).toEqual([]);
     expect(meta.defeitos).toEqual([]);
   }, 180_000);
 

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { CAMPAIGN_SUGGESTION_RULES as R, instagramKindForCampaign, type NewCampaignInstagramKind } from '@liame/contracts';
 import type { RegraDoCupom } from '../actions/regem-cupom.js';
-import type { CupomDoEstado } from '../campanhas/campanha-nova-plano.js';
+import { bloqueioDaLegenda, type CupomDoEstado } from '../campanhas/campanha-nova-plano.js';
 import { HORA_DO_AJUSTE } from './ajuste.js';
 import { instanteLocal, segundaDaSemana, somarDias } from './pecas.js';
 
@@ -98,6 +98,8 @@ export type CandidatoDoDestaque = {
   media_id: string | null;
   instagram_kind: string | null;
   published_at: string | null;
+  /** A legenda do post, como a leitura de "Do seu Instagram" guarda; nula se o post não está na leitura. */
+  caption: string | null;
   /** A medida de 48 horas da PC8; nula antes de ela nascer. */
   measure: { status: string; result: string | null; value: number | null; baseline: number | null; diff_pct: number | null } | null;
   /** Os pedidos confirmados pelo link do post e a receita no caixa, até a hora da escolha; nulos sem o link. */
@@ -110,15 +112,17 @@ export type CandidatoDoDestaque = {
 
 /**
  * O veredito de cada post: `escolhido` e `entra` (acima da conta, que a Meta deixa impulsionar), ou por que não: o Story
- * (`story`), o tipo que não vira campanha (`nao_vira_anuncio`), o que não saiu ou saiu da leitura (`nao_saiu`), a medida
- * de 48 horas que ainda não saiu (`medindo`), o selo dela (`na_media`, `abaixo`, `sem_media`, `sem_numero`), o post que já
- * tem campanha (`com_campanha`), o que a Meta recusou (`meta_recusou`) e o que passou da janela de 7 dias (`fora_da_janela`).
+ * (`story`), o tipo que não vira campanha (`nao_vira_anuncio`), a legenda que cita bebida alcoólica (`legenda_com_bebida`,
+ * D-A4-59), o que não saiu ou saiu da leitura (`nao_saiu`), a medida de 48 horas que ainda não saiu (`medindo`), o selo
+ * dela (`na_media`, `abaixo`, `sem_media`, `sem_numero`), o post que já tem campanha (`com_campanha`), o que a Meta recusou
+ * (`meta_recusou`) e o que passou da janela de 7 dias (`fora_da_janela`).
  */
 export type VereditoDoDestaque =
   | 'escolhido'
   | 'entra'
   | 'story'
   | 'nao_vira_anuncio'
+  | 'legenda_com_bebida'
   | 'nao_saiu'
   | 'medindo'
   | 'na_media'
@@ -140,6 +144,8 @@ function porQueNao(c: CandidatoDoDestaque, agora: Date): VereditoDoDestaque | nu
   if (!c.media_id || !c.published_at) return 'nao_saiu';
   if (!c.instagram_kind) return 'nao_saiu';
   if (!instagramKindForCampaign(c.instagram_kind)) return 'nao_vira_anuncio';
+  // A legenda vai como está no anúncio, sem lugar para a cláusula de advertência (D-A4-59).
+  if (bloqueioDaLegenda(c.caption)) return 'legenda_com_bebida';
   // Os "Acima da conta" na medida de 48 horas do plano (`content_plan_measure.result = 'acima'`).
   if (!c.measure || c.measure.status !== 'feito' || c.measure.result === null) return 'medindo';
   if (c.measure.result !== 'acima') return c.measure.result as VereditoDoDestaque;

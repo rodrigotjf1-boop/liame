@@ -504,8 +504,70 @@ export const InstagramMedia = z.strictObject({
     })
     .nullable()
     .optional(),
+  /**
+   * Por que o post não vira anúncio pelo que ele diz (D-A4-59, aprovada pelo dono em 07/12/2026); nulo quando nada
+   * impede. `reason` em código: `legenda_com_bebida` (a legenda cita bebida alcoólica, pelo mesmo detector das regras de
+   * anúncio do Criativo, e o anúncio a partir de um post usa a legenda como está, sem lugar para a cláusula de
+   * advertência; a lista pode crescer, V23). `words`: as palavras achadas, sem acento e em minúsculas, como o detector
+   * devolve (`captionWordSpans` diz onde elas estão na legenda). Opcional: a resposta de antes de 07/12/2026 não traz.
+   */
+  ad_block: z
+    .strictObject({
+      reason: Slug,
+      words: z.array(z.string().min(1).max(60)).min(1).max(20),
+    })
+    .nullable()
+    .optional(),
 });
 export type InstagramMedia = z.infer<typeof InstagramMedia>;
+
+/** Um trecho da legenda: o começo e o fim (os índices do texto, o fim de fora) e a palavra do detector que casou ali. */
+export type CaptionWordSpan = { start: number; end: number; word: string };
+
+const letraOuAlgarismo = (c: string | undefined): boolean => c !== undefined && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'));
+
+/**
+ * Onde as palavras de `ad_block.words` (sem acento e em minúsculas) estão na legenda como foi publicada, em ordem: a mesma
+ * normalização do detector das regras de anúncio (sem acento, minúsculas, os espaços seguidos como um só), letra a letra,
+ * e a palavra inteira (nem letra nem algarismo antes ou depois). A tela marca os trechos; o servidor cita a palavra como
+ * foi escrita. Sem regex montada com a palavra (V116): `indexOf` no texto normalizado.
+ */
+export function captionWordSpans(caption: string, words: readonly string[]): CaptionWordSpan[] {
+  // O texto normalizado e, para cada letra dele, de onde ela veio na legenda (o começo e o fim do caractere de origem).
+  let normal = '';
+  const de: number[] = [];
+  const ate: number[] = [];
+  let i = 0;
+  for (const ch of caption) {
+    const inicio = i;
+    i += ch.length;
+    if (ch.trim() === '') {
+      // Os espaços seguidos viram um só, que cobre todos eles.
+      if (normal.endsWith(' ')) ate[ate.length - 1] = i;
+      else {
+        normal += ' ';
+        de.push(inicio);
+        ate.push(i);
+      }
+      continue;
+    }
+    const n = ch.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    for (let k = 0; k < n.length; k += 1) {
+      normal += n[k];
+      de.push(inicio);
+      ate.push(i);
+    }
+  }
+  const trechos: CaptionWordSpan[] = [];
+  for (const word of new Set(words)) {
+    if (!word) continue;
+    for (let k = normal.indexOf(word); k >= 0; k = normal.indexOf(word, k + 1)) {
+      if (letraOuAlgarismo(normal[k - 1]) || letraOuAlgarismo(normal[k + word.length])) continue;
+      trechos.push({ start: de[k]!, end: ate[k + word.length - 1]!, word });
+    }
+  }
+  return trechos.sort((a, b) => a.start - b.start || b.end - a.end);
+}
 
 /** O id de um post do Instagram no caminho da rota: só algarismos, até 40. */
 export const InstagramMediaParam = z.string().regex(/^[0-9]{1,40}$/, 'o id do post no Instagram tem só algarismos');
