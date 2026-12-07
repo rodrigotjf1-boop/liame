@@ -20,6 +20,7 @@ import { aceitaveis, contaDaDecisao, foraPelaDecisao, itensDecididos, linhaDoQue
 import { ItemDoCalendario } from './item-do-calendario';
 import { type CargaDasPecas, LotesDoPlano } from './lotes-do-plano';
 import { escolhaEmPalavras, linhaDoMixAjustado } from './material-textos';
+import { OQueOPlanoCobre } from './o-que-o-plano-cobre';
 import {
   avisoDoParado,
   deForaAntes,
@@ -54,6 +55,7 @@ import {
   TROCAS_POR_PLANO,
   tetoEmPalavras,
 } from './textos';
+import { midiaDeIaDoItem, oQueOPlanoCobre } from './ver-e-analisar';
 
 // O corpo da página do calendário (P47, estados 12, 13, 15 e 17; PC5, parte 4), já com o detalhe do plano: o cabeçalho com
 // a situação, as faixas (montando, falhou, recusado, cancelado, encerrado, o calendário que mudou e quem não decide), o
@@ -189,6 +191,8 @@ export function CalendarioConteudo(props: Props) {
   const decididos = decide ? itensDecididos(d.items) : null;
   const levadas = semanasDasPecas ? pecasParaAgendar(semanasDasPecas, decididos).slice(0, LIMITE_DE_AGENDAR) : [];
   const decisaoDoAgendar = decide && semanasDasPecas ? { leva: linhaDoQueLeva(contaDaDecisao(levadas, d.items)), fora: foraPelaDecisao(contaDaDecisao(pecasParaAgendar(semanasDasPecas), d.items)) } : null;
+  // Os que vão no "Aprovar e agendar" e saem marcados como IA no Instagram (PC15, parte 1).
+  const comIaNoAgendar = levadas.filter((x) => midiaDeIaDoItem(itemPorId.get(x.item_id) ?? { ai_media: null }, x) !== null).length;
 
   const faixas: ReactNode[] = [];
   if (props.agendou) {
@@ -392,6 +396,8 @@ export function CalendarioConteudo(props: Props) {
         {campanhas && (campanhas.campaigns.count > 0 || hoje >= p.from) && <CartaoCampanhasDoPlano s={campanhas.campaigns} fuso={campanhas.timezone} de={p.from} />}
         {props.sugestoes}
         {pecas && <LotesDoPlano plano={p} carga={pecas} podeAprovar={podeAprovar} agora={agora} aoTentar={props.aoTentarPecas ?? (() => {})} aprovacaoUnica={unica} />}
+        {/* "O que o plano cobre" (PC15, parte 1): com a função, contado pelo código a partir dos itens. */}
+        {decide && valem.length > 0 && <OQueOPlanoCobre c={oQueOPlanoCobre(d.items, pecaDoItem, p, nomesDosProdutos)} />}
         {d.items.length > 0 && <RegrasConferidas d={d} />}
         {d.items.length > 0 && (
           <section className="card p47-card" aria-labelledby="p47-cal-t">
@@ -457,6 +463,7 @@ export function CalendarioConteudo(props: Props) {
                             resultado={props.resultados?.get(i.id) ?? null}
                             destaque={itensDoDestaque.has(i.id)}
                             parado={unica && !!pecaDoItem?.get(i.id) && paradaNaConferencia(pecaDoItem.get(i.id)!)}
+                            midiaDeIa={midiaDeIaDoItem(i, pecaDoItem?.get(i.id))}
                             {...(decide
                               ? {
                                   decide: true,
@@ -580,6 +587,7 @@ export function CalendarioConteudo(props: Props) {
             prontos={levadas.length}
             fora={deForaAntes(semanasDasPecas, agora)}
             decisao={decisaoDoAgendar}
+            comIa={comIaNoAgendar}
             recusados={props.recusados ?? []}
             temApp={!!props.temApp}
             temChave={!!props.temChave}

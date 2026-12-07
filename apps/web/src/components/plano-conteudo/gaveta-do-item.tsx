@@ -2,14 +2,17 @@
 
 import type { ContentPlan, ContentPlanItem, ContentPlanPiece, ContentPlanReportEntry } from '@liame/contracts';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { MarcadoComoIa, SeloDeIa } from '@/components/agenda/marca-de-ia';
 import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
 import { disparar } from '@/lib/disparar';
+import { ComoVaiSair } from './como-vai-sair';
 import { corpoDaRecusa, MOTIVOS_DA_RECUSA, motivoDaRecusa, NOME_DO_MOTIVO, NOTA_DA_RECUSA_MAX, seloDaDecisao } from './decisao-textos';
 import { ParadoNaConferencia } from './parado-na-conferencia';
 import { paradaNaConferencia } from './pecas-textos';
 import { ResultadoDoItem } from './resultado-do-item';
 import { dataEmPalavras, diaCurto, diaLongo, formatoDoItem, midiaEmPalavras, nomeDaMetrica, nomeDaRegra, nomeDoModelo, nomeDoPilar, ondeSai, produtoEmPalavras } from './textos';
+import { custoDoItem, fonteDoPorque, fraseDoOriginal, midiaDeIaDoItem, objetivoDoItem, oQueFoiFeito } from './ver-e-analisar';
 
 // Um item do calendário na gaveta (P47, estado 13): a mídia, a ideia, a chamada, o porquê, o resto do item e as regras
 // conferidas, cada uma com a nota do sistema. Trocar e tirar, para quem cria post, enquanto o calendário espera a aprovação.
@@ -21,13 +24,20 @@ import { dataEmPalavras, diaCurto, diaLongo, formatoDoItem, midiaEmPalavras, nom
 // "Recusar e tirar do plano" abre aqui mesmo, com os 5 motivos e "Conte mais" (até 300 letras): com `aoRecusar`, também
 // com a função desligada (o servidor aceita o motivo sempre), no lugar do "Tirar" de um clique. O item recusado mostra o
 // motivo e "Desfazer a recusa".
+// A marca de IA (PC15, parte 1; L3): com a mídia ajustada pela IA (do item ou do post da peça), o selo no topo e "Marcado
+// como IA no Instagram", com a função ligada ou não. "Ver" e "Analisar" (PC15, parte 1; §18.6; só com a função): "Como vai
+// sair" (a prévia do post da peça, com o original ao lado quando a IA ajustou a foto), "O que foi feito", "Por que este
+// item?" com a fonte, o objetivo do plano com a métrica do item e o custo (só o gravado). "Usar o original" volta à foto
+// original pela MESMA edição do "Editar" (a reconferência, e a decisão vira "editado"); sem a original em Fotos, o botão
+// fica desligado com o motivo.
 
 /** A recusa que a tela faz: devolve nulo quando deu certo, ou a frase do erro (fica na parte da recusa). */
 export type Recusar = (id: string, corpo: ReturnType<typeof corpoDaRecusa>) => Promise<string | null>;
 
 type Props = {
   item: ContentPlanItem;
-  plano: Pick<ContentPlan, 'status' | 'channels'>;
+  /** O objetivo, o custo e a marca valem para "Ver" e "Analisar" (PC15); sem eles, a gaveta mostra o que tem. */
+  plano: Pick<ContentPlan, 'status' | 'channels'> & Partial<Pick<ContentPlan, 'objective' | 'ai_cost_usd' | 'brand_id'>>;
   hoje: string;
   nomesDosProdutos: ReadonlyMap<string, string>;
   podeMexer: boolean;
@@ -58,7 +68,13 @@ type Props = {
   /** A gaveta abre na parte da recusa (o "Recusar" do cartão). */
   recusar?: boolean;
   /** A ação do item que está indo. */
-  ocupado?: 'aceitar' | 'desfazer' | 'recusar' | 'voltar' | null;
+  ocupado?: 'aceitar' | 'desfazer' | 'recusar' | 'voltar' | 'original' | null;
+  /** Quem vê as Fotos vê a mídia na prévia ("Como vai sair", PC15). */
+  podeVerFotos?: boolean;
+  /** "Usar o original" (PC15, parte 1): a tela edita o item com a foto original (`photo_id`), pelo caminho do "Editar". */
+  aoUsarOriginal?: (id: string, originalId: string) => void;
+  /** A recusa do "Usar o original" (o 422 da reconferência, o 409), na frase para a pessoa. */
+  erroDoOriginal?: string | null;
 };
 
 /** O que o item é agora, na frase do topo da gaveta. */
@@ -96,6 +112,9 @@ export function GavetaDoItem({
   aoRecusar,
   recusar = false,
   ocupado = null,
+  podeVerFotos = false,
+  aoUsarOriginal,
+  erroDoOriginal = null,
 }: Props) {
   const ids = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -118,11 +137,17 @@ export function GavetaDoItem({
   const motivoGuardado = motivoDaRecusa(item);
   const decidir = decide && podeDecidir && !tirado;
   const algumIndo = ocupado !== null;
+  // A marca de IA vale com a função ligada ou não; "Ver" e "Analisar", só com ela (PC15, parte 1).
+  const midiaDeIa = tirado ? null : midiaDeIaDoItem(item, peca);
+  const ia = item.ai_media ?? null;
+  const ver = decide && !tirado;
+  const custo = ver ? custoDoItem(item, peca, { ai_cost_usd: plano.ai_cost_usd ?? null }) : null;
+  const usarOriginal = decidir && !!ia && aoUsarOriginal ? aoUsarOriginal : null;
   const linhas: Array<[string, string]> = [
     ['Dia e hora', `${diaLongo(item.day)}, ${item.time} (horário da loja)`],
     ['Formato', `${f.nome}${item.collaborators?.length ? ` em colaboração` : ''}`],
     ['Pilar', nomeDoPilar(item.pillar)],
-    ['Objetivo e métrica', nomeDaMetrica(item.metric)],
+    ver && plano.objective ? ['Objetivo', objetivoDoItem(item, { objective: plano.objective })] : ['Objetivo e métrica', nomeDaMetrica(item.metric)],
     ['Mídia', midiaEmPalavras(item, hoje)],
     ['Ideia do texto', item.idea],
     ['Chamada', item.cta ?? '—'],
@@ -144,6 +169,12 @@ export function GavetaDoItem({
   useEffect(() => {
     if (erroDaRecusa) erroRef.current?.focus();
   }, [erroDaRecusa]);
+  // Depois do "Usar o original", a mídia deixa de ser de IA e o botão some: o foco volta ao título da gaveta.
+  const tinhaIa = useRef(!!ia);
+  useEffect(() => {
+    if (tinhaIa.current && !ia) titulo.current?.focus();
+    tinhaIa.current = !!ia;
+  }, [ia]);
 
   function abrirRecusa() {
     abriuAgora.current = true;
@@ -196,6 +227,12 @@ export function GavetaDoItem({
                   </span>
                 </>
               )}
+              {midiaDeIa && (
+                <>
+                  {' '}
+                  <SeloDeIa midia={midiaDeIa} />
+                </>
+              )}
             </p>
           </div>
           <button className="btn btn--icon btn--ghost" type="button" onClick={fechar} aria-label="Fechar">
@@ -210,6 +247,7 @@ export function GavetaDoItem({
             </span>
           </div>
           <h3 className="p47-g-ideia">{item.idea}</h3>
+          {midiaDeIa && <MarcadoComoIa midia={midiaDeIa} carrossel={item.format === 'carrossel'} />}
           {motivoGuardado && (
             <p className="p47-nota" data-p51-g-motivo>
               <Icone nome="info" pequeno />
@@ -220,18 +258,48 @@ export function GavetaDoItem({
           )}
           {peca && paradaNaConferencia(peca) && <ParadoNaConferencia peca={peca} produto={produto} agora={agora ?? new Date()} idTitulo={`${ids}-conf`} anunciar />}
           {resultado && <ResultadoDoItem resultado={resultado.entrada} limite={resultado.limite} agora={resultado.agora} />}
+          {ver && <ComoVaiSair item={item} peca={peca} marca={plano.brand_id ?? null} podeVerFotos={podeVerFotos} idTitulo={`${ids}-pv`} />}
+          {ver && ia && (
+            <section className="p47-g-bloco" aria-labelledby={`${ids}-feito`} data-p51-g-feito>
+              <h3 id={`${ids}-feito`}>O que foi feito</h3>
+              <ul className="p51-lista">
+                {oQueFoiFeito(ia).map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+              <p className="p47-nota" id={`${ids}-original`}>
+                <Icone nome={ia.original_id ? 'image' : 'info'} pequeno />
+                <span>{fraseDoOriginal(ia)}</span>
+              </p>
+              {erroDoOriginal && (
+                <p className="campo-erro" role="alert">
+                  {erroDoOriginal}
+                </p>
+              )}
+            </section>
+          )}
           {item.trial_reel && (
             <p className="p47-nota">
               <Icone nome="flask" pequeno />
               <span>Vai primeiro só para quem não segue e fica fora da grade; se for bem, passa a valer para todos.</span>
             </p>
           )}
-          <p className="p47-porque">
-            <Icone nome="chart" pequeno />
-            <span>
-              <b>Por quê:</b> {item.why}
-            </span>
-          </p>
+          {ver ? (
+            <p className="p47-porque" data-p51-g-porque>
+              <Icone nome="chart" pequeno />
+              <span>
+                <b>Por que este item?</b> {item.why}
+                <span className="p51-fonte">{fonteDoPorque(item, nomesDosProdutos)}</span>
+              </span>
+            </p>
+          ) : (
+            <p className="p47-porque">
+              <Icone nome="chart" pequeno />
+              <span>
+                <b>Por quê:</b> {item.why}
+              </span>
+            </p>
+          )}
           <dl className="p47-item-linhas">
             {linhas.map(([k, v]) => (
               <div key={k}>
@@ -240,6 +308,14 @@ export function GavetaDoItem({
               </div>
             ))}
           </dl>
+          {custo && (
+            <p className="p47-custo" data-p51-g-custo>
+              <Icone nome="wallet" pequeno />
+              <span>
+                <b>Custo:</b> {custo.texto}
+              </span>
+            </p>
+          )}
           <section className="p47-g-bloco" aria-labelledby={`${ids}-regras`}>
             <h3 id={`${ids}-regras`}>O que o sistema conferiu</h3>
             {item.checks.length ? (
@@ -337,6 +413,22 @@ export function GavetaDoItem({
             <button className="btn" type="button" data-p51-g-editar aria-haspopup="dialog" aria-expanded={editando} onClick={() => aoEditar(item.id)} disabled={algumIndo}>
               <Icone nome="pencil" pequeno />
               Editar
+            </button>
+          )}
+          {usarOriginal && ia && (
+            <button
+              className="btn"
+              type="button"
+              data-p51-g-original
+              onClick={() => {
+                if (ia.original_id) usarOriginal(item.id, ia.original_id);
+              }}
+              disabled={algumIndo || !ia.original_id}
+              aria-describedby={`${ids}-original`}
+              aria-busy={ocupado === 'original' || undefined}
+            >
+              <Icone nome="undo" pequeno />
+              {ocupado === 'original' ? 'Voltando ao original…' : 'Usar o original'}
             </button>
           )}
           {podeMexer &&
