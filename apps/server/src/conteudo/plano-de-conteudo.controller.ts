@@ -3,6 +3,7 @@ import {
   ApproveAndScheduleContentPlanResponse,
   ApproveContentPlanAdjustmentRequest,
   ApproveContentPlanRequest,
+  ChooseContentPlanItemMediaRequest,
   ContentPlan,
   ContentPlanAdjustment,
   ContentPlanAdjustmentsResponse,
@@ -24,7 +25,9 @@ import {
   EditContentPlanItemResponse,
   MarkContentPlanItemPhotoRequest,
   ProblemDetails,
+  RedoContentPlanItemMediaRequest,
   RemoveContentPlanItemRequest,
+  SetContentPlanItemAiLevelRequest,
   SwapContentPlanItemRequest,
   UndoContentPlanAcceptsRequest,
 } from '@liame/contracts';
@@ -357,6 +360,78 @@ export class PlanoDeConteudoController {
     @Body({ schema: EditContentPlanItemRequest }) body: EditContentPlanItemRequest,
   ): Promise<EditContentPlanItemResponse> {
     return this.decisoes.editar(auth, id, itemId, body);
+  }
+
+  @Post('content/plans/:id/items/:itemId/ai-level')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.nivel_do_item', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Mudar o nível de IA no material de um item',
+    description:
+      'O nível de IA na mídia do item (PC15, parte 2; §18.4; função `criacao_ia`, sem ela 409 `funcao-desligada`): `originais` ("Só os originais"), `ajustes` ("Ajustes com IA") ou nulo (o do plano), com o `content_hash` do calendário que a pessoa viu (409 `plano-mudou`). "Ajustes com IA" vale só na foto do feed e do Story (422 `nivel-fora-do-formato`): com a foto, a vez da IA abre na hora, e no item que já tem peça a versão nova chega ao lado da atual (`ai_work.candidate_id`). "Só os originais" tira o item da fila; o que já foi feito fica ("Usar o original" volta à foto de antes). O nível não muda o `content_hash`; o mesmo nível de novo não muda nada.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  nivelDoItem(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: SetContentPlanItemAiLevelRequest }) body: SetContentPlanItemAiLevelRequest,
+  ): Promise<ContentPlanDetailResponse> {
+    return this.decisoes.nivelDoItem(auth, id, itemId, body);
+  }
+
+  @Post('content/plans/:id/items/:itemId/media-redo')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.refazer_midia', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Refazer a foto de um item com um pedido para a IA',
+    description:
+      '"Refazer esta mídia" com o "Pedido para a IA nesta mídia" (PC15, parte 2; D-PC-82; função `criacao_ia`): o pedido da pessoa, até 200 letras, vai ao Criativo como dado, depois das regras fixas, e a edição parte sempre da foto original; a versão nova chega ao lado da atual (`ai_work.candidate_id`) e a pessoa fica com uma das duas (`media-choice`). Antes de gastar: 422 `pedido-vazio`, 422 com o pedido que muda o produto, escreve na foto ou põe pessoa (`pedido-muda-produto`, `pedido-texto-na-foto`, `pedido-com-pessoa`, a mesma régua da edição de foto), 409 `nivel-sem-ia` (o item com "Só os originais"), 422 `nivel-fora-do-formato`, 409 `sem-foto`, 409 `midia-em-andamento` (um pedido por vez), 409 `versao-esperando` (a versão nova ainda espera a escolha) e 409 `limite-de-pedidos` (5 por item e 40 por plano, reservados na gravação). `key` é gerada pela tela a cada pedido: a mesma chave de novo não conta de novo; com outro texto, 409 `pedido-repetido`. Na trilha, só as contagens e o tamanho do pedido, nunca o texto.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  refazerMidia(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: RedoContentPlanItemMediaRequest }) body: RedoContentPlanItemMediaRequest,
+  ): Promise<ContentPlanDetailResponse> {
+    return this.decisoes.refazerMidia(auth, id, itemId, body);
+  }
+
+  @Post('content/plans/:id/items/:itemId/media-choice')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.escolher_midia', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Ficar com uma das duas versões da foto de um item',
+    description:
+      '"Ficar com esta" (PC15, parte 2; função `criacao_ia`): com a versão nova ao lado da atual, `new` troca a foto do item pela nova pela mesma edição do `edit` (a reconferência e o 422 `edicao-barrada` sem salvar, a decisão `editado`, a peça refeita e o item agendado que perde a aprovação); `previous` deixa a atual, e a nova fica só em Fotos. Sem a versão nova, 409 `sem-versao-nova`; com o `content_hash` do calendário que a pessoa viu (409 `plano-mudou`).',
+  })
+  @ApiOkResponse({ standardSchema: EditContentPlanItemResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  escolherMidia(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: ChooseContentPlanItemMediaRequest }) body: ChooseContentPlanItemMediaRequest,
+  ): Promise<EditContentPlanItemResponse> {
+    return this.decisoes.escolherMidia(auth, id, itemId, body);
   }
 
   @Post('content/plans/:id/items/:itemId/restore')

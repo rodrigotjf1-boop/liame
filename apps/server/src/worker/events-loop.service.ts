@@ -8,6 +8,7 @@ import { AvisosDoApagamentoService } from './avisos-do-apagamento.service.js';
 import { ParadasSemAssinaturaService } from './paradas-sem-assinatura.service.js';
 import { AvisosDosTermosService } from './avisos-dos-termos.service.js';
 import { CobrancasDoMesService } from './cobrancas-do-mes.service.js';
+import { MidiaComIaService } from './midia-com-ia.service.js';
 import { CobrancasPixLoop } from './cobrancas-pix-loop.js';
 import { CobrancasReleituraLoop } from './cobrancas-releitura-loop.js';
 import { FimDaAssinaturaService } from './fim-da-assinatura.service.js';
@@ -155,6 +156,7 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
     private readonly cobrancasPix: CobrancasPixLoop,
     private readonly releitura: CobrancasReleituraLoop,
     private readonly avisoNoAsaas: AvisoNoAsaasLoop,
+    private readonly midiaComIa: MidiaComIaService,
     /** O hub da DMS: a falha de um laço vai também à lista de erros dele (desligado por padrão, `HUB_LIGADO`). */
     @Optional() private readonly hub?: HubDms,
   ) {}
@@ -312,6 +314,11 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
       // olhada a cada minuto. Quem espera (a IA desligada, sem rede, a foto a produzir) volta na hora dela.
       this.loop('pecas-da-semana-abrir', 200, 600_000, (n) => this.pecasDaSemana.abrir(n)),
       this.loop('pecas-da-semana', 2, 60_000, async (n) => (await this.pecasDaSemana.executarLote(n)).length),
+      // A IA no material (PC15, parte 2; §18.5): a cada minuto, a vez dos itens no nível "Ajustes com IA" abre (ou fica
+      // a original, com o motivo); a fila é olhada a cada 15 segundos, dois itens por volta (a receita, a edição pelo DMS
+      // Graph e o Compliance da imagem levam perto de um minuto). A peça da semana espera a vez da IA na foto.
+      this.loop('midia-com-ia-abrir', 200, 60_000, (n) => this.midiaComIa.abrir(n)),
+      this.loop('midia-com-ia', 2, 15_000, async (n) => (await this.midiaComIa.executarLote(n)).length),
       // As contas de referência do plano (PC16, parte 1; D-PC-68): a cada minuto, as que esperam a leitura pelo Business
       // Discovery da Meta, uma chamada por conta; o plano não espera. O limite da Meta volta na hora que ela pede.
       this.loop('contas-de-referencia', 5, 60_000, async (n) => (await this.contasDeReferencia.executarLote(n)).length),

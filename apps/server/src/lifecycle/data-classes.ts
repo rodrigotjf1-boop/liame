@@ -225,7 +225,7 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   content_plan: { class: 'PERSONAL', retention: 'com a marca (quem pediu e quem aprovou ficam ligados ao plano)' },
   // O item do plano (PC5; migration 0193, PC14): desde a decisão de cada item, guarda dois textos livres da pessoa, o motivo
   // da recusa (até 300 letras, só no item tirado; sai ao voltar o item) e o texto do post escrito na edição (até 2.200).
-  content_plan_item: { class: 'PERSONAL', retention: 'com o plano (o motivo da recusa e o texto escrito pela pessoa ficam com o item)' },
+  content_plan_item: { class: 'PERSONAL', retention: 'com o plano (o motivo da recusa, o texto escrito pela pessoa e o pedido dela para a IA na mídia ficam com o item)' },
   // As partes do calendário enquanto o Estrategista monta, semana a semana (migration 0189): o período, o mix da parte, a
   // situação, os itens que passaram e o resumo (textos do Estrategista, como os de `content_plan_item`), o custo e a
   // chamada. Nenhum dado de pessoa.

@@ -1,0 +1,70 @@
+import type { ContentPlanItem, FotoEdicaoOpcoes } from '@liame/contracts';
+import { type SQL, sql } from 'drizzle-orm';
+
+// A IA no material (plano de conteúdo, PC15, parte 2; §18.4; D-PC-71 e D-PC-82): as regras que a API, o worker da IA no
+// material (`worker/midia-com-ia.service.ts`) e as peças da semana leem do mesmo jeito. O nível que vale no item é o dele,
+// senão o do plano, senão "Só os originais" (o nível que mexe na mídia nunca começa sozinho). Nesta parte, a IA mexe só na
+// foto do feed e do Story; o carrossel e o Reels ficam com os originais, com o motivo no item.
+
+/** Os formatos em que a IA mexe na foto nesta parte (os mesmos de `ai/criativo/midia.ts`). */
+export const FORMATOS_COM_AJUSTE = ['foto', 'story'] as const;
+
+/** As situações em que o item ainda espera a IA na foto (a peça espera junto). */
+export const IA_NA_MIDIA_EM_CURSO = ['na_fila', 'fazendo'] as const;
+
+/** O nível que vale no item `i` do plano `p`. */
+export const nivelQueVale = (i: SQL, p: SQL): SQL => sql`coalesce(${i}.ai_level, ${p}.ai_level, 'originais')`;
+
+/**
+ * O item `i` espera a IA na foto antes da peça: na fila ou fazendo, ou ainda sem a vez aberta no nível "Ajustes com IA"
+ * (a rotina da IA no material abre a vez ou grava o motivo de ficar com a original, e a peça segue). O ramo "sem a vez"
+ * é o mesmo conjunto que o `abrir` da rotina pega (foto, sem post, o nível); um item fora dele nunca espera.
+ */
+export function esperaAIaNaMidia(i: SQL): SQL {
+  return sql`(${i}.ai_media_status in ${[...IA_NA_MIDIA_EM_CURSO]}
+    or (${i}.ai_media_status is null and ${i}.photo_id is not null and ${i}.post_id is null
+        and coalesce(${i}.ai_level, (select pl.ai_level from liame.content_plan pl where pl.id = ${i}.plan_id and pl.tenant_id = ${i}.tenant_id), 'originais') = 'ajustes'))`;
+}
+
+/** As colunas do trabalho da IA na foto, para a leitura do item (`paraOTrabalhoDaIa`). */
+export const COLUNAS_DA_IA_NA_MIDIA = (i: SQL): SQL => sql`${i}.ai_level, ${i}.ai_media_status, ${i}.ai_media_reason, ${i}.ai_media_explanation, ${i}.ai_media_steps,
+  ${i}.ai_media_compliance, ${i}.ai_media_request, ${i}.ai_media_candidate_id, ${i}.ai_media_requests`;
+
+export type LinhaDaIaNaMidia = {
+  ai_level: string | null;
+  ai_media_status: string | null;
+  ai_media_reason: string | null;
+  ai_media_explanation: string | null;
+  ai_media_steps: Array<{ tool: string; options: FotoEdicaoOpcoes; prompt: string | null }> | null;
+  ai_media_compliance: string[] | null;
+  ai_media_request: string | null;
+  ai_media_candidate_id: string | null;
+  ai_media_requests: number;
+};
+
+/** O `ai_work` do contrato; nulo quando a IA não mexeu nem vai mexer na foto do item. */
+export function paraOTrabalhoDaIa(l: LinhaDaIaNaMidia): ContentPlanItem['ai_work'] {
+  if (!l.ai_media_status) return null;
+  return {
+    status: l.ai_media_status,
+    reason: l.ai_media_reason,
+    explanation: l.ai_media_explanation,
+    steps: l.ai_media_steps ?? [],
+    compliance: l.ai_media_compliance ?? [],
+    request: l.ai_media_request,
+    candidate_id: l.ai_media_candidate_id,
+    requests_used: Number(l.ai_media_requests),
+  };
+}
+
+/** Tira as colunas da IA na foto da linha e devolve os dois campos do item (`ai_level` e `ai_work`). */
+export function camposDaIaNaMidia<T extends LinhaDaIaNaMidia>(l: T): { resto: Omit<T, keyof LinhaDaIaNaMidia>; campos: Pick<ContentPlanItem, 'ai_level' | 'ai_work'> } {
+  const { ai_level, ai_media_status, ai_media_reason, ai_media_explanation, ai_media_steps, ai_media_compliance, ai_media_request, ai_media_candidate_id, ai_media_requests, ...resto } = l;
+  return {
+    resto,
+    campos: {
+      ai_level,
+      ai_work: paraOTrabalhoDaIa({ ai_level, ai_media_status, ai_media_reason, ai_media_explanation, ai_media_steps, ai_media_compliance, ai_media_request, ai_media_candidate_id, ai_media_requests }),
+    },
+  };
+}
