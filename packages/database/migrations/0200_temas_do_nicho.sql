@@ -9,10 +9,11 @@
 --     passou), `sem_legendas`, `instrucao` (legenda com ordens: nada é usado), `ia_desligada`, `ia_pausada`, `sem_rota`,
 --     `teto`, `limite`, `pesquisador_desligado` ou `falhou`. Nula na conta não lida e na lida antes desta migration.
 -- (3) `content_plan_reference.used_in_plan`: o Estrategista usou o padrão desta conta no plano (marcado quando ele começa a
---     montar o calendário, com as contas já lidas naquele instante; a troca de um item usa as mesmas).
+--     montar o calendário, com as contas já lidas naquele instante e com pelo menos um post no período; todas as partes e a
+--     troca de um item usam as mesmas).
 -- (4) `content_plan.niche_accounts_used`: de quantas contas o Estrategista usou o padrão (0 = montou sem ele, porque nenhuma
---     estava lida quando começou); nula no plano de antes desta migration e no que ainda não começou. É o que fica do uso
---     depois que as contas saem, em 90 dias: o número, nunca o @.
+--     estava lida com post no período quando começou); nula no plano de antes desta migration e no que ainda não começou. É
+--     o que fica do uso depois que as contas saem, em 90 dias: o número, nunca o @.
 -- Classe: os temas descrevem o que uma conta identificada publica, e ela pode ser de um criador (pessoa): a classe da linha
 -- continua PERSONAL (`data-classes.ts`), com o mesmo prazo (90 dias desde a leitura, pelo expurgo `conta_referencia`) e com
 -- o plano. As colunas vivem em tabelas com RLS forçada (0172 e 0194); nenhuma tabela nova. Idempotente; uma transação por

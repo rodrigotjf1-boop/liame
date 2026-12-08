@@ -637,24 +637,50 @@ export const ContentPlanReferenceAccount = z.strictObject({
   read_at: z.string().nullable(),
   /** O padrão desta conta; nulo enquanto não foi lida. */
   pattern: ContentPlanNichePattern.nullable(),
+  /**
+   * Os temas das legendas desta conta (PC16, parte 2): os assuntos que o Pesquisador tirou e passaram na conferência do
+   * código, cada um com de quantas legendas saiu; a lista vazia quando nenhum passou. Nulo sem temas: a conta não lida, a
+   * lida antes da parte 2, ou a leitura dos temas que não aconteceu (`themes_status` diz por quê). As legendas não ficam.
+   */
+  themes: z.array(z.strictObject({ topic: z.string().max(60), posts: z.number().int().min(1).max(50) })).max(8).nullable(),
+  /**
+   * A situação dos temas (PC16, parte 2): `lidos`, `nenhum` (leu e nenhum tema passou), `sem_legendas`, `instrucao` (legenda
+   * com ordens para a IA: nada dela é usado), `ia_desligada`, `ia_pausada`, `sem_rota`, `teto`, `limite`,
+   * `pesquisador_desligado` ou `falhou`. Nula na conta não lida e na lida antes da parte 2.
+   */
+  themes_status: Slug.nullable(),
+  /** O padrão desta conta entrou no calendário (marcada quando o Estrategista começou a montar; PC16, parte 2). */
+  used_by_strategist: z.boolean(),
 });
 export type ContentPlanReferenceAccount = z.infer<typeof ContentPlanReferenceAccount>;
 
 /**
- * A análise do nicho do plano (PC16, parte 1; D-PC-68): as contas de referência com a situação de cada uma e o padrão das
- * lidas, juntas. Nesta parte o padrão é só do código: o Pesquisador e o Estrategista ainda não o leem
- * (`used_by_strategist` falso), e o calendário não espera a leitura.
+ * A análise do nicho do plano (PC16; D-PC-68): as contas de referência com a situação de cada uma, o padrão e os temas das
+ * lidas, juntos, e se o calendário usou o padrão (parte 2). O calendário não espera a leitura: o Estrategista usa as contas
+ * lidas quando começa a montar.
  */
 export const ContentPlanNiche = z.strictObject({
   accounts: z.array(ContentPlanReferenceAccount).max(5),
   /** O padrão das contas lidas, juntas; nulo sem nenhuma lida. */
   pattern: ContentPlanNichePattern.nullable(),
+  /**
+   * Os temas das contas lidas, juntos (PC16, parte 2): o mesmo assunto de contas diferentes vira um, com as contas e as
+   * legendas somadas; do que veio de mais contas para o de menos, até 8. Vazia sem temas.
+   */
+  themes: z.array(z.strictObject({ topic: z.string().max(60), accounts: z.number().int().min(1).max(5), posts: z.number().int().min(1).max(250) })).max(8),
   /** De onde vêm os números: `business_discovery` (o Business Discovery da Meta). */
   source: Slug,
   /** A leitura mais recente das contas lidas; nula sem nenhuma. */
   read_at: z.string().nullable(),
-  /** O calendário usou o padrão? Falso nesta parte: o Pesquisador ainda não lê as contas. */
+  /** O calendário usou o padrão (`strategist_status` `usado`)? */
   used_by_strategist: z.boolean(),
+  /**
+   * O uso do padrão pelo Estrategista (PC16, parte 2): `usado` (o padrão das contas com `used_by_strategist` entrou no
+   * calendário), `sem_padrao` (o calendário começou antes de alguma conta ficar pronta: lida, com post no período),
+   * `esperando` (o plano ainda não começou o calendário) ou `nao_usado` (o plano é de antes da parte 2, ou terminou antes de
+   * o Estrategista começar).
+   */
+  strategist_status: Slug,
 });
 export type ContentPlanNiche = z.infer<typeof ContentPlanNiche>;
 

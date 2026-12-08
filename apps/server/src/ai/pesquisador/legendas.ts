@@ -122,9 +122,9 @@ const palavrasDe = (t: string) => normalizar(t).split(/[^\p{L}\p{N}]+/u).filter(
 /**
  * O tema traz o nome da conta? As palavras do @ ("smash_da_vila": smash, da, vila) em sequência no tema; ou o @ inteiro,
  * sem os pontos e os sublinhados, dentro do tema sem espaços, quando ele tem 6 letras ou mais (no @ curto, só a palavra
- * inteira conta: "rei" não barra "reis").
+ * inteira conta: "rei" não barra "reis"). O Estrategista usa a mesma régua nos temas e nas hashtags que vão ao contexto.
  */
-function temONomeDaConta(tema: string, conta: string): boolean {
+export function temONomeDaConta(tema: string, conta: string): boolean {
   const daConta = palavrasDe(conta.replace(/[._]+/g, ' '));
   if (!daConta.length) return false;
   const doTema = palavrasDe(tema);

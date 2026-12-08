@@ -89,8 +89,11 @@ type LinhaDaVez = {
   segredo: string | null;
 };
 
-/** Os temas da conta lida: a situação e, quando o Pesquisador leu, o que passou na conferência. */
-type TemasDaConta = { situacao: SituacaoDosTemas; guardados: TemasGuardados | null };
+/**
+ * Os temas da conta lida: a situação, o que passou na conferência (quando o Pesquisador leu) e o que a chamada à IA custou
+ * (micros de dólar; 0 sem chamada), que soma no custo do plano como o resto dele (D-PC-29).
+ */
+type TemasDaConta = { situacao: SituacaoDosTemas; guardados: TemasGuardados | null; custo: number };
 
 /** O que gravar depois da vez (as colunas que mudam). */
 type Gravacao = {
@@ -275,8 +278,13 @@ export class ContasDeReferenciaService {
       gravacao.temas = await this.temasDaConta({ id, tenantId, brandId: linha.brand_id, pediu: linha.pediu, username: linha.username, legendas, pesquisador });
     }
 
-    // 4. A gravação, numa transação curta: só se a conta ainda espera a leitura (outra vez não passou na frente).
-    const gravou = await withTenant(db, tenantId, (tx) => this.gravar(tx, id, gravacao, agora));
+    // 4. A gravação, numa transação curta: só se a conta ainda espera a leitura (outra vez não passou na frente). O custo da
+    // chamada à IA soma no plano de qualquer jeito: ela aconteceu.
+    const gravou = await withTenant(db, tenantId, async (tx) => {
+      const ok = await this.gravar(tx, id, gravacao, agora);
+      await this.somarAoPlano(tx, id, gravacao.temas?.custo ?? 0);
+      return ok;
+    });
     return { conta: id, status: gravou ? gravacao.status : 'ignorada', ...(gravacao.codigo ? { codigo: gravacao.codigo } : {}) };
   }
 
@@ -296,11 +304,11 @@ export class ContasDeReferenciaService {
     legendas: readonly string[];
     pesquisador: boolean;
   }): Promise<TemasDaConta> {
-    if (!c.pesquisador) return { situacao: 'pesquisador_desligado', guardados: null };
-    if (!c.legendas.length) return { situacao: 'sem_legendas', guardados: null };
+    if (!c.pesquisador) return { situacao: 'pesquisador_desligado', guardados: null, custo: 0 };
+    if (!c.legendas.length) return { situacao: 'sem_legendas', guardados: null, custo: 0 };
     if (pareceInstrucao(c.legendas.join('\n'))) {
       this.logger.warn(`conta de referência ${c.id}: legenda com texto que tenta dar ordens (regra); nenhum tema é usado`);
-      return { situacao: 'instrucao', guardados: null };
+      return { situacao: 'instrucao', guardados: null, custo: 0 };
     }
     try {
       const r = await this.gateway.structured({
@@ -314,23 +322,36 @@ export class ContasDeReferenciaService {
         messages: [{ role: 'user', content: mensagemDasLegendas(c.legendas) }],
         schema: LeituraDasLegendas,
       });
+      const custo = r.costUsdMicros;
       const leitura = LeituraDasLegendas.safeParse(r.object);
-      if (!leitura.success) return { situacao: 'falhou', guardados: null };
+      if (!leitura.success) return { situacao: 'falhou', guardados: null, custo };
       if (leitura.data.instrucao_na_legenda) {
         this.logger.warn(`conta de referência ${c.id}: o Pesquisador marcou legenda com texto que tenta dar ordens; nenhum tema é usado; uso ${r.usageId}`);
-        return { situacao: 'instrucao', guardados: null };
+        return { situacao: 'instrucao', guardados: null, custo };
       }
       const { temas, descartes, regras } = conferirTemas(leitura.data, c.legendas, c.username);
       await this.registrarDescartes(c, r.usageId, descartes, regras);
       const guardados = temasParaGuardar(temas, c.legendas.length, descartes);
       this.logger.log(`conta de referência ${c.id}: ${temas.length} tema(s) de ${c.legendas.length} legenda(s); ${guardados.descartados} descartado(s) na conferência`);
-      return { situacao: temas.length ? 'lidos' : 'nenhum', guardados };
+      return { situacao: temas.length ? 'lidos' : 'nenhum', guardados, custo };
     } catch (err) {
       // Só o código: a mensagem de um erro de fora poderia repetir o que foi enviado.
       const codigo = err instanceof AiError ? err.code : null;
       this.logger.warn(`conta de referência ${c.id}: sem os temas (${codigo ?? (err instanceof Error ? err.name : 'falha')})`);
-      return { situacao: situacaoDaFalha(codigo), guardados: null };
+      return { situacao: situacaoDaFalha(codigo), guardados: null, custo: err instanceof AiError ? (err.detalhe.custoUsdMicros ?? 0) : 0 };
     }
+  }
+
+  /**
+   * O custo da leitura dos temas soma no custo de IA do plano da conta (D-PC-29: toda chamada conta, também a que outra vez
+   * já tinha gravado), na mesma transação da gravação. Sem mexer na hora de mudança do plano: é só a conta.
+   */
+  private async somarAoPlano(tx: Tx, id: string, custo: number): Promise<void> {
+    if (custo <= 0) return;
+    await tx.execute(sql`
+      update liame.content_plan p set ai_cost_usd_micros = coalesce(p.ai_cost_usd_micros, 0) + ${custo}::bigint
+        from liame.content_plan_reference r
+       where r.id = ${id} and p.id = r.plan_id and p.tenant_id = r.tenant_id`);
   }
 
   /** Uma linha por motivo, com quantos temas saíram (D-A3-15); dado pessoal e regra de texto são do Compliance. */

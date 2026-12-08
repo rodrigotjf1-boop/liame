@@ -1,4 +1,4 @@
-import { CONTENT_FORMATS, type ContentInstagramXray } from '@liame/contracts';
+import { CONTENT_FORMATS, type ContentInstagramXray, type ContentPlanNichePattern } from '@liame/contracts';
 import { z } from 'zod';
 import { chavesDoNome, textoComparavel } from '../../conteudo/produtos.js';
 import { FAIXAS_DE_HORA, MINIMO_POR_FORMATO } from '../../conteudo/raio-x.js';
@@ -14,15 +14,17 @@ import {
   type ItemProposto,
   MODELO_DA_MONTAGEM,
 } from '../../conteudo/regras.js';
-import { conferirTexto, nomesPoliticos } from '../../policy/texto.js';
+import { conferirTexto, nomesPoliticos, normalizar } from '../../policy/texto.js';
+import { type TemaDoNicho, temONomeDaConta } from '../pesquisador/legendas.js';
 import { dia } from '../registro/formatos.js';
 import { conferirNumeros } from '../verificador-numeros.js';
 
 // O calendário do plano de conteúdo que o Estrategista monta (PC5, parte 2; seção 7 do `plano-conteudo.md`), sem banco e
-// sem modelo: o que ele lê (o pedido, o raio-x, os produtos, as datas, as Fotos e o que já está agendado, tudo calculado
-// pelo código), o formato da resposta e a conferência. A IA propõe; o código decide o que pode (D-PC-2): o item que não
-// passa nas regras R1 a R7, no Compliance ou na conferência dos números sai do calendário, e o calendário com itens de
-// menos volta para o Estrategista. A geração (worker), o eval e os testes usam as mesmas funções.
+// sem modelo: o que ele lê (o pedido, o raio-x, o padrão do nicho das contas de referência, os produtos, as datas, as Fotos
+// e o que já está agendado, tudo calculado pelo código), o formato da resposta e a conferência. A IA propõe; o código decide
+// o que pode (D-PC-2): o item que não passa nas regras R1 a R7, no Compliance (com a conta de referência citada, PC16 parte
+// 2) ou na conferência dos números sai do calendário, e o calendário com itens de menos volta para o Estrategista. A
+// geração (worker), o eval e os testes usam as mesmas funções.
 
 export const TAREFA_ESTRATEGISTA_CONTEUDO = 'estrategista_conteudo';
 export const WORKFLOW_DO_CONTEUDO = 'estrategista.conteudo';
@@ -108,6 +110,21 @@ export interface ProdutoDoPedido {
   destaques: string[];
 }
 
+/**
+ * O padrão do nicho que vai ao Estrategista (PC16, parte 2; `plano-conteudo.md` §18.16): o das contas de referência que o
+ * plano marcou como usadas (`content_plan_reference.used_in_plan`), juntas, com os temas das legendas, já sem o que traz o
+ * nome de uma conta ou algarismo (`nichoParaOModelo`). Os @ nunca vão ao modelo: ficam na conferência
+ * (`BaseDaConferencia.contasDeReferencia`).
+ */
+export interface NichoDoPedido {
+  /** De quantas contas é o padrão. */
+  contas: number;
+  /** O dia da leitura mais recente dessas contas (AAAA-MM-DD, no fuso da loja). */
+  lidoEm: string;
+  padrao: ContentPlanNichePattern;
+  temas: TemaDoNicho[];
+}
+
 export interface PedidoDoCalendario {
   marca: string;
   /** O dossiê como o modelo lê (`dossieParaOModelo().texto`), ou nulo sem dossiê. */
@@ -131,6 +148,11 @@ export interface PedidoDoCalendario {
   produtos: ProdutoDoPedido[] | null;
   datas: DataDoPedido[];
   fotos: FotoDoPedido[];
+  /**
+   * O padrão do nicho (PC16, parte 2): referência para as horas e os formatos, depois do raio-x. Nulo ou ausente sem contas
+   * de referência usadas: o plano sem contas, o que começou antes de alguma ser lida e o de antes da migration 0200.
+   */
+  nicho?: NichoDoPedido | null;
 }
 
 const DIAS_DA_SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'] as const;
@@ -229,6 +251,57 @@ export function linhasDoRaioX(x: ContentInstagramXray, semVagaNoFeed?: ReadonlyM
     );
   }
   if (x.captions.with_question_pct !== null) linhas.push(`- Legendas com pergunta: ${inteiro(x.captions.with_question_pct)}% dos posts.`);
+  return linhas;
+}
+
+/** Algarismo num tema ou numa hashtag do nicho. */
+const ALGARISMO = /[0-9]/;
+
+/**
+ * O padrão do nicho como pode ir ao modelo (PC16, parte 2): sem a hashtag e o tema que trazem o nome de uma conta de
+ * referência (`temONomeDaConta`, a régua dos temas: o Estrategista não sabe de quem é o padrão e nunca cita a conta) e sem
+ * os que trazem algarismo (um número da legenda de outra marca não é dado desta: no contexto, viraria número autorizado no
+ * porquê). Nulo sem conta ou sem post no período.
+ */
+export function nichoParaOModelo(n: NichoDoPedido, referencias: readonly string[]): NichoDoPedido | null {
+  if (n.contas < 1 || n.padrao.posts < 1) return null;
+  const limpo = (texto: string): boolean => !ALGARISMO.test(texto) && !referencias.some((c) => temONomeDaConta(texto, c));
+  return {
+    contas: n.contas,
+    lidoEm: n.lidoEm,
+    padrao: { ...n.padrao, hashtags: n.padrao.hashtags.filter((h) => limpo(h.tag)) },
+    temas: n.temas.filter((t) => limpo(t.tema)),
+  };
+}
+
+const NOME_DO_FORMATO_DO_NICHO: Record<string, string> = { reels: 'Reels', carrossel: 'carrossel', foto: 'foto', video: 'vídeo do feed' };
+const porcento = (parte: number): string => `${Math.round(parte * 100)}%`;
+
+/**
+ * As linhas do padrão do nicho para o modelo (PC16, parte 2), logo depois do raio-x: a fonte, os formatos com as medianas,
+ * as horas, as hashtags e os temas. O texto fixo não leva algarismo (V139): todo número é do padrão, e vira fonte do porquê
+ * dito como do nicho (regra 15 do prompt). Nenhum @ nem nome de conta.
+ */
+export function linhasDoNicho(n: NichoDoPedido): string[] {
+  const p = n.padrao;
+  const linhas = [
+    `Padrão do nicho (contas de outras marcas que a pessoa indicou como referência, lidas pelo Business Discovery da Meta, a mais recente em ${dia(n.lidoEm)}; vale depois do raio-x da marca, e os números são dessas contas, não desta marca):`,
+    `- Contas: ${n.contas}; posts no período: ${p.posts}, nos últimos ${p.window_days} dias; posts por semana em cada conta, na média: ${decimal(p.per_week)}.`,
+  ];
+  if (p.formats.length) {
+    const formatos = p.formats.map((f) => {
+      const medianas = [
+        f.comments.median === null ? null : `${decimal(f.comments.median)} comentários`,
+        f.views.median === null ? null : `${decimal(f.views.median)} visualizações`,
+        f.likes.median === null ? null : `${decimal(f.likes.median)} curtidas`,
+      ].filter((m): m is string => m !== null);
+      return `${NOME_DO_FORMATO_DO_NICHO[f.format] ?? f.format}: ${f.posts} posts (${porcento(f.share)} dos posts)${medianas.length ? `, mediana por post: ${medianas.join(', ')}` : ''}`;
+    });
+    linhas.push(`- Formatos: ${formatos.join('; ')}.`);
+  }
+  if (p.hours.length) linhas.push(`- Horas com mais posts, no fuso da loja: ${p.hours.map((h) => `das ${h.from}h às ${h.to}h, ${porcento(h.share)} dos posts`).join('; ')}.`);
+  if (p.hashtags.length) linhas.push(`- Hashtags mais usadas, da mais usada para a menos (mostram os assuntos e não entram no calendário): ${p.hashtags.map((h) => h.tag).join(', ')}.`);
+  if (n.temas.length) linhas.push(`- Temas das legendas, do mais comum para o menos (assuntos, nunca texto pronto): ${n.temas.map((t) => t.tema).join('; ')}.`);
   return linhas;
 }
 
@@ -446,7 +519,14 @@ export function contextoDoCalendario(p: PedidoDoCalendario): string {
     semVagaNoFeed.set(semana, [...(semVagaNoFeed.get(semana) ?? []), l.dia]);
   }
   if (p.raioX) linhas.push('Raio-x do Instagram da marca (as publicações lidas, no fuso da loja):', ...linhasDoRaioX(p.raioX, semVagaNoFeed), '');
-  else linhas.push(`Raio-x do Instagram: a conta ainda tem poucos posts com números. Use o padrão do mercado (Reels e carrossel no fim da tarde e à noite, Stories ao longo do dia) e escreva "teste" no porquê de todo item.`, '');
+  else if (p.nicho) {
+    linhas.push(
+      'Raio-x do Instagram: a conta ainda tem poucos posts com números. Use as horas e os formatos do padrão do nicho, logo abaixo, e, no que ele não mostra, o padrão do mercado (Reels e carrossel no fim da tarde e à noite, Stories ao longo do dia); escreva "teste" no porquê de todo item.',
+      '',
+    );
+  } else linhas.push(`Raio-x do Instagram: a conta ainda tem poucos posts com números. Use o padrão do mercado (Reels e carrossel no fim da tarde e à noite, Stories ao longo do dia) e escreva "teste" no porquê de todo item.`, '');
+  // O padrão do nicho (PC16, parte 2), logo depois do raio-x: os dados da própria marca vêm primeiro.
+  if (p.nicho) linhas.push(...linhasDoNicho(p.nicho), '');
   if (p.vendasPorHora && p.vendasPorHora.some((n) => n > 0)) {
     const horas = p.vendasPorHora.map((n, h) => (n > 0 ? `${h}h ${n}` : null)).filter(Boolean);
     linhas.push(`Pedidos da loja por hora (as 4 semanas completas até ontem): ${horas.join(', ')}.`, '');
@@ -556,6 +636,26 @@ export interface BaseDaConferencia {
    * contexto não mudam).
    */
   montagemDoReels?: boolean;
+  /**
+   * Os @ das contas de referência do plano (PC16, parte 2): nunca vão ao modelo, e o texto que cita uma delas sai
+   * (`citaContaDeReferencia`). Ausente ou vazio no plano sem contas.
+   */
+  contasDeReferencia?: readonly string[];
+}
+
+/** O motivo do texto que cita uma conta de referência: uma regra do Compliance (o nome entra no registro das recusas). */
+export const REGRA_DA_CONTA_DE_REFERENCIA = 'conta_de_referencia';
+
+/**
+ * Algum texto cita uma conta de referência (PC16, parte 2)? O @ escrito com a arroba, de qualquer conta; e o nome, pela
+ * régua dos temas (`temONomeDaConta`), só no @ de duas palavras ou mais ("smash_da_vila", "casa.do.pao"): o @ de uma palavra
+ * só pode ser uma palavra comum do ramo ("pizzaria"), e tirar todo item que a usa derrubaria o calendário à toa.
+ */
+export function citaContaDeReferencia(textos: readonly string[], contas: readonly string[] | undefined): boolean {
+  return (contas ?? []).some((conta) => {
+    const variasPalavras = conta.split(/[._]+/).filter(Boolean).length >= 2;
+    return textos.some((t) => normalizar(t).includes(`@${conta}`) || (variasPalavras && temONomeDaConta(t, conta)));
+  });
 }
 
 /**
@@ -593,6 +693,7 @@ export function calendarioDaResposta(bruto: unknown, p: PedidoDoCalendario, base
   if (resumo.length < 10 || resumo.length > TAMANHO.resumo) return { ok: false, recusa: 'formato', detalhe: [`resumo com ${resumo.length} caracteres`] };
   const achadosDoResumo = conferirTexto(resumo, { ignorar: base.nomes, daMarca: base.daMarca });
   if (achadosDoResumo.length) return { ok: false, recusa: 'compliance', detalhe: achadosDoResumo.map((a) => `resumo: ${a.regra}`) };
+  if (citaContaDeReferencia([resumo], base.contasDeReferencia)) return { ok: false, recusa: 'compliance', detalhe: [`resumo: ${REGRA_DA_CONTA_DE_REFERENCIA}`] };
   const numerosDoResumo = conferirNumeros(resumo, base.fontes);
   if (!numerosDoResumo.ok) return { ok: false, recusa: 'numero', detalhe: numerosDoResumo.fora.map((n) => `resumo: ${n}`) };
 
@@ -631,6 +732,8 @@ export function calendarioDaResposta(bruto: unknown, p: PedidoDoCalendario, base
     if (data && ehDia(x.dia) && x.dia > data.fim) motivos.push(`data depois do dia dela (${data.ref} termina em ${data.fim})`);
     const textos = [ideia, chamada, porque, produzir].filter((t): t is string => !!t);
     for (const a of conferirTexto(textos, { ignorar: base.nomes, daMarca: base.daMarca })) motivos.push(`compliance: ${a.regra}`);
+    // A conta de referência nunca aparece no calendário (PC16, parte 2; regra 15 do prompt).
+    if (citaContaDeReferencia(textos, base.contasDeReferencia)) motivos.push(`compliance: ${REGRA_DA_CONTA_DE_REFERENCIA}`);
     if ([ideia, chamada].some((t) => !!t && (HASHTAG.test(t) || ARROBA.test(t) || LINK.test(t)))) motivos.push('hashtag, link ou @ na ideia ou na chamada');
     if (produzir && IMAGEM_DE_IA.test(produzir)) motivos.push('a foto a produzir pede imagem feita por IA');
     // O porquê e a ideia podem citar o dia e a hora do próprio item, além do contexto.
@@ -1026,6 +1129,7 @@ export function calendarioDasPartes(partes: readonly ParteMontada[], p: PedidoDo
   if (resumo.length < 10 || resumo.length > RESUMO_DO_PLANO) return { ok: false, recusa: 'formato', detalhe: [`resumo com ${resumo.length} caracteres`] };
   const achadosDoResumo = conferirTexto(resumo, { ignorar: base.nomes, daMarca: base.daMarca });
   if (achadosDoResumo.length) return { ok: false, recusa: 'compliance', detalhe: achadosDoResumo.map((a) => `resumo: ${a.regra}`) };
+  if (citaContaDeReferencia([resumo], base.contasDeReferencia)) return { ok: false, recusa: 'compliance', detalhe: [`resumo: ${REGRA_DA_CONTA_DE_REFERENCIA}`] };
 
   const fotos = new Map(p.fotos.map((f) => [f.id, f]));
   // A R8 de novo, com a função de agora: a parte gravada antes dela (sem a marca) ou com a função mudada no meio.
@@ -1040,6 +1144,7 @@ export function calendarioDasPartes(partes: readonly ParteMontada[], p: PedidoDo
     if (item.photoId && !fotos.has(item.photoId)) motivos.push('foto que não está mais em Fotos');
     const textos = [item.idea, item.cta, item.why, item.photoToProduce?.what ?? null].filter((t): t is string => !!t);
     for (const a of conferirTexto(textos, { ignorar: base.nomes, daMarca: base.daMarca })) motivos.push(`compliance: ${a.regra}`);
+    if (citaContaDeReferencia(textos, base.contasDeReferencia)) motivos.push(`compliance: ${REGRA_DA_CONTA_DE_REFERENCIA}`);
     if (motivos.length) {
       tirados.push({ indice, motivos });
       return;

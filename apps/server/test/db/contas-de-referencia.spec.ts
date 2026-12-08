@@ -653,6 +653,8 @@ describe.skipIf(!hasDb)('as contas de referência do plano (PC16, partes 1 e 2)'
         { member: 'pesquisador', workflow: 'pesquisador.legendas', kind: 'poucas_legendas', items: 1, usage_id: usos[0]!.id },
       ]);
       await semALegendaNoBanco();
+      // O custo da leitura soma no custo de IA do plano (D-PC-29): 3.000 de entrada e 200 de saída no preço da rodada.
+      expect((await ownerQuery<{ c: string | null }>(`select ai_cost_usd_micros::text as c from liame.content_plan where id = $1`, [plano]))[0]!.c).toBe('16000');
     });
 
     it('a chamada que falha: a conta fica com os números e a situação "falhou"; nada da legenda fica no banco', async () => {
@@ -668,6 +670,8 @@ describe.skipIf(!hasDb)('as contas de referência do plano (PC16, partes 1 e 2)'
       expect(falha).toMatchObject({ outcome: 'erro', response: null });
       expect(falha.request).toEqual({ guardado: false, tamanho: expect.any(Number), sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
       await semALegendaNoBanco();
+      // A chamada recusada não custou nada: o plano segue sem custo.
+      expect((await ownerQuery<{ c: string | null }>(`select ai_cost_usd_micros::text as c from liame.content_plan where id = $1`, [plano]))[0]!.c).toBeNull();
     });
 
     it('sem chamar o modelo: a IA desligada, sem a rota, o Pesquisador desligado, a legenda com ordens e a conta sem legenda com texto', async () => {

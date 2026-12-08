@@ -6,6 +6,7 @@ import {
   type BaseDaConferencia,
   calendarioDaResposta,
   calendarioDasPartes,
+  citaContaDeReferencia,
   contextoDoCalendario,
   diasDoPeriodo,
   datasDoModelo,
@@ -15,15 +16,19 @@ import {
   fotoDoProduto,
   type ItemDoCalendario,
   ITENS_POR_PARTE,
+  linhasDoNicho,
   lugarDosDias,
   mensagemDaTroca,
   mensagemDoCalendario,
   metadesDaParte,
+  type NichoDoPedido,
+  nichoParaOModelo,
   partesDoPeriodo,
   type PedidoDoCalendario,
   pedidoDaParte,
   pedidoDaTroca,
   prazoDaFoto,
+  REGRA_DA_CONTA_DE_REFERENCIA,
   repartirPorPesos,
   type RespostaDoCalendario,
   RESUMO_DO_PLANO,
@@ -805,5 +810,193 @@ describe('A R8 · Mídia do formato (PC12, parte 1; plano-conteudo.md §18.5)', 
     expect(ligada.ok && ligada.alternativas[0]).toMatchObject({ photoId: F5, template: 'montagem' });
     const desligada = alternativasDaResposta(resposta, pt, alvoDoReels, base(pt));
     expect(desligada.ok && desligada.alternativas[0]).toMatchObject({ photoId: null, template: null, photoToProduce: { what: 'Vídeo para o Reels: O trio servido na mesa.', format: 'video' } });
+  });
+});
+
+describe('O padrão do nicho no calendário (PC16, parte 2; plano-conteudo.md §18.16)', () => {
+  // O padrão das contas de referência, como o worker o monta (`nichoDasContas`): os números são só destas contas.
+  const NICHO: NichoDoPedido = {
+    contas: 3,
+    lidoEm: '2026-12-05',
+    padrao: {
+      posts: 46,
+      window_days: 63,
+      per_week: 2.6,
+      formats: [
+        { format: 'reels', posts: 30, share: 0.65, comments: { median: 14.5, posts: 30 }, views: { median: 3400, posts: 28 }, likes: { median: null, posts: 0 } },
+        { format: 'carrossel', posts: 16, share: 0.35, comments: { median: 6, posts: 16 }, views: { median: null, posts: 0 }, likes: { median: 210, posts: 16 } },
+      ],
+      hours: [
+        { from: 18, to: 20, posts: 17, share: 0.37 },
+        { from: 12, to: 14, posts: 9, share: 0.2 },
+      ],
+      hashtags: [
+        { tag: 'smash', posts: 31 },
+        { tag: 'hamburgueria', posts: 22 },
+      ],
+      timezone: 'America/Sao_Paulo',
+    },
+    temas: [
+      { tema: 'bastidores da chapa', contas: 2, posts: 9 },
+      { tema: 'pedido para a família', contas: 1, posts: 4 },
+    ],
+  };
+  const CONTAS = ['smash.da.vila', 'madero'];
+
+  it('sem o padrão, o contexto é o de antes; com ele, o bloco vem logo depois do raio-x, com a fonte e os números do padrão', () => {
+    expect(contextoDoCalendario(pedido({ nicho: null }))).toBe(contextoDoCalendario(pedido()));
+    expect(contextoDoCalendario(pedido())).not.toMatch(/nicho/i);
+    expect(contextoDoCalendario(pedido({ raioX: null }))).toContain(
+      'Raio-x do Instagram: a conta ainda tem poucos posts com números. Use o padrão do mercado (Reels e carrossel no fim da tarde e à noite, Stories ao longo do dia) e escreva "teste" no porquê de todo item.',
+    );
+    const c = contextoDoCalendario(pedido({ nicho: NICHO }));
+    const raio = c.indexOf('Raio-x do Instagram da marca');
+    const nicho = c.indexOf('Padrão do nicho (');
+    expect(raio).toBeGreaterThan(-1);
+    expect(nicho).toBeGreaterThan(raio);
+    expect(c.indexOf('Pedidos da loja por hora')).toBeGreaterThan(nicho);
+    expect(c).toContain('lidas pelo Business Discovery da Meta, a mais recente em 05/12/2026; vale depois do raio-x da marca, e os números são dessas contas, não desta marca):');
+    expect(c).toContain('- Contas: 3; posts no período: 46, nos últimos 63 dias; posts por semana em cada conta, na média: 2,6.');
+    expect(c).toContain(
+      '- Formatos: Reels: 30 posts (65% dos posts), mediana por post: 14,5 comentários, 3.400 visualizações; carrossel: 16 posts (35% dos posts), mediana por post: 6 comentários, 210 curtidas.',
+    );
+    expect(c).toContain('- Horas com mais posts, no fuso da loja: das 18h às 20h, 37% dos posts; das 12h às 14h, 20% dos posts.');
+    expect(c).toContain('(mostram os assuntos e não entram no calendário): smash, hamburgueria.');
+    expect(c).toContain('- Temas das legendas, do mais comum para o menos (assuntos, nunca texto pronto): bastidores da chapa; pedido para a família.');
+    // Sem formato, hora, hashtag e tema, só as duas primeiras linhas.
+    const magro: NichoDoPedido = { ...NICHO, padrao: { ...NICHO.padrao, formats: [], hours: [], hashtags: [] }, temas: [] };
+    expect(linhasDoNicho(magro)).toHaveLength(2);
+  });
+
+  it('sem raio-x e com o padrão, as horas e os formatos vêm do padrão do nicho, e todo item continua "teste"', () => {
+    const c = contextoDoCalendario(pedido({ raioX: null, nicho: NICHO }));
+    expect(c).toContain(
+      'Raio-x do Instagram: a conta ainda tem poucos posts com números. Use as horas e os formatos do padrão do nicho, logo abaixo, e, no que ele não mostra, o padrão do mercado (Reels e carrossel no fim da tarde e à noite, Stories ao longo do dia); escreva "teste" no porquê de todo item.',
+    );
+    expect(c.indexOf('Padrão do nicho (')).toBeGreaterThan(c.indexOf('Raio-x do Instagram: a conta ainda tem poucos posts'));
+    expect(c).not.toContain('Use o padrão do mercado (Reels');
+  });
+
+  it('nenhum algarismo no texto fixo do bloco (V139): todo número dele é um dado do padrão', () => {
+    const bloco = linhasDoNicho(NICHO).join('\n');
+    const dosDados = new Set(['3', '05', '12', '2026', '46', '63', '2,6', '30', '65', '14,5', '3.400', '16', '35', '6', '210', '18', '20', '37', '14']);
+    expect((bloco.match(/\d+(?:[.,]\d+)*/g) ?? []).filter((n) => !dosDados.has(n))).toEqual([]);
+    // A mensagem do calendário não muda com o padrão: é o pedido em palavras do código.
+    expect(mensagemDoCalendario(pedido({ nicho: NICHO }))).toBe(mensagemDoCalendario(pedido()));
+  });
+
+  it('o que vai ao modelo: sem a hashtag e o tema com o nome de uma conta ou com algarismo; sem post ou sem conta, nada', () => {
+    const bruto: NichoDoPedido = {
+      ...NICHO,
+      padrao: {
+        ...NICHO.padrao,
+        hashtags: [
+          { tag: 'smashdavila', posts: 20 },
+          { tag: 'combo2x1', posts: 9 },
+          { tag: 'smash', posts: 31 },
+          { tag: 'madero', posts: 3 },
+        ],
+      },
+      temas: [
+        { tema: 'o smash da vila no bairro', contas: 1, posts: 5 },
+        { tema: 'promoção de 2 por 1', contas: 2, posts: 7 },
+        { tema: 'bastidores da chapa', contas: 2, posts: 9 },
+        { tema: 'o hambúrguer do Madero', contas: 1, posts: 3 },
+      ],
+    };
+    const n = nichoParaOModelo(bruto, CONTAS);
+    expect(n!.padrao.hashtags).toEqual([{ tag: 'smash', posts: 31 }]);
+    expect(n!.temas).toEqual([{ tema: 'bastidores da chapa', contas: 2, posts: 9 }]);
+    // O resto do padrão não muda, e o original também não.
+    expect({ ...n!.padrao, hashtags: [] }).toEqual({ ...bruto.padrao, hashtags: [] });
+    expect(bruto.temas).toHaveLength(4);
+    const c = contextoDoCalendario(pedido({ nicho: n }));
+    expect(c).not.toMatch(/smash\.da\.vila|smash da vila|smashdavila|madero|@/i);
+    expect(nichoParaOModelo({ ...NICHO, padrao: { ...NICHO.padrao, posts: 0 } }, CONTAS)).toBeNull();
+    expect(nichoParaOModelo({ ...NICHO, contas: 0 }, CONTAS)).toBeNull();
+  });
+
+  it('a conta citada: o @ de qualquer conta; o nome, só do @ de duas palavras ou mais', () => {
+    expect(citaContaDeReferencia(['Como faz o @Madero, à noite.'], CONTAS)).toBe(true);
+    expect(citaContaDeReferencia(['O hambúrguer do Madero.'], CONTAS)).toBe(false);
+    expect(citaContaDeReferencia(['Igual ao Smash da Vila, no fim da tarde.'], CONTAS)).toBe(true);
+    expect(citaContaDeReferencia(['O jeito SmashDaVila de montar.'], CONTAS)).toBe(true);
+    expect(citaContaDeReferencia(['O smash da casa, na vila.'], CONTAS)).toBe(false);
+    expect(citaContaDeReferencia(['A pizzaria do bairro.'], ['pizzaria'])).toBe(false);
+    expect(citaContaDeReferencia(['Siga a @pizzaria.'], ['pizzaria'])).toBe(true);
+    expect(citaContaDeReferencia(['Siga a @pizzaria.'], undefined)).toBe(false);
+    expect(citaContaDeReferencia(['Siga a @pizzaria.'], [])).toBe(false);
+  });
+
+  it('o item que cita uma conta de referência sai pelo Compliance; o resumo que cita recusa o calendário; a troca também', () => {
+    const p = pedido({ nicho: NICHO });
+    const b = base(p, { contasDeReferencia: CONTAS });
+    const citando = item({
+      dia: '2026-12-12',
+      hora: '20:00',
+      formato: 'story',
+      pilar: 'comunidade',
+      metrica: 'comentarios',
+      foto: null,
+      foto_a_produzir: 'A equipe no balcão, como no Smash da Vila',
+      produto: null,
+      ideia: 'Quem faz o seu pedido.',
+      chamada: null,
+      porque: 'À noite o alcance mediano chega a 1.900.',
+    });
+    const r = calendarioDaResposta({ ...BOA, itens: [...BOA.itens.slice(0, 4), citando] }, p, b);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.ok && r.tirados).toEqual([{ indice: 4, motivos: [`compliance: ${REGRA_DA_CONTA_DE_REFERENCIA}`] }]);
+    // Sem as contas na base (o plano sem contas), o mesmo item fica.
+    const semContas = calendarioDaResposta({ ...BOA, itens: [...BOA.itens.slice(0, 4), citando] }, p, base(p));
+    expect(semContas.ok && semContas.tirados).toEqual([]);
+    expect(calendarioDaResposta({ ...BOA, resumo: 'Uma semana no ritmo do @madero, com o TRIO 08.' }, p, b)).toEqual({ ok: false, recusa: 'compliance', detalhe: ['resumo: conta_de_referencia'] });
+    // A troca de um item usa a mesma conferência.
+    const alvo = { day: '2026-12-12', time: '20:00', format: 'story' as const, idea: 'Quem faz o seu pedido.' };
+    const pt = pedidoDaTroca(p, alvo, []);
+    const alternativa = (o: Partial<Item>) =>
+      item({ dia: '2026-12-12', hora: '20:00', formato: 'story', pilar: 'comunidade', metrica: 'comentarios', foto: null, foto_a_produzir: 'A equipe no balcão', produto: null, chamada: null, porque: 'Stories ao longo do dia.', ...o });
+    const trocas = alternativasDaResposta(
+      {
+        resumo: 'Três jeitos de mostrar a equipe.',
+        itens: [
+          alternativa({ ideia: 'A equipe montando o trio.' }),
+          alternativa({ ideia: 'O balcão na hora do pico.', porque: 'Como faz o Smash da Vila, Stories ao longo do dia.' }),
+          alternativa({ ideia: 'Quem entrega o seu pedido.' }),
+        ],
+      },
+      pt,
+      alvo,
+      base(pt, { contasDeReferencia: CONTAS }),
+    );
+    expect(trocas.ok && trocas.alternativas.map((a) => a.idea)).toEqual(['A equipe montando o trio.', 'Quem entrega o seu pedido.']);
+    expect(trocas.ok && trocas.tiradas).toEqual([{ indice: 1, motivos: [`compliance: ${REGRA_DA_CONTA_DE_REFERENCIA}`] }]);
+  });
+
+  it('o número do padrão vale no porquê só quando o padrão está no contexto', () => {
+    const doNicho = { ...BOA, itens: BOA.itens.map((i, k) => (k === 2 ? { ...i, porque: 'No padrão do nicho, o Reels tem mediana de 3.400 visualizações por post.' } : i)) };
+    const com = pedido({ nicho: NICHO });
+    expect(fontesDosNumeros(com).join('\n')).toContain('3.400');
+    const r = calendarioDaResposta(doNicho, com, base(com, { contasDeReferencia: CONTAS }));
+    expect(r.ok && r.tirados).toEqual([]);
+    const sem = calendarioDaResposta(doNicho, pedido(), base(pedido()));
+    expect(sem.ok && sem.tirados).toEqual([{ indice: 2, motivos: ['número fora dos dados: 3.400'] }]);
+  });
+
+  it('o calendário inteiro confere de novo a conta citada; as partes e a troca levam o mesmo padrão', () => {
+    const p = pedido({ nicho: NICHO });
+    const b = base(p, { contasDeReferencia: CONTAS });
+    const r = calendarioDaResposta(BOA, p, b);
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    const itens = r.itens.map((i, k) => (k === 4 ? { ...i, why: 'Como no Smash da Vila, à noite.' } : i));
+    const inteiro = calendarioDasPartes([{ de: p.de, ate: p.ate, resumo: r.resumo, itens }], p, b);
+    expect(inteiro.ok && inteiro.tirados).toEqual([{ indice: 4, motivos: [`compliance: ${REGRA_DA_CONTA_DE_REFERENCIA}`] }]);
+    expect(calendarioDasPartes([{ de: p.de, ate: p.ate, resumo: 'Uma semana como a do Smash da Vila.', itens: r.itens }], p, b)).toMatchObject({ ok: false, recusa: 'compliance' });
+    const parte = pedidoDaParte(p, { de: '2026-12-07', ate: '2026-12-09', mix: { reels: 1, carrossel: 0, foto: 0, story: 0 } }, []);
+    expect(parte.nicho).toBe(NICHO);
+    expect(contextoDoCalendario(parte)).toContain('Padrão do nicho (');
+    const troca = pedidoDaTroca(p, { day: '2026-12-11', time: '18:00', format: 'story', idea: 'Story do trio.' }, []);
+    expect(troca.nicho).toBe(NICHO);
+    expect(contextoDoCalendario(troca)).toContain('- Contas: 3; posts no período: 46');
   });
 });
