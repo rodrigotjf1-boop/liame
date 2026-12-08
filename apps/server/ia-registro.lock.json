@@ -219,8 +219,8 @@
       "hash": "7ab59cdab35b50a45c05bf7dc175f32afc782b9f71e83b3a40a1a2f370213824"
     },
     "estrategista.conteudo": {
-      "version": 3,
-      "hash": "91e279efb4d4b326c703711cf68b0e98fb17ca3043b4c6a64a5c2e064489b0c6"
+      "version": 4,
+      "hash": "7a43035b79106c3085ddd99abeadcba2f298a02c3535a7b2464d2349d6c8028c"
     },
     "estrategista.plano": {
       "version": 4,
@@ -229,6 +229,10 @@
     "explicar.resultados": {
       "version": 3,
       "hash": "19a9d806ef1205f4536507beb1b1e2325db4df180bcea692c5805b7e85465829"
+    },
+    "pesquisador.legendas": {
+      "version": 1,
+      "hash": "1c6929fe851c187981c343e7460baf669fe448e08c72baee31ca170bb975e4ac"
     },
     "pesquisador.pagina": {
       "version": 1,
@@ -289,8 +293,8 @@
       "hash": "a01e732937826c75d14f952ea7549f3867a4166e8f74e06224596e524e637ea8"
     },
     "pesquisador": {
-      "version": 1,
-      "hash": "53f2fd3448fcda22b2f51a40c4619017b4a1c1883d28b9a668acd766c96a77a6"
+      "version": 2,
+      "hash": "986e60ec9978cec2a2c6112a47bd8f0d99847870bf3b71c12a70b7c5653607b0"
     },
     "social": {
       "version": 8,
