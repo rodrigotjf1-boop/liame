@@ -205,6 +205,8 @@ export function referenciaSegura(r: AnuncioDeReferencia | null, bebida = false):
   const junto = textos.join('\n');
   // A regra de texto pega também o dado pessoal (que sairia na limpeza antes do envio): com ele, o anúncio nem é usado.
   if (conferirTexto(textos).some((a) => a.regra !== 'promessa_de_resultado') || pareceInstrucao(junto)) return null;
-  if (bebida ? regrasDaBebida(junto).length : bebidasAlcoolicas(junto).length) return null;
+  // As regras da bebida campo a campo, como na peça: juntos, o fim do título e o começo do texto formariam um trecho
+  // que nenhum dos dois tem ("Mesa para 4" + "Caipirinhas…" não é "4 caipirinhas").
+  if (bebida ? textos.some((t) => regrasDaBebida(t).length) : bebidasAlcoolicas(junto).length) return null;
   return r;
 }

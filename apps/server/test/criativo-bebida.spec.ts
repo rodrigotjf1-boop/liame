@@ -93,6 +93,9 @@ describe('as regras da peça de bebida (D-A4-52)', () => {
     expect(regras('Open bar e rodízio de chope à vontade')).toEqual(['excesso:open bar', 'excesso:rodizio', 'excesso:a vontade']);
     expect(regras('Duas caipirinhas por R$ 30')).toEqual(['excesso:duas caipirinhas']);
     expect(regras('A segunda sai pela metade')).toEqual(['excesso:a segunda sai']);
+    expect(regras('Por R$ 18,00, 2 chopes')).toEqual(['excesso:2 chopes']);
+    // O valor e os centavos dele não são quantidade: "R$ 9,90 chope" não é "90 chopes".
+    for (const t of ['Happy hour: R$ 9,90 chope Brahma', 'Só R$ 15 caipirinha de limão', 'R$9,90 chope']) expect({ t, achou: regras(t) }).toEqual({ t, achou: [] });
   });
 
   it('a frase de advertência escrita pela IA barra (a cláusula é só do código)', () => {
@@ -120,6 +123,7 @@ describe('as regras da peça de bebida (D-A4-52)', () => {
     expect(unidadesNaOferta('Balde de cerveja com 6 long necks por R$ 60,00')).toEqual(['balde', '6 long necks']);
     expect(unidadesNaOferta('Na compra de 2, a segunda sai pela metade')).toEqual(['na compra de 2', 'a segunda sai']);
     expect(unidadesNaOferta(OFERTA)).toEqual([]);
+    expect(unidadesNaOferta('Happy hour: R$ 9,90 chope Brahma')).toEqual([]);
   });
 });
 
@@ -251,6 +255,12 @@ describe('o pedido no caminho de bebida, conferido antes do modelo', () => {
     expect(referenciaSegura(ref('Chope de sexta', 'Bora pro chope'), true)).toBeNull();
     expect(referenciaSegura(ref('Chope em dobro'), true)).toBeNull();
     expect(referenciaSegura(ref('Chope depois do trabalho'), true)).toBeNull();
+    // Campo a campo, como na peça: o fim do título e o começo do texto não formam "4 caipirinhas", e o preço do título
+    // ("R$ 12,90") com a bebida no começo do texto não vira "90 caipirinhas".
+    const mesa = { anuncio: 'Happy hour', titulo: 'Mesa para 4', texto: 'Caipirinhas de limão no happy hour.' };
+    expect(referenciaSegura(mesa, true)).toBe(mesa);
+    const preco = { anuncio: 'Happy hour · caipirinha', titulo: 'Caipirinha a R$ 12,90', texto: 'Caipirinha de limão no happy hour por R$ 12,90.' };
+    expect(referenciaSegura(preco, true)).toBe(preco);
   });
 
   it('o contexto diz o espaço do texto pela frase, com a folga, e só o botão "Ver cardápio"', () => {

@@ -61,9 +61,12 @@ const IMPERATIVO =
 const EXCESSO =
   /(?<![a-z0-9])(baldes?|em dobro|2 por 1|dois por um|3 por 2|tres por dois|leve \d+|leve (?:dois|duas|tres|quatro)|pague \d+|open bar|rodizio|a vontade|ilimitad[oa]s?|liberad[oa]s?|doses? duplas?|saideira|torres? de (?:chope|chopp|cerveja)s?)(?![a-z0-9])/g;
 
-/** Mais de uma unidade escrita com o número ("2 chopes", "três long necks", "meia dúzia de latas"). */
+/**
+ * Mais de uma unidade escrita com o número ("2 chopes", "três long necks", "meia dúzia de latas"). O número que é o
+ * valor ("R$ 15 caipirinha") ou os centavos dele ("R$ 9,90 chope") não é quantidade: o lookbehind tira os dois.
+ */
 const UNIDADES =
-  /(?<![a-z0-9])((?:[2-9]|[1-9]\d+|duas|dois|tres|quatro|cinco|seis|dez|doze|meia duzia|uma duzia)(?: de)? (?:x )?(?:chopes?|chopps?|cervejas?|long necks?|latas?|latinhas?|garrafas?|garrafinhas?|doses?|shots?|drinks?|drinques?|caipirinhas?|tacas?|copos?|canecas?|baldes?|unidades?))(?![a-z0-9])/g;
+  /(?<![a-z0-9]|\d,|r\$ ?)((?:[2-9]|[1-9]\d+|duas|dois|tres|quatro|cinco|seis|dez|doze|meia duzia|uma duzia)(?: de)? (?:x )?(?:chopes?|chopps?|cervejas?|long necks?|latas?|latinhas?|garrafas?|garrafinhas?|doses?|shots?|drinks?|drinques?|caipirinhas?|tacas?|copos?|canecas?|baldes?|unidades?))(?![a-z0-9])/g;
 
 /** O desconto por quantidade ("a segunda sai pela metade", "na compra de 2"). */
 const POR_QUANTIDADE = /(?<![a-z0-9])((?:a|na) segunda (?:sai|por|com|unidade|e gratis|de graca|pela metade)|na compra de \d+|a cada \d+|compre \d+)(?![a-z0-9])/g;
