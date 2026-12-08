@@ -1,4 +1,4 @@
-import type { ContentPlan, ContentPlanDetailResponse, ContentPlanNiche, ContentPlanNichePattern, ContentPlansResponse } from '@liame/contracts';
+import type { ContentPlan, ContentPlanDetailResponse, ContentPlanItem, ContentPlanNiche, ContentPlanNichePattern, ContentPlansResponse } from '@liame/contracts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -11,15 +11,20 @@ import {
   conferirContaNova,
   contagemDasContas,
   contasIniciais,
+  CUSTO_DOS_TEMAS,
   ERRO_DO_FORMATO,
   ERRO_REPETIDA,
   ERRO_SEM_NOME,
   errosDasContas,
   fonteDoNicho,
+  linhaDosTemas,
   linhasDoPadrao,
   normalizarConta,
   numerosDaConta,
+  oQueOCustoSoma,
   situacaoDaConta,
+  temasDaConta,
+  usoDoNicho,
 } from '@/components/plano-conteudo/contas-de-referencia-textos';
 import { DialogoPlanejar } from '@/components/plano-conteudo/dialogo-planejar';
 import { PadraoDoNicho } from '@/components/plano-conteudo/padrao-do-nicho';
@@ -27,10 +32,11 @@ import { estadoDoCartao } from '@/components/plano-conteudo/textos';
 import type { Problema } from '@/lib/api';
 import { ModoProvider } from '@/lib/modo';
 
-// As contas de referência na tela (PC16, parte 1; o P51, `refsHtml`; D-PC-68): a conferência da gaveta (a mesma regra do
-// servidor), o corpo e as recusas do servidor em cada conta, a linha do andamento e "O padrão do nicho" no resumo do plano,
-// dizendo o que é verdade nesta parte (o Liame leu os números; o Estrategista não os usou). As horas saem do relógio local
-// (V113): o arquivo passa também com `TZ=UTC`.
+// As contas de referência na tela (PC16, partes 1 e 2; o P51, `refsHtml`; D-PC-68): a conferência da gaveta (a mesma regra
+// do servidor), o corpo e as recusas do servidor em cada conta, a linha do andamento e "O padrão do nicho" no resumo do
+// plano, dizendo o que é verdade: o Liame lê os números e o Pesquisador os temas das legendas (que não ficam), e o uso no
+// calendário sai da situação que o servidor dá (usado, sem o padrão, esperando), com "Usada no plano" em cada conta usada.
+// As horas saem do relógio local (V113): o arquivo passa também com `TZ=UTC`.
 
 const local = (a: number, m: number, d: number, h = 12, min = 0) => new Date(a, m - 1, d, h, min).toISOString();
 const AGORA = new Date(2026, 11, 6, 15, 30);
@@ -90,22 +96,69 @@ const PADRAO: ContentPlanNichePattern = {
   timezone: 'Asia/Tokyo',
 };
 
+/** Os temas das legendas da conta A (PC16, parte 2): o assunto e de quantas legendas saiu. */
+const TEMAS_A = [
+  { topic: 'bastidores da chapa', posts: 4 },
+  { topic: 'lançamento de sabor', posts: 3 },
+];
+const NAO_LIDA = { followers_count: null, media_count: null, read_at: null, pattern: null, themes: null, themes_status: null, used_by_strategist: false };
+
+/** O nicho do plano já montado: a conta A lida, com os temas, e usada no calendário; as outras, cada uma numa situação. */
 function nicho(extra: Partial<ContentPlanNiche> = {}): ContentPlanNiche {
   return {
     accounts: [
-      { username: 'burguer.rei', status: 'lida', meta_code: null, followers_count: 12000, media_count: 340, read_at: local(2026, 12, 6, 15, 10), pattern: PADRAO },
-      { username: 'smash_da_vila', status: 'na_fila', meta_code: null, followers_count: null, media_count: null, read_at: null, pattern: null },
-      { username: 'pessoal.123', status: 'nao_encontrada', meta_code: null, followers_count: null, media_count: null, read_at: null, pattern: null },
-      { username: 'outra.loja', status: 'sem_permissao', meta_code: '10', followers_count: null, media_count: null, read_at: null, pattern: null },
-      { username: 'nao.existe', status: 'erro', meta_code: '110/2207013', followers_count: null, media_count: null, read_at: null, pattern: null },
+      {
+        username: 'burguer.rei',
+        status: 'lida',
+        meta_code: null,
+        followers_count: 12000,
+        media_count: 340,
+        read_at: local(2026, 12, 6, 15, 10),
+        pattern: PADRAO,
+        themes: TEMAS_A,
+        themes_status: 'lidos',
+        used_by_strategist: true,
+      },
+      { username: 'smash_da_vila', status: 'na_fila', meta_code: null, ...NAO_LIDA },
+      { username: 'pessoal.123', status: 'nao_encontrada', meta_code: null, ...NAO_LIDA },
+      { username: 'outra.loja', status: 'sem_permissao', meta_code: '10', ...NAO_LIDA },
+      { username: 'nao.existe', status: 'erro', meta_code: '110/2207013', ...NAO_LIDA },
     ],
     pattern: PADRAO,
+    themes: TEMAS_A.map((t) => ({ ...t, accounts: 1 })),
     source: 'business_discovery',
     read_at: local(2026, 12, 6, 15, 10),
-    used_by_strategist: false,
+    used_by_strategist: true,
+    strategist_status: 'usado',
     ...extra,
   };
 }
+/** Um item do calendário, para os números do resumo aparecerem (a linha do custo de IA). */
+const ITEM: ContentPlanItem = {
+  id: '0190d2b0-0000-7000-8000-000000000101',
+  position: 1,
+  day: '2026-12-08',
+  time: '18:00',
+  format: 'foto',
+  pillar: 'produto',
+  metric: 'envios',
+  photo_id: null,
+  photo_to_produce: null,
+  template: null,
+  idea: 'O smash no balcão',
+  cta: null,
+  link_url: null,
+  product_code: null,
+  date_ref: null,
+  why: 'Teste: a foto no fim da tarde.',
+  trial_reel: false,
+  collaborators: null,
+  status: 'proposto',
+  checks: [],
+  alternatives_status: null,
+  alternatives: null,
+  alternatives_error: null,
+};
 const problema = (status: number, code: string, detail: string, errors?: Problema['errors']): Problema => ({ status, code, title: 'Recusado', detail, ...(errors ? { errors } : {}) });
 const campo = (contas: string[], erros = { campo: null as string | null, porConta: {} as Record<number, string> }) =>
   sem(renderToStaticMarkup(createElement(CampoDasContas, { contas, erros, desligado: false, aoMudar: nada })));
@@ -173,7 +226,8 @@ describe('o andamento e o padrão do nicho em palavras', () => {
       'As 5 contas de referência: 1 lida, 1 na fila e 3 com problema. O Estrategista não espera essa leitura; o que fazer com cada uma está no resumo do plano.',
     );
     expect(andamentoDasContas(['a'], nicho({ accounts: [nicho().accounts[1]!] }))).toBe('A conta de referência: 1 na fila. O Estrategista não espera essa leitura.');
-    expect(andamentoDasContas(['a', 'b'], null)).toBe('As 2 contas de referência: o Liame lê os números públicos delas pela Meta. O Estrategista não espera essa leitura.');
+    expect(andamentoDasContas(['a', 'b'], null)).toBe('As 2 contas de referência: o Liame lê os números públicos e os temas das legendas delas pela Meta. O Estrategista não espera essa leitura.');
+    expect(andamentoDasContas(['a'], null)).toBe('A conta de referência: o Liame lê os números públicos e os temas das legendas dela pela Meta. O Estrategista não espera essa leitura.');
     // O limite da Meta conta como na fila (o Liame tenta de novo sozinho).
     const limite = nicho({ accounts: [{ ...nicho().accounts[1]!, status: 'limite' }, nicho().accounts[0]!] });
     expect(andamentoDasContas(['a', 'b'], limite)).toBe('As 2 contas de referência: 1 lida e 1 na fila. O Estrategista não espera essa leitura.');
@@ -210,12 +264,55 @@ describe('o andamento e o padrão do nicho em palavras', () => {
     expect(linhasDoPadrao({ ...PADRAO, posts: 0, formats: [], hours: [], hashtags: [], per_week: 0 })).toEqual([['Posts no período', '0 posts nos últimos 90 dias']]);
   });
 
-  it('a fonte com a data da leitura e o que é verdade: o Liame leu os números; o Estrategista não usou', () => {
-    const f = fonteDoNicho(nicho(), AGORA);
-    expect(f).toContain('Business Discovery da Meta, lido hoje, 15:10.');
-    expect(f).toContain('o Estrategista não usou estes números neste plano (o Pesquisador ainda não os lê)');
-    expect(f).not.toContain('O Pesquisador leu');
-    expect(fonteDoNicho(nicho({ read_at: null }), AGORA)).toContain('ainda sem leitura');
+  it('a fonte com a data da leitura e o uso no calendário pela situação do servidor: usado (com quantas contas), sem o padrão, esperando e o resto', () => {
+    expect(fonteDoNicho(nicho(), AGORA)).toBe(
+      'Business Discovery da Meta, lido hoje, 15:10. O Estrategista usou no calendário o padrão de 1 conta (a marcada "Usada no plano") como referência de horários, formatos e assuntos, depois do raio-x da sua conta quando ele existe. Nenhuma conta é copiada nem citada.',
+    );
+    expect(fonteDoNicho(nicho({ read_at: null, strategist_status: 'esperando', used_by_strategist: false }), AGORA)).toBe(
+      'Business Discovery da Meta, ainda sem leitura. O Estrategista usa as contas que estiverem lidas quando começar o calendário; ele não espera a leitura.',
+    );
+    const a = nicho().accounts[0]!;
+    expect(usoDoNicho(nicho({ accounts: [a, { ...a, username: 'smash_da_vila' }, { ...a, username: 'outra.loja', used_by_strategist: false }] }))).toContain(
+      'o padrão de 2 contas (as marcadas "Usada no plano")',
+    );
+    expect(usoDoNicho(nicho({ strategist_status: 'sem_padrao', used_by_strategist: false }))).toBe(
+      'O calendário começou antes de alguma conta ficar pronta (lida e com post nos últimos 90 dias): este plano foi montado sem o padrão do nicho.',
+    );
+    expect(usoDoNicho(nicho({ strategist_status: 'nao_usado', used_by_strategist: false }))).toBe('Este plano foi montado sem o padrão do nicho.');
+    // A situação que o servidor venha a ter nunca diz que o padrão foi usado.
+    expect(usoDoNicho(nicho({ strategist_status: 'outra_situacao' }))).toBe('Este plano foi montado sem o padrão do nicho.');
+  });
+
+  it('os temas das legendas: juntos no bloco (de quantas contas e legendas) e os de cada conta, ou por que não há', () => {
+    expect(linhaDosTemas(nicho().themes)).toEqual(['Temas das legendas', 'bastidores da chapa (1 conta, 4 legendas); lançamento de sabor (1 conta, 3 legendas)']);
+    expect(linhaDosTemas([{ topic: 'smash na chapa', accounts: 2, posts: 1 }])).toEqual(['Temas das legendas', 'smash na chapa (2 contas, 1 legenda)']);
+    expect(linhaDosTemas([])).toBeNull();
+    expect(temasDaConta(nicho().accounts[0]!)).toBe('Temas das legendas: bastidores da chapa (4 legendas), lançamento de sabor (3 legendas).');
+    expect(temasDaConta({ themes: [{ topic: 'promoção da semana', posts: 1 }], themes_status: 'lidos' })).toBe('Temas das legendas: promoção da semana (1 legenda).');
+    // A conta não lida, ou lida antes da parte 2: nada.
+    expect(temasDaConta({ themes: null, themes_status: null })).toBeNull();
+    const motivos: Record<string, string> = {
+      nenhum: 'Nenhum tema ficou: só fica o assunto que se repete em 3 legendas ou mais, sem nome, dado pessoal nem número que elas não tenham.',
+      sem_legendas: 'Os posts lidos não têm legenda com texto: nenhum tema para tirar.',
+      instrucao: 'Uma legenda trazia ordens para a IA: nada das legendas desta conta foi usado.',
+      ia_desligada: 'Os temas não foram lidos: a IA está desligada para a empresa.',
+      ia_pausada: 'Os temas não foram lidos: a IA está pausada pela distribuição.',
+      sem_rota: 'Os temas não foram lidos: a IA desta tarefa ainda não está liberada.',
+      teto: 'Os temas não foram lidos: o teto de gasto de IA foi atingido.',
+      limite: 'Os temas não foram lidos: o limite de uso de IA foi atingido.',
+      pesquisador_desligado: 'Os temas não foram lidos: o Pesquisador está desligado em Sua equipe.',
+      falhou: 'Os temas não foram lidos: a IA não respondeu a tempo ou respondeu fora do formato.',
+    };
+    for (const [situacao, frase] of Object.entries(motivos)) expect(temasDaConta({ themes: situacao === 'nenhum' ? [] : null, themes_status: situacao })).toBe(frase);
+    // `lidos` sem tema diz o mesmo que `nenhum`; a situação nova, pelo código, sem quebrar.
+    expect(temasDaConta({ themes: [], themes_status: 'lidos' })).toBe(motivos.nenhum);
+    expect(temasDaConta({ themes: null, themes_status: 'nova_situacao' })).toBe('Temas: situação "nova_situacao".');
+  });
+
+  it('o que o custo de IA do plano soma: com contas de referência, os temas delas também', () => {
+    expect(oQueOCustoSoma(['burguer.rei'])).toBe('o calendário, as trocas e os temas das contas de referência');
+    expect(oQueOCustoSoma([])).toBe('o calendário e as trocas');
+    expect(oQueOCustoSoma(undefined)).toBe('o calendário e as trocas');
   });
 
   it('a linha de cada conta lida: os seguidores e os posts do período', () => {
@@ -232,8 +329,13 @@ describe('as telas das contas de referência', () => {
     expect(html).toContain(`<label for="${id}">Conta no Instagram</label>`);
     expect(html).toContain('placeholder="@conta"');
     expect(html).toContain('Business Discovery da Meta');
-    expect(html).toContain('o Estrategista ainda não usa esses números no calendário');
-    expect(html).not.toContain('O Pesquisador lê');
+    // A dica diz o que acontece (PC16, parte 2): os temas pela IA com o custo, o uso no calendário e o que fica guardado.
+    expect(html).toContain('e o Pesquisador tira dos textos das legendas os assuntos que se repetem, com a IA: ');
+    expect(html).toContain(CUSTO_DOS_TEMAS);
+    expect(CUSTO_DOS_TEMAS).toMatch(/^cerca de US\$ \d+,\d{2} por conta, no máximo US\$ \d+,\d{2}$/);
+    expect(html).toContain(', somado ao custo do plano. O Estrategista usa esse padrão no calendário como referência, depois do raio-x da sua conta, e ele aparece no resumo do plano.');
+    expect(html).toContain('As imagens, os vídeos e as legendas dessas contas não são guardados nem entram no plano ou na sua biblioteca, porque são de outra pessoa: só os temas ficam, por 90 dias.');
+    expect(html).not.toContain('ainda não usa esses números');
     expect(html).toContain('aria-label="Tirar @burguer.rei"');
     expect(html).toContain('<span>@smash_da_vila</span>');
     expect(html).toContain('2 de 5.');
@@ -279,11 +381,44 @@ describe('as telas das contas de referência', () => {
     expect(html).toContain('<b>@smash_da_vila</b><span class="st st--espera">Na fila</span>');
     expect(html).toContain('<a href="/contas">Abrir Contas conectadas</a>');
     expect(html.match(/Abrir Contas conectadas/g)).toHaveLength(1);
-    expect(html).not.toContain('O Pesquisador leu');
+    // PC16, parte 2: os temas juntos no bloco, os de cada conta, "Usada no plano" só na conta usada e o uso na fonte.
+    expect(html).toContain('<dt>Temas das legendas</dt><dd>bastidores da chapa (1 conta, 4 legendas); lançamento de sabor (1 conta, 3 legendas)</dd>');
+    expect(html).toContain('<b>@burguer.rei</b><span class="st st--concluido">Lida</span><span class="st st--info">Usada no plano</span></span>');
+    expect(html.match(/Usada no plano<\/span>/g)).toHaveLength(1);
+    expect(html).toContain('<span class="p51-nicho-txt">Temas das legendas: bastidores da chapa (4 legendas), lançamento de sabor (3 legendas).</span>');
+    expect(html).toContain('O Estrategista usou no calendário o padrão de 1 conta (a marcada &quot;Usada no plano&quot;) como referência');
+    // A conta lida sem temas diz por quê; o plano que começou antes de alguma conta ficar pronta diz que não usou.
+    const semTemas = sem(
+      renderToStaticMarkup(
+        createElement(PadraoDoNicho, {
+          nicho: nicho({
+            accounts: [{ ...nicho().accounts[0]!, themes: null, themes_status: 'instrucao', used_by_strategist: false }, nicho().accounts[1]!],
+            themes: [],
+            strategist_status: 'sem_padrao',
+            used_by_strategist: false,
+          }),
+          agora: AGORA,
+        }),
+      ),
+    );
+    expect(semTemas).toContain('<span class="p51-nicho-txt">Uma legenda trazia ordens para a IA: nada das legendas desta conta foi usado.</span>');
+    expect(semTemas).not.toContain('Usada no plano</span>');
+    expect(semTemas).not.toContain('<dt>Temas das legendas</dt>');
+    expect(semTemas).toContain('<dt>Formatos</dt>');
+    expect(semTemas).toContain('este plano foi montado sem o padrão do nicho.');
     // Sem nenhuma lida: o aviso no lugar dos números.
-    const semLida = sem(renderToStaticMarkup(createElement(PadraoDoNicho, { nicho: nicho({ pattern: null, read_at: null, accounts: [nicho().accounts[1]!] }), agora: AGORA })));
+    const semLida = sem(
+      renderToStaticMarkup(
+        createElement(PadraoDoNicho, {
+          nicho: nicho({ pattern: null, themes: [], read_at: null, strategist_status: 'esperando', used_by_strategist: false, accounts: [nicho().accounts[1]!] }),
+          agora: AGORA,
+        }),
+      ),
+    );
     expect(semLida).toContain('Nenhuma conta lida ainda');
     expect(semLida).not.toContain('<dt>Formatos</dt>');
+    expect(semLida).not.toContain('Temas das legendas');
+    expect(semLida).toContain('ele não espera a leitura.');
   });
 
   it('no cartão da Agenda, o plano montando com contas traz a linha do andamento; sem contas, nada', () => {
@@ -295,12 +430,12 @@ describe('as telas das contas de referência', () => {
     };
     const montando = plano({ status: 'montando', reference_accounts: ['burguer.rei', 'smash_da_vila', 'pessoal.123', 'outra.loja', 'nao.existe'] });
     expect(desenhar(montando, nicho())).toContain('As 5 contas de referência: 1 lida, 1 na fila e 3 com problema.');
-    expect(desenhar(montando, null)).toContain('As 5 contas de referência: o Liame lê os números públicos delas pela Meta.');
+    expect(desenhar(montando, null)).toContain('As 5 contas de referência: o Liame lê os números públicos e os temas das legendas delas pela Meta.');
     expect(desenhar(plano({ status: 'montando' }), null)).not.toContain('contas de referência');
   });
 
   it('na página do plano: a faixa do montando com o andamento; o resumo com "O padrão do nicho" e as contas no pedido', () => {
-    const d = (p: Partial<ContentPlan>, n?: ContentPlanNiche): ContentPlanDetailResponse => ({ plan: plano(p), items: [], content_hash: 'a'.repeat(64), ...(n ? { niche: n } : {}) });
+    const d = (p: Partial<ContentPlan>, n?: ContentPlanNiche, items: ContentPlanItem[] = []): ContentPlanDetailResponse => ({ plan: plano(p), items, content_hash: 'a'.repeat(64), ...(n ? { niche: n } : {}) });
     const cru = (det: ContentPlanDetailResponse) =>
       renderToStaticMarkup(
         createElement(ModoProvider, {
@@ -342,6 +477,11 @@ describe('as telas das contas de referência', () => {
     const semContas = desenhar(d({}));
     expect(semContas).not.toContain('O padrão do nicho');
     expect(semContas).not.toContain('Contas de referência');
+    // O custo de IA do plano soma a leitura dos temas quando há contas de referência (PC16, parte 2).
+    const custo = (det: ContentPlanDetailResponse) => /Custo de IA até aqui<\/span><span class="p47-num-v">[^<]*<\/span><span class="p47-num-o">([^<]*)</.exec(desenhar(det))?.[1];
+    expect(custo(d({ reference_accounts: contas, ai_cost_usd: 0.05 }, nicho(), [ITEM]))).toBe('o calendário, as trocas e os temas das contas de referência');
+    expect(custo(d({ ai_cost_usd: 0.05 }, undefined, [ITEM]))).toBe('o calendário e as trocas');
+    expect(custo(d({ reference_accounts: contas }, nicho(), [ITEM]))).toBe('o Estrategista ainda não foi chamado');
   });
 
   it('o @ quebra só depois de "." e "_" (a coluna estreita não parte a palavra no meio): no campo, no erro da conta e no nicho', () => {
