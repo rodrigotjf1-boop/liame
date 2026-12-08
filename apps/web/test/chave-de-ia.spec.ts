@@ -30,6 +30,8 @@ import type { Modo } from '@/lib/modo';
 const AGORA = new Date('2026-12-07T13:40:00Z');
 const NBSP = String.fromCharCode(160);
 const uuid = (n: number) => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+// O `\s` do JavaScript inclui o espaço não separável (U+00A0) do formato de moeda: no texto que passa por aqui, "US$ 4,30"
+// tem espaço comum (o NBSP fica só no que se confere direto da função).
 const semTags = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const nada = () => {};
 const AMBOS = { temApp: true, temChave: true };
@@ -204,7 +206,7 @@ describe('o cartão em Contas conectadas', () => {
   it('conferida, para o Dono: os 4 últimos, o teto, a reserva desligada e as ações; os detalhes do Pro', () => {
     const lite = semTags(cartao(lista({ anthropic: chave() })));
     expect(lite).toContain('termina em 7Qx2');
-    expect(lite).toContain(`US$${NBSP}50,00 por mês`);
+    expect(lite).toContain('US$ 50,00 por mês');
     expect(lite).toContain('A IA espera e você recebe um aviso; nada passa para a chave do Liame.');
     expect(lite).toContain('Conferir de novo');
     expect(lite).toContain('Trocar');
@@ -256,8 +258,9 @@ describe('a gaveta "Informar a chave"', () => {
   it('a chave num campo de senha que o navegador não guarda, sem valor no HTML; o teto obrigatório; a reserva desligada', () => {
     const html = gaveta('informar', lista());
     const campo = html.match(/<input[^>]*type="password"[^>]*>/)?.[0] ?? '';
-    expect(campo).toContain('autoComplete="new-password"'.toLowerCase());
-    expect(campo).toContain('spellCheck="false"'.toLowerCase());
+    // O React 19 escreve o nome da propriedade no HTML (`autoComplete`, `spellCheck`), como nos outros testes da tela.
+    expect(campo).toContain('autoComplete="new-password"');
+    expect(campo).toContain('spellCheck="false"');
     expect(campo).not.toContain('value=');
     const t = semTags(html);
     expect(t).toContain('Informar a chave de IA');
@@ -346,7 +349,7 @@ describe('apagar e o teto', () => {
       createElement(DialogoTetoDaChave, { provedor: 'anthropic', lista: lista({ anthropic: chave() }), reserva: createRef<HTMLElement>(), aoSalvar: nada, aoFechar: nada }),
     );
     expect(t).toContain('value="50"');
-    expect(semTags(t)).toContain(`Em dezembro, até agora: US$${NBSP}4,30 pela sua chave (estimado).`);
+    expect(semTags(t)).toContain('Em dezembro, até agora: US$ 4,30 pela sua chave (estimado).');
     expect(semTags(t)).toContain('Salvar o teto');
   });
 });
@@ -404,10 +407,10 @@ describe('o uso pelas duas chaves em Sua equipe', () => {
     const t = semTags(tela(lista({ anthropic: chave() })));
     expect(t).toContain('Uso de IA em dezembro');
     expect(t).toContain('Pela chave do Liame · a franquia do plano');
-    expect(t).toContain(`US$${NBSP}1,85 de US$${NBSP}10,00`);
+    expect(t).toContain('US$ 1,85 de US$ 10,00');
     expect(t).toContain('O que vai pela sua chave não conta aqui.');
     expect(t).toContain('Pela sua chave na Anthropic · termina em 7Qx2');
-    expect(t).toContain(`US$${NBSP}4,30 de US$${NBSP}50,00, estimado`);
+    expect(t).toContain('US$ 4,30 de US$ 50,00, estimado');
     expect(t).toContain('a fatura é da Anthropic');
     expect(t).toContain('Mudar o teto em Contas conectadas');
     // Sem chave própria: quem informa é o Dono.
