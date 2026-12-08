@@ -227,7 +227,14 @@
 .mk-bebida-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .mk-bebida-lista { display: grid; gap: 6px; margin: 0; padding-left: var(--sp-5); font-size: var(--text-sm); line-height: 1.5; }
 .mk-bebida-lista li { overflow-wrap: anywhere; }
-.mk-bebida-fatos { grid-template-columns: fit-content(40%) minmax(0, 1fr); }
+/* Duas classes de propósito: o `pedir.css`, que define o `.pd-agora` (a coluna do rótulo do tamanho do texto), entra
+   depois deste arquivo no `globals.css` e, com uma classe só, ganhava: no celular, o valor ficava com uma letra por
+   linha (ERR-296). No celular, o rótulo vai em cima do valor. */
+.pd-agora.mk-bebida-fatos { grid-template-columns: fit-content(40%) minmax(0, 1fr); }
+@container pagina (max-width: 479px) {
+  .pd-agora.mk-bebida-fatos { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+  .pd-agora.mk-bebida-fatos dd + dt { margin-top: var(--sp-2); }
+}
 .mk-bebida-fatos dt { overflow-wrap: anywhere; }
 .mk-bebida-fatos .input { width: 100%; max-width: 100%; }
 .mk-bebida-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }

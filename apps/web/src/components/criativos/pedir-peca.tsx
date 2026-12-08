@@ -217,7 +217,7 @@ export function DialogoPedirPeca({ opcoes, anuncioInicial, reserva, aoFechar, ao
               placeholder="Ex.: fale da retirada no balcão"
               value={instrucao}
               onChange={(e) => setInstrucao(e.target.value)}
-              aria-describedby={deBebida ? 'pp-instr-dica pp-erro' : 'pp-erro'}
+              aria-describedby={[deBebida && 'pp-instr-dica', erro && 'pp-erro'].filter(Boolean).join(' ') || undefined}
             />
             {deBebida && (
               <p className="campo-dica" id="pp-instr-dica">
