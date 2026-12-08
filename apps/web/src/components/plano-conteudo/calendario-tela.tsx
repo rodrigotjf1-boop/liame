@@ -1,6 +1,7 @@
 'use client';
 
 import type {
+  ContentAiLevel,
   ContentPlan,
   ContentPlanAdjustmentsResponse,
   ContentPlanCampaignsResponse,
@@ -22,15 +23,19 @@ import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
 import { formasDeConfirmar, type Prova } from '@/lib/chave-de-acesso';
 import { disparar } from '@/lib/disparar';
 import { paraSeletor } from '@/lib/formato';
+import { useModo } from '@/lib/modo';
 import { useSessao } from '@/lib/sessao';
+import { uuidv7 } from '@/lib/uuid';
 import { ajusteQueEspera } from './ajuste-textos';
 import { CalendarioConteudo } from './calendario-conteudo';
 import { avisoDaEdicao, avisoDoAceitarTodos, erroDaEdicao, itensDecididos, podeAceitar, podeDesfazerAceite } from './decisao-textos';
 import { DialogoEditar, type ResultadoDaEdicao } from './dialogo-editar';
 import { DialogoPlanejar } from './dialogo-planejar';
 import { GavetaFotoQueChegou, useFotoQueChegou } from './foto-que-chegou';
-import { GavetaDoItem, type Recusar } from './gaveta-do-item';
+import { GavetaDoItem, type IaNaMidiaDaGaveta, type Recusar } from './gaveta-do-item';
 import { GavetaTrocar } from './gaveta-trocar';
+import type { AcaoDaIa } from './ia-na-midia-do-item';
+import { AVISO_DO_REFAZER, avisoDaEscolha, avisoDoNivel, erroDaIaNaMidia, FORMATOS_COM_AJUSTE, IA_EM_CURSO, nivelQueVale, type SituacaoDoGraph } from './ia-na-midia-textos';
 import type { CargaDasPecas } from './lotes-do-plano';
 import { avisoDoOriginal, erroDoUsarOriginal } from './ver-e-analisar';
 import {
@@ -70,9 +75,19 @@ import { erroDaAcao, semanaInicial, semanasDoPlano, TROCAS_POR_PLANO } from './t
 // ids devolvidos (`.../items/unaccept`), recusar com o motivo (`/remove` com `reason` e `note`; vale também sem a função,
 // pela gaveta) e "Editar" (`.../items/{itemId}/edit`, o diálogo por cima da gaveta). Uma ação por vez: o clique duplo não
 // manda duas vezes, e a resposta da ação vale como a leitura mais nova (V64).
+// A IA no material (PC15, parte 2; só com a função): a gaveta do item ganha "A IA nesta foto", com o nível do item
+// (`.../items/{itemId}/ai-level`), "Refazer esta mídia" (`/media-redo`, com uma chave nova a cada pedido: repetir não conta
+// de novo) e "Ficar com esta" (`/media-choice`). A situação do DMS Graph (`GET /v1/dms-graph`: a ligação e a franquia) diz
+// o custo antes e desliga o "Refazer" sem a conexão. Enquanto a IA trabalha num item, o plano é lido de novo.
 
 /** Enquanto alguma peça do plano com a aprovação única está sendo feita, as peças são lidas de novo a cada 30 segundos. */
 const RELER_PECAS_MS = 30_000;
+/**
+ * Enquanto a IA está numa foto do plano (na fila ou fazendo), o plano é lido de novo a cada 15 segundos (a fila da IA roda
+ * a cada 15 e abre a vez dos itens a cada minuto); o item que ainda espera a vez abrir é lido por até 3 minutos.
+ */
+const RELER_IA_MS = 15_000;
+const ESPERA_A_VEZ_DA_IA_MS = 180_000;
 
 /** Enquanto o Estrategista monta o calendário, o plano é lido de novo a cada 30 segundos (a fila dele roda a cada minuto). */
 const RELER_MONTANDO_MS = 30_000;
@@ -130,6 +145,10 @@ export function CalendarioTela() {
   const [aceitouTodos, setAceitouTodos] = useState<{ titulo: string; texto: string; ids: string[] } | null>(null);
   /** A recusa do "Usar o original" (PC15, parte 1), na gaveta do item. */
   const [erroDoOriginal, setErroDoOriginal] = useState<{ id: string; texto: string } | null>(null);
+  /** A IA no material (PC15, parte 2): a situação do DMS Graph e a recusa da última ação da IA, na gaveta do item. */
+  const [graph, setGraph] = useState<{ marca: string; s: SituacaoDoGraph } | null>(null);
+  const [erroDaIa, setErroDaIa] = useState<{ id: string; texto: string; noCampo: boolean } | null>(null);
+  const { modo } = useModo();
   /** A ação de decisão que está indo segura as outras até a resposta (o clique duplo não manda duas vezes). */
   const decisaoIndo = useRef(false);
   const campoCodigo = useRef<HTMLInputElement>(null);
@@ -164,6 +183,7 @@ export function CalendarioTela() {
     setEditando(null);
     setRecusaAberta(null);
     setAceitouTodos(null);
+    setErroDaIa(null);
   }
 
   const ler = useCallback(async (id: string, silencioso: boolean) => {
@@ -229,6 +249,40 @@ export function CalendarioTela() {
     const t = setInterval(() => disparar(lerPecas(planoId, true)), RELER_PECAS_MS);
     return () => clearInterval(t);
   }, [pecasPreparando, planoId, lerPecas]);
+
+  // A IA no material (PC15, parte 2): a situação do DMS Graph (a ligação e a franquia), lida uma vez por marca com a função
+  // ligada. A leitura que falha deixa a situação nula: a tela não diz a franquia nem desliga o "Refazer" por isso (o
+  // servidor confere de novo antes de gastar).
+  useEffect(() => {
+    if (!decide || !marca || !podeVerFotos) return;
+    let vale = true;
+    disparar(
+      chamar(() => api.GET('/v1/dms-graph')).then((r) => {
+        if (vale) setGraph({ marca, s: r.ok ? r.data : null });
+      }),
+    );
+    return () => {
+      vale = false;
+    };
+  }, [decide, marca, podeVerFotos]);
+  const graphDaMarca = graph && graph.marca === marca ? graph.s : null;
+
+  // Enquanto a IA está numa foto, o plano é lido de novo; o item que espera a vez abrir, por até 3 minutos desde a última
+  // vez que algo estava em curso.
+  const iaEmCurso = decide && !!d?.items.some((i) => i.status !== 'tirado' && !!i.ai_work && IA_EM_CURSO.includes(i.ai_work.status));
+  const iaPorAbrir =
+    decide && !!d && d.items.some((i) => i.status !== 'tirado' && !i.ai_work && !!i.photo_id && FORMATOS_COM_AJUSTE.includes(i.format) && nivelQueVale(i, d.plan) === 'ajustes');
+  const esperaDesde = useRef<{ plano: string; desde: number } | null>(null);
+  useEffect(() => {
+    if (!planoId || (!iaEmCurso && !iaPorAbrir)) return;
+    if (iaEmCurso || esperaDesde.current?.plano !== planoId) esperaDesde.current = { plano: planoId, desde: Date.now() };
+    const desde = esperaDesde.current.desde;
+    const t = setInterval(() => {
+      if (!iaEmCurso && Date.now() - desde > ESPERA_A_VEZ_DA_IA_MS) return;
+      disparar(ler(planoId, true));
+    }, RELER_IA_MS);
+    return () => clearInterval(t);
+  }, [planoId, iaEmCurso, iaPorAbrir, ler]);
 
   // O resultado de cada item e os ajustes (PC8, parte 2): cada leitura vale sozinha; a que falha deixa só a parte dela de fora.
   const lerMedidas = useCallback(async (id: string) => {
@@ -506,6 +560,87 @@ export function CalendarioTela() {
       disparar(ler(planId, true));
       if (unica) disparar(lerPecas(planId, true));
     }
+  }
+
+  // A IA no material (PC15, parte 2): o nível do item, "Refazer esta mídia" e "Ficar com esta", uma ação por vez, com o
+  // `content_hash` da tela; a resposta vale como a leitura mais nova, e a recusa fica na parte da IA (ou no campo do pedido).
+  function recusaDaIa(id: string, planId: string, e: { texto: string; noCampo: boolean; reler: boolean }) {
+    setErroDaIa({ id, texto: e.texto, noCampo: e.noCampo });
+    if (e.reler) {
+      disparar(ler(planId, true));
+      if (unica) disparar(lerPecas(planId, true));
+    }
+  }
+
+  async function mudarNivel(id: string, nivel: ContentAiLevel) {
+    if (!d || ocupado || decisaoIndo.current) return;
+    decisaoIndo.current = true;
+    setOcupado(`nivel:${id}`);
+    setErroDaIa(null);
+    const planId = d.plan.id;
+    const foto = d.items.find((i) => i.id === id)?.photo_id ?? null;
+    const r = await chamar(() =>
+      api.POST('/v1/content/plans/{id}/items/{itemId}/ai-level', { params: { path: { id: planId, itemId: id } }, body: { content_hash: d.content_hash, level: nivel } }),
+    );
+    decisaoIndo.current = false;
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data);
+      avisar(avisoDoNivel(nivel, { photo_id: foto }));
+      return;
+    }
+    recusaDaIa(id, planId, erroDaIaNaMidia(r.problema));
+  }
+
+  /** A chave do pedido que ficou sem resposta (a rede caiu): o mesmo pedido de novo leva a mesma chave e não conta duas vezes. */
+  const chaveDoRefazer = useRef<{ id: string; texto: string; key: string } | null>(null);
+
+  async function refazerMidia(id: string, texto: string): Promise<boolean> {
+    if (!d || ocupado || decisaoIndo.current) return false;
+    decisaoIndo.current = true;
+    setOcupado(`refazer:${id}`);
+    setErroDaIa(null);
+    const planId = d.plan.id;
+    const antes = chaveDoRefazer.current;
+    const key = antes && antes.id === id && antes.texto === texto ? antes.key : uuidv7();
+    chaveDoRefazer.current = { id, texto, key };
+    const r = await chamar(() =>
+      api.POST('/v1/content/plans/{id}/items/{itemId}/media-redo', { params: { path: { id: planId, itemId: id } }, body: { content_hash: d.content_hash, prompt: texto, key } }),
+    );
+    decisaoIndo.current = false;
+    setOcupado(null);
+    // Só a falha sem resposta (ou do servidor) guarda a chave; a resposta que decidiu libera para um pedido novo.
+    if (r.ok || (r.problema.status > 0 && r.problema.status < 500)) chaveDoRefazer.current = null;
+    if (r.ok) {
+      aplicar(r.data);
+      avisar(AVISO_DO_REFAZER);
+      return true;
+    }
+    recusaDaIa(id, planId, erroDaIaNaMidia(r.problema));
+    return false;
+  }
+
+  async function escolherMidia(id: string, keep: 'new' | 'previous') {
+    if (!d || ocupado || decisaoIndo.current) return;
+    decisaoIndo.current = true;
+    setOcupado(`${keep}:${id}`);
+    setErroDaIa(null);
+    const planId = d.plan.id;
+    const r = await chamar(() =>
+      api.POST('/v1/content/plans/{id}/items/{itemId}/media-choice', { params: { path: { id: planId, itemId: id } }, body: { content_hash: d.content_hash, keep } }),
+    );
+    decisaoIndo.current = false;
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data.detail);
+      setMudou(false);
+      if (unica) disparar(lerPecas(planId, true));
+      avisar(avisoDaEscolha(keep, r.data));
+      return;
+    }
+    // A versão nova passa pela mesma reconferência do "Editar": o 422 traz o motivo de cada campo, como no "Usar o original".
+    const e = keep === 'new' && r.problema.status === 422 ? { ...erroDoUsarOriginal(r.problema), noCampo: false } : erroDaIaNaMidia(r.problema);
+    recusaDaIa(id, planId, e);
   }
 
   async function pedirAlternativas(id: string) {
@@ -794,10 +929,27 @@ export function CalendarioTela() {
   const podeDecidir = decide && podeOperar && (d?.plan.status === 'proposto' || d?.plan.status === 'aprovado');
   const itemEditando = d && editando && podeDecidir ? (d.items.find((i) => i.id === editando && i.status !== 'tirado') ?? null) : null;
   const pecaEditando = itemEditando && cargaDasPecas?.tipo === 'ok' ? (pecasPorItem(cargaDasPecas.r.weeks).get(itemEditando.id) ?? null) : null;
-  const ocupadoNaGaveta = (id: string): 'aceitar' | 'desfazer' | 'recusar' | 'voltar' | 'original' | null => {
-    for (const a of ['aceitar', 'desfazer', 'recusar', 'voltar', 'original'] as const) if (ocupado === `${a}:${id}`) return a;
+  const acaoDaIa = (id: string): AcaoDaIa | null => {
+    for (const a of ['nivel', 'refazer', 'new', 'previous'] as const) if (ocupado === `${a}:${id}`) return a;
     return null;
   };
+  const ocupadoNaGaveta = (id: string): 'aceitar' | 'desfazer' | 'recusar' | 'voltar' | 'original' | 'ia' | null => {
+    for (const a of ['aceitar', 'desfazer', 'recusar', 'voltar', 'original'] as const) if (ocupado === `${a}:${id}`) return a;
+    return acaoDaIa(id) ? 'ia' : null;
+  };
+  const iaDaGaveta = (id: string): IaNaMidiaDaGaveta | null =>
+    d && decide
+      ? {
+          plano: d.plan,
+          graph: graphDaMarca,
+          pro: modo === 'pro',
+          ocupado: acaoDaIa(id),
+          erro: erroDaIa?.id === id ? { texto: erroDaIa.texto, noCampo: erroDaIa.noCampo } : null,
+          aoMudarNivel: (nivel) => disparar(mudarNivel(id, nivel)),
+          aoRefazer: (texto) => refazerMidia(id, texto),
+          aoEscolher: (keep) => disparar(escolherMidia(id, keep)),
+        }
+      : null;
 
   return (
     <section aria-labelledby="h-plano">
@@ -821,9 +973,11 @@ export function CalendarioTela() {
             setRecusaAberta(null);
             setEditando(null);
             setErroDoOriginal(null);
+            setErroDaIa(null);
           }}
           podeVerFotos={podeVerFotos}
           erroDoOriginal={erroDoOriginal?.id === itemAberto.id ? erroDoOriginal.texto : null}
+          iaNaMidia={iaDaGaveta(itemAberto.id)}
           aoTrocar={abrirTroca}
           aoTirar={(id) => disparar(mudarItem(id, 'tirar'))}
           aoVoltar={(id) => disparar(mudarItem(id, 'voltar'))}
@@ -874,6 +1028,7 @@ export function CalendarioTela() {
           vigente={d.plan}
           base={null}
           podeVerMarca={podeVerMarca}
+          podeVerFotos={podeVerFotos}
           criacaoIa={d.creation_ai === true}
           ultimo={d.plan}
           reserva={titulo}

@@ -110,6 +110,9 @@ import { PostsSugeridosLoop } from './posts-sugeridos-loop.js';
 import { PostsSugeridosService } from './posts-sugeridos.service.js';
 import { PecasDaSemanaLoop } from './pecas-da-semana-loop.js';
 import { PecasDaSemanaService } from './pecas-da-semana.service.js';
+import { MidiaComIaService } from './midia-com-ia.service.js';
+import { DmsGraphService } from '../dms-graph/dms-graph.service.js';
+import { FotosService } from '../fotos/fotos.service.js';
 import { MedidasDoPlanoService } from './medidas-do-plano.service.js';
 import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
 import { CampanhaDoDestaqueRotina } from './campanha-do-destaque.service.js';
@@ -328,6 +331,12 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
     // `plano_conteudo`, `ia` e `social_write` ligadas e ele ativo na marca; nada é publicado daqui.
     PecasDaSemanaService,
     PecasDaSemanaLoop,
+    // A IA no material (PC15, parte 2; §18.5): no nível "Ajustes com IA", o Criativo escreve a receita da foto, o DMS Graph
+    // edita (a franquia lida antes do gasto) e o Compliance da imagem confere o antes e o depois; a foto que passa entra em
+    // Fotos. Só com a função `criacao_ia` e o Criativo ativo na marca; o nível nunca começa ligado sozinho.
+    FotosService,
+    DmsGraphService,
+    MidiaComIaService,
     // Medir e ajustar o plano de conteúdo (PC8, parte 1; D-PC-27 e D-PC-28): a medida de cada item publicado em 48 horas
     // e em 7 dias (o Story antes de 24 horas), pelos números que a rotina dos posts lê, e o ajuste da semana, toda segunda
     // às 9h no fuso da loja, que espera a aprovação de uma pessoa. Só com a função `plano_conteudo`; sem IA, sem a Meta.

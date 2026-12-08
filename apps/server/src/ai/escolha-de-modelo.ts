@@ -31,6 +31,8 @@ const QUEM_USA: Record<string, string> = {
   criativo_texto: 'Criativo',
   crm_mensagem: 'CRM',
   social_resposta: 'Social media',
+  criativo_midia: 'Criativo',
+  compliance_imagem: 'Compliance',
 };
 
 /** Os funcionários das tarefas, sem repetir e na ordem das tarefas; a tarefa sem dono conhecido fica de fora. */

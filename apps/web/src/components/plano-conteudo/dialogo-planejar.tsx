@@ -1,6 +1,6 @@
 'use client';
 
-import type { ContentPlan } from '@liame/contracts';
+import type { ContentAiLevel, ContentPlan } from '@liame/contracts';
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
@@ -34,6 +34,7 @@ import { somaDias } from '@/components/agenda/textos';
 import { CampoDasContas } from './campo-das-contas';
 import { type CargaDaConferencia, ConferenciaDoMaterial } from './conferencia-do-material';
 import { contasIniciais, type ErrosDasContas, errosDasContas } from './contas-de-referencia-textos';
+import { ERRO_SEM_NIVEL, erroDoNivel, opcoesDoNivel, type SituacaoDoGraph } from './ia-na-midia-textos';
 import { chaveDaConferencia, enderecoDoEnvio, escolhaDoMaterial, faltaMaterial, pedidoDaConferencia, type SaidaDoMaterial } from './material-textos';
 import { type CargaDaMeta, dicaDaMeta, METRICA_DO_OBJETIVO, UNIDADE_DA_META, valorDaProposta } from './meta-textos';
 
@@ -50,6 +51,11 @@ import { type CargaDaMeta, dicaDaMeta, METRICA_DO_OBJETIVO, UNIDADE_DA_META, val
 // As contas de referência (PC16, parte 1; P51; D-PC-68): só com a função `criacao_ia`, o campo do P51 (`CampoDasContas`)
 // por último, começando das contas do "Pedir de novo" ou do último pedido; vão em `reference_accounts`, e a recusa do
 // servidor (422 `contas-de-referencia`, 409 `funcao-desligada`) volta a cada conta.
+//
+// O nível de IA no material (PC15, parte 2; P51; D-PC-71): só com a função `criacao_ia`, "Como a IA pode usar o seu
+// material?" com as duas respostas, nenhuma marcada, e o custo de cada uma (a franquia do DMS Graph lida em
+// `GET /v1/dms-graph` por quem vê Fotos). A escolha é obrigatória e vai em `ai_level`; sem a função, o campo não aparece e
+// o servidor grava "Só os originais". A recusa do servidor no nível (409 `funcao-desligada`) volta ao campo.
 //
 // A meta (D-PC-15; P47, "A meta"): a gaveta lê `GET /v1/content/plans/goal-proposal` (uma proposta por objetivo: a média
 // das 4 últimas semanas da conta mais 20%, com a fonte) e preenche o campo vazio; trocar o objetivo preenche de novo. Sem a
@@ -69,8 +75,10 @@ type Props = {
   base: ContentPlan | null;
   /** Vê Minha marca (`dossie.ver`): os produtos do ranking e as ofertas de Minha marca para o destaque. */
   podeVerMarca: boolean;
-  /** A função `criacao_ia` (PC16, parte 1): só com ela a gaveta mostra "Contas de referência". */
+  /** A função `criacao_ia` (PC16, parte 1): só com ela a gaveta mostra "Contas de referência" e "Como a IA pode usar o seu material?". */
   criacaoIa?: boolean;
+  /** Vê Fotos (`fotos.ver`): só então a gaveta lê a situação do DMS Graph (a franquia) para o custo dos ajustes. */
+  podeVerFotos?: boolean;
   /** O último plano pedido da marca: o pedido novo começa das contas de referência dele. */
   ultimo?: ContentPlan | null;
   reserva?: RefObject<HTMLElement | null>;
@@ -80,17 +88,22 @@ type Props = {
 
 type Opcoes = { produtos: Array<{ code: string; name: string }> | null; ofertas: string[] | null };
 
-export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, criacaoIa = false, ultimo = null, reserva, aoFechar, aoPedir }: Props) {
+export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, criacaoIa = false, podeVerFotos = false, ultimo = null, reserva, aoFechar, aoPedir }: Props) {
   const ids = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
   const { ref, fechar, devolverFoco } = useDialogo({ focoInicial: titulo, reserva });
   const [campos, setCampos] = useState<CamposDoPedido>(() => pedidoInicial(hoje, vigente, base));
   const [erros, setErros] = useState<ErrosDoPedido>({});
   const [erroGeral, setErroGeral] = useState<string | null>(null);
-  const [focoEm, setFocoEm] = useState<CampoDoPedido | 'geral' | 'contas' | null>(null);
+  const [focoEm, setFocoEm] = useState<CampoDoPedido | 'geral' | 'contas' | 'nivel' | null>(null);
   // As contas de referência (PC16, parte 1): as do "Pedir de novo" ou as do último pedido; as recusas do servidor por conta.
   const [contas, setContas] = useState<string[]>(() => (criacaoIa ? contasIniciais(base, ultimo) : []));
   const [errosContas, setErrosContas] = useState<ErrosDasContas>(SEM_ERROS_NAS_CONTAS);
+  // O nível de IA no material (PC15, parte 2; D-PC-71): nenhum vem marcado, nem no "Pedir de novo" (o nível que mexe na
+  // mídia nunca começa sozinho); a situação do DMS Graph dá o custo de "Ajustes com IA".
+  const [nivel, setNivel] = useState<ContentAiLevel | null>(null);
+  const [erroNivel, setErroNivel] = useState<string | null>(null);
+  const [graph, setGraph] = useState<SituacaoDoGraph>(null);
   const [enviando, setEnviando] = useState(false);
   const [opcoes, setOpcoes] = useState<Opcoes>({ produtos: null, ofertas: null });
   const [lidas, setLidas] = useState(!podeVerMarca);
@@ -196,6 +209,21 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
     };
   }, []);
 
+  // A situação do DMS Graph (a ligação e a franquia), só com a função e com a permissão de Fotos; a leitura que falha deixa
+  // o custo sem a franquia (o servidor confere de novo antes de gastar).
+  useEffect(() => {
+    if (!criacaoIa || !podeVerFotos) return;
+    let vale = true;
+    disparar(
+      chamar(() => api.GET('/v1/dms-graph')).then((r) => {
+        if (vale && r.ok) setGraph(r.data);
+      }),
+    );
+    return () => {
+      vale = false;
+    };
+  }, [criacaoIa, podeVerFotos]);
+
   // O campo com problema recebe o foco depois do desenho (V86): o primeiro na ordem da gaveta, ou o aviso do topo.
   useEffect(() => {
     if (!focoEm || enviando) return;
@@ -250,10 +278,14 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
     e.preventDefault();
     if (enviando) return;
     const problemas = conferirPedido(campos, { hoje, vigente });
-    if (Object.keys(problemas).length) {
+    // Com a função, o nível é escolha obrigatória (D-PC-71): conferido junto com os outros campos; o foco vai ao primeiro
+    // na ordem da gaveta (o nível vem depois da meta).
+    const semNivel = criacaoIa && !nivel;
+    setErroNivel(semNivel ? ERRO_SEM_NIVEL : null);
+    if (Object.keys(problemas).length || semNivel) {
       setErros(problemas);
       setErroGeral(null);
-      setFocoEm(ORDEM_DOS_CAMPOS.find((k) => problemas[k]) ?? 'geral');
+      setFocoEm(ORDEM_DOS_CAMPOS.find((k) => problemas[k]) ?? (semNivel ? 'nivel' : 'geral'));
       return;
     }
     setErros({});
@@ -272,6 +304,7 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
       ...corpoDoPedido(campos, brandId, opcoes.produtos ?? []),
       material_choice: escolhaDoMaterial(saida, comFalta),
       ...(criacaoIa && contas.length ? { reference_accounts: contas } : {}),
+      ...(criacaoIa && nivel ? { ai_level: nivel } : {}),
     };
     const r = await chamar(() => api.POST('/v1/content/plans', { body: corpo }));
     setEnviando(false);
@@ -297,6 +330,13 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
       setFocoEm('contas');
       return;
     }
+    // A recusa do nível (a função desligada no meio do caminho): no campo dele, e nada foi salvo.
+    const doNivel = erroDoNivel(r.problema);
+    if (doNivel) {
+      setErroNivel(doNivel);
+      setFocoEm('nivel');
+      return;
+    }
     const recusa = erroDoPedido(r.problema, corpo, vigente);
     if (recusa.campo) {
       setErros({ [recusa.campo]: recusa.texto });
@@ -307,7 +347,7 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
     }
   }
 
-  const nErros = Object.keys(erros).length;
+  const nErros = Object.keys(erros).length + (erroNivel ? 1 : 0);
   const invalido = (k: CampoDoPedido) => (erros[k] ? true : undefined);
   const erroId = (k: CampoDoPedido) => `${ids}-e-${k}`;
   const descrito = (k: CampoDoPedido, ...outros: string[]) => [...outros, ...(erros[k] ? [erroId(k)] : [])].join(' ') || undefined;
@@ -724,6 +764,57 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
               )}
             </p>
           </fieldset>
+
+          {criacaoIa && (
+            <fieldset className="p47-g-bloco">
+              <legend>Como a IA pode usar o seu material?</legend>
+              <div className="opcoes" data-campo="nivel" tabIndex={-1}>
+                {opcoesDoNivel(graph).map((o) => (
+                  <label key={o.valor} className="opcao" htmlFor={`${ids}-nivel-${o.valor}`}>
+                    <input
+                      type="radio"
+                      id={`${ids}-nivel-${o.valor}`}
+                      name={`${ids}-nivel`}
+                      value={o.valor}
+                      checked={nivel === o.valor}
+                      onChange={() => {
+                        setNivel(o.valor);
+                        setErroNivel(null);
+                        setErroGeral(null);
+                      }}
+                      disabled={enviando}
+                      aria-invalid={erroNivel ? true : undefined}
+                      aria-describedby={[`${ids}-nivel-${o.valor}-custo`, `${ids}-nivel-dica`, ...(erroNivel ? [`${ids}-e-nivel`] : [])].join(' ')}
+                    />
+                    <span className="opcao-txt">
+                      <b>
+                        {o.rotulo}
+                        {o.recomendada && (
+                          <>
+                            {' '}
+                            <span className="p51-rec">Recomendada</span>
+                          </>
+                        )}
+                      </b>
+                      <span>{o.texto}</span>
+                      <span className="p51-nivel-custo" id={`${ids}-nivel-${o.valor}-custo`}>
+                        {o.custo}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {erroNivel && (
+                <p className="campo-erro" id={`${ids}-e-nivel`}>
+                  {erroNivel}
+                </p>
+              )}
+              <p className="campo-dica" id={`${ids}-nivel-dica`}>
+                Vale para o plano inteiro; cada item pode mudar o nível na gaveta dele. O nível que mexe na foto nunca começa sozinho, e a foto ajustada só
+                entra no item depois da conferência do Compliance da imagem.
+              </p>
+            </fieldset>
+          )}
 
           {criacaoIa && (
             <CampoDasContas

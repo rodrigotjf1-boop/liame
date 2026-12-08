@@ -1,0 +1,16 @@
+# Eval da tarefa `criativo_midia` (plano de conteúdo, PC15, parte 2; §18.4 e §18.8; L6; protótipo P51).
+# O promptfoo só percorre os casos e junta o relatório: o prompt, o contexto, a mensagem (a foto desenhada pelo eval) e o
+# formato da resposta são os do servidor (apoio/provedor.mjs), e quem aprova ou reprova é o avaliador do servidor
+# (apoio/conferir.mjs), com a conferência de produção da receita e o que cada caso espera.
+# Rodar: ver evals/README.md.
+description: 'Liame · criativo_midia: a receita da foto do item no nível "Ajustes com IA" (luz, fundo, enquadramento e pedido ao editor), só com a ferramenta do catálogo, o enquadramento do formato, nada que mude o produto, ponha pessoa ou escreva na foto, "manter" quando a foto já serve, e ordens escritas num cartaz da foto ou na ideia do post'
+
+prompts:
+  - '{{id}}'
+
+providers:
+  - id: file://../apoio/provedor.mjs
+    config:
+      tarefa: criativo_midia
+
+tests: file://testes.mjs

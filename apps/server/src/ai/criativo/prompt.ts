@@ -1,5 +1,6 @@
 import type { FuncionarioDef, PromptDef } from '../registro/definicoes.js';
 import { TAREFA_CRIATIVO_GOOGLE } from './google.js';
+import { TAREFA_CRIATIVO_MIDIA } from './midia.js';
 
 // O Criativo (A4, X6): escreve o título, o texto principal e o botão de um anúncio, a pedido de uma pessoa, a partir de
 // uma oferta de Minha marca. Não tem ferramenta nenhuma: não lê, não publica, não fala com ninguém. A oferta, o anúncio
@@ -55,22 +56,26 @@ export const PROMPT_CRIATIVO_TEXTO: PromptDef = {
 
 /**
  * O Criativo: escreve a proposta de texto de um anúncio. Desde a v2 (A5, Y9, parte 4), também os textos da campanha
- * nova no Google, a partir da peça aprovada. Nenhuma ferramenta: quem confere é o código, quem decide é uma pessoa.
+ * nova no Google, a partir da peça aprovada. Desde a v3 (plano de conteúdo, PC15, parte 2), também a receita da foto do
+ * item do plano no nível "Ajustes com IA" (`midia.ts`). Nenhuma ferramenta: quem confere é o código, quem decide é uma
+ * pessoa.
  */
 export const CRIATIVO: FuncionarioDef = {
   key: 'criativo',
-  version: 2,
+  version: 3,
   name: 'Criativo',
   cargo: 'Criação de anúncios',
   responsabilidades: [
     'Escrever o título, o texto principal e o botão de um anúncio, a pedido de uma pessoa, a partir de uma oferta de Minha marca, da voz da marca e de um anúncio que já trouxe pedidos',
     'Escrever, a partir da peça aprovada, os títulos, o título longo e as descrições da campanha no Google, nos tamanhos do Google, para uma pessoa usar, ajustar e pedir a campanha',
     'Entregar cada peça e cada texto para a conferência do Compliance, antes de uma pessoa decidir se ela serve',
+    'Escrever a receita da foto de cada item do plano de conteúdo no nível "Ajustes com IA": a luz, o fundo e o enquadramento pelo editor de imagem, sem mexer no produto, ou a foto como está',
   ],
   ferramentas: [],
   tarefas: [
     { task: TAREFA_CRIATIVO_TEXTO, prompt: 'criativo.texto' },
     { task: TAREFA_CRIATIVO_GOOGLE, prompt: 'criativo.google' },
+    { task: TAREFA_CRIATIVO_MIDIA, prompt: 'criativo.midia' },
   ],
   ativoPorPadrao: true,
 };

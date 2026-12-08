@@ -1,13 +1,15 @@
 'use client';
 
 import type { ContentPlan, ContentPlanItem, ContentPlanPiece, ContentPlanReportEntry } from '@liame/contracts';
-import { type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { type ComponentProps, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { MarcadoComoIa, SeloDeIa } from '@/components/agenda/marca-de-ia';
 import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
 import { disparar } from '@/lib/disparar';
 import { ComoVaiSair } from './como-vai-sair';
 import { corpoDaRecusa, MOTIVOS_DA_RECUSA, motivoDaRecusa, NOME_DO_MOTIVO, NOTA_DA_RECUSA_MAX, seloDaDecisao } from './decisao-textos';
+import { IaNaMidiaDoItem } from './ia-na-midia-do-item';
+import { ajustadaPeloPlano } from './ia-na-midia-textos';
 import { ParadoNaConferencia } from './parado-na-conferencia';
 import { paradaNaConferencia } from './pecas-textos';
 import { ResultadoDoItem } from './resultado-do-item';
@@ -30,9 +32,15 @@ import { custoDoItem, fonteDoPorque, fraseDoOriginal, midiaDeIaDoItem, objetivoD
 // item?" com a fonte, o objetivo do plano com a métrica do item e o custo (só o gravado). "Usar o original" volta à foto
 // original pela MESMA edição do "Editar" (a reconferência, e a decisão vira "editado"); sem a original em Fotos, o botão
 // fica desligado com o motivo.
+// A IA no material (PC15, parte 2; só com a função): "A IA nesta foto" (`IaNaMidiaDoItem`), com o nível do item, o que a IA
+// fez, a versão nova ao lado com "Ficar com esta" e "Refazer esta mídia". Na foto que a IA do plano ajustou, "O que foi
+// feito" diz que quem conferiu foi o Compliance da imagem.
 
 /** A recusa que a tela faz: devolve nulo quando deu certo, ou a frase do erro (fica na parte da recusa). */
 export type Recusar = (id: string, corpo: ReturnType<typeof corpoDaRecusa>) => Promise<string | null>;
+
+/** O que a tela passa para "A IA nesta foto" (o resto vem da gaveta). */
+export type IaNaMidiaDaGaveta = Omit<ComponentProps<typeof IaNaMidiaDoItem>, 'item' | 'podeDecidir' | 'podeVerFotos' | 'algumIndo' | 'idBase'>;
 
 type Props = {
   item: ContentPlanItem;
@@ -67,14 +75,16 @@ type Props = {
   aoRecusar?: Recusar;
   /** A gaveta abre na parte da recusa (o "Recusar" do cartão). */
   recusar?: boolean;
-  /** A ação do item que está indo. */
-  ocupado?: 'aceitar' | 'desfazer' | 'recusar' | 'voltar' | 'original' | null;
+  /** A ação do item que está indo (`ia`: o nível, "Refazer esta mídia" ou "Ficar com esta"). */
+  ocupado?: 'aceitar' | 'desfazer' | 'recusar' | 'voltar' | 'original' | 'ia' | null;
   /** Quem vê as Fotos vê a mídia na prévia ("Como vai sair", PC15). */
   podeVerFotos?: boolean;
   /** "Usar o original" (PC15, parte 1): a tela edita o item com a foto original (`photo_id`), pelo caminho do "Editar". */
   aoUsarOriginal?: (id: string, originalId: string) => void;
   /** A recusa do "Usar o original" (o 422 da reconferência, o 409), na frase para a pessoa. */
   erroDoOriginal?: string | null;
+  /** A IA no material (PC15, parte 2): só com a função; sem ela, a gaveta fica como antes. */
+  iaNaMidia?: IaNaMidiaDaGaveta | null;
 };
 
 /** O que o item é agora, na frase do topo da gaveta. */
@@ -115,6 +125,7 @@ export function GavetaDoItem({
   podeVerFotos = false,
   aoUsarOriginal,
   erroDoOriginal = null,
+  iaNaMidia = null,
 }: Props) {
   const ids = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -263,7 +274,7 @@ export function GavetaDoItem({
             <section className="p47-g-bloco" aria-labelledby={`${ids}-feito`} data-p51-g-feito>
               <h3 id={`${ids}-feito`}>O que foi feito</h3>
               <ul className="p51-lista">
-                {oQueFoiFeito(ia).map((t) => (
+                {oQueFoiFeito(ia, ajustadaPeloPlano(item)).map((t) => (
                   <li key={t}>{t}</li>
                 ))}
               </ul>
@@ -278,6 +289,7 @@ export function GavetaDoItem({
               )}
             </section>
           )}
+          {ver && iaNaMidia && <IaNaMidiaDoItem item={item} podeDecidir={decidir} podeVerFotos={podeVerFotos} algumIndo={algumIndo} idBase={`${ids}-ia`} {...iaNaMidia} />}
           {item.trial_reel && (
             <p className="p47-nota">
               <Icone nome="flask" pequeno />

@@ -35,6 +35,8 @@ type Props = {
   podeOperar: boolean;
   podeAprovar: boolean;
   podeVerMarca: boolean;
+  /** Vê Fotos (`fotos.ver`): a gaveta do pedido lê a situação do DMS Graph para o custo dos ajustes com IA. */
+  podeVerFotos?: boolean;
   /** O título da Agenda, para onde o foco vai quando quem abriu a gaveta sumiu. */
   reserva: RefObject<HTMLElement | null>;
   /**
@@ -44,7 +46,7 @@ type Props = {
   aoSaberDaFuncao?: (marca: string, ligada: boolean) => void;
 };
 
-export function CartaoDoPlano({ brandId, hoje, podeOperar, podeAprovar, podeVerMarca, reserva, aoSaberDaFuncao }: Props) {
+export function CartaoDoPlano({ brandId, hoje, podeOperar, podeAprovar, podeVerMarca, podeVerFotos = false, reserva, aoSaberDaFuncao }: Props) {
   const avisar = useAvisar();
   const [carga, setCarga] = useState<Carga>({ tipo: 'carregando' });
   const [tentativa, setTentativa] = useState(0);
@@ -200,6 +202,7 @@ export function CartaoDoPlano({ brandId, hoje, podeOperar, podeAprovar, podeVerM
           vigente={vigente}
           base={pedido.base}
           podeVerMarca={podeVerMarca}
+          podeVerFotos={podeVerFotos}
           criacaoIa={dados?.creation_ai === true}
           ultimo={dados?.plans[0] ?? null}
           reserva={reserva}

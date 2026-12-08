@@ -441,6 +441,7 @@ export function AgendaTela() {
           podeOperar={podeOperar}
           podeAprovar={podeAprovar}
           podeVerMarca={podeVerMarca}
+          podeVerFotos={podeVerFotos}
           reserva={titulo}
           aoSaberDaFuncao={saberDoPlano}
         />

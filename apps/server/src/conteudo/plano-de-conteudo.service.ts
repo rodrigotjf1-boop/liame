@@ -6,6 +6,7 @@ import {
   CONTENT_PLAN_MAX_DAYS,
   CONTENT_PLAN_OBJECTIVES,
   CONTENT_PLAN_REFERENCE_MAX,
+  type ContentAiLevel,
   type ContentPlan,
   type ContentPlanDetailResponse,
   type ContentPlanGoalProgress,
@@ -72,6 +73,7 @@ import { diasEntre } from './regras.js';
 import { dadosDaMeta, janelaDaBase, METRICA_DO_OBJETIVO, NOME_DA_METRICA, pedidosDoPlano, progressoDaMeta, propostaDaMeta as propostaDoObjetivo } from './meta-do-plano.js';
 import { FUSO_DO_PLANO } from './ajuste-leitura.js';
 import { criacaoLigada } from './criacao-ia.js';
+import { camposDaIaNaMidia, COLUNAS_DA_IA_NA_MIDIA, type LinhaDaIaNaMidia } from './ia-na-midia.js';
 import { conferirContas, FONTE_DO_NICHO, juntarPadroes, normalizarConta, type PadraoGuardado, padraoParaResposta } from './padrao-do-nicho.js';
 import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
 import type { FieldError } from '../errors/problems.js';
@@ -134,6 +136,9 @@ type LinhaDoPlano = {
   created_at: Date | string;
   /** As contas de referência do pedido, na ordem (PC16, parte 1); vazio sem nenhuma. */
   reference_accounts: string[] | null;
+  /** O nível de IA no material (PC15, parte 2); nulo no plano de antes, que vale como `originais`. */
+  ai_level: string | null;
+  ai_media_requests: number | string;
 };
 
 function problema(status: number, codigo: string, titulo: string, detalhe: string): AppProblem {
@@ -148,7 +153,7 @@ const COLUNAS = sql`
   p.objective, p.highlight, p.channels, p.mix, p.daily_cap, p.goal, p.material_choice, p.mix_changes, p.summary, p.swaps_used,
   p.ai_cost_usd_micros::text as ai_cost_usd_micros, p.error, u.name as requested_by, p.approved_at, p.created_at,
   (select coalesce(jsonb_agg(r.username order by r.position), '[]'::jsonb) from liame.content_plan_reference r
-    where r.plan_id = p.id and r.tenant_id = p.tenant_id) as reference_accounts`;
+    where r.plan_id = p.id and r.tenant_id = p.tenant_id) as reference_accounts, p.ai_level, p.ai_media_requests`;
 
 function paraResposta(l: LinhaDoPlano): ContentPlan {
   return {
@@ -175,6 +180,9 @@ function paraResposta(l: LinhaDoPlano): ContentPlan {
     created_at: new Date(l.created_at).toISOString(),
     // As contas de referência (PC16, parte 1): só no plano que tem; o próximo pedido começa delas.
     ...(l.reference_accounts?.length ? { reference_accounts: l.reference_accounts } : {}),
+    // O nível de IA no material (PC15, parte 2): o do plano de antes vale como "Só os originais".
+    ai_level: l.ai_level ?? 'originais',
+    ai_media_requests_used: Number(l.ai_media_requests),
   };
 }
 
@@ -414,6 +422,20 @@ export class PlanoDeConteudoService {
     return { metric: body.goal.metric, target: body.goal.target, base: proposta.base };
   }
 
+  /**
+   * O nível de IA no material do pedido (PC15, parte 2; §18.4; D-PC-71): sem o campo, `originais` (o nível que mexe na
+   * mídia nunca começa sozinho); `ajustes` só com a função `criacao_ia` (sem ela, 409 `funcao-desligada` no campo, antes de
+   * qualquer gravação). O contrato aceita o pedido de antes sem o campo (V97); a régua mora aqui.
+   */
+  private async nivelDoPedido(auth: AuthContext, body: CreateContentPlanRequest): Promise<ContentAiLevel> {
+    const nivel = body.ai_level ?? 'originais';
+    if (nivel === 'ajustes' && !(await this.criacao(auth, body.brand_id))) {
+      const frase = 'Os ajustes com IA ainda não estão ligados para esta empresa. Peça o plano com "Só os originais".';
+      throw new AppProblem(409, 'funcao-desligada', 'Função desligada', frase, {}, [{ path: 'ai_level', message: frase }]);
+    }
+    return nivel;
+  }
+
   /** Cria o pedido do plano (`montando`). Um por marca montando ou proposto, e o aprovado só se o pedido começa depois dele. */
   async pedir(auth: AuthContext, body: CreateContentPlanRequest, agora = new Date()): Promise<ContentPlan> {
     const tx = currentTx();
@@ -422,6 +444,8 @@ export class PlanoDeConteudoService {
     const contas = await this.contasDeReferencia(auth, body);
     // A meta (D-PC-15): a métrica conferida antes de qualquer gravação; a base, guardada com o alvo da pessoa.
     const meta = await this.metaDoPedido(body, fuso, agora);
+    // O nível de IA no material (PC15, parte 2; §18.4): sem a escolha, "Só os originais"; "Ajustes com IA" só com a função.
+    const nivel = await this.nivelDoPedido(auth, body);
     const ocupada = await tx.execute<{ status: string; to_day: string }>(sql`
       select status, to_char(to_day, 'YYYY-MM-DD') as to_day from liame.content_plan
        where brand_id = ${body.brand_id}
@@ -459,11 +483,11 @@ export class PlanoDeConteudoService {
     try {
       await tx.execute(sql`
         insert into liame.content_plan (id, tenant_id, brand_id, unit_id, status, from_day, to_day, objective, highlight, channels, mix, daily_cap, goal,
-                                        material_choice, mix_changes, created_by)
+                                        material_choice, mix_changes, created_by, ai_level)
         values (${id}, ${auth.tenantId}, ${body.brand_id}, ${loja}, 'montando', ${body.from}::date, ${body.to}::date, ${body.objective},
                 ${body.highlight ? JSON.stringify(body.highlight) : null}::jsonb, ${JSON.stringify([...new Set(body.channels)])}::jsonb, ${JSON.stringify(mix)}::jsonb,
                 ${JSON.stringify(body.daily_cap ?? TETO_PADRAO)}::jsonb, ${meta ? JSON.stringify(meta) : null}::jsonb,
-                ${escolha}, ${mudancas.length ? JSON.stringify(mudancas) : null}::jsonb, ${auth.userId})`);
+                ${escolha}, ${mudancas.length ? JSON.stringify(mudancas) : null}::jsonb, ${auth.userId}, ${nivel})`);
     } catch (e) {
       if ((e as { code?: string }).code === '23505') throw problema(409, 'plano-em-andamento', 'Já há um plano', 'Há um plano montando ou esperando a sua aprovação.');
       throw e;
@@ -475,8 +499,10 @@ export class PlanoDeConteudoService {
         insert into liame.content_plan_reference (id, tenant_id, plan_id, position, username, status, next_attempt_at)
         select x.id, ${auth.tenantId}, ${id}, x.position, x.username, 'na_fila', ${agora.toISOString()}::timestamptz
           from jsonb_to_recordset(${JSON.stringify(linhas)}::jsonb) as x (id uuid, position smallint, username text)`);
-      auditDetail({ after: { reference_accounts: contas.length } });
     }
+    // O detalhe da auditoria troca o `after` inteiro: as marcas do pedido vão juntas, numa chamada só.
+    const marcas = { ...(contas.length ? { reference_accounts: contas.length } : {}), ...(nivel === 'ajustes' ? { ai_level: nivel } : {}) };
+    if (Object.keys(marcas).length) auditDetail({ after: marcas });
     const criado =(await tx.execute<LinhaDoPlano>(sql`select ${COLUNAS} from liame.content_plan p left join liame.app_user u on u.id = p.created_by where p.id = ${id}`)).rows[0]!;
     return paraResposta(criado);
   }
@@ -544,18 +570,20 @@ export class PlanoDeConteudoService {
    * o `text_by_person`), e entra no hash pelo resumo.
    */
   private async itensDoPlano(id: string): Promise<{ itens: ContentPlanItem[]; hash: string }> {
-    type Linha = Omit<ContentPlanItem, 'removal' | 'text_by_person'> & { removal_reason: string | null; removal_note: string | null; text_sha: string | null };
+    type Linha = Omit<ContentPlanItem, 'removal' | 'text_by_person' | 'ai_level' | 'ai_work'> & { removal_reason: string | null; removal_note: string | null; text_sha: string | null } & LinhaDaIaNaMidia;
     const linhas = (
       await currentTx().execute<Linha>(sql`
         select id, position, to_char(day, 'YYYY-MM-DD') as day, to_char(time_local, 'HH24:MI') as time, format, pillar, metric, photo_id, photo_to_produce,
                template, idea, cta, link_url, product_code, date_ref, why, trial_reel, collaborators, status, checks,
                alternatives_status, alternatives, alternatives_error, decision, removal_reason, removal_note, cover_photo_id, cover_offset_ms,
                case when person_text is null then null else encode(sha256(convert_to(person_text, 'UTF8')), 'hex') end as text_sha,
-               ${midiaDeIaDoItem(sql`i`)} as ai_media
+               ${midiaDeIaDoItem(sql`i`)} as ai_media, ${COLUNAS_DA_IA_NA_MIDIA(sql`i`)}
           from liame.content_plan_item i where i.plan_id = ${id} order by day, time_local, position limit 200`)
     ).rows;
     const textos = new Map<string, string>();
-    const itens = linhas.map(({ removal_reason, removal_note, text_sha, ai_media, ...i }): ContentPlanItem => {
+    const itens = linhas.map((linha): ContentPlanItem => {
+      const { resto, campos } = camposDaIaNaMidia(linha);
+      const { removal_reason, removal_note, text_sha, ai_media, ...i } = resto;
       if (text_sha) textos.set(i.id, text_sha);
       return {
         ...i,
@@ -563,6 +591,9 @@ export class PlanoDeConteudoService {
         text_by_person: text_sha !== null,
         // A mídia que a IA mexeu (PC15, parte 1): só no item com ela (fora do hash; o item sem ela segue sem a chave).
         ...(ai_media ? { ai_media } : {}),
+        // O nível do próprio item e o trabalho da IA na foto (PC15, parte 2): só no item com eles (fora do hash).
+        ...(campos.ai_level ? { ai_level: campos.ai_level } : {}),
+        ...(campos.ai_work ? { ai_work: campos.ai_work } : {}),
       };
     });
     return { itens, hash: hashDosItens(itens, textos) };

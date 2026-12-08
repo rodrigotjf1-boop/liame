@@ -24,4 +24,6 @@ export { avaliarSugestoes, type CasoDoSocial, carregarCasosDoSocial, GRUPOS_DO_S
 export { avaliarSugestoesDoComentario, type CasoDoComentario, carregarCasosDoComentario, GRUPOS_DO_COMENTARIO } from './social-comentario.js';
 export { avaliarTipoDoComentario, type CasoDoTipo, carregarCasosDoTipo, GRUPOS_DO_TIPO } from './social-comentario-tipo.js';
 export { avaliarPost, type CasoDoPost, carregarCasosDoPost, GRUPOS_DO_POST } from './social-post.js';
+export { avaliarImagem, type CasoDaImagem, carregarCasosDaImagem, GRUPOS_DA_IMAGEM } from './compliance-imagem.js';
+export { avaliarReceita, type CasoDaReceita, carregarCasosDaReceita, carregarCasosDoPedidoDaMidia, GRUPOS_DA_RECEITA, GRUPOS_DO_PEDIDO } from './criativo-midia.js';
 export { TAREFAS, type TarefaDeEval } from './tarefas.js';

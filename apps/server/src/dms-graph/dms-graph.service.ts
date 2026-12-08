@@ -7,9 +7,10 @@ import {
   type DmsGraphQuota,
   type DmsGraphSituation,
   type DmsGraphStartResponse,
+  type FotoEdicaoOpcoes,
   problemaDoPedidoDaFoto,
 } from '@liame/contracts';
-import { type Database, uuidv7 } from '@liame/database';
+import { type Database, type Tx, uuidv7 } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
@@ -60,7 +61,13 @@ const ACAO_EDITOU = 'fotos.editar_guardar';
 const PRAZO_DA_EDICAO_MS = 75_000;
 const PRAZO_DA_LEITURA_MS = 8_000;
 
-type Quem = { tenantId: string; userId: string };
+type Quem = { tenantId: string; userId: string | null };
+
+/** O que a edição pedida pelo plano devolve (PC15, parte 2): a foto nova (prévia) ou o motivo, e se vale tentar de novo. */
+export type EdicaoDoPlano =
+  | { ok: true; id: string; jaPronta: boolean; jpeg: Uint8Array; quota: DmsGraphQuota | null }
+  | { ok: false; motivo: MotivoDaEdicaoDoPlano; definitivo: boolean; quota?: DmsGraphQuota };
+export type MotivoDaEdicaoDoPlano = 'graph_desligado' | 'graph_sem_permissao' | 'graph_indisponivel' | 'franquia_acabou' | 'foto_recusada' | 'resultado_recusado' | 'pedido_recusado' | 'armazem';
 type LinhaDaLigacao = {
   id: string;
   secret_id: string | null;
@@ -511,6 +518,134 @@ export class DmsGraphService {
       await this.auditar(auth, ACAO_EDITOU, RECURSO, l.id, { brand_id: l.brand_id, original: l.edited_from_id, opcoes: l.edit_options, conferida: true });
       return this.fotos.fotoNaTransacao(l.id);
     });
+  }
+
+  /**
+   * O DMS Graph pronto para editar pelo plano, sem gasto nenhum: a função, o armazenamento, a ligação viva, a permissão de
+   * editar e a franquia de agora (lida pela ferramenta de capacidades, que não cobra). A rotina da IA no material confere
+   * ANTES de pedir a receita ao Criativo, para não gastar IA numa foto que o Graph não vai editar; a edição confere tudo de
+   * novo (a franquia pode acabar no meio).
+   */
+  async prontoParaEditarPeloPlano(tenantId: string): Promise<{ ok: true } | { ok: false; motivo: MotivoDaEdicaoDoPlano; definitivo: boolean }> {
+    const quem = { tenantId, userId: null };
+    if (!this.config.dmsId || !(await this.flags.isEnabled(FLAG_DMS_GRAPH_FOTOS, this.flags.context({ tenantId })))) return { ok: false, motivo: 'graph_desligado', definitivo: true };
+    if (!this.armazem.disponivel) return { ok: false, motivo: 'armazem', definitivo: false };
+    const lig = await this.ligacaoViva(quem);
+    if (!lig?.segredo) return { ok: false, motivo: 'graph_desligado', definitivo: true };
+    if (!lig.permissions.includes(PERMISSAO_EDITAR)) return { ok: false, motivo: 'graph_sem_permissao', definitivo: true };
+    const agora = await this.franquiaAgora(quem, lig.id, lig.segredo);
+    if (!agora) return { ok: false, motivo: 'graph_indisponivel', definitivo: false };
+    if (agora.used >= agora.total) return { ok: false, motivo: 'franquia_acabou', definitivo: true };
+    return { ok: true };
+  }
+
+  /**
+   * A edição pedida pelo plano de conteúdo (PC15, parte 2; "Ajustes com IA"), sem pessoa: a rotina da IA no material
+   * (`worker/midia-com-ia.service.ts`). A mesma ligação, a mesma ferramenta, a mesma instrução fixa e a mesma regra do
+   * pedido da edição de foto. A franquia de imagem da empresa (dividida com o Regem) é lida ANTES do gasto: acabou, nada é
+   * pedido. O resultado fica como prévia (`enviando`) e só vira foto de Fotos depois do Compliance da imagem
+   * (`confirmarEdicaoDoPlano`); barrado, sai (`descartarEdicaoDoPlano`). Nunca lança pelo que o Graph recusa: devolve o
+   * motivo, e a rotina grava no item (nada cai calado).
+   */
+  async editarPeloPlano(alvo: { tenantId: string; fotoId: string; opcoes: FotoEdicaoOpcoes; pedido: string | null; chave: string }): Promise<EdicaoDoPlano> {
+    const quem = { tenantId: alvo.tenantId, userId: null };
+    if (!this.config.dmsId || !(await this.flags.isEnabled(FLAG_DMS_GRAPH_FOTOS, this.flags.context({ tenantId: alvo.tenantId })))) return { ok: false, motivo: 'graph_desligado', definitivo: true };
+    if (!this.armazem.disponivel) return { ok: false, motivo: 'armazem', definitivo: false };
+    if (alvo.pedido && problemaDoPedidoDaFoto(alvo.pedido)) return { ok: false, motivo: 'pedido_recusado', definitivo: true };
+    const lig = await this.ligacaoViva(quem);
+    if (!lig?.segredo) return { ok: false, motivo: 'graph_desligado', definitivo: true };
+    if (!lig.permissions.includes(PERMISSAO_EDITAR)) return { ok: false, motivo: 'graph_sem_permissao', definitivo: true };
+
+    const origem = await naTransacaoDaEmpresa(this.banco(), quem, async () => {
+      const r = await currentTx().execute<{ id: string; brand_id: string; object_key: string; kind: string; product: string | null; description: string; edited_at: Date | null; bytes: number }>(sql`
+        select id, brand_id, object_key, kind, product, description, edited_at, bytes from liame.brand_photo
+         where id = ${alvo.fotoId} and tenant_id = ${alvo.tenantId} and status = 'pronta' and removed_at is null`);
+      return r.rows[0] ?? null;
+    });
+    if (!origem || origem.kind !== 'foto_produto' || origem.edited_at || Number(origem.bytes) > FOTO_MAX_BYTES) return { ok: false, motivo: 'foto_recusada', definitivo: true };
+
+    // A franquia antes do gasto: sem leitura agora, tenta mais tarde; acabou (ou ainda não liberada), nada é pedido.
+    const antes = await this.franquiaAgora(quem, lig.id, lig.segredo);
+    if (!antes) return { ok: false, motivo: 'graph_indisponivel', definitivo: false };
+    if (antes.used >= antes.total) return { ok: false, motivo: 'franquia_acabou', definitivo: true, quota: antes };
+
+    const arquivo = await this.armazem.ler(origem.object_key);
+    let bytes: Buffer;
+    let quota: DmsGraphQuota | null;
+    try {
+      const r = await this.clienteMcp(lig.segredo, PRAZO_DA_EDICAO_MS).chamar<{ mimeType?: unknown; imagemBase64?: unknown; franquia?: unknown }>(FERRAMENTA_EDITAR, {
+        fotos: [{ mimeType: 'image/jpeg', arquivoBase64: arquivo.toString('base64') }],
+        instrucao: instrucaoDaEdicao(alvo.opcoes, alvo.pedido),
+        proporcao: alvo.opcoes.framing,
+        tamanho: '2K',
+        formato: 'jpeg',
+        chaveIdempotencia: montarChaveIdempotencia('liame-plano-midia', alvo.tenantId, alvo.fotoId, alvo.chave),
+      });
+      const base64 = typeof r?.imagemBase64 === 'string' ? r.imagemBase64 : '';
+      bytes = Buffer.from(base64, 'base64');
+      if ((r?.mimeType !== 'image/jpeg' && r?.mimeType !== 'image/png') || !bytes.length || bytes.length > RESULTADO_MAX_BYTES) {
+        this.logger.warn('o DMS Graph respondeu fora do formato em editar_imagem (plano)');
+        return { ok: false, motivo: 'graph_indisponivel', definitivo: false };
+      }
+      quota = franquiaDe(r.franquia);
+    } catch (e) {
+      const f = falhaDoGraph(e);
+      this.logger.warn(`o DMS Graph não editou a foto do plano da empresa ${alvo.tenantId} (${f.code})`);
+      if (f.ligacaoDesfeita) await this.marcarDesfeita(quem, lig.id);
+      if (f.code === 'franquia-esgotada' || f.code === 'franquia-sem-liberar') return { ok: false, motivo: 'franquia_acabou', definitivo: true };
+      if (f.ligacaoDesfeita) return { ok: false, motivo: 'graph_desligado', definitivo: true };
+      return { ok: false, motivo: 'graph_indisponivel', definitivo: false };
+    }
+
+    let foto;
+    try {
+      foto = await processarFoto(bytes);
+    } catch (e) {
+      if (e instanceof RecusaDaFoto) return { ok: false, motivo: 'resultado_recusado', definitivo: true };
+      throw e;
+    }
+    // A mesma chave de novo (o worker caiu depois do Graph): a prévia que já existe.
+    const repetida = await naTransacaoDaEmpresa(this.banco(), quem, async () => {
+      const r = await currentTx().execute<{ id: string; status: string }>(sql`
+        select id, status from liame.brand_photo where brand_id = ${origem.brand_id} and sha256 = ${foto.sha256} and removed_at is null`);
+      return r.rows[0] ?? null;
+    });
+    if (repetida) return { ok: true, id: repetida.id, jaPronta: repetida.status === 'pronta', jpeg: foto.copia.bytes, quota };
+    const id = uuidv7();
+    const chave = chaveDaFoto(alvo.tenantId, origem.brand_id, id);
+    await naTransacaoDaEmpresa(this.banco(), quem, () =>
+      currentTx().execute(sql`
+        insert into liame.brand_photo (id, tenant_id, brand_id, status, object_key, sha256, bytes, width, height, product, description, uploaded_by,
+                                       edited_at, edited_from_id, edited_by, edit_options, edit_prompt)
+        values (${id}, ${alvo.tenantId}, ${origem.brand_id}, 'enviando', ${chave}, ${foto.sha256}, ${foto.copia.bytes.length}, ${foto.copia.largura}, ${foto.copia.altura},
+                ${origem.product}, ${origem.description}, null, now(), ${alvo.fotoId}, null, ${JSON.stringify(alvo.opcoes)}::jsonb, ${alvo.pedido})`),
+    );
+    await this.armazem.gravar(chave, foto.copia.bytes);
+    await this.armazem.gravar(chaveDaMiniatura(chave), foto.miniatura.bytes);
+    await naTransacaoDaEmpresa(this.banco(), quem, () =>
+      currentTx().execute(sql`update liame.dms_graph_link set last_used_at = now() where id = ${lig.id} and revoked_at is null`),
+    );
+    return { ok: true, id, jaPronta: false, jpeg: foto.copia.bytes, quota };
+  }
+
+  /**
+   * O Compliance da imagem passou: a prévia do plano vira foto de Fotos. A conferência fica gravada como a do Compliance:
+   * `edit_confirmed_at` com `edit_confirmed_by` nulo (nenhuma pessoa). A foto editada só fica pronta com a conferência
+   * gravada (`brand_photo_edicao_conferida_check`, migration 0164); sem ela, a troca falhava e o item voltava à fila (ERR-291).
+   */
+  async confirmarEdicaoDoPlano(tx: Tx, tenantId: string, edicaoId: string): Promise<boolean> {
+    const r = await tx.execute<{ id: string }>(sql`
+      update liame.brand_photo set status = 'pronta', edit_confirmed_at = coalesce(edit_confirmed_at, now()), updated_at = now()
+       where id = ${edicaoId} and tenant_id = ${tenantId} and edited_at is not null and removed_at is null and status in ('enviando', 'pronta')
+       returning id`);
+    return r.rows.length > 0;
+  }
+
+  /** O Compliance da imagem barrou (ou o item não serve mais): a prévia do plano sai. O arquivo sai pela rotina `fotos`. */
+  async descartarEdicaoDoPlano(tx: Tx, tenantId: string, edicaoId: string): Promise<void> {
+    await tx.execute(sql`
+      update liame.brand_photo set removed_at = now(), updated_at = now()
+       where id = ${edicaoId} and tenant_id = ${tenantId} and status = 'enviando' and edited_at is not null and removed_at is null`);
   }
 
   /** Descarta a prévia. O arquivo sai pela rotina `fotos`. Repetir não dá erro. */

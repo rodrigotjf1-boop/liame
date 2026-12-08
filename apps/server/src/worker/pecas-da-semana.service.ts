@@ -16,6 +16,7 @@ import { contaConectada } from '../connections/conectada.js';
 import { FLAG_DOS_STORIES } from '../connectors/meta/publicacao.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
 import { criacaoLigada, ITENS_NO_CALENDARIO } from '../conteudo/criacao-ia.js';
+import { esperaAIaNaMidia } from '../conteudo/ia-na-midia.js';
 import {
   aberturaDoLote,
   diaNoFuso,
@@ -494,12 +495,15 @@ export class PecasDaSemanaService {
     const contexto = this.flags.context({ tenantId: alvo.tenantId, brandId: p.brand_id });
     const montagem = await this.flags.isEnabled(FLAG_DO_VIDEO_MONTADO, contexto);
 
+    // A IA no material (PC15, parte 2): a peça espera a vez da IA na foto do item (`esperaAIaNaMidia`, no filtro antes do
+    // limite, V84); a semana volta na volta seguinte, e a foto ajustada (ou a original, com o motivo) já está no item.
     const devidos = (
       await tx.execute<{ id: string }>(sql`
         select id from liame.content_plan_item
          where plan_id = ${w.plan_id} and tenant_id = ${alvo.tenantId} and ${NO_CALENDARIO(sql`content_plan_item`)} and day between ${dias.de}::date and ${dias.ate}::date
            and ((piece_status = 'esperando' and (piece_next_at is null or piece_next_at <= ${quando}::timestamptz))
                 or (piece_status = 'esperando_foto' and (produced_photo_id is not null or piece_next_at <= ${quando}::timestamptz)))
+           and not ${esperaAIaNaMidia(sql`content_plan_item`)}
          order by day, time_local, position, id
          limit ${PECAS_POR_VOLTA}`)
     ).rows.map((l) => l.id);

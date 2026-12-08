@@ -146,8 +146,14 @@ describe('o estilo das miniaturas: a tarefa no registro e no gateway', () => {
     expect(SOCIAL.tarefas).toContainEqual({ task: 'estilo_das_miniaturas', prompt: 'social.estilo' });
     expect(PROMPTS).toContain(PROMPT_SOCIAL_ESTILO);
     expect(PROMPT_SOCIAL_ESTILO.task).toBe(TAREFA_ESTILO_DAS_MINIATURAS);
-    expect([...TAREFAS_COM_IMAGEM].sort()).toEqual(['estilo_das_miniaturas', 'social_cortes']);
-    expect(LIMITES_DAS_IMAGENS).toEqual({ social_cortes: { imagens: 16, lado: 768 }, estilo_das_miniaturas: { imagens: 30, lado: 512 } });
+    // Desde a PC15, parte 2, também a receita do Criativo da mídia (1 foto) e o Compliance da imagem (o antes e o depois).
+    expect([...TAREFAS_COM_IMAGEM].sort()).toEqual(['compliance_imagem', 'criativo_midia', 'estilo_das_miniaturas', 'social_cortes']);
+    expect(LIMITES_DAS_IMAGENS).toEqual({
+      social_cortes: { imagens: 16, lado: 768 },
+      estilo_das_miniaturas: { imagens: 30, lado: 512 },
+      criativo_midia: { imagens: 1, lado: 768 },
+      compliance_imagem: { imagens: 2, lado: 768 },
+    });
     expect(MINIATURAS_DO_ESTILO).toBe(30);
   });
 
