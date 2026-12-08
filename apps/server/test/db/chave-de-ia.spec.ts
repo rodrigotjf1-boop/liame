@@ -595,6 +595,38 @@ describe.skipIf(!hasDb)('a chave de IA da empresa (A7, W15)', () => {
     expect(await custo()).toMatchObject({ cabe: true, chave: { tipo: 'empresa' } });
     await ligarFlagDaEmpresa(api, 'chave_ia', e.tenantId, false);
     expect(await custo()).toMatchObject({ cabe: false, chave: null });
+
+    // E a franquia não conta o que foi pela chave: outra empresa gasta US$ 50 mil pela chave dela e, sem a função, o
+    // pedido cabe na franquia, que segue vazia.
+    const f = await empresa('Pizzaria do Criativo pela Franquia');
+    expect((await informar(f, novaChave(), { monthly_limit_usd_micros: String(100_000 * REAL) })).status).toBe(200);
+    const [daF] = await linhas(f.tenantId);
+    await gastar(f.tenantId, 50_000 * REAL, daF!.id);
+    await ligarFlagDaEmpresa(api, 'chave_ia', f.tenantId, false);
+    const pelaFranquia = await withContext(database.db, { tenantId: f.tenantId, userId: null }, (tx) => custoDoPedido(tx, { tenantId: f.tenantId, brandId: marca, agora: new Date(), tarefa: task, padrao, chaves }));
+    expect(pelaFranquia).toMatchObject({ cabe: true, chave: null, uso: { gastoDia: 0n, gastoMes: 0n } });
+  });
+
+  it('pela chave da empresa só vai o que é do provedor dela: o reserva de outro provedor não é chamado, nem pela chave nem pela franquia', async () => {
+    const e = await empresa('Pizzaria do Outro Provedor');
+    await ligarIa(flags, e.tenantId);
+    expect((await informar(e, novaChave())).status).toBe(200);
+    // A rota: o principal na Anthropic (pela chave, fora do ar) e o reserva em outro provedor.
+    const principal = await modeloComPreco(modelos, RODADA, responde('pela chave do Liame'), false, 'anthropic');
+    modelos.daEmpresa.set(`anthropic/${principal.model}`, recusa(500));
+    const outroPeloLiame = responde('o outro provedor pela chave do Liame');
+    const outro = await modeloComPreco(modelos, RODADA, outroPeloLiame, false, 'teste');
+    const outroPelaChave = responde('o outro provedor pela chave da empresa');
+    modelos.daEmpresa.set(`teste/${outro.model}`, outroPelaChave);
+    const task = await rotaAtiva(`${RODADA}_${randomBytes(3).toString('hex')}`, principal, { reserva: [outro] });
+
+    const erro = (await erroDe(gateway().generate(pedido(e, task)))) as AiError;
+    expect([erro.code, erro.detalhe?.chaveDaEmpresa]).toEqual(['indisponivel', undefined]);
+    expect([outroPelaChave.doGenerateCalls.length, outroPeloLiame.doGenerateCalls.length]).toEqual([0, 0]);
+    // O 500 não derruba a chave, e só a tentativa da Anthropic fica registrada, pela chave da empresa.
+    const [linha] = await linhas(e.tenantId);
+    expect(linha!.status).toBe('conferida');
+    expect((await usos(e.tenantId, task)).map((u) => [u.credential, u.credential_id === linha!.id, u.outcome])).toEqual([['empresa', true, 'erro']]);
   });
 
   it('os e-mails ao Dono: um por evento, sem a chave nem os 4 últimos; quem deixou de ser Dono não recebe', async () => {
