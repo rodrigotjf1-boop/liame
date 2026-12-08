@@ -79,10 +79,11 @@ function anelCoberto(regras: Regra[]): string[] {
 describe('o anel de foco não some debaixo de um estado da mesma peça (ERR-297)', () => {
   it('cada estado que muda o box-shadow de uma peça com o anel por box-shadow tem a sua regra de foco', () => {
     const regras = folhas();
-    // A leitura achou as folhas (são mais de 30) e a regra corrigida da Equipe.
+    // A leitura achou as folhas (são mais de 30).
     expect(new Set(regras.map((r) => r.onde.split(':')[0])).size).toBeGreaterThan(30);
-    expect(regras.some((r) => r.seletor === '.eqp-item[aria-current="true"]:focus-visible')).toBe(true);
+    // A regra geral antes da da Equipe: quando falha, diz o arquivo, a linha e o par.
     expect(anelCoberto(regras)).toEqual([]);
+    expect(regras.some((r) => r.seletor === '.eqp-item[aria-current="true"]:focus-visible')).toBe(true);
   });
 
   it('pega o caso da Equipe sem a correção e o estado com dois qualificadores; não acusa o estado que vem antes do foco', () => {
