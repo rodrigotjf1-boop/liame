@@ -273,6 +273,9 @@ describe('a gaveta "Informar a chave"', () => {
     // O Google e a OpenAI aparecem, mas não recebem a chave (em avaliação).
     expect(t).toContain('em avaliação: libera depois da avaliação dos modelos');
     expect((html.match(/type="radio"[^>]*disabled=""/g) ?? []).length).toBe(2);
+    // Como no P52: a opção que não dá leva só o rádio desligado, sem o `opcao--nao` de Pessoas, que esmaecia o porquê
+    // abaixo do AA (ERR-298).
+    expect(html).not.toContain('opcao--nao');
     // Sem o aceite do Google na Anthropic.
     expect(t).not.toContain('faturamento ativo no Google');
   });

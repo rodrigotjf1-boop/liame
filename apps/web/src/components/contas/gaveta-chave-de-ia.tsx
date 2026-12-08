@@ -214,7 +214,9 @@ export function GavetaChaveDeIa({ modo, provedor, lista, reserva, aoSalvar, aoFe
                   const pv = PROVEDORES[x.provider];
                   const fora = !x.available || x.credential !== null;
                   return (
-                    <label className={`opcao${fora ? ' opcao--nao' : ''}`} key={x.provider}>
+                    // Como no P52: só o rádio desligado e o porquê no texto. O `opcao--nao` (de Pessoas) esmaecia o
+                    // texto a 4,48:1 no claro e 4,23:1 no escuro, abaixo do AA (ERR-298).
+                    <label className="opcao" key={x.provider}>
                       <input
                         type="radio"
                         name={`${ids}-prov`}
