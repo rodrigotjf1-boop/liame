@@ -970,3 +970,13 @@ export {
   modelLuminance,
   modelReadableInk,
 } from './contraste-do-modelo.js';
+export {
+  ALCOHOL_WARNING_KEYS,
+  AlcoholWarning,
+  AlcoholWarningKey,
+  BrandAlcoholAdsQuery,
+  BrandAlcoholAdsResponse,
+  DisableBrandAlcoholAdsRequest,
+  EnableBrandAlcoholAdsRequest,
+  UpdateBrandAlcoholWarningRequest,
+} from './anuncio-bebida.js';

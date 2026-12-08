@@ -12,7 +12,7 @@ import {
 import { uuidv7 } from '@liame/database';
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { conferirPedido } from '../ai/criativo/contexto.js';
+import { conferirPedido, pedidoDeBebida } from '../ai/criativo/contexto.js';
 import { CRIATIVO } from '../ai/criativo/prompt.js';
 import { AiGateway } from '../ai/gateway.js';
 import { funcionarioAtivo } from '../ai/registro/ativacao.js';
@@ -22,11 +22,12 @@ import { ultimaCotacao } from '../cambio/cotacao.js';
 import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
 import { AppProblem, type FieldError } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
-import { valoresComerciais } from '../policy/anuncio.js';
+import { bebidasAlcoolicas, CLAUSULAS, espacoDoTexto, valoresComerciais } from '../policy/anuncio.js';
 import { diaNoFuso, menosDias } from '../results/fora-do-normal.js';
 import { ResultsService } from '../results/results.service.js';
 import { type LinhaDoPedido, respostaDoPedido } from './apresentacao.js';
 import { marcaDoCriativo, mensagemDoProblema } from './base.js';
+import { ajusteDaBebida, funcaoDaBebida, nomeDoDono, podeLigarABebida } from './bebida.js';
 import { COLUNAS_DO_PEDIDO, pecaComHistorico, pecasComAVersaoAtual, pecasQueEsperam } from './consultas.js';
 import { CustoDasPecasService, respostaDoCusto } from './custo.service.js';
 
@@ -44,7 +45,7 @@ const REFERENCIAS = 10;
 /** Os dias completos de pedidos que fazem um anúncio ser referência. */
 const DIAS_DA_REFERENCIA = 7;
 
-const CAMPO_DO_PEDIDO = { oferta: 'offer', instrucao: 'instruction', variacoes: 'variations' } as const;
+const CAMPO_DO_PEDIDO = { oferta: 'offer', instrucao: 'instruction', variacoes: 'variations', destino: 'destination' } as const;
 
 const naoEncontrado = (detail: string) => new AppProblem(404, 'nao-encontrado', 'Não encontramos', detail);
 
@@ -87,6 +88,10 @@ export class PecasService {
     const custo = auth.permissions.has('campanhas.operar') ? await this.custo.ler(tenantId, brandId, agora) : null;
     const semLimite = custo !== null && !custo.cabe;
     const motivo = !ligado ? 'criativo_desligado' : !marca ? 'sem_dossie' : !ofertas.length ? 'sem_oferta' : semLimite ? 'limite_de_ia' : emAndamento ? 'lote_em_andamento' : null;
+    // O anúncio de bebida (X10): as duas chaves, lidas agora. Com as duas, a oferta com bebida vai pelo caminho dela.
+    const funcao = await funcaoDaBebida(this.flags, { tenantId, userId: auth.userId, brandId });
+    const ajuste = await ajusteDaBebida(currentTx(), brandId);
+    const caminho = funcao && ajuste.ligado;
     return {
       brand_id: brandId,
       available: motivo === null,
@@ -98,8 +103,18 @@ export class PecasService {
       offers: ofertas.map((texto) => ({
         text: texto,
         has_value: valoresComerciais(texto).length > 0,
-        problems: conferirPedido({ oferta: texto, instrucao: null, variacoes: AD_PIECE_LIMITS.variations_min }, marca!).map((p) => ({ reason: p.motivo, excerpt: p.trecho })),
+        problems: conferirPedido({ oferta: texto, instrucao: null, variacoes: AD_PIECE_LIMITS.variations_min }, marca!, caminho).map((p) => ({ reason: p.motivo, excerpt: p.trecho })),
+        alcohol_words: bebidasAlcoolicas(texto),
       })),
+      alcohol: {
+        available: funcao,
+        enabled: ajuste.ligado,
+        warning: ajuste.clausula,
+        warning_text: CLAUSULAS[ajuste.clausula],
+        body_max: espacoDoTexto(ajuste.clausula),
+        can_enable: funcao && podeLigarABebida(auth),
+        owner_name: await nomeDoDono(currentTx(), tenantId),
+      },
       reference_ads: referencias.rows,
       reference_period: { from: de, to: menosDias(hoje, 1) },
       limits: { ...AD_PIECE_LIMITS },
@@ -122,26 +137,43 @@ export class PecasService {
       throw new AppProblem(422, 'oferta-desconhecida', 'Esta oferta não está em Minha marca', 'A oferta mudou ou saiu de Minha marca depois que você abriu a tela. Atualize e escolha de novo.');
     }
     const instrucao = body.instruction ?? null;
-    const problemas = conferirPedido({ oferta: body.offer, instrucao, variacoes: body.variations }, marca);
+    // O anúncio de bebida (X10; D-A4-50): a função e o ajuste da marca, lidos agora. Com os dois, a oferta ou a instrução
+    // que cita bebida vai pelo caminho de bebida, com as regras dele; sem eles, a bebida barra como antes.
+    const funcao = await funcaoDaBebida(this.flags, { tenantId, userId: auth.userId, brandId: body.brand_id });
+    const ajuste = funcao ? await ajusteDaBebida(tx, body.brand_id) : null;
+    const caminho = funcao && ajuste?.ligado === true;
+    const problemas = conferirPedido({ oferta: body.offer, instrucao, variacoes: body.variations, destino: body.destination }, marca, caminho);
     if (problemas.length) {
-      const erros: FieldError[] = problemas.map((p) => ({ path: CAMPO_DO_PEDIDO[p.campo], message: mensagemDoProblema(p) }));
+      const erros: FieldError[] = problemas.map((p) => ({ path: CAMPO_DO_PEDIDO[p.campo], message: mensagemDoProblema(p, funcao) }));
       throw new AppProblem(422, 'pedido-recusado', 'O Criativo não pode fazer este pedido', 'O pedido bate numa regra de anúncio. Veja o que mudar em cada campo.', {}, erros);
     }
+    const deBebida = caminho && pedidoDeBebida({ oferta: body.offer, instrucao });
     const referencia = body.reference_ad_id ? await this.anuncioDaMarca(body.brand_id, body.reference_ad_id) : null;
     // O pedido que não cabe no que resta do limite de IA é negado na hora, antes de contar no limite de pedidos do dia.
     await this.custo.exigirQueCaiba(tenantId, body.brand_id, agora);
     await this.limite.consume(`pecas:${body.brand_id}`, PEDIDOS_POR_DIA, 86_400);
     const id = uuidv7();
     const novo = await tx.execute<{ id: string }>(sql`
-      insert into liame.ad_piece_request (id, tenant_id, brand_id, kind, offer, dossier_version, destination, variations, instruction, reference_ad_id, reference_name, requested_by)
+      insert into liame.ad_piece_request (id, tenant_id, brand_id, kind, offer, dossier_version, destination, variations, instruction, reference_ad_id, reference_name, requested_by, alcohol)
       values (${id}, ${tenantId}, ${body.brand_id}, 'texto', ${body.offer}, ${marca.versao}, ${body.destination}, ${body.variations}, ${instrucao},
-              ${referencia?.id ?? null}, ${referencia?.name ?? null}, ${auth.userId})
+              ${referencia?.id ?? null}, ${referencia?.name ?? null}, ${auth.userId}, ${deBebida})
       on conflict (brand_id) where status in ('pendente', 'gerando') and piece_id is null do nothing
       returning id`);
     if (!novo.rows[0]) {
       throw new AppProblem(409, 'lote-em-andamento', 'O Criativo ainda está fazendo o pedido anterior', 'Espere as peças do pedido anterior desta marca ficarem prontas para pedir outras.');
     }
-    auditDetail({ resourceId: id, after: { brand_id: body.brand_id, destination: body.destination, variations: body.variations, dossier_version: marca.versao, com_instrucao: instrucao !== null, com_referencia: referencia !== null } });
+    auditDetail({
+      resourceId: id,
+      after: {
+        brand_id: body.brand_id,
+        destination: body.destination,
+        variations: body.variations,
+        dossier_version: marca.versao,
+        com_instrucao: instrucao !== null,
+        com_referencia: referencia !== null,
+        ...(deBebida ? { bebida: true, clausula: ajuste!.clausula } : {}),
+      },
+    });
     return this.pedidoPorId(id);
   }
 

@@ -1,26 +1,39 @@
 import type { AdPieceDecision, AdPieceRequestResponse, AdPieceResponse, AdPieceReview, AdPieceVersion } from '@liame/contracts';
 import { type ConferenciaDaPeca, type Peca, TAMANHO_RECOMENDADO } from '../ai/criativo/peca.js';
 import { canonicalJson, sha256 } from '../audit/audit.js';
-import { REGRAS_DE_ANUNCIO_VERSAO } from '../policy/anuncio.js';
+import { type ChaveDaClausula, CLAUSULAS, ehChaveDaClausula, espacoDoTexto, REGRAS_DE_ANUNCIO_VERSAO, textoComClausula } from '../policy/anuncio.js';
 import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
 
 // Como o pedido de peças e a peça aparecem na API (A4, X6), e o que é gravado de cada versão: a conferência no formato
 // do contrato, o hash do que a pessoa vê e a versão das regras que conferiram. Funções puras: a rota e o worker usam as
 // mesmas.
 
-/** A conferência no formato do contrato (é o que fica gravado com a versão). */
-export function revisaoDaConferencia(c: ConferenciaDaPeca): AdPieceReview {
+/**
+ * A conferência no formato do contrato (é o que fica gravado com a versão). Na peça de bebida (X10), o texto
+ * recomendado é o espaço do texto do Criativo antes da cláusula (104 com "BEBA COM MODERAÇÃO."), não os 125.
+ */
+export function revisaoDaConferencia(c: ConferenciaDaPeca, clausula: ChaveDaClausula | null = null): AdPieceReview {
   return {
     status: c.situacao,
     items: c.itens.map((i) => ({ item: i.item, status: i.situacao, findings: i.achados.map((a) => ({ kind: a.tipo, field: a.campo, excerpt: a.trecho })) })),
     cites_value: c.cita_valor,
     characters: { title: c.caracteres.titulo, body: c.caracteres.texto },
-    recommended: { title: TAMANHO_RECOMENDADO.titulo, body: TAMANHO_RECOMENDADO.texto },
+    recommended: { title: TAMANHO_RECOMENDADO.titulo, body: clausula ? espacoDoTexto(clausula) : TAMANHO_RECOMENDADO.texto },
   };
 }
 
-/** O hash do que a pessoa vê e decide: o título, o texto e o botão, em JSON canônico. */
-export const hashDaPeca = (p: Peca): string => sha256(canonicalJson({ title: p.titulo, body: p.texto, button: p.botao }));
+/**
+ * O hash do que a pessoa vê e decide: o título, o texto e o botão, em JSON canônico. Na peça de bebida, também a frase
+ * da cláusula (a pessoa aprova o texto com a cláusula que vai à Meta); na peça de sempre, o hash é o de antes da X10.
+ */
+export const hashDaPeca = (p: Peca, clausula: ChaveDaClausula | null = null): string =>
+  sha256(canonicalJson(clausula ? { title: p.titulo, body: p.texto, button: p.botao, warning: clausula } : { title: p.titulo, body: p.texto, button: p.botao }));
+
+/** A cláusula da versão para a API: a chave, a frase e o texto inteiro que vai à Meta. Nula na peça de sempre. */
+export function clausulaDaVersao(warning: string | null, body: string): { key: string; text: string; full_body: string } | null {
+  if (!warning || !ehChaveDaClausula(warning)) return null;
+  return { key: warning, text: CLAUSULAS[warning], full_body: textoComClausula(body, warning) };
+}
 
 /** As versões das regras que fizeram a conferência: regra que muda não reescreve a conferência antiga. */
 export const regrasDaConferencia = (): { texto: number; anuncio: number } => ({ texto: REGRAS_DE_TEXTO_VERSAO, anuncio: REGRAS_DE_ANUNCIO_VERSAO });
@@ -47,6 +60,8 @@ export type LinhaDoPedido = {
   requester: string | null;
   created_at: Date | string;
   finished_at: Date | string | null;
+  /** O pedido de bebida (X10; migration 0199). */
+  alcohol: boolean;
 };
 
 export function respostaDoPedido(l: LinhaDoPedido): AdPieceRequestResponse {
@@ -67,6 +82,7 @@ export function respostaDoPedido(l: LinhaDoPedido): AdPieceRequestResponse {
     requested_by: pessoa(l.requested_by, l.requester),
     created_at: iso(l.created_at),
     finished_at: l.finished_at ? iso(l.finished_at) : null,
+    alcohol: l.alcohol,
   };
 }
 
@@ -83,6 +99,8 @@ export type LinhaDaVersao = {
   created_by: string | null;
   creator: string | null;
   created_at: Date | string;
+  /** A frase da cláusula da peça de bebida (X10; migration 0199); nula na peça de sempre. */
+  warning: string | null;
 };
 
 export function versaoDaLinha(l: LinhaDaVersao): AdPieceVersion {
@@ -97,6 +115,7 @@ export function versaoDaLinha(l: LinhaDaVersao): AdPieceVersion {
     cost_usd_micros: l.cost_usd_micros,
     created_by: pessoa(l.created_by, l.creator),
     created_at: iso(l.created_at),
+    warning: clausulaDaVersao(l.warning, l.body),
   };
 }
 

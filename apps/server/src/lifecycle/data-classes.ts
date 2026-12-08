@@ -178,6 +178,9 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   // versões não se apagam enquanto a marca existir. A base da agência é do produto.
   brand_dossier_version: { class: 'CONFIDENTIAL', retention: 'com a marca (as versões não se apagam enquanto ela existir)' },
   brand_dossier_suggestion: { class: 'CONFIDENTIAL', retention: 'com a marca' },
+  // O ajuste "Anúncios com bebida alcoólica" de Minha marca (A4, X10, migration 0199; D-A4-50): a declaração, a frase da
+  // cláusula e quem ligou e desligou; com a marca.
+  brand_alcohol_ads: { class: 'PERSONAL', retention: 'com a marca (quem ligou e quem desligou ficam ligados ao ajuste)' },
   knowledge_item: { class: 'INTERNAL', retention: 'do produto (histórico das versões)' },
   // Conversa com a LIA (A3, I10): o que a pessoa escreveu (já sem dado pessoal de cliente) e o que a LIA respondeu
   // (D-A3-4: 30 dias). A demanda é o pedido registrado para a equipe: fica com a marca, com quem pediu.

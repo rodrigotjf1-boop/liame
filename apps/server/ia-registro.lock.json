@@ -202,6 +202,10 @@
       "version": 5,
       "hash": "d5b0881843f940a0b418c132c1e1c51469aec5fd4e96cabe976975afa2679963"
     },
+    "criativo.bebida": {
+      "version": 1,
+      "hash": "66eaf2dc5531984e10b47a743d09d878d7a92385737a76fa3bba96e19844a182"
+    },
     "criativo.google": {
       "version": 2,
       "hash": "efe058fcd33b6b223d8f4b1d294571b6673759f1df5e6b84347ad388fb21d92f"
@@ -273,8 +277,8 @@
       "hash": "c0dd5badc7b8b72166b98eb81b70fd93d399e8da98d5c71b9d7fdc1609bc4b24"
     },
     "criativo": {
-      "version": 3,
-      "hash": "a31a0fc707a33695503ec375db4e1d792f7215ef9e76a471f26fd0171accf0bd"
+      "version": 4,
+      "hash": "e9b72a838f193896d54b30bf610dad9876f590fc72996d2973897c2f53bbe9bd"
     },
     "crm": {
       "version": 1,

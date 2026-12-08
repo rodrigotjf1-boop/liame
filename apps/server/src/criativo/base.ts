@@ -83,12 +83,27 @@ export function mensagemDoAchado(a: AchadoDaPeca): string {
       return `Diz o que a marca não diz (${entreAspas(a.trecho)}).`;
     case 'acima_do_recomendado':
       return `Passa do tamanho que a Meta recomenda (${a.trecho} caracteres).`;
+    // O item "Bebida alcoólica" da peça de bebida (X10; D-A4-52 e D-A4-51).
+    case 'bebida_imperativo':
+      return `Apelo imperativo de consumo (${entreAspas(a.trecho)}): o anúncio de bebida informa, não manda beber nem pedir.`;
+    case 'bebida_excesso':
+      return `Mais de uma unidade ou palavra de excesso (${entreAspas(a.trecho)}): o anúncio de bebida mostra uma unidade só.`;
+    case 'bebida_advertencia':
+      return `Frase de advertência no texto (${entreAspas(a.trecho)}): a cláusula é posta só pelo Liame, para não sair duas vezes nem trocada.`;
+    case 'bebida_associacao':
+      return `Associa a bebida ao que o CONAR não deixa (${entreAspas(a.trecho)}): ninguém bebendo, nem sucesso, direção, esporte, saúde, teor, desafio, trabalho, briga ou criança.`;
+    case 'aviso_fora_do_feed':
+      return `O texto passa do espaço antes da cláusula (${a.trecho} caracteres): com ela, passaria dos 125 que o Feed mostra antes do "ver mais". Encurte o texto.`;
   }
 }
 
-/** O que impede o pedido, em palavras para a tela: o que é, com o trecho, e o que fazer. */
-export function mensagemDoProblema(p: ProblemaDoPedido): string {
+/**
+ * O que impede o pedido, em palavras para a tela: o que é, com o trecho, e o que fazer. `funcaoDaBebida`: a função
+ * `anuncio_bebida` está ligada para a empresa (X10), e a bebida barra só porque o ajuste de Minha marca está desligado.
+ */
+export function mensagemDoProblema(p: ProblemaDoPedido, funcaoDaBebida = false): string {
   if (p.campo === 'variacoes') return `Peça ${p.trecho} peças por vez.`;
+  if (p.campo === 'destino') return 'O anúncio de bebida leva só ao cardápio da loja, com o botão "Saiba mais": o WhatsApp fica de fora.';
   if (p.campo === 'oferta') {
     switch (p.motivo) {
       case 'politico_eleitoral':
@@ -96,7 +111,11 @@ export function mensagemDoProblema(p: ProblemaDoPedido): string {
       case 'categoria_proibida':
         return `A oferta é de uma categoria que as plataformas de anúncio proíbem ou restringem (${entreAspas(p.trecho)}).`;
       case 'bebida_alcoolica':
-        return `A oferta cita bebida alcoólica (${entreAspas(p.trecho)}): o Criativo ainda não escreve esse anúncio, que pede aviso obrigatório.`;
+        return funcaoDaBebida
+          ? `A oferta cita bebida alcoólica (${entreAspas(p.trecho)}): o Criativo só escreve esse anúncio com "Anúncios com bebida alcoólica" ligado em Minha marca, pelo Dono.`
+          : `A oferta cita bebida alcoólica (${entreAspas(p.trecho)}): o Criativo ainda não escreve esse anúncio, que pede aviso obrigatório.`;
+      case 'oferta_de_unidades':
+        return `A oferta tem mais de uma unidade (${entreAspas(p.trecho)}): o anúncio de bebida mostra uma unidade só, sem palavra de excesso. Mude a oferta em Minha marca.`;
       case 'dado_pessoal':
         return 'A oferta tem dado pessoal (telefone, e-mail ou documento): tire-o em Minha marca.';
       default:
@@ -109,7 +128,11 @@ export function mensagemDoProblema(p: ProblemaDoPedido): string {
     case 'dado_pessoal':
       return 'A instrução tem dado pessoal (telefone, e-mail ou documento). Tire-o.';
     case 'bebida_alcoolica':
-      return `A instrução cita bebida alcoólica (${entreAspas(p.trecho)}): o Criativo ainda não escreve esse anúncio.`;
+      return funcaoDaBebida
+        ? `A instrução cita bebida alcoólica (${entreAspas(p.trecho)}): o Criativo só escreve esse anúncio com "Anúncios com bebida alcoólica" ligado em Minha marca, pelo Dono.`
+        : `A instrução cita bebida alcoólica (${entreAspas(p.trecho)}): o Criativo ainda não escreve esse anúncio.`;
+    case 'regra_da_bebida':
+      return `A instrução bate numa regra da peça de bebida (${entreAspas(p.trecho)}): nada de apelo para beber, mais de uma unidade, associação (como trabalho, direção, saúde ou sucesso) ou frase de advertência (a cláusula é posta pelo Liame). Tire esse trecho.`;
     case 'concorrente':
       return `A instrução cita um concorrente (${entreAspas(p.trecho)}): anúncio não cita concorrente.`;
     case 'link':

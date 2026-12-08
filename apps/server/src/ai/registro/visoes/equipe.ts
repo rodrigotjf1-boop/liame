@@ -170,6 +170,7 @@ const NAO_PODE_ESCREVER: Record<string, string> = {
 const PEDIDO_DE_PECA: Record<string, string> = {
   politica: 'o pedido fere uma regra de anúncio',
   bebida_alcoolica: 'ele não escreve anúncio de bebida alcoólica',
+  bebida_desligada: 'o anúncio de bebida foi desligado em Minha marca antes de ele escrever',
   categoria_proibida: 'a oferta é de uma categoria que ele não anuncia',
   sem_peca: 'nenhuma peça passou na conferência',
   formato: 'a resposta veio fora do formato',

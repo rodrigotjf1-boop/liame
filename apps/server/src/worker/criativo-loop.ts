@@ -28,6 +28,7 @@ type Reservado = {
   reference_name: string | null;
   piece_id: string | null;
   requested_by: string | null;
+  alcohol: boolean;
 };
 
 /** O código do motivo como a coluna guarda (`sem-rota` vira `sem_rota`). */
@@ -75,7 +76,7 @@ export class CriativoLoop {
              set status = 'gerando', next_attempt_at = ${ref} + ${RESERVA}::interval, updated_at = now()
             from devidos x
            where r.id = x.id
-          returning r.id, r.tenant_id, r.brand_id, r.offer, r.dossier_version, r.destination, r.variations, r.instruction, r.reference_name, r.piece_id, r.requested_by`)
+          returning r.id, r.tenant_id, r.brand_id, r.offer, r.dossier_version, r.destination, r.variations, r.instruction, r.reference_name, r.piece_id, r.requested_by, r.alcohol`)
       ).rows,
     );
 
@@ -93,6 +94,7 @@ export class CriativoLoop {
         referenceName: l.reference_name,
         pieceId: l.piece_id,
         requestedBy: l.requested_by,
+        alcohol: l.alcohol,
       };
       try {
         const contexto = this.flags.context({ tenantId: l.tenant_id, brandId: l.brand_id });
