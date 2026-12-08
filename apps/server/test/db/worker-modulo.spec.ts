@@ -1,6 +1,9 @@
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
+import { ChavesDaEmpresa } from '../../src/ai/chave-da-empresa.js';
 import { ExplicarService } from '../../src/ai/explicar/explicar.service.js';
+import { AiGateway } from '../../src/ai/gateway.js';
+import { CustoDasPecasService } from '../../src/criativo/custo.service.js';
 import { CambioService } from '../../src/worker/cambio.service.js';
 import { EstrategistaAgenda } from '../../src/worker/estrategista-agenda.js';
 import { EstrategistaLoop } from '../../src/worker/estrategista-loop.js';
@@ -55,6 +58,12 @@ describe.skipIf(!hasDb)('módulo do worker: todas as dependências se resolvem',
       // A chave de IA da empresa (A7, W15e): os e-mails ao Dono e a reconferência diária, com a leitura da chave do gateway.
       expect(modulo.get(AvisosDaChaveDeIaService)).toBeInstanceOf(AvisosDaChaveDeIaService);
       expect(modulo.get(ReconferenciaDaChaveDeIaService)).toBeInstanceOf(ReconferenciaDaChaveDeIaService);
+      // O gateway e a conferência do Criativo recebem a leitura da chave: a injeção é opcional e, sem ela, tudo iria
+      // calado pela chave do Liame.
+      const chaves = modulo.get(ChavesDaEmpresa);
+      expect(chaves).toBeInstanceOf(ChavesDaEmpresa);
+      expect(modulo.get(AiGateway)).toHaveProperty('chaves', chaves);
+      expect(modulo.get(CustoDasPecasService)).toHaveProperty('chaves', chaves);
     } finally {
       await modulo.close();
     }

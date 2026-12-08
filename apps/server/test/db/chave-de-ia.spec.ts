@@ -560,9 +560,10 @@ describe.skipIf(!hasDb)('a chave de IA da empresa (A7, W15)', () => {
 
   it('o pedido do Criativo é conferido antes pela regra do gateway (W15c): pela chave, a franquia cheia não nega e o teto dela nega; caída, nega; com a reserva, volta à franquia', async () => {
     const e = await empresa('Pizzaria do Criativo');
-    // A conferência que as rotas do Criativo usam recebe a mesma ChavesDaEmpresa da API: a injeção é opcional e, sem
-    // ela, a chave nunca entraria na conta (o pedido voltaria calado à franquia).
+    // A conferência que as rotas do Criativo usam e o gateway da API recebem a mesma ChavesDaEmpresa: a injeção é
+    // opcional e, sem ela, a chave nunca entraria na conta (tudo voltaria calado à franquia e à chave do Liame).
     expect(api.app.get(CustoDasPecasService)).toHaveProperty('chaves', chaves);
+    expect(api.app.get(AiGateway)).toHaveProperty('chaves', chaves);
     // Uma rota própria do teste (a do texto do Criativo os outros arquivos dividem): sem histórico, o pedido é estimado
     // pelo teto dela, US$ 0,20.
     const task = await tarefa(responde('pela chave do Liame'), responde('pela chave da empresa'));
