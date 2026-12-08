@@ -349,6 +349,23 @@ describe('O contexto e a mensagem do calendário (PC5, parte 2)', () => {
     // Nenhuma livre: todo item vai como foto a produzir.
     expect(contextoDoCalendario(pedido({ fotos: [foto('2026-12-01')] }))).toContain('Nenhuma foto está livre no período: todo item vai com foto nula e foto_a_produzir (o que fotografar).');
   });
+
+  it('os vídeos livres e os Reels do pedido vêm contados (a 3ª e a 4ª rodadas pagas da PC16, parte 2, puseram o vídeo num Story e de novo no Reels)', () => {
+    // O pedido de sempre: o vídeo F2, livre, e um Reels.
+    expect(contextoDoCalendario(pedido())).toContain('Vídeos livres no período: F2; dão no máximo para 1 item, e o pedido tem 1 Reels.');
+    // Sem Reels no pedido, ou sem vídeo livre (o F2 saiu há menos de 21 dias), a linha não vem.
+    expect(contextoDoCalendario(pedido({ mix: { reels: 0, carrossel: 1, foto: 1, story: 2 } }))).not.toContain('Vídeos livres');
+    const presa = pedido().fotos.map((f) => (f.ref === 'F2' ? { ...f, ultimoUso: '2026-12-01' } : f));
+    expect(contextoDoCalendario(pedido({ fotos: presa }))).not.toContain('Vídeos livres');
+    // Dois vídeos para dois Reels, como na cantina das rodadas; o par quase igual conta uma vez só.
+    const dois = pedido().fotos.map((f) => (f.ref === 'F3' ? { ...f, video: true } : f));
+    const mix = { reels: 2, carrossel: 0, foto: 1, story: 2 };
+    expect(contextoDoCalendario(pedido({ mix, fotos: dois }))).toContain('Vídeos livres no período: F2, F3; dão no máximo para 2 itens, e o pedido tem 2 Reels.');
+    const quaseIguais = dois.map((f) => (f.ref === 'F2' || f.ref === 'F3' ? { ...f, ultimoUso: null, grupo: F2 } : f));
+    expect(contextoDoCalendario(pedido({ mix, fotos: quaseIguais }))).toContain('Vídeos livres no período: F2, F3; dão no máximo para 1 item, e o pedido tem 2 Reels.');
+    // Num mês, o vídeo que nunca saiu dá para dois itens (o dia 1 e o dia 22), como as fotos.
+    expect(contextoDoCalendario(pedido({ de: '2026-12-01', ate: '2026-12-31', hoje: '2026-11-28' }))).toContain('Vídeos livres no período: F2; dão no máximo para 2 itens, e o pedido tem 1 Reels.');
+  });
 });
 
 describe('A conferência do calendário (PC5, parte 2)', () => {

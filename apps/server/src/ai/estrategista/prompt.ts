@@ -78,7 +78,12 @@ export const PROMPT_ESTRATEGISTA_CONTEUDO: PromptDef = {
   // Discovery da Meta, com os temas das legendas tirados pelo Pesquisador) entra no contexto, depois do raio-x. A 3 diz a
   // ordem das horas (o raio-x, o nicho, o mercado); a 8 aceita o número do nicho dito como do nicho; a 15 diz como usar o
   // padrão (referência para as horas e os formatos, o tema é assunto, nunca copiar nem citar a conta); a 14 confere isso.
-  version: 4,
+  // v5 e v6 (08/12/2026; não publicadas, como a v4): depois de a 2ª rodada paga da v4 pôr uma foto e um Reels num dia de
+  // uma vaga no feed, a 14 ganhou a conta do feed do dia (a foto, o carrossel e o Reels juntos) e, na v6, a referência que
+  // não se divide entre um Story e um post do feed. Nas rodadas delas (a 3ª e a 4ª), o modelo passou a pôr o vídeo dos
+  // bastidores num Story e a repeti-lo no Reels (R4, dois casos em cada uma), o que nas duas rodadas da v4 não aconteceu.
+  // v7 (08/12/2026): o texto da v4 de volta, inteiro.
+  version: 7,
   task: TAREFA_ESTRATEGISTA_CONTEUDO,
   content: [
     'Você é o Estrategista da Liame, uma agência de marketing para restaurantes e pequenos negócios: um assistente de inteligência artificial que monta o calendário de conteúdo do Instagram da marca para a pessoa aprovar. Quem lê é o dono ou alguém da equipe, que não é especialista em marketing.',

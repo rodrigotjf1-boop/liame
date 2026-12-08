@@ -441,12 +441,23 @@ function linhasDasFotos(p: PedidoDoCalendario, total: number): string[] {
   const doGrupo = new Map<string, string[]>();
   for (const f of p.fotos) if (f.grupo) doGrupo.set(f.grupo, [...(doGrupo.get(f.grupo) ?? []), f.ref]);
   const gruposContados = new Set<string>();
+  // Os vídeos livres, contados como as fotos (o grupo uma vez só), para a linha dos Reels.
+  const videosLivres: string[] = [];
+  const gruposDosVideos = new Set<string>();
+  let usosDosVideos = 0;
   for (const f of p.fotos) {
     const livres = diasLivresDaFoto(f, dias);
     const doMesmoGrupo = f.grupo ?? f.id;
     if (!gruposContados.has(doMesmoGrupo)) {
       gruposContados.add(doMesmoGrupo);
       usos += usosDaFoto(livres);
+    }
+    if (f.video && livres.length) {
+      videosLivres.push(f.ref);
+      if (!gruposDosVideos.has(doMesmoGrupo)) {
+        gruposDosVideos.add(doMesmoGrupo);
+        usosDosVideos += usosDaFoto(livres);
+      }
     }
     const partes = [f.ref, f.video ? 'vídeo' : 'foto', f.produto ?? 'sem produto'];
     if (f.descricao) partes.push(`"${f.descricao}"`);
@@ -465,6 +476,11 @@ function linhasDasFotos(p: PedidoDoCalendario, total: number): string[] {
     return linhas;
   }
   linhas.push(`Livres no período, pelo produto da foto: ${[...livresPorProduto].map(([produto, refs]) => `${produto}: ${refs.join(', ')}`).join('; ')}.${presas.length ? ` Presas: ${presas.join(', ')}.` : ''}`);
+  // Os vídeos livres e os Reels do pedido, contados pelo código: o vídeo que vai a um Story deixa um Reels sem vídeo (a 3ª
+  // e a 4ª rodadas pagas da PC16, parte 2, puseram o vídeo dos bastidores num Story e o repetiram no Reels, pela R4).
+  if (p.mix.reels > 0 && videosLivres.length) {
+    linhas.push(`Vídeos livres no período: ${videosLivres.join(', ')}; dão no máximo para ${itens(usosDosVideos)}, e o pedido tem ${p.mix.reels} Reels.`);
+  }
   linhas.push(diasEntre(p.de, p.ate) < DIAS_SEM_REPETIR_FOTO ? 'Cada foto entra no calendário uma vez só.' : `Cada foto entra no calendário no máximo uma vez a cada ${DIAS_SEM_REPETIR_FOTO} dias.`);
   if ([...doGrupo.values()].some((refs) => refs.length > 1)) linhas.push('As fotos quase iguais entre si contam como uma foto só: só uma delas entra no calendário nesse prazo.');
   linhas.push(
