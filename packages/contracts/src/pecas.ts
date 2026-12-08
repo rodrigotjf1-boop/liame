@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ALCOHOL_WARNING_KEYS } from './anuncio-bebida.js';
+import { ALCOHOL_WARNING_KEYS, AlcoholWarning } from './anuncio-bebida.js';
 
 // Peças do Criativo (A4, X6; `plano-a4.md` D-A4-28 a D-A4-34, propostas; protótipo P10, aguardando aprovação; sem tela
 // ainda). Quem opera campanhas pede peças para uma oferta de Minha marca; o Criativo (um funcionário de IA) escreve o
@@ -345,6 +345,8 @@ export const AdPieceOptionsResponse = z.strictObject({
       warning: Slug,
       warning_text: z.string(),
       body_max: z.int().min(1).max(125),
+      /** As 6 frases da cláusula, com o espaço do texto de cada uma: a escolha da frase da peça, no Pro. */
+      warnings: z.array(AlcoholWarning),
       can_enable: z.boolean(),
       owner_name: z.string().nullable(),
     })

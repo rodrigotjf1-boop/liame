@@ -65,6 +65,18 @@ function conflito(code: string, title: string, detail: string): AppProblem {
   return new AppProblem(409, code, title, detail);
 }
 
+/**
+ * A peça de bebida não vira campanha no Google (A4, X10; D-A4-54; P53): a Performance Max combina os textos e as imagens
+ * sozinha, e o Liame não garante a cláusula de advertência em cada combinação.
+ */
+const pecaDeBebidaNoGoogle = (): AppProblem =>
+  recusa(
+    'peca-de-bebida',
+    'A peça é de bebida alcoólica',
+    'No Google, a peça de bebida não vira campanha: a Performance Max combina os textos e as imagens sozinha, e o Liame não garante a cláusula de advertência em cada combinação. Anuncie a bebida pela campanha nova na Meta.',
+    'piece_id',
+  );
+
 const SEM_LOGO = conflito(
   'sem-logo',
   'Falta a logo da loja',
@@ -192,16 +204,18 @@ export class CampanhasGoogleService {
     const ligada = await this.flags.isEnabled(FLAG_DA_CAMPANHA_GOOGLE, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId: body.brand_id }));
     if (!ligada) throw conflito('funcao-desligada', 'Função desligada', 'A campanha nova no Google não está ligada para esta empresa.');
 
-    // A peça aprovada, na versão atual.
+    // A peça aprovada, na versão atual (a de bebida fica de fora, X10).
     const peca = (
-      await tx.execute<{ status: string; version: number; offer: string | null }>(sql`
-        select p.status, p.version, r.offer
+      await tx.execute<{ status: string; version: number; offer: string | null; warning: string | null }>(sql`
+        select p.status, p.version, r.offer, v.warning
           from liame.ad_piece p
           left join liame.ad_piece_request r on r.id = p.request_id and r.tenant_id = p.tenant_id
+          left join liame.ad_piece_version v on v.piece_id = p.id and v.version = p.version and v.tenant_id = p.tenant_id
          where p.id = ${body.piece_id} and p.tenant_id = ${quem.tenantId} and p.brand_id = ${body.brand_id}`)
     ).rows[0];
     if (!peca) throw recusa('peca-nao-encontrada', 'Peça não encontrada', 'A peça não está em Criativos desta marca.', 'piece_id');
     if (peca.status !== 'aprovada') throw recusa('peca-nao-aprovada', 'A peça não foi aprovada', 'Só a peça aprovada em Criativos vira campanha. Aprove a peça antes.', 'piece_id');
+    if (peca.warning !== null) throw pecaDeBebidaNoGoogle();
 
     // Os textos nos tamanhos do Google (D-A5-22), com as palavras da tela, no campo de cada um.
     const textos = { titulos: body.headlines.map((t) => t.trim()), titulosLongos: body.long_headlines.map((t) => t.trim()), descricoes: body.descriptions.map((t) => t.trim()) };
@@ -347,10 +361,10 @@ export class CampanhasGoogleService {
       if (!(await this.flags.isEnabled(FLAG_DA_CAMPANHA_GOOGLE, this.flags.context(contexto)))) {
         throw conflito('funcao-desligada', 'Função desligada', 'A campanha nova no Google não está ligada para esta empresa.');
       }
-      // A peça aprovada, na versão atual, com a oferta do pedido dela.
+      // A peça aprovada, na versão atual, com a oferta do pedido dela (a de bebida fica de fora, antes da IA, X10).
       const peca = (
-        await tx.execute<{ status: string; title: string | null; body: string | null; offer: string | null }>(sql`
-          select p.status, v.title, v.body, r.offer
+        await tx.execute<{ status: string; title: string | null; body: string | null; offer: string | null; warning: string | null }>(sql`
+          select p.status, v.title, v.body, r.offer, v.warning
             from liame.ad_piece p
             left join liame.ad_piece_version v on v.piece_id = p.id and v.version = p.version and v.tenant_id = p.tenant_id
             left join liame.ad_piece_request r on r.id = p.request_id and r.tenant_id = p.tenant_id
@@ -358,6 +372,7 @@ export class CampanhasGoogleService {
       ).rows[0];
       if (!peca || !peca.title || !peca.body) throw recusa('peca-nao-encontrada', 'Peça não encontrada', 'A peça não está em Criativos desta marca.', 'piece_id');
       if (peca.status !== 'aprovada') throw recusa('peca-nao-aprovada', 'A peça não foi aprovada', 'Só a peça aprovada em Criativos vira campanha. Aprove a peça antes.', 'piece_id');
+      if (peca.warning !== null) throw pecaDeBebidaNoGoogle();
       // O Criativo trabalha com a função dele ligada e ativo na marca (pelo plano e pela própria empresa).
       const ativo =
         (await this.flags.isEnabled(FLAG_DO_CRIATIVO, this.flags.context(contexto))) &&

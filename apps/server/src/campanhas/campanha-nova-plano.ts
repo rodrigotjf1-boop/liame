@@ -1,8 +1,19 @@
-import { captionWordSpans, instagramKindForCampaign, type NewCampaignInstagramKind } from '@liame/contracts';
+import { captionWordSpans, instagramKindForCampaign, MediaConfirmation, type NewCampaignInstagramKind } from '@liame/contracts';
 import { z } from 'zod';
 import { REGRAS } from '../links/construtor.js';
-import { bebidasAlcoolicas } from '../policy/anuncio.js';
+import {
+  bebidasAlcoolicas,
+  CHAVES_DA_CLAUSULA,
+  type ChaveDaClausula,
+  CLAUSULAS,
+  REGRAS_DE_ANUNCIO_VERSAO,
+  TEXTO_VISIVEL_NO_FEED,
+  terminaNaClausula,
+  textoComClausula,
+  unidadesNaOferta,
+} from '../policy/anuncio.js';
 import { BairroDaCampanha, bairrosEscritos, lugaresDoRaio, lugaresDosBairros, MAXIMO_DE_BAIRROS } from './bairros-da-campanha.js';
+import { faixaPassa } from './faixa-da-bebida.js';
 
 // A campanha nova na Meta, criada pausada (A4, X5, parte 1; P10 aprovado em 05/10/2026; D-A4-31, D-A4-35, D-A4-40 e
 // D-A4-41). A peça de texto aprovada em Criativos, com a foto ou o vídeo da loja, vira um pedido de criar a campanha, o
@@ -141,6 +152,12 @@ export const EstadoDaCampanhaNova = z.object({
    * Ausente sem o cupom: a chave só entra com ele, e o estado (e o hash) dos pedidos de antes não muda.
    */
   cupom: CupomDoEstado.optional(),
+  /**
+   * A peça de bebida alcoólica (A4, X10, parte c; D-A4-51 a D-A4-54; P53): a frase da cláusula da versão da peça (a que o
+   * código pôs no fim do texto e põe na faixa da foto) e o que a pessoa confirmou sobre a foto (`so_a_bebida_da_oferta`).
+   * Ausente na peça de sempre: a chave só entra com a cláusula, e o estado (e o hash) dos pedidos de antes não muda.
+   */
+  bebida: z.object({ clausula: z.enum(CHAVES_DA_CLAUSULA), confirmacao: MediaConfirmation.nullable() }).optional(),
 });
 export type EstadoDaCampanhaNova = z.infer<typeof EstadoDaCampanhaNova>;
 
@@ -199,11 +216,17 @@ export const comMaiuscula = (t: string): string => t.charAt(0).toLocaleUpperCase
  * A legenda do post que cita bebida alcoólica (D-A4-59, a parte 0 do anúncio de bebida, aprovada pelo dono em
  * 07/12/2026): o anúncio a partir de um post usa a legenda como está, sem lugar para a cláusula de advertência, e o post
  * não vira anúncio, com o anúncio de bebida ligado ou não. O mesmo detector do Criativo (`policy/anuncio.ts`, D-A4-34).
- * Nulo quando a legenda não cita; senão, o motivo em código e as palavras achadas (o `ad_block` do contrato).
+ * Nulo quando a legenda não cita; senão, o motivo em código e as palavras achadas (o `ad_block` do contrato). Desde a
+ * X10 (P53), também as palavras de mais de uma unidade ou de excesso da mesma legenda ("em dobro"; o detector da oferta
+ * de bebida, D-A4-52), para a tela dizer que elas também barram, e a versão das regras de anúncio que leu a legenda.
  */
-export function bloqueioDaLegenda(legenda: string | null | undefined): { reason: 'legenda_com_bebida'; words: string[] } | null {
-  const palavras = bebidasAlcoolicas(legenda ?? '');
-  return palavras.length ? { reason: 'legenda_com_bebida', words: palavras.slice(0, 20) } : null;
+export function bloqueioDaLegenda(
+  legenda: string | null | undefined,
+): { reason: 'legenda_com_bebida'; words: string[]; units: string[]; rules_version: number } | null {
+  const texto = legenda ?? '';
+  const palavras = bebidasAlcoolicas(texto);
+  if (!palavras.length) return null;
+  return { reason: 'legenda_com_bebida', words: palavras.slice(0, 20), units: unidadesNaOferta(texto).slice(0, 20), rules_version: REGRAS_DE_ANUNCIO_VERSAO };
 }
 
 /**
@@ -234,6 +257,12 @@ export function semConfirmacaoDaMidia(midia: 'foto' | 'video' | 'criativos', pos
 }
 
 /**
+ * A recusa do pedido da peça de bebida sem a confirmação da foto (D-A4-53; as palavras do P53): a pessoa confirma que a
+ * foto mostra só a bebida da oferta, sem ninguém bebendo e sem pessoa que pareça ter menos de 25 anos. A tela diz o mesmo.
+ */
+export const SEM_CONFIRMACAO_DA_BEBIDA = 'Confirme o que a foto mostra. O Liame não reconhece pessoas nem bebidas na foto.';
+
+/**
  * O plano da ferramenta `campanha_criar`: a campanha nova pedida vira criada (pausada). O que já foi criado, recusado
  * ou cancelado não volta a ser pedido. Função pura.
  */
@@ -256,6 +285,10 @@ export function planoDaCampanhaNova(before: unknown): PlanoDaCampanhaNova {
   if (e.cupom && (!e.link || !levaAoCardapio(e.objetivo) || new URL(e.link).searchParams.get('cupom') !== e.cupom.codigo)) {
     return { ok: false, motivo: 'O cupom exclusivo da campanha vai no link do cardápio do anúncio, e o link do pedido não o leva.' };
   }
+  // A peça de bebida (X10; D-A4-53 e D-A4-54): só a foto, para o cardápio, com a confirmação da pessoa, e o que vai à Meta
+  // conferido pelos próprios parâmetros. A faixa da foto é conferida no conector, depois de composta.
+  const daBebida = conferenciaDaBebida(e, null);
+  if (daBebida) return { ok: false, motivo: daBebida };
   return { ok: true, desejado: { ...e, situacao: 'criada' } };
 }
 
@@ -269,6 +302,9 @@ export function planoDeAtivar(before: unknown): PlanoDaCampanhaNova {
   const e = lido.data;
   if (e.situacao !== 'criada') return { ok: false, motivo: 'A campanha nova ainda não foi criada na Meta: ative depois que ela existir, pausada.' };
   if (e.ativa) return { ok: false, motivo: 'Esta campanha nova já está ativa.' };
+  // A campanha de bebida (X10; D-A4-54): o público, o texto, o botão e as melhorias conferidos de novo antes de gastar.
+  const daBebida = conferenciaDaBebida(e, null);
+  if (daBebida) return { ok: false, motivo: daBebida };
   return { ok: true, desejado: { ...e, ativa: true } };
 }
 
@@ -397,9 +433,21 @@ export function lugaresDaCampanha(e: EstadoDaCampanhaNova): Record<string, unkno
 }
 
 /**
+ * Onde o anúncio de bebida aparece (A4, X10, parte c; D-A4-53; P53): só nos Feeds do Facebook e do Instagram (o Feed do
+ * Instagram é `stream`), nunca nos Stories e nos Reels, em que a tela cobre o pé da foto, onde fica a faixa da cláusula.
+ * Sem o Instagram ligado à Página, só o Feed do Facebook. Os nomes são os da segmentação da Meta (`publisher_platforms`
+ * e `*_positions`); com eles, o posicionamento deixa de ser o automático.
+ */
+export function posicionamentosDaBebida(comInstagram: boolean): Record<string, string[]> {
+  return comInstagram
+    ? { publisher_platforms: ['facebook', 'instagram'], facebook_positions: ['feed'], instagram_positions: ['stream'] }
+    : { publisher_platforms: ['facebook'], facebook_positions: ['feed'] };
+}
+
+/**
  * O conjunto (`POST /act_{id}/adsets`): a verba diária, o lance de menor custo sem limite, o raio em volta da loja em
  * quilômetros (o padrão da Meta é milha), 18 anos ou mais, sem o público ampliado da Meta, o posicionamento automático
- * e pausado. O WhatsApp leva o destino e a Página promovida.
+ * (na campanha de bebida, só os Feeds) e pausado. O WhatsApp leva o destino e a Página promovida.
  */
 export function parametrosDoConjunto(e: EstadoDaCampanhaNova, campanhaId: string): ParametrosDaMeta {
   const verba = verbaNaMenorUnidade(e.verba_diaria_micros);
@@ -408,6 +456,7 @@ export function parametrosDoConjunto(e: EstadoDaCampanhaNova, campanhaId: string
     geo_locations: lugaresDaCampanha(e),
     age_min: 18,
     targeting_automation: { advantage_audience: 0 },
+    ...(e.bebida ? posicionamentosDaBebida(e.instagram !== null) : {}),
   };
   return {
     name: e.raio_km !== null ? `${e.nome} · ${e.raio_km.toLocaleString('pt-BR')} km` : `${e.nome} · ${bairrosEscritos(e.bairros?.length ?? 0)}`,
@@ -433,26 +482,39 @@ export function rastreioDoAnuncio(): string {
 }
 
 /**
- * A mídia do criativo: a foto pelo endereço assinado do armazenamento (a Meta a guarda na biblioteca da conta); o vídeo
- * pelo id que a Meta deu, com a capa pelo endereço assinado; o post do Instagram (o Reels, a foto ou o carrossel) pelo
- * id dele, como está.
+ * A faixa da cláusula na cópia da foto do anúncio de bebida (A4, X10, parte c; D-A4-51), como foi composta: a frase, a
+ * parte da altura da foto que ela ocupa e o contraste da letra sobre ela.
  */
-export type MidiaNaMeta = { tipo: 'foto'; imagem: string } | { tipo: 'video'; videoId: string; capa: string } | { tipo: 'post_do_instagram'; id: string };
+export type FaixaNaFoto = { clausula: ChaveDaClausula; parte: number; contraste: number };
+
+/**
+ * A mídia do criativo: a foto pelo endereço assinado do armazenamento (a Meta a guarda na biblioteca da conta; na
+ * campanha de bebida, a cópia com a faixa da cláusula); o vídeo pelo id que a Meta deu, com a capa pelo endereço assinado;
+ * o post do Instagram (o Reels, a foto ou o carrossel) pelo id dele, como está.
+ */
+export type MidiaNaMeta = { tipo: 'foto'; imagem: string; faixa?: FaixaNaFoto } | { tipo: 'video'; videoId: string; capa: string } | { tipo: 'post_do_instagram'; id: string };
 
 /** O link do WhatsApp no anúncio que abre a conversa (o exemplo oficial do clique para o WhatsApp). */
 export const LINK_DO_WHATSAPP = 'https://api.whatsapp.com/send';
 
 /**
+ * O botão do anúncio de bebida (D-A4-53; P53): "Saiba mais" (`LEARN_MORE`), para o cardápio. O "Pedir agora" fica fora:
+ * é um imperativo de compra na própria peça.
+ */
+export const BOTAO_DA_BEBIDA = 'LEARN_MORE';
+
+/**
  * O criativo (`POST /act_{id}/adcreatives`): em nome da Página (e da conta do Instagram dela), o texto principal e o
  * título da peça, a foto ou o vídeo com a capa, o botão do destino (o link do botão é o mesmo do criativo), o rastreio
- * do Liame e todas as melhorias automáticas desligadas.
+ * do Liame e todas as melhorias automáticas desligadas. Na campanha de bebida (X10), o texto termina na cláusula, posta
+ * pelo código, e o botão é "Saiba mais".
  */
 export function parametrosDoCriativo(e: EstadoDaCampanhaNova, midia: MidiaNaMeta): ParametrosDaMeta {
   const perfil = e.objetivo === 'seguidores' ? perfilDoInstagram(e.instagram?.nome ?? '') : null;
   if (e.objetivo === 'seguidores' && !perfil) throw new Error('o perfil do Instagram ligado à Página não tem um nome válido');
   const link = levaAoCardapio(e.objetivo) ? e.link! : e.objetivo === 'seguidores' ? perfil! : LINK_DO_WHATSAPP;
   const botao = levaAoCardapio(e.objetivo)
-    ? { type: 'ORDER_NOW', value: { link } }
+    ? { type: e.bebida ? BOTAO_DA_BEBIDA : 'ORDER_NOW', value: { link } }
     : e.objetivo === 'seguidores'
       ? { type: 'VIEW_INSTAGRAM_PROFILE', value: { link } }
       : { type: 'WHATSAPP_MESSAGE', value: { app_destination: 'WHATSAPP', link } };
@@ -476,10 +538,12 @@ export function parametrosDoCriativo(e: EstadoDaCampanhaNova, midia: MidiaNaMeta
   if (!e.peca) throw new Error('a foto ou o vídeo de Fotos vai com a peça aprovada');
   const spec: Record<string, unknown> = { page_id: e.pagina.id };
   if (e.instagram) spec.instagram_user_id = e.instagram.id;
+  // O texto principal: o da peça; na de bebida, com a cláusula no fim (a versão guarda o texto sem ela).
+  const texto = e.bebida ? textoComClausula(e.peca.texto, e.bebida.clausula) : e.peca.texto;
   if (midia.tipo === 'foto') {
-    spec.link_data = { link, message: e.peca.texto, name: e.peca.titulo, picture: midia.imagem, call_to_action: botao };
+    spec.link_data = { link, message: texto, name: e.peca.titulo, picture: midia.imagem, call_to_action: botao };
   } else {
-    spec.video_data = { video_id: midia.videoId, image_url: midia.capa, message: e.peca.texto, title: e.peca.titulo, call_to_action: botao };
+    spec.video_data = { video_id: midia.videoId, image_url: midia.capa, message: texto, title: e.peca.titulo, call_to_action: botao };
   }
   return {
     name: `${e.nome} · criativo`,
@@ -492,4 +556,65 @@ export function parametrosDoCriativo(e: EstadoDaCampanhaNova, midia: MidiaNaMeta
 /** O anúncio (`POST /act_{id}/ads`): o conjunto, o criativo e pausado. */
 export function parametrosDoAnuncio(e: EstadoDaCampanhaNova, conjuntoId: string, criativoId: string): ParametrosDaMeta {
   return { name: `${e.nome} · anúncio`, adset_id: conjuntoId, creative: JSON.stringify({ creative_id: criativoId }), status: 'PAUSED' };
+}
+
+// ------------------------------------------------------------ a conferência do anúncio de bebida (X10)
+
+/** Uma foto qualquer, para conferir o criativo sem a mídia de verdade (antes de ativar: o criativo na Meta não muda). */
+const FOTO_DA_CONFERENCIA: MidiaNaMeta = { tipo: 'foto', imagem: 'https://conferencia.liame.invalid/foto.jpg' };
+
+const igual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+const objeto = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const lerJson = (v: string | undefined): Record<string, unknown> => objeto(v === undefined ? null : JSON.parse(v));
+
+/**
+ * A conferência do anúncio de bebida (A4, X10, parte c; D-A4-53 e D-A4-54; P53), antes de criar e antes de ativar: o
+ * pedido (a peça com uma foto, o cardápio, a confirmação da pessoa) e o que vai à Meta, lido dos próprios parâmetros que
+ * o Liame manda: 18 anos ou mais, sem o público ampliado, só o raio ou os bairros da loja, só os Feeds, o botão "Saiba
+ * mais" para o cardápio, o texto terminado na cláusula dentro do que o Feed mostra e as melhorias do criativo
+ * desligadas. Com a mídia (antes de criar), confere também a faixa da cópia da foto; sem ela (no plano, e antes de
+ * ativar, quando o criativo já existe na Meta e não muda), o criativo com uma foto qualquer. Nulo quando passa ou quando
+ * a campanha não é de bebida; senão, o primeiro motivo, em palavras. Função pura.
+ */
+export function conferenciaDaBebida(e: EstadoDaCampanhaNova, midia: MidiaNaMeta | null): string | null {
+  const b = e.bebida;
+  if (!b) return null;
+  if (!e.peca || e.midia.tipo !== 'foto') {
+    return 'O anúncio de bebida vai só com a peça e uma foto de Fotos, com a faixa da cláusula: o vídeo segue a regra da TV, e o post vai como está, sem lugar para a cláusula.';
+  }
+  if (e.objetivo !== 'cardapio' || !e.link) return 'O anúncio de bebida leva só ao cardápio da loja, com o botão "Saiba mais".';
+  if (b.confirmacao !== 'so_a_bebida_da_oferta') return 'Falta a confirmação de que a foto mostra só a bebida da oferta, sem ninguém bebendo e sem pessoa que pareça ter menos de 25 anos.';
+
+  // Quem vê e onde aparece, como o conjunto vai à Meta.
+  const t = lerJson(parametrosDoConjunto(e, '0').targeting);
+  if (typeof t.age_min !== 'number' || t.age_min < 18) return 'O anúncio de bebida vai só para maiores de 18 anos.';
+  if (objeto(t.targeting_automation).advantage_audience !== 0) return 'O público ampliado da Meta fica desligado no anúncio de bebida: ele levaria o anúncio além da idade e do raio.';
+  const lugares = Object.keys(objeto(t.geo_locations));
+  if (!lugares.length || lugares.some((k) => k !== 'custom_locations' && k !== 'neighborhoods')) return 'O anúncio de bebida vai só para o raio em volta da loja ou para os bairros dela.';
+  const esperados = posicionamentosDaBebida(e.instagram !== null);
+  const posicoes = Object.keys(t)
+    .filter((k) => k === 'publisher_platforms' || k.endsWith('_positions'))
+    .sort();
+  if (!igual(posicoes, Object.keys(esperados).sort()) || posicoes.some((k) => !igual(t[k], esperados[k]))) {
+    return 'O anúncio de bebida aparece só nos Feeds do Facebook e do Instagram: nos Stories e nos Reels, a tela cobre a faixa da cláusula.';
+  }
+
+  // O criativo: o destino, o botão, o texto com a cláusula e as melhorias.
+  const criativo = parametrosDoCriativo(e, midia ?? FOTO_DA_CONFERENCIA);
+  const anuncio = objeto(lerJson(criativo.object_story_spec).link_data);
+  const botao = objeto(anuncio.call_to_action);
+  if (botao.type !== BOTAO_DA_BEBIDA || anuncio.link !== e.link || objeto(botao.value).link !== e.link) return 'O anúncio de bebida leva só ao cardápio da loja, com o botão "Saiba mais".';
+  if (typeof anuncio.message !== 'string' || !terminaNaClausula(anuncio.message, b.clausula)) {
+    return `O texto do anúncio de bebida termina na cláusula “${CLAUSULAS[b.clausula]}” e cabe nos ${TEXTO_VISIVEL_NO_FEED} caracteres que o Feed mostra antes do “ver mais”.`;
+  }
+  const melhorias = objeto(lerJson(criativo.degrees_of_freedom_spec).creative_features_spec);
+  if (MELHORIAS_DO_CRIATIVO.some((m) => objeto(melhorias[m]).enroll_status !== 'OPT_OUT')) {
+    return 'As melhorias do criativo ficam desligadas no anúncio de bebida: a Meta não muda o texto nem a foto, nem tira a cláusula.';
+  }
+
+  // A foto com a faixa, quando já foi composta.
+  if (!midia) return null;
+  if (midia.tipo !== 'foto' || !midia.faixa || midia.faixa.clausula !== b.clausula) return 'A foto do anúncio de bebida vai com a faixa da cláusula, composta pelo Liame numa cópia.';
+  if (!faixaPassa(midia.faixa.parte, midia.faixa.contraste)) return 'A faixa da cláusula ocupa pelo menos 10% da altura da foto, com o contraste de 4,5:1 ou mais.';
+  return null;
 }

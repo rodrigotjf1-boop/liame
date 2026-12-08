@@ -27,7 +27,7 @@ import { diaNoFuso, menosDias } from '../results/fora-do-normal.js';
 import { ResultsService } from '../results/results.service.js';
 import { type LinhaDoPedido, respostaDoPedido } from './apresentacao.js';
 import { marcaDoCriativo, mensagemDoProblema } from './base.js';
-import { ajusteDaBebida, funcaoDaBebida, nomeDoDono, podeLigarABebida } from './bebida.js';
+import { ajusteDaBebida, frasesDaClausula, funcaoDaBebida, nomeDoDono, podeLigarABebida } from './bebida.js';
 import { COLUNAS_DO_PEDIDO, pecaComHistorico, pecasComAVersaoAtual, pecasQueEsperam } from './consultas.js';
 import { CustoDasPecasService, respostaDoCusto } from './custo.service.js';
 
@@ -112,6 +112,7 @@ export class PecasService {
         warning: ajuste.clausula,
         warning_text: CLAUSULAS[ajuste.clausula],
         body_max: espacoDoTexto(ajuste.clausula),
+        warnings: frasesDaClausula(),
         can_enable: funcao && podeLigarABebida(auth),
         owner_name: await nomeDoDono(currentTx(), tenantId),
       },

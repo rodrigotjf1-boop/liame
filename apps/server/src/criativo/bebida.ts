@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import type { Tx } from '@liame/database';
 import { AppProblem } from '../errors/problems.js';
 import type { FlagService } from '../flags/flag.service.js';
-import { type ChaveDaClausula, CLAUSULA_PADRAO, ehChaveDaClausula } from '../policy/anuncio.js';
+import { CHAVES_DA_CLAUSULA, type ChaveDaClausula, CLAUSULA_PADRAO, CLAUSULAS, ehChaveDaClausula, espacoDoTexto } from '../policy/anuncio.js';
 
 // O anúncio de bebida alcoólica (A4, X10; `plano-a4.md` §3.1, D-A4-50 e D-A4-58): as duas chaves que abrem o caminho
 // da peça de bebida, conferidas pelo servidor em cada passo (pedir, gerar, aprovar, criar e ativar a campanha). A função
@@ -19,6 +19,13 @@ const iso = (v: Date | string | null): string | null => (v === null ? null : (v 
  * ligado (a declaração dele é a que está guardada), e quem liga de novo confirma o texto novo.
  */
 export const DECLARACAO_DA_BEBIDA_VERSAO = 1;
+
+/**
+ * As 6 frases da cláusula para a tela (D-A4-51; P53), na ordem do CONAR: a chave, o texto que vai à Meta e à faixa e
+ * quanto texto do Criativo cabe com ela nos 125 caracteres que o Feed mostra. Minha marca e o pedido da peça leem daqui.
+ */
+export const frasesDaClausula = (): { key: ChaveDaClausula; text: string; body_max: number }[] =>
+  CHAVES_DA_CLAUSULA.map((key) => ({ key, text: CLAUSULAS[key], body_max: espacoDoTexto(key) }));
 
 /** Os três itens da declaração, com o nome da marca (P53; D-A4-50). */
 export function itensDaDeclaracao(marca: string): string[] {
@@ -110,6 +117,31 @@ export async function campanhasDeBebidaNoAr(tx: Tx, brandId: string): Promise<nu
       join liame.ad_piece_version v on v.piece_id = c.piece_id and v.version = c.piece_version
      where c.brand_id = ${brandId} and c.status = 'criada' and c.active and v.warning is not null`);
   return r.rows[0]?.n ?? 0;
+}
+
+/**
+ * A ativação executada de cada campanha de bebida da marca no ar, sem um pedido de pausar em aberto (X10; D-A4-48):
+ * "Pausar as N", em Minha marca, pede a volta de cada uma (`POST /v1/actions/{id}/undo`), pelo trilho de sempre (a
+ * aprovação com o código do app). O recurso do pedido é o de `recursoDaCampanhaNova` (`campanha_nova:<id>`); a mais nova
+ * ativação executada é a que deixou a campanha no ar. A que já tem o pedido de pausar esperando fica de fora (a rota
+ * recusaria com `volta-ja-pedida`).
+ */
+export async function ativacoesDeBebidaNoAr(tx: Tx, tenantId: string, brandId: string): Promise<string[]> {
+  const r = await tx.execute<{ id: string }>(sql`
+    select a.id
+      from liame.ad_campaign_new c
+      join liame.ad_piece_version v on v.piece_id = c.piece_id and v.version = c.piece_version
+      join lateral (
+        select x.id from liame.action_request x
+         where x.tenant_id = c.tenant_id and x.resource_id = 'campanha_nova:' || c.id::text and x.tool = 'campanha_nova_ativar' and x.status = 'executada'
+         order by x.created_at desc, x.id desc
+         limit 1) a on true
+     where c.tenant_id = ${tenantId} and c.brand_id = ${brandId} and c.status = 'criada' and c.active and v.warning is not null
+       and not exists (
+         select 1 from liame.action_request p
+          where p.tenant_id = c.tenant_id and p.compensates_action_id = a.id and p.status in ('aguardando_aprovacao', 'aprovada', 'executando'))
+     order by c.created_at, c.id`);
+  return r.rows.map((x) => x.id);
 }
 
 /** O nome do Dono da empresa, para a tela dizer quem liga (o primeiro pelo nome, se houver mais de um). */

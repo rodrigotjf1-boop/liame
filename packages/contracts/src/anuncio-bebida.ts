@@ -54,6 +54,11 @@ export const BrandAlcoholAdsResponse = z.strictObject({
   can_change_warning: z.boolean(),
   /** As campanhas de bebida da marca que estão no ar agora (para "Pausar as N" depois de desligar). */
   live_campaigns: z.int().min(0),
+  /**
+   * A ativação de cada campanha de bebida no ar que ainda não tem um pedido de pausar esperando: "Pausar as N" pede a
+   * volta de cada uma (`POST /v1/actions/{id}/undo`), que espera a aprovação com o código do app, como todo pedido na Meta.
+   */
+  live_campaign_activations: z.array(z.uuid()),
 });
 export type BrandAlcoholAdsResponse = z.infer<typeof BrandAlcoholAdsResponse>;
 

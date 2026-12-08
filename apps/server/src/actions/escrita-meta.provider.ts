@@ -11,7 +11,8 @@ import { VaultService } from '../vault/vault.service.js';
 import { conjuntosNaMeta } from '../campanhas/conjuntos-na-meta.js';
 import { publicoNoRaio } from '../campanhas/publico-no-raio.js';
 import { centrosDosBairros } from '../worker/centros-dos-bairros.js';
-import { type CupomDaCampanha, campanhaNovaNaMetaConnector } from './campanha-nova-na-meta.js';
+import { caminhoDaBebida } from '../criativo/bebida.js';
+import { type CaminhoDaBebidaNaCampanha, type CupomDaCampanha, campanhaNovaNaMetaConnector } from './campanha-nova-na-meta.js';
 import { regemCupomConnector } from './regem-cupom.js';
 import { testeDeCriativoNaMetaConnector } from './teste-de-criativo-na-meta.js';
 import { metaAnunciosConnector } from './meta-anuncios.js';
@@ -31,6 +32,14 @@ export function cupomDaCampanhaPeloRegem(flags: FlagService): CupomDaCampanha {
     criar: (tx, alvo) => regemCupomConnector.criarCupomDaMensagem(tx, alvo),
     desativar: (tx, alvo) => regemCupomConnector.desativarCupomDaMensagem(tx, alvo),
   };
+}
+
+/**
+ * O caminho do anúncio de bebida da campanha nova (A4, X10, parte c; D-A4-50): a função `anuncio_bebida` da empresa e o
+ * ajuste da marca, lidos na hora, como no Criativo (`caminhoDaBebida`). Os testes ligam o conector por aqui também.
+ */
+export function bebidaDaCampanhaPelasFlags(flags: FlagService): CaminhoDaBebidaNaCampanha {
+  return async (tx, alvo) => (await caminhoDaBebida(tx, flags, { tenantId: alvo.tenantId, userId: null, brandId: alvo.brandId }))?.clausula ?? null;
 }
 
 /**
@@ -71,6 +80,8 @@ export class EscritaMeta implements OnModuleInit {
       // mesmas conferências e a mesma criação do cupom que nasce sem a campanha do Liame ligada (o da mensagem e o do teste
       // de criativo), e só com a escrita no Regem ligada para a empresa (`regem_write`).
       cupom: cupomDaCampanhaPeloRegem(this.flags),
+      // O anúncio de bebida (X10): a função e o ajuste da marca conferidos de novo antes de criar e antes de ativar.
+      bebida: bebidaDaCampanhaPelasFlags(this.flags),
     });
     // O teste de criativo (plano da região, R8): os mesmos passos de criação da campanha nova, com as mesmas dependências.
     testeDeCriativoNaMetaConnector.ligar({

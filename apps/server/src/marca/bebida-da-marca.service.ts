@@ -10,9 +10,11 @@ import { ConfirmacaoService } from '../auth/confirmacao.service.js';
 import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
 import {
   ajusteDaBebida,
+  ativacoesDeBebidaNoAr,
   campanhasDeBebidaNoAr,
   DECLARACAO_DA_BEBIDA_VERSAO,
   FLAG_ANUNCIO_BEBIDA,
+  frasesDaClausula,
   itensDaDeclaracao,
   nomeDoDono,
   podeDesligarABebida,
@@ -22,7 +24,6 @@ import { FLAG_DO_CRIATIVO } from '../criativo/pecas.service.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
 import { quemPede } from '../fotos/fotos.service.js';
-import { CHAVES_DA_CLAUSULA, CLAUSULAS, espacoDoTexto } from '../policy/anuncio.js';
 
 // O ajuste "Anúncios com bebida alcoólica" em Minha marca (A4, X10; `plano-a4.md` §3.1, item 8, D-A4-50 e D-A4-51;
 // protótipo P53, aprovado pelo dono em 07/12/2026). Duas chaves abrem o caminho da peça de bebida: a função
@@ -178,7 +179,7 @@ export class BebidaDaMarcaService {
       available: disponivel,
       enabled: ajuste.ligado,
       warning: ajuste.clausula,
-      warnings: CHAVES_DA_CLAUSULA.map((key) => ({ key, text: CLAUSULAS[key], body_max: espacoDoTexto(key) })),
+      warnings: frasesDaClausula(),
       declaration: { version: DECLARACAO_DA_BEBIDA_VERSAO, items: itensDaDeclaracao(nome) },
       declared_version: ajuste.versaoDeclarada,
       enabled_by_name: ajuste.ligadoPorNome,
@@ -191,6 +192,7 @@ export class BebidaDaMarcaService {
       can_disable: podeMudar && ajuste.ligado,
       can_change_warning: podeMudar && ajuste.ligado,
       live_campaigns: await campanhasDeBebidaNoAr(tx, brandId),
+      live_campaign_activations: await ativacoesDeBebidaNoAr(tx, tenantId, brandId),
     };
   }
 }
