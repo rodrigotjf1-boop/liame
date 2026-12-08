@@ -171,6 +171,15 @@ describe.skipIf(!hasDb)('a campanha nova no Google: o pedido e a criação (A5 �
     ]);
     expect(await codigo(await pedir(e, { media_confirmation: 'so_a_bebida_da_oferta' }))).toEqual([422, 'midia-sem-confirmacao']);
     expect((await pedir(e, { media_confirmation: 'com_bebida' })).status).toBe(400);
+    // A peça de bebida alcoólica (X10; D-A4-54): não vira campanha no Google, com o motivo no campo da peça, mesmo com a
+    // confirmação da foto; a Performance Max combina os textos e as imagens sozinha, sem garantir a cláusula.
+    await ownerQuery(`update liame.ad_piece_version set warning = 'moderacao' where piece_id = $1`, [e.peca]);
+    const deBebida = await pedir(e);
+    expect([deBebida.status, deBebida.body.code, (deBebida.body.errors as { path: string }[] | undefined)?.[0]?.path]).toEqual([422, 'peca-de-bebida', 'piece_id']);
+    expect(deBebida.body.detail).toBe(
+      'No Google, a peça de bebida não vira campanha: a Performance Max combina os textos e as imagens sozinha, e o Liame não garante a cláusula de advertência em cada combinação. Anuncie a bebida pela campanha nova na Meta.',
+    );
+    await ownerQuery(`update liame.ad_piece_version set warning = null where piece_id = $1`, [e.peca]);
     expect((await ownerQuery<{ n: number }>(`select count(*)::int as n from liame.google_campaign_new where piece_id = $1`, [e.peca]))[0]!.n).toBe(0);
 
     // A logo de Minha marca; a loja no endereço.
