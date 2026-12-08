@@ -14,6 +14,7 @@ import { paraGuardar, problemaDasImagens } from './imagens.js';
 import { type Esforco, ModelosIa } from './modelos.js';
 import { custoMicros, type LinhaDoPreco, type PrecoModelo, precoDaLinha, type TokensUsados, tokensDe } from './precos.js';
 import { limparJson, limparTexto } from './sanitizar.js';
+import { trocaParaGuardar } from './sem-conteudo.js';
 import { type Gasto, situacaoDoTeto, virouDeFaixa } from './teto.js';
 
 // AI Gateway (ADR-006, `ai-architecture.md` §2): o único caminho até um modelo. Em toda chamada:
@@ -404,15 +405,17 @@ export class AiGateway {
       : parada
         ? { stopped: parada, tools: usadas }
         : null;
+    // O conteúdo (já sem dado pessoal) fica 30 dias, para investigar erro e abuso; depois, só a linha de uso. Nas tarefas
+    // que leem conteúdo de outra pessoa (as legendas das contas de referência), só o tamanho e o sha256 (`ai/sem-conteudo.ts`).
+    const troca = trocaParaGuardar(req.task, { pedido: paraGuardar(enviado), resposta: guardado });
     try {
       await withContext(db, contexto, async (tx) => {
         // Quem respondeu foi a última chamada de um pedido atendido: as rodadas de leitura antes dela e as tentativas
         // que falharam custam, mas não são a resposta (é por `answered` que Sua equipe conta respostas).
         for (const t of tentativas) await this.registrar(tx, req, rota, t, removidos, resposta !== null && t === ultima);
-        // O conteúdo (já sem dado pessoal) fica 30 dias, para investigar erro e abuso; depois, só a linha de uso.
         await tx.execute(sql`
           insert into liame.ai_exchange (usage_id, tenant_id, request, response)
-          values (${ultima.id}, ${req.tenantId}, ${JSON.stringify(paraGuardar(enviado))}::jsonb, ${guardado === null ? null : JSON.stringify(guardado)}::jsonb)`);
+          values (${ultima.id}, ${req.tenantId}, ${JSON.stringify(troca.pedido)}::jsonb, ${troca.resposta === null ? null : JSON.stringify(troca.resposta)}::jsonb)`);
       });
     } catch (err) {
       // Resposta sem registro de custo furaria o teto: não é entregue. O log leva os números para a conferência.

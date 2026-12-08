@@ -10,7 +10,8 @@ import { tipoDaPublicacao } from '../fotos/do-seu-instagram.js';
 //     conta da própria marca e até 5 (`conferirContas`), cada recusa com o motivo no campo;
 //   - a chamada do Business Discovery (`camposDaDescoberta`): só os campos que o padrão usa, NUNCA a imagem nem o vídeo de
 //     outra pessoa (`media_url`, `thumbnail_url`, `children`, `permalink`), uma página de até 50 posts por conta;
-//   - a leitura da resposta (`lerDescoberta`): a legenda serve só para as hashtags, ali mesmo, e não sai daqui;
+//   - a leitura da resposta (`lerDescoberta`): a legenda serve só para as hashtags, ali mesmo, e não sai daqui; à parte, as
+//     legendas do período vão ao Pesquisador para os temas (`legendasDoPeriodo`, PC16, parte 2), só na memória da vez;
 //   - o padrão de uma conta e das contas juntas (`padraoDaConta`, `juntarPadroes`, `padraoParaResposta`): a parte de cada
 //     formato, os posts por semana, as faixas de 2 horas no fuso da marca, as medianas de comentários, visualizações e
 //     curtidas por formato (curtidas só quando a Meta manda) e as hashtags mais usadas, dos últimos 90 dias;
@@ -193,6 +194,30 @@ export function lerDescoberta(corpo: unknown): ContaLida | null {
     recebidos: lista.length,
     maisAntigo,
   };
+}
+
+/**
+ * As legendas dos posts que o padrão conta (o formato conhecido, com data, nos últimos 90 dias até `agora`), na ordem da
+ * Meta (as mais novas primeiro), para o Pesquisador tirar os temas (PC16, parte 2). Ficam só na memória da vez da conta: o
+ * padrão não as vê (`lerDescoberta`), e quem chama não grava, não loga nem põe numa fila (`worker/contas-de-referencia.
+ * service.ts`). A legenda acima de 2.200 letras é cortada; o post sem legenda fica de fora.
+ */
+export function legendasDoPeriodo(corpo: unknown, agora: Date): string[] {
+  const bruto = objeto(corpo).business_discovery;
+  if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) return [];
+  const dados = objeto(objeto(bruto).media).data;
+  const lista = Array.isArray(dados) ? dados.slice(0, MIDIAS_DA_LEITURA) : [];
+  const fim = agora.getTime();
+  const inicio = fim - JANELA_DO_NICHO_DIAS * DIA_MS;
+  const legendas: string[] = [];
+  for (const item of lista) {
+    const p = objeto(item);
+    const quando = horaDoInstagram(p.timestamp);
+    if (Number.isNaN(quando) || quando <= inicio || quando > fim) continue;
+    if (!tipoDaPublicacao(p.media_type, p.media_product_type) || typeof p.caption !== 'string') continue;
+    legendas.push(Array.from(p.caption).slice(0, LEGENDA_MAX).join(''));
+  }
+  return legendas;
 }
 
 // ------------------------------------------------------------------ o padrão

@@ -2,6 +2,22 @@ import { createHmac } from 'node:crypto';
 import { type Database, type Tx, withSystem, withTenant } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
+import { AiError, AiGateway } from '../ai/gateway.js';
+import {
+  conferirTemas,
+  type DescartesDosTemas,
+  LeituraDasLegendas,
+  legendasParaLer,
+  mensagemDasLegendas,
+  type SituacaoDosTemas,
+  situacaoDaFalha,
+  type TemasGuardados,
+  temasParaGuardar,
+  WORKFLOW_DAS_LEGENDAS,
+} from '../ai/pesquisador/legendas.js';
+import { PESQUISADOR, PROMPT_PESQUISADOR_LEGENDAS, TAREFA_PESQUISADOR_LEGENDAS } from '../ai/pesquisador/prompt.js';
+import { registrarRecusa } from '../ai/recusas.js';
+import { funcionarioAtivo } from '../ai/registro/ativacao.js';
 import { APP_CONFIG, type AppConfig } from '../config.js';
 import { contaConectada } from '../connections/conectada.js';
 import { ClienteConector, ErroConector } from '../connectors/cliente-http.js';
@@ -10,19 +26,23 @@ import { PROVEDOR_INSTAGRAM } from '../connectors/meta/publicacao.js';
 import { versaoRegistrada } from '../connectors/tipos.js';
 import { FUSO_DO_PLANO } from '../conteudo/ajuste-leitura.js';
 import { criacaoLigada } from '../conteudo/criacao-ia.js';
-import { camposDaDescoberta, lerDescoberta, nomeValido, padraoDaConta, situacaoDoErro } from '../conteudo/padrao-do-nicho.js';
+import { camposDaDescoberta, legendasDoPeriodo, lerDescoberta, nomeValido, padraoDaConta, situacaoDoErro } from '../conteudo/padrao-do-nicho.js';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
+import { pareceInstrucao } from '../pesquisa/pagina.js';
+import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
 import { VaultService } from '../vault/vault.service.js';
 import { type JobScope, tenantFilter } from './outbox-publisher.js';
 
-// As contas de referência do plano de conteúdo (PC16, parte 1; `docs/plano-conteudo.md` §18.3 "A análise do nicho" e
-// D-PC-68; migration 0194): a leitura de cada conta pelo Business Discovery da Meta, pela conexão do Instagram da própria
-// marca, e o padrão do nicho calculado pelo código (`conteudo/padrao-do-nicho.ts`). Não segura o Estrategista: o plano
-// segue sem esperar, e nesta parte ninguém lê o padrão além da tela. Uma chamada por conta, sem transação aberta; o banco
-// em transações curtas, antes e depois. A legenda serve só para as hashtags e não é guardada; as imagens e os vídeos nem
-// são pedidos. O token nunca vai para log nem banco; a prova do segredo do app vai no endereço, nunca o token (V161).
-// Reserva em escopo de sistema, por isso mora no worker (V53); a leitura em si roda na empresa.
+// As contas de referência do plano de conteúdo (PC16, partes 1 e 2; `docs/plano-conteudo.md` §18.3 "A análise do nicho"
+// e D-PC-68; migrations 0194 e 0200): a leitura de cada conta pelo Business Discovery da Meta, pela conexão do Instagram da
+// própria marca, o padrão do nicho calculado pelo código (`conteudo/padrao-do-nicho.ts`) e os temas das legendas pelo
+// Pesquisador (`ai/pesquisador/legendas.ts`). Não segura o Estrategista: o plano segue sem esperar. Uma chamada à Meta e
+// no máximo uma à IA por conta, sem transação aberta; o banco em transações curtas, antes e depois. As imagens e os vídeos
+// nem são pedidos. A legenda dá as hashtags e, só na memória desta vez, vai ao Pesquisador: nem o banco, nem a fila, nem o
+// log, nem o registro da chamada à IA (`ai/sem-conteudo.ts`) a guardam; o que fica são os temas que passaram na conferência.
+// O token nunca vai para log nem banco; a prova do segredo do app vai no endereço, nunca o token (V161). Reserva em escopo
+// de sistema, por isso mora no worker (V53); a leitura em si roda na empresa.
 
 const META = 'meta_ads';
 /** As contas reservadas por vez. */
@@ -62,10 +82,15 @@ type LinhaDaVez = {
   status: string;
   attempts: number;
   brand_id: string;
+  /** Quem pediu o plano: a chamada à IA é dela (o limite por pessoa e o registro de uso). */
+  pediu: string | null;
   fuso: string;
   conta_externa: string | null;
   segredo: string | null;
 };
+
+/** Os temas da conta lida: a situação e, quando o Pesquisador leu, o que passou na conferência. */
+type TemasDaConta = { situacao: SituacaoDosTemas; guardados: TemasGuardados | null };
 
 /** O que gravar depois da vez (as colunas que mudam). */
 type Gravacao = {
@@ -77,6 +102,7 @@ type Gravacao = {
   padrao?: unknown;
   seguidores?: number | null;
   publicacoes?: number | null;
+  temas?: TemasDaConta;
 };
 
 @Injectable()
@@ -89,6 +115,7 @@ export class ContasDeReferenciaService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly vault: VaultService,
     private readonly flags: FlagService,
+    private readonly gateway: AiGateway,
   ) {}
 
   private dependencias(db: Database['db']): DependenciasDasContas {
@@ -158,7 +185,7 @@ export class ContasDeReferenciaService {
     const inicio = await withTenant(db, tenantId, async (tx) => {
       const linha = (
         await tx.execute<LinhaDaVez>(sql`
-          select r.id, r.username, r.status, r.attempts, p.brand_id, ${FUSO_DO_PLANO} as fuso,
+          select r.id, r.username, r.status, r.attempts, p.brand_id, p.created_by as pediu, ${FUSO_DO_PLANO} as fuso,
                  a.external_id as conta_externa, a.credential_secret_id as segredo
             from liame.content_plan_reference r
             join liame.content_plan p on p.id = r.plan_id and p.tenant_id = r.tenant_id
@@ -192,19 +219,24 @@ export class ContasDeReferenciaService {
         await this.gravar(tx, id, { status: 'sem_permissao', motivo: 'sem_autorizacao', codigo: null, tentativa: true, proxima: null }, agora);
         return { situacao: 'feita' as const, status: 'sem_permissao' as const };
       }
-      return { situacao: 'ler' as const, linha, token };
+      // O Pesquisador (a distribuição e a pausa da empresa nesta marca): desligado, a conta fica só com os números.
+      const pesquisador = await funcionarioAtivo(tx, { tenantId, brandId: linha.brand_id, agentKey: PESQUISADOR.key, ativoPorPadrao: PESQUISADOR.ativoPorPadrao });
+      return { situacao: 'ler' as const, linha, token, pesquisador };
     });
     if (inicio.situacao === 'ignorada') return { conta: id, status: 'ignorada' };
     if (inicio.situacao === 'desligada') return { conta: id, status: 'desligada' };
     if (inicio.situacao === 'feita') return { conta: id, status: inicio.status };
-    const { linha, token } = inicio;
+    const { linha, token, pesquisador } = inicio;
 
-    // 2. A chamada, sem transação aberta: uma por conta, só os campos do padrão.
+    // 2. A chamada, sem transação aberta: uma por conta, só os campos do padrão. As legendas do período ficam só nesta
+    // variável, para o Pesquisador logo abaixo.
     let gravacao: Gravacao;
+    let legendas: string[] = [];
     try {
       const versao = await deps.versao('instagram_media');
       const corpo = await this.chamar(deps, linha.conta_externa!, token, versao, { fields: camposDaDescoberta(linha.username) });
       const lida = lerDescoberta(corpo);
+      if (lida) legendas = legendasParaLer(legendasDoPeriodo(corpo, agora));
       gravacao = lida
         ? {
             status: 'lida',
@@ -238,9 +270,89 @@ export class ContasDeReferenciaService {
       }
     }
 
-    // 3. A gravação, numa transação curta: só se a conta ainda espera a leitura (outra vez não passou na frente).
+    // 3. Os temas das legendas, só na conta lida: no máximo uma chamada à IA, sem transação aberta. Nunca rejeita.
+    if (gravacao.status === 'lida') {
+      gravacao.temas = await this.temasDaConta({ id, tenantId, brandId: linha.brand_id, pediu: linha.pediu, username: linha.username, legendas, pesquisador });
+    }
+
+    // 4. A gravação, numa transação curta: só se a conta ainda espera a leitura (outra vez não passou na frente).
     const gravou = await withTenant(db, tenantId, (tx) => this.gravar(tx, id, gravacao, agora));
     return { conta: id, status: gravou ? gravacao.status : 'ignorada', ...(gravacao.codigo ? { codigo: gravacao.codigo } : {}) };
+  }
+
+  /**
+   * Os temas de uma conta lida, pelo Pesquisador em quarentena: só com ele ativo nesta marca, com legendas que tenham
+   * texto e sem ordens escritas nelas (a regra do código, antes da IA e sem custo). A chamada passa pelo gateway, que
+   * confere a flag `ia`, a trava, a rota ativa da tarefa, o limite de quem pediu o plano e o teto da empresa; o registro
+   * dela fica sem o conteúdo (`ai/sem-conteudo.ts`). Os temas que a conferência descarta entram na contagem de Sua equipe,
+   * sem o texto. O log leva só a conta (o id), a situação e os números. Nunca rejeita: a falha vira a situação `falhou`.
+   */
+  private async temasDaConta(c: {
+    id: string;
+    tenantId: string;
+    brandId: string;
+    pediu: string | null;
+    username: string;
+    legendas: readonly string[];
+    pesquisador: boolean;
+  }): Promise<TemasDaConta> {
+    if (!c.pesquisador) return { situacao: 'pesquisador_desligado', guardados: null };
+    if (!c.legendas.length) return { situacao: 'sem_legendas', guardados: null };
+    if (pareceInstrucao(c.legendas.join('\n'))) {
+      this.logger.warn(`conta de referência ${c.id}: legenda com texto que tenta dar ordens (regra); nenhum tema é usado`);
+      return { situacao: 'instrucao', guardados: null };
+    }
+    try {
+      const r = await this.gateway.structured({
+        tenantId: c.tenantId,
+        brandId: c.brandId,
+        userId: c.pediu,
+        workflow: WORKFLOW_DAS_LEGENDAS,
+        task: TAREFA_PESQUISADOR_LEGENDAS,
+        promptVersion: `${PROMPT_PESQUISADOR_LEGENDAS.key}@${PROMPT_PESQUISADOR_LEGENDAS.version}`,
+        instructions: PROMPT_PESQUISADOR_LEGENDAS.content,
+        messages: [{ role: 'user', content: mensagemDasLegendas(c.legendas) }],
+        schema: LeituraDasLegendas,
+      });
+      const leitura = LeituraDasLegendas.safeParse(r.object);
+      if (!leitura.success) return { situacao: 'falhou', guardados: null };
+      if (leitura.data.instrucao_na_legenda) {
+        this.logger.warn(`conta de referência ${c.id}: o Pesquisador marcou legenda com texto que tenta dar ordens; nenhum tema é usado; uso ${r.usageId}`);
+        return { situacao: 'instrucao', guardados: null };
+      }
+      const { temas, descartes, regras } = conferirTemas(leitura.data, c.legendas, c.username);
+      await this.registrarDescartes(c, r.usageId, descartes, regras);
+      const guardados = temasParaGuardar(temas, c.legendas.length, descartes);
+      this.logger.log(`conta de referência ${c.id}: ${temas.length} tema(s) de ${c.legendas.length} legenda(s); ${guardados.descartados} descartado(s) na conferência`);
+      return { situacao: temas.length ? 'lidos' : 'nenhum', guardados };
+    } catch (err) {
+      // Só o código: a mensagem de um erro de fora poderia repetir o que foi enviado.
+      const codigo = err instanceof AiError ? err.code : null;
+      this.logger.warn(`conta de referência ${c.id}: sem os temas (${codigo ?? (err instanceof Error ? err.name : 'falha')})`);
+      return { situacao: situacaoDaFalha(codigo), guardados: null };
+    }
+  }
+
+  /** Uma linha por motivo, com quantos temas saíram (D-A3-15); dado pessoal e regra de texto são do Compliance. */
+  private async registrarDescartes(c: { tenantId: string; brandId: string; pediu: string | null }, usageId: string, d: DescartesDosTemas, regras: string[]): Promise<void> {
+    const database = this.database;
+    if (!database) return;
+    for (const [motivo, n] of Object.entries(d)) {
+      if (!n) continue;
+      const doCompliance = motivo === 'compliance' || motivo === 'dado_pessoal';
+      await registrarRecusa(database, {
+        tenantId: c.tenantId,
+        brandId: c.brandId,
+        userId: c.pediu,
+        usageId,
+        member: PESQUISADOR.key,
+        workflow: WORKFLOW_DAS_LEGENDAS,
+        kind: doCompliance ? 'compliance' : motivo === 'numero' ? 'numero_fora' : motivo,
+        rules: motivo === 'dado_pessoal' ? ['dado_pessoal'] : motivo === 'compliance' ? regras : [],
+        rulesVersion: doCompliance ? REGRAS_DE_TEXTO_VERSAO : null,
+        items: n,
+      });
+    }
   }
 
   /** Grava a vez, só na conta que ainda espera a leitura. Devolve se gravou. */
@@ -257,6 +369,8 @@ export class ContasDeReferenciaService {
              followers_count = ${lida ? (g.seguidores ?? null) : null}::bigint,
              media_count = ${lida ? (g.publicacoes ?? null) : null}::bigint,
              read_at = ${lida ? agora.toISOString() : null}::timestamptz,
+             themes = ${lida && g.temas?.guardados ? JSON.stringify(g.temas.guardados) : null}::jsonb,
+             themes_status = ${lida ? (g.temas?.situacao ?? null) : null},
              updated_at = ${agora.toISOString()}::timestamptz
        where id = ${id} and status in ('na_fila', 'limite')
        returning id`);

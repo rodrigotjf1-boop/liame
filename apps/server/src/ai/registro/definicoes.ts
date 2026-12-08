@@ -11,7 +11,7 @@ import { CRIATIVO, PROMPT_CRIATIVO_TEXTO } from '../criativo/prompt.js';
 import { CRM, PROMPT_CRM_MENSAGEM } from '../crm/prompt.js';
 import { ESTRATEGISTA, PROMPT_ESTRATEGISTA, PROMPT_ESTRATEGISTA_CONTEUDO } from '../estrategista/prompt.js';
 import { ANALISTA, PROMPT_EXPLICAR_RESULTADOS } from '../explicar/prompt.js';
-import { PESQUISADOR, PROMPT_PESQUISADOR } from '../pesquisador/prompt.js';
+import { PESQUISADOR, PROMPT_PESQUISADOR, PROMPT_PESQUISADOR_LEGENDAS } from '../pesquisador/prompt.js';
 import { PROMPT_REVISOR } from '../revisor/prompt.js';
 import { PROMPT_COMPLIANCE_IMAGEM } from '../revisor/imagem.js';
 import { PROMPT_SOCIAL_CORTES } from '../social/cortes.js';
@@ -79,6 +79,9 @@ export interface FuncionarioDef {
  * depois das duas rodadas pagas, na migration 0127, com o Haiku 5.5 (o mais barato que passou). O estilo das miniaturas
  * (`social.estilo`, plano de conteúdo, PC2, parte 4) do mesmo jeito: o prompt, a rotina e o eval antes; a rota da tarefa
  * `estilo_das_miniaturas` só depois das duas rodadas pagas aprovadas pelo dono, e até lá a leitura fica "ainda não liberada".
+ * Os temas das legendas das contas de referência (`pesquisador.legendas`, plano de conteúdo, PC16, parte 2) do mesmo jeito:
+ * o prompt, a rotina e o eval antes; a rota da tarefa `pesquisador_legendas` entra pela migration 0200, ativa só depois de
+ * duas rodadas pagas aprovadas seguidas com o mesmo prompt, e sem ela a conta fica só com os números (`sem_rota`).
  */
 export const PROMPTS: PromptDef[] = [
   PROMPT_EXPLICAR_RESULTADOS,
@@ -86,6 +89,7 @@ export const PROMPTS: PromptDef[] = [
   PROMPT_ESTRATEGISTA,
   PROMPT_ESTRATEGISTA_CONTEUDO,
   PROMPT_PESQUISADOR,
+  PROMPT_PESQUISADOR_LEGENDAS,
   PROMPT_REVISOR,
   PROMPT_CRIATIVO_TEXTO,
   PROMPT_CRIATIVO_GOOGLE,

@@ -28,6 +28,7 @@ const QUEM_USA: Record<string, string> = {
   estrategista_conteudo: 'Estrategista',
   compliance_revisao: 'Compliance',
   pesquisador_pagina: 'Pesquisador',
+  pesquisador_legendas: 'Pesquisador',
   criativo_texto: 'Criativo',
   crm_mensagem: 'CRM',
   social_resposta: 'Social media',
