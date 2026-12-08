@@ -10,7 +10,7 @@ import { ChaveDeIaService } from '../../src/ai/chave.service.js';
 import { AiError, AiGateway, type GenerateRequest } from '../../src/ai/gateway.js';
 import { currentStep, totpCode } from '../../src/auth/totp.js';
 import { APP_CONFIG, type AppConfig } from '../../src/config.js';
-import { custoDoPedido, problemaDoCusto } from '../../src/criativo/custo.service.js';
+import { CustoDasPecasService, custoDoPedido, problemaDoCusto } from '../../src/criativo/custo.service.js';
 import { DATABASE } from '../../src/database/database.module.js';
 import { FlagService } from '../../src/flags/flag.service.js';
 import { KillSwitchService } from '../../src/kill-switch/kill-switch.service.js';
@@ -560,6 +560,9 @@ describe.skipIf(!hasDb)('a chave de IA da empresa (A7, W15)', () => {
 
   it('o pedido do Criativo é conferido antes pela regra do gateway (W15c): pela chave, a franquia cheia não nega e o teto dela nega; caída, nega; com a reserva, volta à franquia', async () => {
     const e = await empresa('Pizzaria do Criativo');
+    // A conferência que as rotas do Criativo usam recebe a mesma ChavesDaEmpresa da API: a injeção é opcional e, sem
+    // ela, a chave nunca entraria na conta (o pedido voltaria calado à franquia).
+    expect(api.app.get(CustoDasPecasService)).toHaveProperty('chaves', chaves);
     // Uma rota própria do teste (a do texto do Criativo os outros arquivos dividem): sem histórico, o pedido é estimado
     // pelo teto dela, US$ 0,20.
     const task = await tarefa(responde('pela chave do Liame'), responde('pela chave da empresa'));
