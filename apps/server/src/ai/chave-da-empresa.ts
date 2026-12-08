@@ -205,6 +205,47 @@ export type LinhaDaChave = {
 /** A chave viva da empresa, pronta para o gateway: a linha e a chave decifrada (só em memória). */
 export type ChaveViva = { linha: LinhaDaChave; chave: string | null };
 
+/** A linha da chave da empresa no provedor (a viva: a apagada não conta), sem decifrar nada. Nula sem chave. */
+export async function lerLinhaDaChave(tx: Tx, tenantId: string, provider: string): Promise<LinhaDaChave | null> {
+  const linha = (
+    await tx.execute<LinhaDaChave>(sql`
+      select id, tenant_id, provider, secret_id, key_last4, status, monthly_limit_usd_micros::text as monthly_limit_usd_micros,
+             liame_fallback, verified_at, failed_at, last_failure_code, created_at, updated_at
+        from liame.ai_credential
+       where tenant_id = ${tenantId} and provider = ${provider} and status <> 'apagada'`)
+  ).rows[0];
+  return linha ?? null;
+}
+
+/**
+ * Por qual chave um pedido vai (W15b; D-A7-113 e D-A7-114). É a regra do gateway e também a da conferência antes do
+ * pedido do Criativo (W15c), para as duas nunca discordarem: `empresa` com a chave conferida (e o segredo no cofre);
+ * `reserva` quando ela caiu e o Dono ligou "Usar a do Liame se a minha cair" (a franquia volta a valer); `caiu` sem a
+ * reserva (o pedido para, nunca passa calado para a chave do Liame); `liame` sem chave no provedor ou com a função
+ * `chave_ia` desligada.
+ */
+export type QualChave = 'liame' | 'empresa' | 'reserva' | 'caiu';
+export function qualChave(ligada: boolean, linha: Pick<LinhaDaChave, 'status' | 'liame_fallback'> | null, temSegredo: boolean): QualChave {
+  if (!ligada || !linha) return 'liame';
+  if (linha.status === 'conferida' && temSegredo) return 'empresa';
+  return linha.status !== 'conferida' && linha.liame_fallback ? 'reserva' : 'caiu';
+}
+
+/** O gasto do mês pela chave da empresa, no fuso da empresa: a soma do teto próprio (D-A7-115), e o mês (`AAAA-MM`). */
+export async function gastoDaChaveNoMes(tx: Tx, tenantId: string, credencialId: string): Promise<{ gasto: bigint; mes: string }> {
+  const t = (
+    await tx.execute<{ gasto: string; mes: string }>(sql`
+      select (select coalesce(sum(u.cost_usd_micros), 0)::text from liame.ai_usage u
+               where u.credential = 'empresa' and u.credential_id = ${credencialId}
+                 and u.occurred_at >= date_trunc('month', now() at time zone o.timezone) at time zone o.timezone) as gasto,
+             to_char(now() at time zone o.timezone, 'YYYY-MM') as mes
+        from liame.organization o
+       where o.id = ${tenantId}`)
+  ).rows[0];
+  if (!t) throw new Error('ia: empresa não encontrada no contexto');
+  return { gasto: BigInt(t.gasto), mes: t.mes };
+}
+
 export type TipoDoAviso = 'informada' | 'trocada' | 'apagada' | 'caiu' | 'voltou' | 'teto_70' | 'teto_100';
 
 /** Grava as entregas de um aviso ao Dono (W15e), na transação do evento; o worker as manda. Uma por pessoa e evento. */
@@ -252,13 +293,7 @@ export class ChavesDaEmpresa {
    * decifrada; a que caiu vem sem ela (o gateway decide pela reserva).
    */
   async daEmpresa(tx: Tx, tenantId: string, provider: string): Promise<ChaveViva | null> {
-    const linha = (
-      await tx.execute<LinhaDaChave>(sql`
-        select id, tenant_id, provider, secret_id, key_last4, status, monthly_limit_usd_micros::text as monthly_limit_usd_micros,
-               liame_fallback, verified_at, failed_at, last_failure_code, created_at, updated_at
-          from liame.ai_credential
-         where tenant_id = ${tenantId} and provider = ${provider} and status <> 'apagada'`)
-    ).rows[0];
+    const linha = await lerLinhaDaChave(tx, tenantId, provider);
     if (!linha) return null;
     if (linha.status !== 'conferida' || !linha.secret_id) return { linha, chave: null };
     const chaveDoCache = `${tenantId}:${provider}`;

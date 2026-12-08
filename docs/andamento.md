@@ -1328,6 +1328,7 @@ A W3, parte 4 (o fim da assinatura), foi aprovada pelo dono em 03/11/2026, como 
   - a franquia e o teto da empresa contam só a chave do Liame;
   - a chave que cai é marcada uma vez só (gravação condicional), com o e-mail e a auditoria;
   - a chave que cai nunca passa calada para a do Liame. Isso só acontece com a reserva ligada pelo Dono, e a chamada fica marcada em `key_fallback`;
+  - a conferência antes do pedido do Criativo (D-A4-32) segue a mesma regra do gateway (`qualChave`): pela chave da empresa, a franquia cheia não nega o pedido e vale o teto do mês dela; a chave caída sem a reserva nega na hora (409 `chave-de-ia-caiu`). A busca fora da área achou a conferência antiga, que só olhava a franquia e negaria o pedido que a chave pagaria. A tela dos criativos segue com os números da franquia (o teto da chave está em Contas conectadas e em Sua equipe);
 - **W15e, os avisos:**
   - os e-mails ao Dono saem pelo worker, com a entrega reservada: a chave informada, trocada, apagada, que caiu e que voltou, e o teto em 70% e em 100%;
   - uma rotina diária confere de novo a chave conferida que ficou 30 dias sem uso;

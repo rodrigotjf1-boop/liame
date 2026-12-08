@@ -10,7 +10,7 @@ import { APP_CONFIG, type AppConfig } from '../config.js';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
 import { KillSwitchService } from '../kill-switch/kill-switch.service.js';
-import { ChavesDaEmpresa, classificarFalha, DERRUBA_A_CHAVE, type FalhaDaChave, gravarAviso } from './chave-da-empresa.js';
+import { ChavesDaEmpresa, classificarFalha, DERRUBA_A_CHAVE, type FalhaDaChave, gastoDaChaveNoMes, gravarAviso, qualChave } from './chave-da-empresa.js';
 import { FLAG_DA_ESCOLHA_DE_MODELO } from './escolha-de-modelo.js';
 import { paraGuardar, problemaDasImagens } from './imagens.js';
 import { type Esforco, ModelosIa } from './modelos.js';
@@ -673,25 +673,18 @@ export class AiGateway {
     // A chave de IA da empresa (W15b; D-A7-113): com ela conferida no provedor da rota, tudo o que é desse provedor vai por
     // ela (o reserva e o econômico também), com o teto próprio do mês. O que é de outro provedor não vai: ficaria na
     // franquia sem o Dono saber.
+    // A mesma regra da conferência antes do pedido do Criativo (`qualChave`, W15c).
     const viva = comChave && this.chaves ? await this.chaves.daEmpresa(tx, req.tenantId, rota.provider) : null;
-    if (viva && viva.linha.status === 'conferida' && viva.chave) {
-      const t = (
-        await tx.execute<{ gasto: string; mes: string }>(sql`
-          select (select coalesce(sum(u.cost_usd_micros), 0)::text from liame.ai_usage u
-                   where u.credential = 'empresa' and u.credential_id = ${viva.linha.id}
-                     and u.occurred_at >= date_trunc('month', now() at time zone o.timezone) at time zone o.timezone) as gasto,
-                 to_char(now() at time zone o.timezone, 'YYYY-MM') as mes
-            from liame.organization o
-           where o.id = ${req.tenantId}`)
-      ).rows[0];
-      if (!t) throw new Error('ia: empresa não encontrada no contexto');
+    const qual = qualChave(comChave, viva?.linha ?? null, Boolean(viva?.chave));
+    if (viva && viva.chave && qual === 'empresa') {
+      const t = await gastoDaChaveNoMes(tx, req.tenantId, viva.linha.id);
       const credencial: Credencial = {
         tipo: 'empresa',
         id: viva.linha.id,
         provider: viva.linha.provider,
         chave: viva.chave,
         limite: BigInt(viva.linha.monthly_limit_usd_micros),
-        gastoMes: BigInt(t.gasto),
+        gastoMes: t.gasto,
         mes: t.mes,
         reserva: viva.linha.liame_fallback,
       };
@@ -712,8 +705,8 @@ export class AiGateway {
       return { barrado: null, rota: rotaDoPedido, gasto, candidatos, precos: await this.precos(tx, [...candidatos, ...doLiame]), credencial, doLiame };
     }
     // A chave caiu (ou o segredo sumiu do cofre) e a reserva está desligada: nunca passa calada para a do Liame.
-    const reserva = viva !== null && viva.linha.status !== 'conferida' && viva.linha.liame_fallback;
-    if (viva && !reserva) return { barrado: 'indisponivel', detalhe: { chaveDaEmpresa: viva.linha.status === 'sem_credito' ? 'sem_credito' : 'recusada' } };
+    const reserva = qual === 'reserva';
+    if (viva && qual === 'caiu') return { barrado: 'indisponivel', detalhe: { chaveDaEmpresa: viva.linha.status === 'sem_credito' ? 'sem_credito' : 'recusada' } };
 
     if (situacao === 'bloqueado') {
       // Pela reserva (a chave da empresa caiu), o barrado fica marcado como dela: a franquia cheia segurou a reserva.

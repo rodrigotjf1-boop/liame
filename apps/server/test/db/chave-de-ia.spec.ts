@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { type Database, runMigrations, withContext } from '@liame/database';
 import { Logger } from '@nestjs/common';
@@ -10,6 +10,7 @@ import { ChaveDeIaService } from '../../src/ai/chave.service.js';
 import { AiError, AiGateway, type GenerateRequest } from '../../src/ai/gateway.js';
 import { currentStep, totpCode } from '../../src/auth/totp.js';
 import { APP_CONFIG, type AppConfig } from '../../src/config.js';
+import { custoDoPedido, problemaDoCusto } from '../../src/criativo/custo.service.js';
 import { DATABASE } from '../../src/database/database.module.js';
 import { FlagService } from '../../src/flags/flag.service.js';
 import { KillSwitchService } from '../../src/kill-switch/kill-switch.service.js';
@@ -555,6 +556,45 @@ describe.skipIf(!hasDb)('a chave de IA da empresa (A7, W15)', () => {
     // A tela mostra o gasto do mês e a faixa.
     const tela = await chamar('GET', '/v1/ai/credentials', { cookie: e.cookie });
     expect(anthropicDe(tela)!.credential).toMatchObject({ spent_usd_micros: '28000', band: 'bloqueado' });
+  });
+
+  it('o pedido do Criativo é conferido antes pela regra do gateway (W15c): pela chave, a franquia cheia não nega e o teto dela nega; caída, nega; com a reserva, volta à franquia', async () => {
+    const e = await empresa('Pizzaria do Criativo');
+    // Uma rota própria do teste (a do texto do Criativo os outros arquivos dividem): sem histórico, o pedido é estimado
+    // pelo teto dela, US$ 0,20.
+    const task = await tarefa(responde('pela chave do Liame'), responde('pela chave da empresa'));
+    const padrao = { dailyLimitUsdMicros: config.ai.dailyLimitUsdMicros, monthlyLimitUsdMicros: config.ai.monthlyLimitUsdMicros };
+    const marca = randomUUID();
+    const custo = () => withContext(database.db, { tenantId: e.tenantId, userId: null }, (tx) => custoDoPedido(tx, { tenantId: e.tenantId, brandId: marca, agora: new Date(), tarefa: task, padrao, chaves }));
+
+    // Sem chave: a franquia, como antes; cheia, o pedido não cabe.
+    await gastar(e.tenantId, 1_000_000 * REAL);
+    expect(await custo()).toMatchObject({ cabe: false, chave: null });
+    // Pela chave da empresa (US$ 50 no mês): a franquia cheia não nega o pedido que a chave paga.
+    expect((await informar(e, novaChave())).status).toBe(200);
+    const [linha] = await linhas(e.tenantId);
+    expect(await custo()).toMatchObject({ cabe: true, chave: { tipo: 'empresa', provedor: 'anthropic', limite: 50_000_000n, gastoMes: 0n, resta: 50_000_000n } });
+    // O teto dela quase no fim: o pedido de até US$ 0,20 não cabe nos US$ 0,10 que restam.
+    await gastar(e.tenantId, 50 * REAL - 100_000, linha!.id);
+    const noTeto = await custo();
+    expect(noTeto).toMatchObject({ cabe: false, chave: { tipo: 'empresa', resta: 100_000n } });
+    expect(problemaDoCusto(noTeto)).toMatchObject({ code: 'limite-de-ia', title: 'O pedido não cabe no teto do mês da chave de IA da empresa' });
+    // Caída, sem a reserva: nega com o motivo, sem passar para a franquia.
+    await ownerQuery(`update liame.ai_credential set status = 'sem_credito', last_failure_code = 'http_402', failed_at = now() where id = $1`, [linha!.id]);
+    const caida = await custo();
+    expect(caida).toMatchObject({ cabe: false, chave: { tipo: 'caiu', provedor: 'anthropic', motivo: 'sem_credito' } });
+    expect(problemaDoCusto(caida)).toMatchObject({ code: 'chave-de-ia-caiu', title: 'A chave de IA da empresa caiu' });
+    // Com a reserva ligada, o pedido volta à franquia (cheia: não cabe, pelo limite dela).
+    await ownerQuery(`update liame.ai_credential set liame_fallback = true where id = $1`, [linha!.id]);
+    const pelaReserva = await custo();
+    expect(pelaReserva).toMatchObject({ cabe: false, chave: null });
+    expect(problemaDoCusto(pelaReserva)?.title).toMatch(/^O pedido não cabe no limite de uso de IA (de hoje|do mês)$/);
+    // De volta conferida e sem gasto, e a função desligada: a chave não vale, e a franquia cheia decide.
+    await ownerQuery(`update liame.ai_credential set status = 'conferida', last_failure_code = null, failed_at = null, liame_fallback = false where id = $1`, [linha!.id]);
+    await ownerQuery(`delete from liame.ai_usage where tenant_id = $1 and credential = 'empresa'`, [e.tenantId]);
+    expect(await custo()).toMatchObject({ cabe: true, chave: { tipo: 'empresa' } });
+    await ligarFlagDaEmpresa(api, 'chave_ia', e.tenantId, false);
+    expect(await custo()).toMatchObject({ cabe: false, chave: null });
   });
 
   it('os e-mails ao Dono: um por evento, sem a chave nem os 4 últimos; quem deixou de ser Dono não recebe', async () => {

@@ -487,8 +487,11 @@ export class EquipeService {
     const marca = await marcaDoCriativo(brandId, fuso, agora);
     if (!marca || !marca.conteudo.offers.items.length) return 'sem_oferta';
     const custo = await this.custoDasPecas.ler(tenantId, brandId, agora);
-    if (!custo.cabe) return custo.uso.aperta === 'mes' ? 'limite_de_ia_do_mes' : 'limite_de_ia_do_dia';
-    return null;
+    if (custo.cabe) return null;
+    // Pela chave da empresa (W15c), o que segura é o teto do mês dela; a chave caída aparece na faixa da queda.
+    if (custo.chave?.tipo === 'caiu') return null;
+    if (custo.chave?.tipo === 'empresa') return 'limite_de_ia_do_mes';
+    return custo.uso.aperta === 'mes' ? 'limite_de_ia_do_mes' : 'limite_de_ia_do_dia';
   }
 
   /**
