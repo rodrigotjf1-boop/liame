@@ -596,7 +596,7 @@ describe.skipIf(!hasDb)('a chave de IA da empresa (A7, W15)', () => {
       await ownerQuery(`update liame.ai_credential set verified_at = now() - make_interval(days => $2) where tenant_id = $1`, [e.tenantId, dias]);
       return e;
     };
-    // A desligada é a mais antiga: com uma vez por volta, a outra é conferida assim mesmo (V84).
+    // A desligada é a mais antiga: com uma vez por volta, a outra é conferida assim mesmo (V106).
     const desligada = await parada('Pizzaria Parada Desligada', 40);
     await ligarFlagDaEmpresa(api, 'chave_ia', desligada.tenantId, false);
     const boa = await parada('Pizzaria Parada Boa', 35);

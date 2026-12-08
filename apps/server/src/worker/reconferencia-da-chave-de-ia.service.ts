@@ -39,7 +39,7 @@ export class ReconferenciaDaChaveDeIaService {
     const instante = sql`${agora.toISOString()}::timestamptz`;
     const feitos: ReconferenciaDaRotina[] = [];
     // A volta anda pela data e pelo id, página a página: a chave da empresa com a função desligada (que nada chama) e a que
-    // falhou ficam para trás sem tirar a vez das outras (V84). Só a que chamou o provedor conta para o `porVez`.
+    // falhou ficam para trás sem tirar a vez das outras (V106). Só a que chamou o provedor conta para o `porVez`.
     let depois: { em: string; id: string } | null = null;
     let chamadas = 0;
     while (chamadas < porVez) {

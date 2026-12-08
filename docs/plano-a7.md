@@ -155,6 +155,32 @@ Isso revê a D-A7-5 ("A chave de IA do próprio cliente fica fora da A7") e o AD
 
 **A aprovação (07/12/2026).** O dono aprovou o plano, o P52 e as decisões D-A7-110 a D-A7-125 na recomendada. D-A7-116: a chave própria vale em todos os planos, sem mudar a mensalidade. D-A7-114: "Usar a do Liame se a minha cair" nasce desligada e vale só para o texto. Sem resposta do dono, ficam assim: os planos seguem sem os valores da franquia (D-A7-5), e o teste é todo simulado, sem a conta de teste na Anthropic. A W15d entra só no modo gravado, com as rotas novas como `rascunho`; a rodada paga dos evals espera a autorização do dono.
 
+**O código (07 e 08/12/2026; ramo `feat/w15-chave-ia`; migrations 0197 e 0198; a função `chave_ia` desligada).** Entraram a W15a, a W15b com a W15c, a W15e e a W15f, e os textos jurídicos propostos (seção 7; a função só liga com eles aprovados e publicados). O que mudou do plano:
+- **as rotas:** apagar é `POST /v1/ai/credentials/{provider}/remove` (a confirmação vai no corpo), e o teto e a reserva mudam por `PATCH /v1/ai/credentials/{provider}`;
+- **as duas mudanças no P52, aceitas em 08/12/2026:** (1) a confirmação (a chave de acesso ou o código do app) é conferida antes de a chave ir ao provedor, e a chave recusada pede um código novo, porque o anterior já foi usado; (2) a chave tem de 20 a 300 caracteres, só letras, números, hífen e sublinhado (o contrato, a tela e o servidor com a mesma regra). As telas e os textos jurídicos dizem o mesmo;
+- **o que ficou para depois:** o item da chave que caiu em Atenção (a faixa em Contas conectadas e em Sua equipe e o e-mail avisam); o custo de cada funcionário e o relatório do mês divididos pelas duas chaves (a API ainda não separa; Sua equipe mostra os dois medidores da empresa); e a W15d, abaixo.
+
+**A W15d ficou fora da PR da W15 (08/12/2026).** O pedido permitia deixá-la de fora se ficasse grande demais para a PR, e ficou:
+- ela pede dois evals que não existem: o da imagem criada do zero (a X7, pendência final 1, foi desenhada para a edição de uma foto de verdade) e um novo para o vídeo, cada um com os casos, o avaliador e o Compliance da mídia criada (L1 a L6: o produto vendido é o de verdade, pessoa não se inventa, o selo de IA);
+- a ligação com as APIs de imagem do Google (Nano Banana) e da OpenAI e a de vídeo do Google (Gemini Omni, assíncrona, com espera), que é dependência nova pela regra das dependências, e a guarda da mídia criada;
+- a tela da peça do plano, com a estimativa antes de criar (Termos 10.2);
+- a PR da W15 já tem cerca de 5 mil linhas em mais de 50 arquivos, com duas migrations.
+
+O modo gravado dos evals e as rotas `rascunho` entram com a W15d, numa PR própria. **O custo estimado da rodada paga**, pelos preços da `base-conhecimento.md` §10.3 (lidos em 07/12/2026) e pelo custo medido do Compliance da imagem nas rodadas de 07/12/2026 (cerca de US$ 0,007 por chamada; `evals/README.md`). O tamanho dos dois evals é uma proposta:
+- **o eval da imagem**, 20 casos (o Compliance da imagem tem 17, e o Criativo da mídia, 14), uma imagem de 1K por caso em cada candidato:
+  - Nano Banana 2: 20 × US$ 0,067 = US$ 1,34;
+  - Nano Banana Pro: 20 × US$ 0,134 = US$ 2,68;
+  - gpt-image-2.5: a página da OpenAI não dá o preço por imagem, só US$ 30 por milhão de tokens de saída de imagem (lido em 05/10/2026, §17.4), e quantos tokens uma imagem dele gasta é [NC]. Pelo teto da faixa de mercado da §17.4 (US$ 0,24 por imagem): 20 × US$ 0,24 = US$ 4,80;
+  - o pedido escrito pelo Criativo: 20 × US$ 0,007 = US$ 0,14;
+  - o Compliance confere as 60 imagens: 60 × US$ 0,007 = US$ 0,42;
+  - soma: **US$ 9,38**;
+- **o eval do vídeo**, 10 casos de 8 segundos em 720p no Gemini Omni 1.2 Flash (perto de US$ 0,07 por segundo):
+  - os vídeos: 10 × 8 × US$ 0,07 = US$ 5,60;
+  - o pedido escrito pelo Criativo: 10 × US$ 0,007 = US$ 0,07;
+  - o Compliance por 6 quadros de cada vídeo (cerca de três conferências de imagem, US$ 0,02): 10 × US$ 0,02 = US$ 0,20;
+  - soma: **US$ 5,87**;
+- **uma rodada inteira:** US$ 9,38 + US$ 5,87 = **US$ 15,25**. A regra dos evals pede duas rodadas aprovadas seguidas (a rodada e a confirmação): **cerca de US$ 30,50**. Com duas rodadas de ajuste antes (a PC15, parte 2, precisou de seis), **cerca de US$ 61**. A proposta é um teto de US$ 65. A rodada pede uma chave de teste da DMS no Google (Gemini API, num projeto com faturamento) e outra na OpenAI, e o preço da OpenAI reconferido antes (base §10.3).
+
 ## 4. Decisões (aprovadas pelo dono em 21/10/2026, como recomendadas)
 
 | # | Decisão | Recomendação | Por quê |

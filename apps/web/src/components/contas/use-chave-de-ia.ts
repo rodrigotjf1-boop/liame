@@ -6,7 +6,7 @@ import { api, chamar, type Problema } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 
 // A situação da chave de IA da empresa (A7, W15f): uma leitura para a tela inteira (a faixa do topo e o cartão em Contas
-// conectadas; as faixas e o uso em Sua equipe). Só a resposta mais nova vale (V64): a resposta de uma ação (informar,
+// conectadas; as faixas e o uso em Sua equipe). Só a resposta mais nova vale: a resposta de uma ação (informar,
 // conferir, apagar, o teto) entra no lugar e descarta a leitura que ainda estava a caminho.
 
 export type CargaDaChave =
