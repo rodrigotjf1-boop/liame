@@ -217,7 +217,8 @@ describe('a chave de IA da empresa: o contrato e os e-mails (D-A7-117, D-A7-120)
 const RAIZ_DO_SERVIDOR = resolve(process.cwd());
 const QUEM_LE_O_USO: Record<string, { pelaChave: number; asDuas: number; motivo: string }> = {
   'src/ai/chave.service.ts': { pelaChave: 1, asDuas: 0, motivo: 'o gasto do mês pela chave da empresa, na tela da chave' },
-  'src/ai/gateway.ts': { pelaChave: 3, asDuas: 0, motivo: 'a franquia (dia e mês, só a do Liame) e o teto próprio (só a da empresa)' },
+  'src/ai/chave-da-empresa.ts': { pelaChave: 1, asDuas: 0, motivo: 'o teto próprio (só a da empresa), o mesmo no gateway e na conferência do Criativo (W15c)' },
+  'src/ai/gateway.ts': { pelaChave: 2, asDuas: 0, motivo: 'a franquia (dia e mês, só a do Liame); o teto próprio vem de chave-da-empresa.ts' },
   'src/ai/uso.ts': { pelaChave: 2, asDuas: 0, motivo: 'a franquia do dia e do mês, para o limite de cada recurso' },
   'src/equipe/equipe.service.ts': { pelaChave: 2, asDuas: 1, motivo: 'o medidor da franquia em Sua equipe (só a do Liame); o custo de cada funcionário conta as duas' },
   'src/criativo/custo.service.ts': { pelaChave: 0, asDuas: 1, motivo: 'o limite do dia das peças por marca protege a conta, seja qual for a chave' },

@@ -160,7 +160,9 @@ describe.skipIf(!hasDb)('a chave de IA da empresa (A7, W15)', () => {
     cofre = api.app.get(VaultService);
     servico = api.app.get(ChaveDeIaService);
     servico.buscar = buscar;
-    modelos = new ModelosDeTeste(config);
+    // A regra global também nos modelos de teste: quem confere a região é o `ModelosIa` (com a regra dos EUA, o
+    // modelo de teste da Anthropic não roda e o pedido acaba "fora da região" sem chamar ninguém).
+    modelos = new ModelosDeTeste({ ...config, ai: { ...config.ai, inferenceGeo: 'global' } });
     // Cada linha de log do arquivo fica guardada para a conferência do fim (a chave nunca vai ao log).
     for (const nivel of ['log', 'warn', 'error', 'debug', 'verbose', 'fatal'] as const) {
       vi.spyOn(Logger.prototype, nivel).mockImplementation((...partes: unknown[]) => {
@@ -617,7 +619,8 @@ describe.skipIf(!hasDb)('a chave de IA da empresa (A7, W15)', () => {
     expect((await informar(e, novaChave())).status).toBe(200);
     // A rota: o principal na Anthropic (pela chave, fora do ar) e o reserva em outro provedor.
     const principal = await modeloComPreco(modelos, RODADA, responde('pela chave do Liame'), false, 'anthropic');
-    modelos.daEmpresa.set(`anthropic/${principal.model}`, recusa(500));
+    const foraDoAr = recusa(500);
+    modelos.daEmpresa.set(`anthropic/${principal.model}`, foraDoAr);
     const outroPeloLiame = responde('o outro provedor pela chave do Liame');
     const outro = await modeloComPreco(modelos, RODADA, outroPeloLiame, false, 'teste');
     const outroPelaChave = responde('o outro provedor pela chave da empresa');
@@ -626,7 +629,8 @@ describe.skipIf(!hasDb)('a chave de IA da empresa (A7, W15)', () => {
 
     const erro = (await erroDe(gateway().generate(pedido(e, task)))) as AiError;
     expect([erro.code, erro.detalhe?.chaveDaEmpresa]).toEqual(['indisponivel', undefined]);
-    expect([outroPelaChave.doGenerateCalls.length, outroPeloLiame.doGenerateCalls.length]).toEqual([0, 0]);
+    // O principal foi chamado pela chave (e respondeu 500); o reserva de outro provedor, por nenhuma das duas.
+    expect([foraDoAr.doGenerateCalls.length, outroPelaChave.doGenerateCalls.length, outroPeloLiame.doGenerateCalls.length]).toEqual([1, 0, 0]);
     // O 500 não derruba a chave, e só a tentativa da Anthropic fica registrada, pela chave da empresa.
     const [linha] = await linhas(e.tenantId);
     expect(linha!.status).toBe('conferida');
@@ -718,9 +722,12 @@ describe.skipIf(!hasDb)('a chave de IA da empresa (A7, W15)', () => {
           where table_type = 'BASE TABLE' and table_schema not in ('pg_catalog', 'information_schema') order by 1, 2`,
       );
       expect(tabelas.rows.length).toBeGreaterThan(100);
+      // Cada linha vira texto uma vez só (`like any`, com o `_` da chave escapado), e a busca para na primeira achada: o
+      // banco de teste local acumula as rodadas, e a forma de antes (um texto por linha e por chave) passava de 60 s.
+      const padroes = procurados.map((p) => `%${p.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%`);
       for (const { s, t } of tabelas.rows) {
-        const r = await client.query<{ n: number }>(`select count(*)::int as n from "${s}"."${t}" x where (select bool_or(strpos(x::text, p) > 0) from unnest($1::text[]) p)`, [procurados]);
-        if (r.rows[0]!.n > 0) achadas.push(`${s}.${t}`);
+        const r = await client.query<{ achou: boolean }>(`select exists (select 1 from "${s}"."${t}" x where x::text like any ($1::text[])) as achou`, [padroes]);
+        if (r.rows[0]!.achou) achadas.push(`${s}.${t}`);
       }
       await client.query('commit');
     } finally {
@@ -735,5 +742,5 @@ describe.skipIf(!hasDb)('a chave de IA da empresa (A7, W15)', () => {
     // Os 4 últimos só voltam ao Dono e ficam na linha da chave e na auditoria; nos e-mails da chave, nunca.
     const finais = chavesUsadas.map((k) => k.slice(-4));
     expect(api.mailer.sent.filter((m) => m.subject.includes('chave de IA') && finais.some((f) => m.text.includes(f))).map((m) => m.subject)).toEqual([]);
-  });
+  }, 180_000);
 });
