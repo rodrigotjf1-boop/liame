@@ -25,13 +25,13 @@ const corte = (video: number, inicio: number, fim: number, legenda = 'Smash dupl
 const conferir = (cortes: RespostaDosCortes['cortes']) => cortesDaResposta({ cortes }, PEDIDO, MARCA);
 
 describe('a tarefa dos cortes do Social media', () => {
-  it('registrada: o prompt na lista, a tarefa no Social media e uma das duas que mandam imagem ao modelo (com o estilo das miniaturas, PC2, parte 4)', () => {
+  it('registrada: o prompt na lista, a tarefa no Social media e uma das que mandam imagem ao modelo (com o estilo das miniaturas, PC2, parte 4, e a receita e o Compliance da imagem, PC15, parte 2)', () => {
     expect(TAREFA_SOCIAL_CORTES).toBe('social_cortes');
     expect(PROMPTS).toContain(PROMPT_SOCIAL_CORTES);
     expect(FUNCIONARIOS).toContain(SOCIAL);
     expect(SOCIAL.version).toBe(8);
     expect(SOCIAL.tarefas).toContainEqual({ task: 'social_cortes', prompt: 'social.cortes' });
-    expect([...TAREFAS_COM_IMAGEM]).toEqual([TAREFA_SOCIAL_CORTES, 'estilo_das_miniaturas']);
+    expect([...TAREFAS_COM_IMAGEM]).toEqual([TAREFA_SOCIAL_CORTES, 'estilo_das_miniaturas', 'criativo_midia', 'compliance_imagem']);
     expect(conferirRegistro(registroAtual())).toEqual([]);
   });
 
