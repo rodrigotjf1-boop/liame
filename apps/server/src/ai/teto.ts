@@ -19,6 +19,11 @@ function de(gasto: bigint, teto: bigint): SituacaoDoTeto {
   return 'livre';
 }
 
+/** A faixa de um teto só (o teto próprio da chave da empresa, W15b: só o mês). */
+export function faixaDoTeto(gasto: bigint, teto: bigint): SituacaoDoTeto {
+  return de(gasto, teto);
+}
+
 export function situacaoDoTeto(g: Gasto): SituacaoDoTeto {
   const dia = de(g.gastoDia, g.tetoDia);
   const mes = de(g.gastoMes, g.tetoMes);
