@@ -51,6 +51,7 @@ import { DirectAutomaticoLoop } from './direct-automatico.js';
 import { CortesDoSocialLoop } from './cortes-do-social.js';
 import { SincronizacaoLoop } from './sincronizacao-loop.js';
 import { ExplicarService } from '../ai/explicar/explicar.service.js';
+import { ChavesDaEmpresa } from '../ai/chave-da-empresa.js';
 import { AiGateway } from '../ai/gateway.js';
 import { ModelosIa } from '../ai/modelos.js';
 import { RevisorService } from '../ai/revisor/revisor.service.js';
@@ -239,6 +240,7 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
     AtencaoCicloService,
     ModelosIa,
     AiGateway,
+    ChavesDaEmpresa,
     // O revisor de IA do Compliance (I9): o segundo olhar da leitura da revisão e dos planos, com a flag `revisor`.
     RevisorService,
     ExplicarService,

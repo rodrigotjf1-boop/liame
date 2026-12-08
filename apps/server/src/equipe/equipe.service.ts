@@ -267,7 +267,8 @@ export class EquipeService {
   /**
    * As contagens do mês da marca, do começo do mês até `fim` (exclusivo; nulo, sem fim: a tela, no mês que corre): o uso
    * de IA e o retorno das pessoas, o que a conferência recusou e o que cada funcionário fez. As de agora (o que espera a
-   * decisão, o de hoje) também vêm; o mês fechado as tira (`NUMEROS_DE_AGORA`).
+   * decisão, o de hoje) também vêm; o mês fechado as tira (`NUMEROS_DE_AGORA`). O gasto contra o teto conta só a chave do
+   * Liame (a franquia; W15b, D-A7-115); o custo de cada funcionário conta as duas chaves.
    */
   private async contagensDoMes(
     tx: Tx,
@@ -278,7 +279,9 @@ export class EquipeService {
       await tx.execute<{ dia: string; mes: string }>(sql`
         select coalesce(sum(cost_usd_micros) filter (where occurred_at >= ${inicioDoDia}::timestamptz), 0)::text as dia,
                coalesce(sum(cost_usd_micros), 0)::text as mes
-          from liame.ai_usage where tenant_id = ${tenantId} and occurred_at >= ${inicio}::timestamptz and (${fim}::timestamptz is null or occurred_at < ${fim}::timestamptz)`)
+          from liame.ai_usage
+         where tenant_id = ${tenantId} and credential = 'liame'
+           and occurred_at >= ${inicio}::timestamptz and (${fim}::timestamptz is null or occurred_at < ${fim}::timestamptz)`)
     ).rows[0]!;
 
     // O uso de IA da marca no mês, por fluxo, e o retorno das pessoas. Uma resposta com leituras faz várias chamadas
