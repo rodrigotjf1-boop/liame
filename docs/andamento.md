@@ -1306,6 +1306,16 @@ A W3, parte 4 (o fim da assinatura), foi aprovada pelo dono em 03/11/2026, como 
   - uma conta de teste da DMS na Anthropic para o piloto;
   - a franquia de cada plano (D-A7-5).
 
+**A W15, a chave de IA da empresa: o código (07/12/2026; ramo `feat/w15-chave-ia`; migrations `0197_chave_de_ia.sql` e `0198_uso_pela_chave.sql`; função `chave_ia`, desligada).** O dono aprovou o plano, o P52 e as decisões D-A7-110 a D-A7-125 na recomendada no mesmo dia (D-A7-116: em todos os planos, sem mudar a mensalidade; D-A7-114: a reserva pelo Liame desligada, só texto). Sem resposta do dono: os planos seguem sem os valores da franquia (D-A7-5), e tudo é simulado, sem a conta de teste na Anthropic.
+- **o plano de execução** (uma PR, um commit por parte):
+  1. a aprovação nos documentos (este item, o `plano-a7.md`, o `roadmap.md` §2.1, o `decisoes-design.md` e a emenda do ADR-016);
+  2. W15a, o servidor da chave: a migration 0197 (a tabela das chaves, a das entregas dos avisos da W15e, a permissão `ia_chave.gerenciar` do Dono e a função `chave_ia`), o contrato, a conferência barata de cada provedor e a classificação das falhas, as rotas e a auditoria;
+  3. W15b e W15c, o uso: a migration 0198 (por qual chave foi cada linha de `ai_usage`), o gateway com a chave da empresa, o teto próprio, a queda que nunca passa calada e a franquia que conta só a chave do Liame;
+  4. W15e, os avisos: os e-mails ao Dono pelo worker, com a entrega reservada, e a reconferência diária da chave parada há 30 dias;
+  5. W15f, as telas do P52: o cartão e a gaveta em Contas conectadas, apagar e o teto, a faixa da chave que caiu e o uso dividido em Sua equipe;
+  6. o jurídico (Política 7, 8 e 8.1, Termos 6 e 10.2, Contrato de operador 6 e Anexo III) e os documentos.
+- **a W15d** (criar imagem e vídeo do zero) fica para depois da rodada paga dos evals, que o dono ainda não autorizou; o Google e a OpenAI aparecem "Em avaliação".
+
 ## Plano da região (`plano-regiao.md`, aprovado em 11/11/2026)
 
 **R9, o ritmo com a Performance Max: não entra (27/11/2026; só documentos; D-RG-108; base §19.8).** A D-RG-88 punha a campanha do Google criada pelo Liame no ritmo da semana depois da primeira semana na Meta, mas pedia antes do código a conferência de dois pontos na documentação oficial. Conferidos na ajuda do Google Ads e na documentação da API: (1) a verba diária do Google é uma média, e ele já gasta até o dobro num dia de mais busca, sem passar de 30,4 vezes no mês; (2) no dia em que a verba muda, o limite é o dobro da maior verba do dia, e no mês em que muda, o gasto a mais de antes não é compensado; (3) a ajuda da Performance Max pede para não mudar a verba com frequência (pode reiniciar o aprendizado); (4) não há, nas páginas do Google, o "até 10% por mudança, 3 mudanças por hora" que a D-RG-88 citava. Como a semana com ritmo usa a mesma verba que usaria sem ele, no Google o ritmo só refaria a divisão entre os dias que o Google já faz, e tiraria a garantia do mês. A D-RG-108 tira o Google do ritmo; nada muda no código, e a prévia e o pedido da semana seguem só com a Meta.
