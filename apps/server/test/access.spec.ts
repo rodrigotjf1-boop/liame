@@ -125,8 +125,9 @@ describe('A1-4: toda rota declara o acesso e nega sem sessão', () => {
     // `GET /v1/content/dates` (plano de conteúdo, PC4, parte 2): a marca, a função, a loja, o calendário e os nomes do
     // cardápio numa transação curta; o Pulso depois, sem transação aberta (até 8 segundos por tentativa); não grava nada.
     // As duas da chave de IA da empresa (A7, W15a): informar e conferir de novo chamam o provedor (até 10 segundos por
-    // chamada) sem transação aberta; o banco em transações curtas, antes e depois, e a confirmação, o cofre, a auditoria
-    // (manual) e o e-mail ao Dono na transação que grava. A chave nunca vai para o pedido idempotente nem para o log.
+    // chamada) sem transação aberta. Ao informar, a confirmação (o código do app ou a chave de acesso) vem antes, numa
+    // transação curta, e o provedor só é chamado depois dela; o cofre, a auditoria (manual) e o e-mail ao Dono ficam na
+    // transação que grava. A chave nunca vai para o pedido idempotente nem para o log.
     expect(semTransacao).toEqual([
       'DELETE /v1/brand-photos/edits/:id',
       'GET /v1/actions/options',
