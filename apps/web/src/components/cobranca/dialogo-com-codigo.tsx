@@ -32,6 +32,8 @@ type Props = {
   concluido?: ReactNode;
   /** Como a pessoa confirma, no lugar da sessão (os testes de desenho). */
   confirmar?: FormasDeConfirmar;
+  /** O rótulo de quem desiste ("Voltar"; "Manter a chave" ao apagar a chave de IA, como no P52). */
+  voltar?: string;
 };
 
 /** A recusa do código, em palavras de gente; o resto, como a API disse. */
@@ -44,7 +46,21 @@ function textoDoProblema(p: Problema): { texto: string; noCodigo: boolean } {
 // As ações que mudam o contrato pedem a confirmação de quem decide, como aprovar (D-A7-14): trocar de plano, cancelar e
 // desistir. Quem tem chave de acesso confirma com ela primeiro (A7, W9, parte 9c3; D-A7-56); o código do app fica ao
 // lado. O foco vai para a chave (ou o código) ao abrir e a cada recusa (V27, ERR-185).
-export function DialogoComCodigo({ titulo, children, dica, rotulo, rotuloEnviando, perigo = false, semConfirmar = false, reserva, aoFechar, enviar, concluido, confirmar }: Props) {
+export function DialogoComCodigo({
+  titulo,
+  children,
+  dica,
+  rotulo,
+  rotuloEnviando,
+  perigo = false,
+  semConfirmar = false,
+  reserva,
+  aoFechar,
+  enviar,
+  concluido,
+  confirmar,
+  voltar = 'Voltar',
+}: Props) {
   const { temApp, temChave } = useFormasDeConfirmar(confirmar);
   const campo = useRef<HTMLInputElement>(null);
   const fecharBt = useRef<HTMLButtonElement>(null);
@@ -180,7 +196,7 @@ export function DialogoComCodigo({ titulo, children, dica, rotulo, rotuloEnviand
           ) : (
             <>
               <button ref={semConfirmar ? fecharBt : undefined} className="btn" type="button" onClick={fechar} disabled={enviando}>
-                Voltar
+                {voltar}
               </button>
               {!semConfirmar && temApp && (
                 <button

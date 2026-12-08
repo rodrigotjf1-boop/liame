@@ -147,3 +147,56 @@
 @media (prefers-reduced-motion: reduce) {
   .conv-lendo .girando { animation: none; border-color: var(--border-strong); border-top-color: var(--fio); }
 }
+
+/* A chave de IA da empresa (A7, W15f; P52): o cartão com uma linha por provedor, a gaveta "Informar a chave" e o uso
+   pelas duas chaves em Sua equipe. Só os tokens de sempre; nada rola para o lado (as linhas quebram). */
+.ch-cartao { display: grid; gap: var(--sp-3); min-width: 0; }
+.ch-provs { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.ch-prov { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--sp-2) var(--sp-3); min-width: 0; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); }
+.ch-prov--caiu { border-color: var(--danger); }
+.ch-prov-ic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius); background: var(--bg-subtle); color: var(--text-muted); }
+.ch-prov-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); min-width: 0; }
+.ch-prov-txt { display: grid; gap: 2px; min-width: 0; font-size: var(--text-sm); }
+.ch-prov-txt b { font-weight: 600; }
+.ch-prov-txt span { color: var(--text-muted); overflow-wrap: anywhere; }
+.ch-prov-sit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.ch-fim { font-size: var(--text-xs); color: var(--text-muted); }
+.ch-prov-corpo { grid-column: 1 / -1; display: grid; gap: var(--sp-2); min-width: 0; }
+.ch-fatos { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px var(--sp-3); margin: 0; font-size: var(--text-sm); }
+.ch-fatos dt { color: var(--text-muted); }
+.ch-fatos dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.ch-fatos .confirma-linha { margin-top: var(--sp-1); }
+.ch-det { display: grid; gap: var(--sp-1); min-width: 0; }
+.ch-det[hidden] { display: none; }
+.ch-det code, .ch-prov-corpo code { overflow-wrap: anywhere; }
+.ch-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+@media (max-width: 480px) {
+  .ch-fatos { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .ch-fatos dd { margin-bottom: var(--sp-1); }
+}
+/* a gaveta */
+.ch-h3 { font-size: var(--text-sm); font-weight: 600; }
+.ch-ajuda { display: grid; gap: var(--sp-1); margin: 0; padding-left: var(--sp-5); font-size: var(--text-sm); color: var(--text-muted); }
+.ch-ajuda li { overflow-wrap: anywhere; }
+.ch-chave-campo { font-family: var(--font-mono); }
+.ch-conferindo { display: grid; gap: var(--sp-1); }
+.ch-conferindo .girando { width: 14px; height: 14px; vertical-align: -2px; }
+.ch-confirmar { display: grid; gap: var(--sp-2); min-width: 0; padding-top: var(--sp-4); border-top: 1px solid var(--border); }
+.ch-confirmar-linha { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2) var(--sp-3); }
+.ch-confirmar-linha .campo { flex: 1 1 140px; max-width: 200px; }
+.ch-confirmar-linha .campo-erro { flex-basis: 100%; }
+.ch-lista { display: grid; gap: var(--sp-1); margin: 0; padding-left: var(--sp-5); font-size: var(--text-sm); }
+/* o uso pelas duas chaves (Sua equipe) */
+.ch-uso { display: grid; gap: var(--sp-3); min-width: 0; }
+.ch-medidores { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--sp-3); }
+.ch-medidor { display: grid; align-content: start; gap: var(--sp-2); min-width: 0; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); }
+.ch-medidor h3 { font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
+.ch-valor { font-family: var(--font-mono); font-size: var(--text-lg); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ch-valor small { font-size: var(--text-xs); color: var(--text-muted); }
+.ch-barra { display: block; height: 6px; overflow: hidden; border-radius: var(--radius-full); background: var(--bg-subtle); }
+.ch-barra i { display: block; height: 100%; background: var(--link); }
+.ch-barra--atencao i { background: var(--warning); }
+.ch-barra--perigo i { background: var(--danger); }
+@media (prefers-reduced-motion: reduce) {
+  .ch-conferindo .girando { animation: none; border-color: var(--border-strong); border-top-color: var(--fio); }
+}
