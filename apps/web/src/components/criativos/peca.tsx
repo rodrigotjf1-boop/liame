@@ -1,6 +1,6 @@
 'use client';
 
-import type { AdPieceOptionsResponse, AdPieceRequestResponse, AdPieceResponse, AdPieceVersion, GoogleCampaignOptionsResponse, NewCampaignOptionsResponse } from '@liame/contracts';
+import type { AdPieceOptionsResponse, AdPieceRequestResponse, AdPieceResponse, AdPieceVersion, AlcoholWarningKey, GoogleCampaignOptionsResponse, NewCampaignOptionsResponse } from '@liame/contracts';
 import Link from 'next/link';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { ListaDeFontes, TextoComNumeros, useFontes } from '@/components/resumo/numeros';
@@ -10,6 +10,19 @@ import { Icone } from '@/components/ui/icone';
 import { mensagemDe, type Problema } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import { quandoComHora } from '@/lib/formato';
+import {
+  BOTAO_DA_BEBIDA,
+  cabeAFrase,
+  contagemDaClausula,
+  contagemDoTextoDaBebida,
+  FRASE_MUDA_NO_EDITAR,
+  fraseDaFaixa,
+  fraseNoLite,
+  GOOGLE_SEM_BEBIDA,
+  ONDE_FICA_A_CLAUSULA,
+  POSTA_PELO_LIAME,
+  TESTE_SEM_BEBIDA,
+} from './bebida-textos';
 import { situacaoDaCampanhaGoogle } from './campanha-google-textos';
 import { situacaoDaCampanha } from './campanha-nova-textos';
 import {
@@ -34,7 +47,8 @@ import {
 
 // A peça aberta (protótipo P10, na entrega do texto): a prévia do anúncio, o texto com a contagem de cada campo, a
 // conferência do Compliance item por item e a decisão. Aprovar não pede o código do app: a peça só vai para a
-// biblioteca. Editar cria uma versão nova, conferida de novo; a peça barrada não pode ser aprovada.
+// biblioteca. Editar cria uma versão nova, conferida de novo; a peça barrada não pode ser aprovada. A peça de bebida
+// (X10, P53) mostra a cláusula onde ela vai (no fim do texto e na faixa da foto), posta pelo Liame e fora da edição.
 
 type Detalhe = { id: string; estado: 'carregando' } | { id: string; estado: 'ok'; peca: AdPieceResponse } | { id: string; estado: 'erro'; problema: Problema };
 type Botao = 'pedir_agora' | 'ver_cardapio' | 'enviar_mensagem';
@@ -58,7 +72,8 @@ interface Props {
   aoTentarDeNovo: () => void;
   aoAprovar: (p: AdPieceResponse) => void;
   aoRecusar: (p: AdPieceResponse, motivo: Motivo) => void;
-  aoSalvar: (p: AdPieceResponse, texto: { title: string; body: string; button: Botao }) => Promise<Problema | null>;
+  /** `warning`: outra frase da cláusula na peça de bebida (a escolha do Pro); sem ela, fica a da versão. */
+  aoSalvar: (p: AdPieceResponse, texto: { title: string; body: string; button: Botao; warning?: AlcoholWarningKey }) => Promise<Problema | null>;
   aoPedirOutra: (p: AdPieceResponse, instrucao: string) => Promise<Problema | null>;
   aoContestar: (p: AdPieceResponse, comentario: string) => Promise<Problema | null>;
   aoAvisar: (texto: string, tipo?: 'ok' | 'perigo') => void;
@@ -92,8 +107,12 @@ const iniciais = (nome: string) =>
     .map((x) => x.charAt(0).toLocaleUpperCase('pt-BR'))
     .join('');
 const contar = (t: string) => [...t].length;
+/** O que o formulário de editar começa: o texto da versão e, na peça de bebida, a frase dela. */
+const rascunhoDe = (v: AdPieceVersion) => ({ title: v.title, body: v.body, button: v.button as Botao, warning: (v.warning?.key ?? null) as AlcoholWarningKey | null });
 
 function Previa({ v, marca, destino }: { v: AdPieceVersion; marca: string; destino: string }) {
+  // A peça de bebida: a cláusula no fim do texto e na faixa da foto, e o botão "Saiba mais" (D-A4-51 e D-A4-54).
+  const w = v.warning ?? null;
   return (
     <div className="previa" role="group" aria-label="Prévia do anúncio no Feed">
       <div className="pv-cab">
@@ -109,16 +128,31 @@ function Previa({ v, marca, destino }: { v: AdPieceVersion; marca: string; desti
         </span>
       </div>
       <p className="pv-texto">{v.body}</p>
+      {w && (
+        <p className="pv-texto pv-clausula">
+          {w.text}{' '}
+          <span className="pv-pelo-liame">
+            <Icone nome="lock" pequeno />
+            {POSTA_PELO_LIAME}
+          </span>
+        </p>
+      )}
       <div className="pv-arte pc-arte--texto">
         <Icone nome="image" />
         <span>A imagem entra aqui</span>
+        {w && (
+          <span className="pv-faixa">
+            <span className="sr-only">A faixa no pé da foto: </span>
+            {fraseDaFaixa(w.text)}
+          </span>
+        )}
       </div>
       <div className="pv-pe">
         <span className="pv-pe-txt">
           <small>{DESTINOS[destino]?.site ?? destino}</small>
           <b>{v.title}</b>
         </span>
-        <span className="pv-bt">{botaoEscrito(v.button)}</span>
+        <span className="pv-bt">{w ? 'Saiba mais' : botaoEscrito(v.button)}</span>
       </div>
     </div>
   );
@@ -205,6 +239,20 @@ function BlocoDaCampanha({ p, campanha, teste }: { p: AdPieceResponse; campanha:
   const atual = campanha?.atual ?? null;
   const andando = atual && (atual.status === 'pedida' || atual.status === 'criando');
   const situacao = atual ? situacaoDaCampanha(atual) : null;
+  // A peça de bebida não vai ao teste de criativo nem ao de região (D-A4-55): o botão fica, desligado, com o motivo.
+  const deBebida = Boolean(p.current.warning);
+  const testeDaBebida = (
+    <button className="btn btn--sm" type="button" disabled aria-describedby={`pc-teste-bebida-${p.id}`}>
+      <Icone nome="chart" pequeno />
+      Testar contra outra peça
+    </button>
+  );
+  const motivoDoTeste =
+    teste && deBebida ? (
+      <p className="campo-dica" id={`pc-teste-bebida-${p.id}`}>
+        {TESTE_SEM_BEBIDA}
+      </p>
+    ) : null;
   // Sem a campanha nova ligada, o bloco fica só com o teste de criativo.
   if (!campanha) {
     return (
@@ -214,7 +262,8 @@ function BlocoDaCampanha({ p, campanha, teste }: { p: AdPieceResponse; campanha:
         </div>
         <p className="campo-dica">Esta peça contra outra aprovada, lado a lado, com a mesma verba e o mesmo público: cada uma com o seu cupom, e o caixa decide.</p>
         <div className="vazio-acoes">
-          {teste && (
+          {teste && deBebida && testeDaBebida}
+          {teste && !deBebida && (
             <button
               className="btn btn--sm"
               type="button"
@@ -230,6 +279,7 @@ function BlocoDaCampanha({ p, campanha, teste }: { p: AdPieceResponse; campanha:
             </button>
           )}
         </div>
+        {motivoDoTeste}
       </div>
     );
   }
@@ -246,7 +296,9 @@ function BlocoDaCampanha({ p, campanha, teste }: { p: AdPieceResponse; campanha:
             : atual.status === 'nao_criada'
               ? 'A última campanha com esta peça não foi criada: o motivo está em Aprovações. Dá para pedir de novo.'
               : 'A campanha com esta peça já existe na Meta. Ativar e pausar ficam em Aprovações.'
-          : 'A peça vira uma campanha na Meta com a foto ou o vídeo da loja, criada pausada: não aparece para ninguém e não gasta até você ativar.'}
+          : deBebida
+            ? 'A peça vira uma campanha na Meta com uma foto da loja e a faixa da cláusula, só para maiores de 18 e só nos Feeds, criada pausada: não aparece para ninguém e não gasta até você ativar.'
+            : 'A peça vira uma campanha na Meta com a foto ou o vídeo da loja, criada pausada: não aparece para ninguém e não gasta até você ativar.'}
       </p>
       <div className="vazio-acoes">
         {/* `aria-disabled` e não `disabled`: o botão desligado perderia o foco, e a gaveta não saberia para onde voltar. */}
@@ -265,7 +317,8 @@ function BlocoDaCampanha({ p, campanha, teste }: { p: AdPieceResponse; campanha:
             {campanha.abrindo ? 'Abrindo…' : 'Usar numa campanha nova'}
           </button>
         )}
-        {teste && (
+        {teste && deBebida && testeDaBebida}
+        {teste && !deBebida && (
           <button
             className="btn btn--sm"
             type="button"
@@ -286,6 +339,7 @@ function BlocoDaCampanha({ p, campanha, teste }: { p: AdPieceResponse; campanha:
           </Link>
         )}
       </div>
+      {motivoDoTeste}
     </div>
   );
 }
@@ -295,6 +349,17 @@ function BlocoDaCampanhaGoogle({ p, campanha }: { p: AdPieceResponse; campanha: 
   const atual = campanha.atual;
   const andando = atual && (atual.status === 'pedida' || atual.status === 'criando');
   const situacao = atual ? situacaoDaCampanhaGoogle(atual) : null;
+  // A peça de bebida não vai ao Google (D-A4-55): a Performance Max combina os textos e as imagens sozinha.
+  if (p.current.warning && !atual) {
+    return (
+      <div className="secao cn-na-peca">
+        <div className="card-cab">
+          <p className="rotulo-marca">Campanha nova no Google</p>
+        </div>
+        <p className="campo-dica">{GOOGLE_SEM_BEBIDA}</p>
+      </div>
+    );
+  }
   return (
     <div className="secao cn-na-peca">
       <div className="card-cab">
@@ -344,7 +409,7 @@ function Corpo({ p, pedido, opcoes, nomeDaMarca, pro, pode, agora, ocupado, camp
   const [detalhes, setDetalhes] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [rascunho, setRascunho] = useState({ title: p.current.title, body: p.current.body, button: p.current.button as Botao });
+  const [rascunho, setRascunho] = useState(() => rascunhoDe(p.current));
   const [instrucao, setInstrucao] = useState('');
   const [comentario, setComentario] = useState('');
   const campoInicial = useRef<HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement | null>(null);
@@ -366,6 +431,12 @@ function Corpo({ p, pedido, opcoes, nomeDaMarca, pro, pode, agora, ocupado, camp
   const detalhado = pro || detalhes;
   const contestada = p.decisions?.find((d) => d.decision === 'contestada' && d.version === v.version) ?? null;
   const semIa = motivoDeNaoRefazer(opcoes);
+  // A peça de bebida (X10): a cláusula da versão, as 6 frases com o espaço de cada uma e a conta dos 125 do Feed.
+  const frases = opcoes.alcohol?.warnings ?? [];
+  const clausula = v.warning ?? null;
+  const fraseDaVersao = clausula ? (frases.find((f) => f.key === clausula.key) ?? null) : null;
+  const fraseDoRascunho = rascunho.warning ? (frases.find((f) => f.key === rascunho.warning) ?? null) : null;
+  const contaDaClausula = clausula ? contagemDaClausula(v, frases) : null;
 
   // A versão mais nova chegou (edição salva, ou o Criativo refez): a tela volta para ela e fecha o que estava aberto.
   const versaoAtual = p.current.version;
@@ -373,7 +444,7 @@ function Corpo({ p, pedido, opcoes, nomeDaMarca, pro, pode, agora, ocupado, camp
     setVista(null);
     setAberto(null);
     setErro(null);
-    setRascunho({ title: p.current.title, body: p.current.body, button: p.current.button as Botao });
+    setRascunho(rascunhoDe(p.current));
     setInstrucao('');
     // Só quando a versão muda: os campos não voltam ao texto antigo no meio da digitação.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -405,12 +476,13 @@ function Corpo({ p, pedido, opcoes, nomeDaMarca, pro, pode, agora, ocupado, camp
     const [title, body] = [rascunho.title.trim(), rascunho.body.trim()];
     if (!title) return setErro('Escreva o título.');
     if (!body) return setErro('Escreva o texto principal.');
-    if (title === p.current.title && body === p.current.body && rascunho.button === p.current.button) {
+    const outraFrase = p.current.warning && rascunho.warning && rascunho.warning !== p.current.warning.key ? rascunho.warning : null;
+    if (title === p.current.title && body === p.current.body && rascunho.button === p.current.button && !outraFrase) {
       fechar();
       return aoAvisar(`Nada mudou: a peça segue na versão ${p.current.version}.`, 'ok');
     }
     setEnviando(true);
-    const problema = await aoSalvar(p, { title, body, button: rascunho.button });
+    const problema = await aoSalvar(p, { title, body, button: rascunho.button, ...(outraFrase ? { warning: outraFrase } : {}) });
     setEnviando(false);
     if (problema) setErro(erroDaPeca(problema).texto);
   }
@@ -435,10 +507,11 @@ function Corpo({ p, pedido, opcoes, nomeDaMarca, pro, pode, agora, ocupado, camp
   }
 
   // A contagem à vista é a da conferência (a do servidor); no formulário, a do que está sendo digitado.
+  // Na peça de bebida, o texto principal conta contra o espaço que a frase deixa antes dela.
   const nT = contagem(v.review.characters.title, v.review.recommended.title);
-  const nX = contagem(v.review.characters.body, v.review.recommended.body);
+  const nX = fraseDaVersao ? contagemDoTextoDaBebida(v.review.characters.body, fraseDaVersao.body_max) : contagem(v.review.characters.body, v.review.recommended.body);
   const rT = contagem(contar(rascunho.title), v.review.recommended.title);
-  const rX = contagem(contar(rascunho.body), v.review.recommended.body);
+  const rX = fraseDoRascunho ? contagemDoTextoDaBebida(contar(rascunho.body), fraseDoRascunho.body_max) : contagem(contar(rascunho.body), v.review.recommended.body);
   const marcado = (texto: string, campo: 'titulo' | 'texto') => textoMarcado(texto, campo, v.review).map((x, i) => (x.marcado ? <mark key={i}>{x.t}</mark> : <span key={i}>{x.t}</span>));
   const ROTULO = { ok: ['check', 'Passou'], aviso: ['alert', 'Aviso'], falha: ['x', 'Barrou'] } as const;
 
@@ -476,6 +549,7 @@ function Corpo({ p, pedido, opcoes, nomeDaMarca, pro, pode, agora, ocupado, camp
               Texto feito com IA
             </span>
           )}
+          {clausula && <span className="st st--ia">Bebida alcoólica · 18+</span>}
           {cab.chips.map((c) => (
             <span key={c.rotulo} className={c.classe}>
               {c.rotulo}
@@ -551,20 +625,67 @@ function Corpo({ p, pedido, opcoes, nomeDaMarca, pro, pode, agora, ocupado, camp
                     {rX.texto}
                   </small>
                 </div>
-                <textarea className="area" id={`${ids}-texto`} rows={4} maxLength={400} value={rascunho.body} onChange={(e) => setRascunho((r) => ({ ...r, body: e.target.value }))} aria-describedby={`${ids}-texto-n ${ids}-erro`} />
+                <textarea
+                  className="area"
+                  id={`${ids}-texto`}
+                  rows={4}
+                  maxLength={400}
+                  value={rascunho.body}
+                  onChange={(e) => setRascunho((r) => ({ ...r, body: e.target.value }))}
+                  aria-describedby={clausula ? `${ids}-texto-n ${ids}-clausula ${ids}-erro` : `${ids}-texto-n ${ids}-erro`}
+                />
+                {clausula && (
+                  <p className="pt-conta-bebida" id={`${ids}-clausula`}>
+                    Depois do texto, o Liame põe a cláusula: <b>{fraseDoRascunho?.text ?? clausula.text}</b>. Ela não se edita.
+                  </p>
+                )}
               </div>
-              <div className="campo">
-                <div className="campo-rot">
-                  <label htmlFor={`${ids}-botao`}>Botão</label>
+              {clausula && pro && frases.length > 0 && (
+                <fieldset className="pc-frases">
+                  <legend>A frase da cláusula nesta peça</legend>
+                  {frases.map((f) => {
+                    const c = cabeAFrase(rascunho.body, f);
+                    return (
+                      <label className="pc-frase" key={f.key}>
+                        <input
+                          type="radio"
+                          name={`${ids}-frase`}
+                          value={f.key}
+                          checked={rascunho.warning === f.key}
+                          disabled={!c.cabe && rascunho.warning !== f.key}
+                          onChange={() => setRascunho((r) => ({ ...r, warning: f.key as AlcoholWarningKey }))}
+                        />
+                        <span>
+                          <b>{f.text}</b>
+                          <small>{c.texto}</small>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </fieldset>
+              )}
+              {clausula ? (
+                <div className="campo">
+                  <p className="campo-rot">
+                    <span>Botão</span>
+                  </p>
+                  <p className="pt-val">Saiba mais</p>
+                  <p className="campo-dica">{BOTAO_DA_BEBIDA}</p>
                 </div>
-                <select className="input" id={`${ids}-botao`} value={rascunho.button} onChange={(e) => setRascunho((r) => ({ ...r, button: e.target.value as Botao }))}>
-                  {Object.entries(BOTOES).map(([valor, rotulo]) => (
-                    <option key={valor} value={valor}>
-                      {rotulo}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              ) : (
+                <div className="campo">
+                  <div className="campo-rot">
+                    <label htmlFor={`${ids}-botao`}>Botão</label>
+                  </div>
+                  <select className="input" id={`${ids}-botao`} value={rascunho.button} onChange={(e) => setRascunho((r) => ({ ...r, button: e.target.value as Botao }))}>
+                    {Object.entries(BOTOES).map(([valor, rotulo]) => (
+                      <option key={valor} value={valor}>
+                        {rotulo}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div id={`${ids}-erro`} role="alert">
                 {erro && <p className="campo-erro">{erro}</p>}
               </div>
@@ -598,24 +719,53 @@ function Corpo({ p, pedido, opcoes, nomeDaMarca, pro, pode, agora, ocupado, camp
                   <span className={`num${nX.acima ? ' pt-conta--acima' : ''}`}>{nX.texto}</span>
                 </p>
                 <p className="pt-val">{marcado(v.body, 'texto')}</p>
+                {clausula && (
+                  <p className="pt-val pt-clausula">
+                    {clausula.text}{' '}
+                    <span className="pv-pelo-liame">
+                      <Icone nome="lock" pequeno />
+                      {POSTA_PELO_LIAME}
+                    </span>
+                  </p>
+                )}
               </div>
               <div className="pt-linha">
                 <p className="pt-rot">
                   <span>Botão</span>
                 </p>
-                <p className="pt-val">{botaoEscrito(v.button)}</p>
+                <p className="pt-val">{clausula ? 'Saiba mais' : botaoEscrito(v.button)}</p>
+                {clausula && <p className="pt-rot">{BOTAO_DA_BEBIDA}</p>}
               </div>
             </div>
           )}
         </div>
+
+        {clausula && (
+          <div className="secao">
+            <p className="rotulo-marca" id={`${ids}-onde`}>
+              Onde fica a cláusula de advertência
+            </p>
+            <ul className="pc-onde" aria-labelledby={`${ids}-onde`}>
+              {ONDE_FICA_A_CLAUSULA.map(([forte, resto]) => (
+                <li key={forte}>
+                  <b>{forte}</b>
+                  {resto}
+                </li>
+              ))}
+            </ul>
+            {contaDaClausula && <p className={`pt-conta-bebida${contaDaClausula.acima ? ' pt-conta--acima' : ''}`}>{contaDaClausula.texto}</p>}
+            <p className="campo-dica">{pro ? FRASE_MUDA_NO_EDITAR : fraseNoLite(clausula.text)}</p>
+          </div>
+        )}
 
         <div className="secao">
           <p className="rotulo-marca">Conferência do Compliance</p>
           <div className="politica">
             <Icone nome="shield" />
             <span>
-              <b>{resumo.texto}.</b> Cada peça é conferida antes de aparecer: o preço da oferta, as regras da Liame e das plataformas, as regras da marca e o tamanho. A conferência reduz o risco, não
-              elimina: leia a peça antes de aprovar. Quem aprova responde pelo anúncio.
+              <b>{resumo.texto}.</b> Cada peça é conferida antes de aparecer: o preço da oferta, as regras da Liame e das plataformas, as regras da marca e o tamanho
+              {clausula ? ', e, na peça de bebida, as regras do CONAR para bebida alcoólica' : ''}. A conferência reduz o risco, não elimina: leia a peça antes de aprovar. Quem aprova responde pelo
+              anúncio.
             </span>
           </div>
           <div className="conf-grupo">
@@ -635,6 +785,17 @@ function Corpo({ p, pedido, opcoes, nomeDaMarca, pro, pode, agora, ocupado, camp
                   </span>
                 </li>
               ))}
+              {clausula && !barrada && (
+                <li data-st="ok">
+                  <span className="conf-ic" aria-hidden="true">
+                    <Icone nome="lock" />
+                  </span>
+                  <span>
+                    <b>A cláusula, posta pelo Liame</b>
+                    <small>{clausula.text}</small>
+                  </span>
+                </li>
+              )}
             </ul>
           </div>
           {contestada ? (

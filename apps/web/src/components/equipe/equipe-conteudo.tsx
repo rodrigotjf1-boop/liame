@@ -2,6 +2,7 @@
 
 import type { AutonomyResponse, TeamMember, TeamResponse, TeamShadowResponse } from '@liame/contracts';
 import type { ReactNode, Ref } from 'react';
+import { BEBIDA_NO_CRIATIVO_PRO, type BebidaNaEquipe, bebidaNaEquipe, MENSAGENS_SEM_BEBIDA, SOCIAL_SEM_BEBIDA } from '@/components/criativos/bebida-textos';
 import { Faixa } from '@/components/ui/faixa';
 import { Icone } from '@/components/ui/icone';
 import type { Modo } from '@/lib/modo';
@@ -40,6 +41,11 @@ interface Props {
   modo: Modo;
   agora: Date;
   nomeDaMarca: string;
+  /**
+   * O anúncio de bebida da marca (A4, X10; P53): com ele, o Criativo, o Gestor de tráfego e o Social media ganham a
+   * linha do que fazem com a bebida, e a lista ganha a nota das mensagens. Sem ele (nulo), a tela fica como antes.
+   */
+  bebida?: BebidaNaEquipe | null;
   seletor?: ReactNode;
   tituloRef?: Ref<HTMLHeadingElement>;
   topo: AcoesDoTopo;
@@ -69,7 +75,16 @@ function Grupo({ rotulo, quantos, children }: { rotulo: string; quantos: number;
   );
 }
 
-export function EquipeConteudo({ t, autonomia, sombra, historicos, escolhido, mostraDetalhe, modo, agora, nomeDaMarca, seletor, tituloRef, topo, membro, prontidao, quem, modelos, aoEscolher, aoVoltar }: Props) {
+export function EquipeConteudo({ t, autonomia, sombra, historicos, escolhido, mostraDetalhe, modo, agora, nomeDaMarca, bebida, seletor, tituloRef, topo, membro, prontidao, quem, modelos, aoEscolher, aoVoltar }: Props) {
+  const naBebida = bebida ? bebidaNaEquipe(bebida) : null;
+  /** A linha da bebida de cada funcionário (P53): o Criativo, o Gestor de tráfego (só com o caminho aberto) e o Social media. */
+  const linhaDaBebida = (chave: string): string | null => {
+    if (!naBebida) return null;
+    if (chave === 'criativo') return naBebida.criativo;
+    if (chave === 'trafego') return naBebida.gestor;
+    if (chave === 'social') return SOCIAL_SEM_BEBIDA;
+    return null;
+  };
   // "Modelos de IA" só no Pro e com a função ligada; a carga que ainda não chegou ou falhou não mostra a entrada.
   const comModelos = modo === 'pro' && modelos?.carga.tipo === 'ok' && modelos.carga.dados.enabled ? modelos.carga.dados : null;
   const mes = mesDe(t.month.from);
@@ -84,6 +99,7 @@ export function EquipeConteudo({ t, autonomia, sombra, historicos, escolhido, mo
     if (!ehMembro(m.key)) return null;
     const f = FICHAS[m.key];
     const gestor = comAprovacao ? gestorNaLista(m, rodada) : null;
+    const daBebida = linhaDaBebida(m.key);
     return (
       <li key={m.key}>
         <button className="eqp-item" type="button" id={`eqp-item-${m.key}`} aria-current={m.key === escolhido ? 'true' : undefined} onClick={() => aoEscolher(m.key)}>
@@ -91,6 +107,7 @@ export function EquipeConteudo({ t, autonomia, sombra, historicos, escolhido, mo
           <span className="eqp-txt">
             <b>{f.nome}</b>
             <span>{gestor?.atividade ?? atividadeDo(m, mes, agora)}</span>
+            {daBebida && <span className="eqp-bebida">{daBebida}</span>}
           </span>
           <SeloDaSituacao m={m} selo={gestor?.selo} />
         </button>
@@ -218,6 +235,12 @@ export function EquipeConteudo({ t, autonomia, sombra, historicos, escolhido, mo
             )}
           </article>
         </div>
+        {naBebida && (
+          <p className="explica-nota eqp-bebida-nota">
+            {naBebida.sub} {MENSAGENS_SEM_BEBIDA}
+            {modo === 'pro' && bebida === 'ligado' ? ` ${BEBIDA_NO_CRIATIVO_PRO}` : ''}
+          </p>
+        )}
       </div>
     </>
   );

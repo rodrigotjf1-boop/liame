@@ -169,7 +169,7 @@ const NAO_PODE_ESCREVER: Record<string, string> = {
 /** Por que ele não atendeu um pedido de peça (`ad_piece_request.reason`). */
 const PEDIDO_DE_PECA: Record<string, string> = {
   politica: 'o pedido fere uma regra de anúncio',
-  bebida_alcoolica: 'ele não escreve anúncio de bebida alcoólica',
+  bebida_alcoolica: 'a oferta ou a instrução cita bebida alcoólica, e o anúncio de bebida não estava ligado em Minha marca',
   bebida_desligada: 'o anúncio de bebida foi desligado em Minha marca antes de ele escrever',
   categoria_proibida: 'a oferta é de uma categoria que ele não anuncia',
   sem_peca: 'nenhuma peça passou na conferência',

@@ -7,11 +7,13 @@ import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
 import type { Problema } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
+import { INSTRUCAO_NA_BEBIDA, notaDaOfertaDeBebida, SO_CARDAPIO_NA_BEBIDA } from './bebida-textos';
 import { anuncioNoPedido, DESTINOS, erroDaPeca, estimativaDoPedido, ofertaNoPedido, variacoesDoPedido } from './textos';
 
 // "Pedir uma peça" (protótipo P10, na entrega do texto): a oferta de Minha marca, para onde o anúncio leva, quantas
 // variações, de onde o Criativo parte e o que a peça precisa dizer ou evitar, com a estimativa do custo antes de pedir.
-// Quem decide se o pedido entra é o servidor (regras de texto, limite de IA, um pedido por vez).
+// Quem decide se o pedido entra é o servidor (regras de texto, limite de IA, um pedido por vez). A oferta que cita
+// bebida alcoólica (X10, P53) diz o que falta para ir ao Criativo; a que vai pelo caminho da bebida leva só ao cardápio.
 
 interface Props {
   opcoes: AdPieceOptionsResponse;
@@ -23,7 +25,8 @@ interface Props {
 }
 
 export function DialogoPedirPeca({ opcoes, anuncioInicial, reserva, aoFechar, aoPedir }: Props) {
-  const ofertas = opcoes.offers.map(ofertaNoPedido);
+  const bebida = opcoes.alcohol;
+  const ofertas = opcoes.offers.map((o) => ofertaNoPedido(o, bebida));
   const primeira = ofertas.find((o) => !o.impedida) ?? null;
   const quantidades = variacoesDoPedido(opcoes.limits);
   const campoDaOferta = useRef<HTMLSelectElement>(null);
@@ -38,6 +41,10 @@ export function DialogoPedirPeca({ opcoes, anuncioInicial, reserva, aoFechar, ao
   const [enviando, setEnviando] = useState(false);
 
   const escolhida = ofertas.find((o) => o.texto === oferta) ?? null;
+  const daOferta = opcoes.offers.find((o) => o.text === oferta) ?? null;
+  // A peça de bebida leva só ao cardápio (D-A4-54): o WhatsApp fica de fora, e o servidor confere de novo.
+  const deBebida = Boolean(escolhida?.deBebida && bebida);
+  const destinoDoPedido = deBebida ? 'cardapio' : destino;
   const referencia = opcoes.reference_ads.find((a) => a.ad_id === anuncio) ?? null;
   const estimativa = estimativaDoPedido(opcoes.ai, opcoes.usd_brl, variacoes);
 
@@ -58,7 +65,7 @@ export function DialogoPedirPeca({ opcoes, anuncioInicial, reserva, aoFechar, ao
     if (escolhida.impedida) return falha(escolhida.impedida);
     setErro(null);
     setEnviando(true);
-    const problema = await aoPedir({ offer: escolhida.texto, destination: destino, variations: variacoes, ...(instrucao.trim() ? { instruction: instrucao.trim() } : {}), ...(anuncio ? { reference_ad_id: anuncio } : {}) });
+    const problema = await aoPedir({ offer: escolhida.texto, destination: destinoDoPedido, variations: variacoes, ...(instrucao.trim() ? { instruction: instrucao.trim() } : {}), ...(anuncio ? { reference_ad_id: anuncio } : {}) });
     setEnviando(false);
     if (problema) falha(erroDaPeca(problema).texto);
   }
@@ -94,18 +101,24 @@ export function DialogoPedirPeca({ opcoes, anuncioInicial, reserva, aoFechar, ao
               {ofertas.map((o) => (
                 <option key={o.texto} value={o.texto}>
                   {o.texto}
-                  {o.impedida ? ' · não vai ao Criativo' : ''}
+                  {o.marca ? ` · ${o.marca.rotulo}` : o.impedida ? ' · não vai ao Criativo' : ''}
                 </option>
               ))}
             </select>
             <p className="campo-dica" id="pp-oferta-dica">
               As ofertas vêm de Minha marca, com o preço que uma pessoa conferiu. O Criativo não inventa oferta nem preço.{' '}
-              {escolhida?.impedida ? <b>{escolhida.impedida}</b> : escolhida?.semPreco ? 'Esta oferta não escreve um preço: a peça sai sem preço. ' : ''}
+              {escolhida?.impedida ? <b>{escolhida.impedida} </b> : escolhida?.semPreco ? 'Esta oferta não escreve um preço: a peça sai sem preço. ' : ''}
               <Link className="link-bt" href="/marca">
-                Cadastrar outra oferta em Minha marca
+                {escolhida?.irParaMinhaMarca ? 'Abrir Minha marca' : 'Cadastrar outra oferta em Minha marca'}
               </Link>
             </p>
           </div>
+          {deBebida && bebida && daOferta && (
+            <p className="pd-nota" id="pp-bebida">
+              <Icone nome="shield" />
+              <span>{notaDaOfertaDeBebida(daOferta, bebida)}</span>
+            </p>
+          )}
 
           <fieldset className="campo">
             <legend>O que você quer</legend>
@@ -124,17 +137,22 @@ export function DialogoPedirPeca({ opcoes, anuncioInicial, reserva, aoFechar, ao
             <p className="campo-dica">Por enquanto o Criativo faz só o texto. A imagem a partir da foto do seu produto chega numa próxima fase.</p>
           </fieldset>
 
-          <fieldset className="campo">
+          <fieldset className="campo" aria-describedby={deBebida ? 'pp-destino-dica' : undefined}>
             <legend>Para onde o anúncio leva</legend>
             <div className="pd-escolha">
               {(['cardapio', 'whatsapp'] as const).map((d) => (
                 <label className="pd-opcao" key={d}>
-                  <input type="radio" name="pp-destino" value={d} checked={destino === d} onChange={() => setDestino(d)} />
+                  <input type="radio" name="pp-destino" value={d} checked={destinoDoPedido === d} disabled={deBebida && d === 'whatsapp'} onChange={() => setDestino(d)} />
                   <Icone nome={d === 'cardapio' ? 'utensils' : 'message'} />
                   {DESTINOS[d]!.rotulo}
                 </label>
               ))}
             </div>
+            {deBebida && (
+              <p className="campo-dica" id="pp-destino-dica">
+                {SO_CARDAPIO_NA_BEBIDA}
+              </p>
+            )}
           </fieldset>
 
           <fieldset className="campo">
@@ -191,7 +209,21 @@ export function DialogoPedirPeca({ opcoes, anuncioInicial, reserva, aoFechar, ao
             <label htmlFor="pp-instr">
               Algo que a peça precisa dizer ou evitar? <span className="campo-dica">Opcional.</span>
             </label>
-            <textarea className="area" id="pp-instr" rows={2} maxLength={opcoes.limits.instruction_max} placeholder="Ex.: fale da retirada no balcão" value={instrucao} onChange={(e) => setInstrucao(e.target.value)} aria-describedby="pp-erro" />
+            <textarea
+              className="area"
+              id="pp-instr"
+              rows={2}
+              maxLength={opcoes.limits.instruction_max}
+              placeholder="Ex.: fale da retirada no balcão"
+              value={instrucao}
+              onChange={(e) => setInstrucao(e.target.value)}
+              aria-describedby={deBebida ? 'pp-instr-dica pp-erro' : 'pp-erro'}
+            />
+            {deBebida && (
+              <p className="campo-dica" id="pp-instr-dica">
+                {INSTRUCAO_NA_BEBIDA}
+              </p>
+            )}
           </div>
           {erro && (
             <p className="campo-erro" id="pp-erro" ref={paragrafoDoErro} role="alert" tabIndex={-1}>

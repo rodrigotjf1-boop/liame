@@ -165,3 +165,8 @@
 .mdl-op-nome { font-weight: 600; overflow-wrap: anywhere; }
 .mdl-op-meta { grid-column: 2; font-size: var(--text-xs); color: var(--text-muted); overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .mdl-op { transition: none; } }
+
+/* O anúncio de bebida na lista (A4, X10; P53): a linha do Criativo, do Gestor de tráfego e do Social media quebra a
+   linha (as outras ficam numa linha só, com reticências) e a nota das mensagens abaixo da lista. */
+.eqp-txt .eqp-bebida { margin-top: 2px; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.eqp-bebida-nota { margin: 0; overflow-wrap: anywhere; }

@@ -15,6 +15,7 @@ import {
 import type { Problema } from '@/lib/api';
 import { reaisDeMicros } from '@/lib/formato';
 import { microsDeReais } from '@/components/links/cupons-textos';
+import { SEM_CONFIRMACAO_DA_BEBIDA, SO_CARDAPIO_NA_CAMPANHA_DE_BEBIDA, SO_FOTO_NA_CAMPANHA_DE_BEBIDA } from './bebida-textos';
 
 // Os textos da campanha nova na Meta, criada pausada (A4, X5, parte 5; protótipo P42 aprovado em 11/11/2026, D-A4-42 a
 // D-A4-46): a gaveta em Criativos, a situação na peça e o pedido em Aprovações. As recusas são as do servidor
@@ -193,7 +194,8 @@ export type ErrosDaCampanha = Partial<Record<CampoComErro, string>>;
 /**
  * Confere antes de mandar (o servidor confere de novo, com as mesmas regras): a mídia (o vídeo com capa), a confirmação
  * de que ela não mostra bebida, a loja no endereço, o cardápio da loja, o nome, a verba (sem fração de centavo, dentro do
- * teto) e o fim depois de hoje. `tipoDoPost`: o tipo do post do Instagram, para as palavras da confirmação.
+ * teto) e o fim depois de hoje. `tipoDoPost`: o tipo do post do Instagram, para as palavras da confirmação. `deBebida`: a
+ * peça de bebida (X10; D-A4-53 e D-A4-54), que vai só com foto, só para o cardápio e com a confirmação dela.
  */
 export function conferirCampanha(
   c: CamposDaCampanha,
@@ -202,19 +204,22 @@ export function conferirCampanha(
   hoje: string,
   doReels = false,
   tipoDoPost: string | null = null,
+  deBebida = false,
 ): ErrosDaCampanha {
   const e: ErrosDaCampanha = {};
   // No Reels, a mídia é o próprio post (D-A4-46): não há foto nem vídeo de Fotos a escolher.
   const m = doReels ? null : (midias.find((x) => x.id === c.midia) ?? null);
   if (!doReels) {
-    if (!m) e.midia = 'Escolha uma foto ou um vídeo de Fotos.';
+    if (!m) e.midia = deBebida ? 'Escolha uma foto de Fotos.' : 'Escolha uma foto ou um vídeo de Fotos.';
+    else if (deBebida && ehVideo(m)) e.midia = SO_FOTO_NA_CAMPANHA_DE_BEBIDA;
     else if (!temCapa(m)) e.midia = 'O anúncio de vídeo leva a capa: escolha a capa do vídeo em Fotos, ou use outro vídeo.';
   }
-  if (!c.confirmou) e.confirmacao = semConfirmacao(doReels ? (tipoDoPost ?? 'post') : null, m ? ehVideo(m) : false);
+  if (!c.confirmou) e.confirmacao = deBebida ? SEM_CONFIRMACAO_DA_BEBIDA : semConfirmacao(doReels ? (tipoDoPost ?? 'post') : null, m ? ehVideo(m) : false);
   const loja = opcoes.units.find((u) => u.id === c.loja);
   if (!loja) e.loja = 'Escolha a loja.';
   else if (!loja.has_address) e.loja = 'A campanha mostra o anúncio em volta da loja, e o ponto dela ainda não está no endereço. Ajuste o endereço da loja em Minha marca antes.';
   else if ((c.objetivo === 'cardapio' || c.objetivo === 'alcance') && !loja.menu_available) e.objetivo = loja.menu_block ?? 'A loja não tem o cardápio online ligado ao Liame.';
+  if (deBebida && c.objetivo !== 'cardapio' && !e.objetivo) e.objetivo = SO_CARDAPIO_NA_CAMPANHA_DE_BEBIDA;
   if (c.objetivo === 'seguidores' && !opcoes.instagram) {
     e.objetivo = 'Seguidores no Instagram leva ao perfil do Instagram ligado à Página da marca. Ligue o Instagram à Página na Meta e conecte de novo em Contas conectadas.';
   }
@@ -242,6 +247,9 @@ export function erroDoPedido(p: Problema): { campo: CampoComErro | null; texto: 
   const porCodigo: Record<string, CampoComErro> = {
     'midia-fora-das-fotos': 'midia',
     'midia-sem-confirmacao': 'confirmacao',
+    // A peça de bebida (X10): só foto e só o cardápio.
+    'bebida-so-foto': 'midia',
+    'bebida-so-cardapio': 'objetivo',
     'acima-do-teto-do-topo': 'verba',
     'sem-instagram-na-pagina': 'objetivo',
     'video-sem-capa': 'midia',
@@ -433,15 +441,28 @@ export function recusaDaLegenda(kind: string): { titulo: string; porque: string 
   };
 }
 
-export const VALE_PARA_TODO_POST = 'Vale para toda campanha a partir de um post ou Reels.';
-/** Só no Pro (P53): de onde vem a recusa. */
-export const DETECTOR_DA_LEGENDA = 'A legenda passa pelo mesmo detector das regras de anúncio do Criativo antes de virar pedido.';
+export const VALE_PARA_TODO_POST = 'Vale para toda campanha a partir de um post ou Reels, com os anúncios de bebida ligados ou não.';
+/** Só no Pro (P53): de onde vem a recusa, com a versão das regras de anúncio que o servidor usou (`ad_block.rules_version`). */
+export function detectorDaLegenda(versao?: number | null): string {
+  return `A legenda passa pelo mesmo detector das regras de anúncio${versao ? ` (versão ${versao})` : ''} antes de virar pedido.`;
+}
+/** A oferta de mais de uma unidade na legenda (`ad_block.units`, X10): "E “em dobro” é oferta de mais de uma unidade." */
+export function unidadesDaLegenda(unidades: readonly string[] | undefined): string | null {
+  const u = [...new Set(unidades ?? [])].slice(0, 3);
+  if (!u.length) return null;
+  const lista = u.length === 1 ? `“${u[0]}”` : `${u.slice(0, -1).map((x) => `“${x}”`).join(', ')} e “${u.at(-1)}”`;
+  return `E ${lista} ${u.length === 1 ? 'é oferta' : 'são ofertas'} de mais de uma unidade.`;
+}
 /**
- * O que fazer (a parte 0, sem a X10): o Liame não escreve anúncio de bebida (D-A4-34), e o "Pedir uma peça" do P53 é da
- * peça de bebida, que ainda não existe.
+ * O que fazer (P53, com a X10): anunciar a bebida pela peça do Criativo, que leva a cláusula, vai só para maiores de 18 e
+ * mostra uma unidade só. A peça só sai com os anúncios de bebida ligados em Minha marca: o pedido diz o que falta.
  */
-export const SEM_ANUNCIO_DE_BEBIDA =
-  'Por enquanto, o Liame não faz anúncio de bebida alcoólica. Escolha outro post, ou anuncie o prato por uma peça de Criativos, com uma foto de Fotos que não mostre bebida.';
+export function paraAnunciarABebida(palavras: readonly string[]): string {
+  const p = palavras[0];
+  return `Para anunciar a bebida${p ? ` (${p})` : ''}, use “Pedir uma peça”: a peça do Criativo leva a cláusula, vai só para maiores de 18 e mostra uma unidade só.`;
+}
+/** O "Pedir uma peça" do post barrado: abre o pedido em Criativos, com a marca do post. */
+export const enderecoDoPedirPeca = (brandId: string): string => `/criativos?pedir=1&marca=${encodeURIComponent(brandId)}`;
 
 /**
  * A legenda em partes, com as palavras do aviso marcadas (`ad_block.words`), na ordem: a mesma conta de onde elas estão

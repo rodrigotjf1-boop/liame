@@ -302,10 +302,17 @@ describe('o que impede de pedir, e o pedido', () => {
 
   it('as ofertas, os anúncios de referência e as quantidades do pedido', () => {
     const o = opcoes();
-    expect(o.offers.map(ofertaNoPedido)).toEqual([
-      { texto: OFERTA, impedida: null, semPreco: false },
-      { texto: 'Milk-shake da casa, 400 ml', impedida: null, semPreco: true },
-      { texto: 'Chope em dobro às quintas', impedida: 'Esta oferta não vai ao Criativo: bebida alcoólica (o Criativo não escreve anúncio de bebida alcoólica nesta fase).', semPreco: true },
+    // Sem o campo da bebida (o servidor de antes da X10): a oferta que cita bebida não vai, e nenhuma ganha a marca.
+    const semBebida = { marca: null, deBebida: false, irParaMinhaMarca: false };
+    expect(o.offers.map((x) => ofertaNoPedido(x, o.alcohol))).toEqual([
+      { texto: OFERTA, impedida: null, semPreco: false, ...semBebida },
+      { texto: 'Milk-shake da casa, 400 ml', impedida: null, semPreco: true, ...semBebida },
+      {
+        texto: 'Chope em dobro às quintas',
+        impedida: 'Esta oferta não vai ao Criativo: bebida alcoólica (o anúncio de bebida depende de “Anúncios com bebida alcoólica”, em Minha marca).',
+        semPreco: true,
+        ...semBebida,
+      },
     ]);
     expect(o.reference_ads.map(anuncioNoPedido)).toEqual(['Combo sexta · carrossel · 27 pedidos em 7 dias', 'Smash em dobro · vídeo · 1 pedido em 7 dias']);
     expect(variacoesDoPedido(o.limits)).toEqual([2, 3, 4]);
@@ -329,8 +336,10 @@ describe('o que impede de pedir, e o pedido', () => {
     expect(pedidoQueNaoDeuCerto(pedido({ status: 'falhou', reason: 'ia_fora_do_ar', pieces: 0 }), AGORA)).toMatchObject({ tipo: 'perigo', aviso: 'O pedido falhou: a IA não respondeu', texto: 'Nenhuma peça foi feita. Peça de novo em alguns minutos.' });
     expect(pedidoQueNaoDeuCerto(pedido({ status: 'recusado', reason: 'bebida_alcoolica', pieces: 0 }), AGORA)).toMatchObject({
       tipo: 'atencao',
-      aviso: 'O Criativo não fez este pedido: a oferta ou a instrução cita bebida alcoólica, e o Criativo não escreve anúncio de bebida alcoólica nesta fase',
+      aviso:
+        'O Criativo não fez este pedido: a oferta ou a instrução cita bebida alcoólica, e o Criativo só escreve esse anúncio pelo caminho da bebida, com “Anúncios com bebida alcoólica” ligado em Minha marca',
     });
+    expect(pedidoQueNaoDeuCerto(pedido({ status: 'recusado', reason: 'bebida_desligada', pieces: 0 }), AGORA)?.aviso).toBe('O Criativo não fez este pedido: o anúncio de bebida foi desligado em Minha marca antes de o Criativo escrever');
     // O pedido que deu certo, e o "pedir outra" de uma peça (que aparece na própria peça), não viram cartão.
     expect(pedidoQueNaoDeuCerto(pedido(), AGORA)).toBeNull();
     expect(pedidoQueNaoDeuCerto(pedido({ status: 'falhou', piece_id: uuid(101) }), AGORA)).toBeNull();

@@ -144,3 +144,13 @@
 .cn-confirma .check input { flex: none; margin-top: 3px; }
 .cn-confirma .check span { min-width: 0; overflow-wrap: anywhere; }
 .cn-confirma .check b { font-weight: 600; }
+
+/* a peça de bebida na campanha nova (X10; D-A4-53 a D-A4-55; P53): o aviso 18+ no topo, o que o Liame confere antes de
+   criar e a faixa da cláusula no pé da foto (a .pv-faixa de criativos.css, sobre a .cn-midia, que já é relative). */
+.cn-aviso-18 { background: var(--surface-2); border: 1px solid var(--border); }
+.cn-aviso-18 .ic { color: var(--text); }
+.cn-aviso-18 b { font-weight: 600; }
+.cn-bebida-criado { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); min-width: 0; }
+.cn-lista { display: grid; gap: var(--sp-1); margin: 0; padding-left: var(--sp-5); font-size: var(--text-sm); }
+.cn-lista li { overflow-wrap: anywhere; }
+.cn-peca .pv-clausula { margin: 0; overflow-wrap: anywhere; }

@@ -216,3 +216,38 @@
   .pq-item { grid-template-columns: 36px minmax(0, 1fr); }
   .pq-acoes { grid-column: 2; justify-content: flex-start; }
 }
+
+/* "Anúncios com bebida alcoólica" (A4, X10; protótipo P53, aprovado em 07/12/2026): o ajuste da marca, a gaveta de
+   ligar e as ofertas que citam bebida, na parte das ofertas. */
+.mk-bebida { gap: var(--sp-3); }
+.mk-bebida-cab { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-2) var(--sp-4); }
+.mk-bebida-cab > div:first-child { flex: 1 1 260px; min-width: 0; }
+.mk-bebida-tit { margin: 0; font-size: var(--text-md); outline: none; overflow-wrap: anywhere; }
+.mk-bebida-sub { margin-top: 2px; font-size: var(--text-sm); color: var(--text-muted); overflow-wrap: anywhere; }
+.mk-bebida-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mk-bebida-lista { display: grid; gap: 6px; margin: 0; padding-left: var(--sp-5); font-size: var(--text-sm); line-height: 1.5; }
+.mk-bebida-lista li { overflow-wrap: anywhere; }
+.mk-bebida-fatos { grid-template-columns: fit-content(40%) minmax(0, 1fr); }
+.mk-bebida-fatos dt { overflow-wrap: anywhere; }
+.mk-bebida-fatos .input { width: 100%; max-width: 100%; }
+.mk-bebida-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.mk-bebida-mini { margin: 0; font-size: var(--text-xs); color: var(--text-muted); overflow-wrap: anywhere; }
+.mk-bebida-mini code { font-size: inherit; overflow-wrap: anywhere; }
+.mk-bebida-h3 { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+.mk-bebida-decl { display: grid; gap: var(--sp-2); }
+.mk-bebida-decl .check { align-items: flex-start; }
+.mk-bebida-decl .check input { flex: none; margin-top: 3px; }
+.mk-bebida-decl .check span { min-width: 0; overflow-wrap: anywhere; }
+.mk-bebida-confirmar { display: grid; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--primary-soft); min-width: 0; }
+.mk-bebida-confirmar h3 { margin: 0; font-size: var(--text-md); }
+.mk-bebida-confirmar p { margin: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.mk-bebida-confirmar-linha { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2) var(--sp-3); }
+.mk-bebida-confirmar-linha .campo { flex: 0 1 12rem; min-width: 0; }
+.mk-bebida-confirmar-linha .input { background: var(--surface); }
+.mk-bebida-confirmar-linha .campo-erro { flex-basis: 100%; }
+.mk-bebida-confirmar .btn { white-space: normal; text-align: left; }
+.mk-ofertas-bebida { flex: 1 1 100%; display: grid; gap: var(--sp-2); min-width: 0; }
+.mk-ofertas-bebida ul { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.mk-ofertas-bebida li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px var(--sp-2); font-size: var(--text-sm); }
+.mk-ofertas-bebida li > span:first-child { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.mk-ofertas-bebida .st { white-space: normal; height: auto; min-height: 24px; }

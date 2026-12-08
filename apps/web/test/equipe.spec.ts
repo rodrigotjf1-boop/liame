@@ -44,6 +44,7 @@ import {
   usdDeMicros,
 } from '@/components/equipe/textos';
 import { itensVisiveis, NAVEGACAO, temModos, tituloDa } from '@/components/shell/navegacao';
+import { BEBIDA_NO_CRIATIVO_PRO, type BebidaNaEquipe, MENSAGENS_SEM_BEBIDA, SOCIAL_SEM_BEBIDA } from '@/components/criativos/bebida-textos';
 import { quandoComHora } from '@/lib/formato';
 import type { Modo } from '@/lib/modo';
 
@@ -154,6 +155,8 @@ function desenhar(over: {
   recusando?: string | null;
   /** A pessoa conversa com a LIA (o painel do shell em volta da tela). */
   comConversa?: boolean;
+  /** O anúncio de bebida da marca (X10, P53). */
+  bebida?: BebidaNaEquipe | null;
 }): string {
   const dentro = (tela: ReturnType<typeof createElement>) => (over.comConversa ? createElement(ConversaProvider, { disponivel: true, children: tela }) : tela);
   return renderToStaticMarkup(
@@ -167,6 +170,7 @@ function desenhar(over: {
       modo: over.modo ?? 'lite',
       agora: AGORA,
       nomeDaMarca: 'Mister Burgers',
+      bebida: over.bebida,
       topo: { ocupado: null, parando: over.parando ?? false, aoPedirParada: nada, aoParar: nada, aoRetomar: nada },
       membro: { ocupado: null, desligando: over.desligando ?? null, aoPedirDesligar: nada, aoDesligar: nada, aoLigar: nada, aoIrParaPro: nada, aoRecarregarHistorico: nada },
       prontidao: { ocupado: null, recusando: over.recusando ?? null, aoAprovar: nada, aoPedirRecusa: nada, aoRecusar: nada, aoVoltarParaSombra: nada, linha: null, voltando: null, aoEscolherLinha: nada, aoPedirVolta: nada },
@@ -1014,7 +1018,12 @@ describe('o Criativo em Sua equipe (A4 · P12, aprovado em 09/10/2026)', () => {
     expect(h({ kind: 'escreveu_pecas', count: 2, barred: 2 }).texto).toContain('A conferência barrou todas.');
     expect(h({ kind: 'refez_peca', subject: 'Sexta é dia de combo', count: 2, detail: 'passou', mine: true, by: RODRIGO })).toMatchObject({ titulo: 'Refez a peça “Sexta é dia de combo”', texto: 'A seu pedido. A versão 2 passou na conferência.' });
     expect(h({ kind: 'refez_peca', count: 3, detail: 'barrou' })).toMatchObject({ titulo: 'Refez uma peça', texto: 'A versão 3 foi barrada na conferência.' });
-    expect(h({ kind: 'pedido_recusado', subject: 'Smash e chope', detail: 'bebida_alcoolica' })).toMatchObject({ titulo: 'Não escreveu para a oferta “Smash e chope”', texto: 'Ele não escreve anúncio de bebida alcoólica.' });
+    expect(h({ kind: 'pedido_recusado', subject: 'Smash e chope', detail: 'bebida_alcoolica' })).toMatchObject({
+      titulo: 'Não escreveu para a oferta “Smash e chope”',
+      texto: 'A oferta ou a instrução cita bebida alcoólica, e o anúncio de bebida não estava ligado em Minha marca.',
+    });
+    // X10: o ajuste desligado entre o pedido e a escrita.
+    expect(h({ kind: 'pedido_recusado', subject: 'Chope gelado', detail: 'bebida_desligada' }).texto).toBe('O anúncio de bebida foi desligado em Minha marca antes de ele escrever.');
     expect(h({ kind: 'pedido_falhou', detail: 'ia_fora_do_ar' })).toMatchObject({ titulo: 'Não conseguiu atender um pedido de peça', texto: 'A IA não respondeu. Dá para pedir de novo em Criativos.' });
     expect(h({ kind: 'pedido_recusado', detail: 'motivo_novo' }).texto).toBe('O pedido foi recusado.');
     expect(h({ kind: 'peca_aprovada', subject: 'Sexta é dia de combo', mine: true, by: RODRIGO })).toMatchObject({ titulo: 'Peça “Sexta é dia de combo” aprovada', texto: 'Você aprovou. Ela está na biblioteca.' });
@@ -1453,5 +1462,51 @@ describe('o Social media com os posts (A6 · Z6, os posts, parte 3b; P21 inteiro
     const naoLigado = desenhar({ t: comSocial({ status: 'desligado_pela_liame', stats: SEM_NADA, works_on: [] }), escolhido: 'social' });
     expect(naoLigado).toContain('Quem liga é a Liame, a pedido do dono. Enquanto isso, ninguém propõe post e ele não custa nada. O &quot;Novo post&quot; da Agenda continua para quem escreve à mão.');
     for (const fora of ['Abrir a Agenda', 'Posts em outubro', 'Custo em outubro', 'id="eqp-social-modo"']) expect(naoLigado, fora).not.toContain(fora);
+  });
+});
+
+describe('Sua equipe com o anúncio de bebida (A4 · X10, P53)', () => {
+  /** A equipe com o Criativo e o Social media; o Gestor de tráfego segue em sombra, como na `equipe()`. */
+  const comOsTres = (): TeamResponse => {
+    const t = equipe();
+    return { ...t, members: [...t.members, membro('criativo', { in_progress: null, blocked_by: null }), membro('social', { in_progress: null, blocked_by: null })] };
+  };
+  const linhaDo = (html: string, chave: string) => {
+    const i = html.indexOf(`id="eqp-item-${chave}"`);
+    const fim = html.indexOf('</button>', i);
+    return i < 0 ? '' : html.slice(i, fim);
+  };
+  const GESTOR = 'Na campanha de bebida, ele põe 18+, só os Feeds, o cardápio e “Saiba mais”, e confere tudo antes de criar e de ativar.';
+
+  it('ligado: cada funcionário diz o que faz com a bebida, e a nota das mensagens; o nome da tarefa só no Pro', () => {
+    const html = desenhar({ t: comOsTres(), bebida: 'ligado' });
+    expect(linhaDo(html, 'criativo')).toContain('<span class="eqp-bebida">Ele escreve anúncio de bebida com o aviso obrigatório, só para maiores de 18.</span>');
+    expect(linhaDo(html, 'trafego')).toContain(`<span class="eqp-bebida">${GESTOR}</span>`);
+    expect(linhaDo(html, 'social')).toContain(`<span class="eqp-bebida">${SOCIAL_SEM_BEBIDA}</span>`);
+    // Quem não mexe com anúncio fica sem a linha.
+    for (const chave of ['lia', 'analista', 'relatorios', 'compliance', 'estrategista', 'pesquisador']) expect(linhaDo(html, chave), chave).not.toContain('eqp-bebida');
+    expect(html).toContain(`<p class="explica-nota eqp-bebida-nota">Os anúncios com bebida alcoólica estão ligados em Minha marca. ${MENSAGENS_SEM_BEBIDA}</p>`);
+    expect(html).not.toContain(BEBIDA_NO_CRIATIVO_PRO);
+    expect(desenhar({ t: comOsTres(), bebida: 'ligado', modo: 'pro' })).toContain(`${MENSAGENS_SEM_BEBIDA} ${BEBIDA_NO_CRIATIVO_PRO}</p>`);
+  });
+
+  it('desligado ou ainda não disponível: o Criativo não escreve, o Gestor fica sem a linha; sem a leitura do ajuste, a tela fica como antes', () => {
+    for (const modo of ['lite', 'pro'] as const) {
+      const desligado = desenhar({ t: comOsTres(), bebida: 'desligado', modo });
+      expect(linhaDo(desligado, 'criativo')).toContain('<span class="eqp-bebida">Ele não escreve anúncio de bebida alcoólica.</span>');
+      expect(linhaDo(desligado, 'trafego')).not.toContain('eqp-bebida');
+      expect(linhaDo(desligado, 'social')).toContain(SOCIAL_SEM_BEBIDA);
+      expect(desligado).toContain(`Os anúncios com bebida alcoólica estão desligados em Minha marca. ${MENSAGENS_SEM_BEBIDA}</p>`);
+      expect(desligado, modo).not.toContain(BEBIDA_NO_CRIATIVO_PRO);
+    }
+    const indisponivel = desenhar({ t: comOsTres(), bebida: 'indisponivel', modo: 'pro' });
+    expect(linhaDo(indisponivel, 'criativo')).toContain('Ele não escreve anúncio de bebida alcoólica.');
+    expect(indisponivel).toContain(`Os anúncios com bebida alcoólica ainda não estão disponíveis para a empresa. ${MENSAGENS_SEM_BEBIDA}</p>`);
+    expect(indisponivel).not.toContain(BEBIDA_NO_CRIATIVO_PRO);
+    // Quem não pode ver o ajuste (sem `dossie.ver`) ou a leitura que falhou: nada de bebida na tela.
+    for (const bebida of [null, undefined]) {
+      const semLeitura = desenhar({ t: comOsTres(), bebida, modo: 'pro' });
+      for (const fora of ['eqp-bebida', 'bebida alcoólica']) expect(semLeitura, `${bebida}: ${fora}`).not.toContain(fora);
+    }
   });
 });
