@@ -462,6 +462,9 @@ describe('as ofertas que citam bebida, no pedido da peça (P53)', () => {
 
   const pedir = (o: AdPieceOptionsResponse) =>
     renderToStaticMarkup(createElement(DialogoPedirPeca, { opcoes: o, anuncioInicial: null, reserva: { current: null }, aoFechar: nada, aoPedir: async () => null }));
+  /** O rádio do destino com o valor dado. A ordem dos atributos é a do React (o `checked` e o `value` vão no fim), não a do JSX. */
+  const destino = (html: string, valor: string) =>
+    [...html.matchAll(/<input[^>]*name="pp-destino"[^>]*>/g)].map((m) => m[0]).find((e) => e.includes(`value="${valor}"`)) ?? '';
 
   it('o pedido da peça de bebida: a marca na lista, a nota, só o cardápio e a instrução sem o que a peça não diz', () => {
     const html = pedir(opcoesDaPeca([CHOPE, EM_DOBRO, SMASH], naOpcao()));
@@ -471,12 +474,14 @@ describe('as ofertas que citam bebida, no pedido da peça (P53)', () => {
     expect(t).toContain(`${EM_DOBRO.text} · Mais de uma unidade: sem anúncio`);
     expect(t).toContain(notaDaOfertaDeBebida(CHOPE, naOpcao()));
     expect(t).toContain(SO_CARDAPIO_NA_BEBIDA);
-    expect(html).toMatch(/<input type="radio" name="pp-destino" value="whatsapp" disabled=""/);
-    expect(html).toMatch(/<input type="radio" name="pp-destino" value="cardapio" checked=""/);
+    expect(destino(html, 'whatsapp')).toContain('disabled=""');
+    expect(destino(html, 'cardapio')).toContain('checked=""');
+    expect(destino(html, 'cardapio')).not.toContain('disabled');
     // Sem a bebida escolhida, o pedido fica como era.
     const semBebida = pedir(opcoesDaPeca([SMASH, CHOPE], naOpcao()));
     expect(semMarcas(semBebida)).not.toContain(SO_CARDAPIO_NA_BEBIDA);
-    expect(semBebida).not.toMatch(/value="whatsapp" disabled=""/);
+    expect(destino(semBebida, 'whatsapp')).toMatch(/^<input /);
+    expect(destino(semBebida, 'whatsapp')).not.toContain('disabled');
     // Caminho fechado: a oferta de bebida diz o que falta e leva a Minha marca.
     const fechado = semMarcas(pedir(opcoesDaPeca([CHOPE_FECHADO, SMASH], naOpcao({ enabled: false, can_enable: true }))));
     expect(fechado).toContain(`${CHOPE.text} · Cita bebida: sem anúncio`);
