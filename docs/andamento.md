@@ -579,6 +579,50 @@ Plano **aprovado pelo dono em 03/10/2026**, com as decisões como recomendadas: 
 - **os textos jurídicos** não mudam (`docs/juridico/README.md` fica como está).
 - **as provas:** cada regra com teste (o detector e a frase, a régua, o destaque, o pedido, o conector, a auditoria, a lista de Do seu Instagram e a das sugestões, e nas telas a conferência, a recusa na caixa, o post barrado, as palavras marcadas, o corpo do teste e o veredito em palavras), e 22 mutações por cópia de arquivo, uma por regra, todas reprovadas por asserção; as telas medidas pelo navegador nas 16 larguras de 320 a 1920 px, Lite e Pro, claro e escuro (a gaveta por Fotos, a da sugestão e a do teste de criativo, com o pedido e a recusa do servidor simulados): 476 medições, nenhuma barra horizontal nem outra falha, o menor contraste 4,85.
 
+**X10, partes a a d: o anúncio de bebida alcoólica (08/12/2026; em curso; ramo `feat/x10-anuncio-bebida`, sem PR; a migration `0199_anuncio_bebida.sql`, com o número provisório, ainda não aplicada; a função `anuncio_bebida` nasce desligada).** As partes da seção 3.1 do `plano-a4.md`, pelo P53 e pelas D-A4-49 a D-A4-58, numa PR só (a regra do dono para a frente com várias fases). A situação parte por parte, com os desvios do P53, está no `plano-a4.md`, logo depois da tabela das partes.
+
+- **O plano de execução**, na ordem:
+  1. **parte a, o servidor:**
+     - as regras de anúncio na versão 2;
+     - a cláusula posta pelo código;
+     - o caminho da peça de bebida (`criativo.bebida`, `criativo_bebida`, o Criativo na versão 4), conferido em cada passo;
+     - o ajuste de Minha marca, com a declaração;
+     - a migration;
+  2. **parte b, o eval `criativo_bebida`:** primeiro o modo gravado, que o CI roda. Depois a rodada paga, com o teto de US$ 10, até duas rodadas aprovadas seguidas com o mesmo prompt (A4-17), e só então a rota, na mesma migration;
+  3. **parte c, a campanha:**
+     - o conector põe e confere 18+, sem o público ampliado, só os Feeds, "Saiba mais" e as melhorias desligadas;
+     - só foto, com a faixa numa cópia, e a confirmação da pessoa;
+     - o teste de criativo, o teste de região e o Google recusam a peça de bebida;
+  4. **o jurídico:** os Termos 2.6 e 7 (o item 8) e a linha do README jurídico;
+  5. **parte d, as telas do P53:** Minha marca, pedir a peça, a peça aberta, a gaveta da campanha e Sua equipe, com as sobras da parte 0;
+  6. **as conferências:**
+     - os documentos e o OpenAPI, com o oasdiff;
+     - os testes da área, com as mutações por cópia de arquivo;
+     - as listas fechadas e as medições das telas;
+     - depois do "banco liberado", o número final da migration e os testes de banco.
+- **Feito (o código, sem os testes rodados nas partes c e d):**
+  - **parte a:** a lista da bebida revista, o imperativo, o excesso, a advertência escrita pela IA, as associações e a oferta com unidades (`oferta_de_unidades`). Mais:
+    - a cláusula: uma das 6 frases do CONAR no fim do texto, com 104 a 87 caracteres para o Criativo dentro dos 125 do Feed;
+    - o item "Bebida alcoólica" na conferência;
+    - as rotas de Minha marca (`/v1/brand-alcohol-ads`, ligar, desligar e trocar a frase), na auditoria;
+    - 409 `bebida-desligada` em cada passo;
+    - a migration (a função desligada, `brand_alcohol_ads` com a RLS forçada e três colunas);
+  - **parte b:** 28 casos em 9 grupos, o avaliador da produção mais estrito e o spec do avaliador, no modo gravado;
+  - **parte c:** o pedido à Meta (`age_min` 18, `advantage_audience` 0, `OPT_OUT`, os Feeds e `LEARN_MORE`); a faixa composta numa cópia (`campanhas/faixa-da-bebida.ts`, pelo sharp, com uma fonte de bitmap própria); a conferência antes de criar e antes de ativar; e as recusas:
+    - no pedido: `bebida-so-foto`, `bebida-so-cardapio` e `midia-sem-confirmacao`;
+    - no teste de criativo e no Google: `peca-de-bebida`;
+    - no teste de região: `campanha-de-bebida-no-bairro`;
+  - **jurídico:** o texto novo dos Termos e do README;
+  - **parte d:** as telas do P53 e as sobras da parte 0 ("Pedir uma peça" no post barrado, a frase sobre "em dobro" e o detector "versão 2").
+- **Pergunta ao dono:** a confirmação da foto na gaveta da campanha do Google. A recomendada é a mesma caixa das gavetas da Meta (`plano-a4.md` §3.1, "O que difere do P53", item 10).
+- **Falta:**
+  - os tipos, os testes e o build das partes c e d;
+  - as medições das telas, de 320 a 1920 px, claro e escuro, Lite e Pro;
+  - a rodada paga e a rota;
+  - o OpenAPI com o oasdiff;
+  - as mutações e as listas fechadas;
+  - depois do "banco liberado": o número final da migration e os testes de banco.
+
 ## Fase A5 · Google e mensageria
 
 **Plano aprovado pelo dono em 08/10/2026** ("plano a5 aprovado"), com as 20 decisões como recomendadas: [`plano-a5.md`](plano-a5.md). O plano: as vendas confirmadas no caixa voltam para o Google como conversão (Y1), o trilho da A4 passa a valer no Google Ads (Y2 e Y3), e o funcionário de CRM e mensageria propõe mensagens de WhatsApp pelo RegemCast, sempre com aprovação (Y4 a Y6); as conversões para a Meta ficam por último (Y7). A ordem começa pelo que não depende do piloto da A4. São 20 decisões com recomendação (seção 4), quatro protótipos (P13 a P16) e 16 critérios de saída. Para o plano, a base de conhecimento ganhou o que foi conferido nas páginas oficiais (§2.3, §3.1 e §3.2).
