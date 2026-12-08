@@ -611,10 +611,16 @@ Plano **aprovado pelo dono em 03/10/2026**, com as decisões como recomendadas: 
   - **parte c:** o pedido à Meta (`age_min` 18, `advantage_audience` 0, `OPT_OUT`, os Feeds e `LEARN_MORE`); a faixa composta numa cópia (`campanhas/faixa-da-bebida.ts`, pelo sharp, com uma fonte de bitmap própria); a conferência antes de criar e antes de ativar; e as recusas:
     - no pedido: `bebida-so-foto`, `bebida-so-cardapio` e `midia-sem-confirmacao`;
     - no teste de criativo e no Google: `peca-de-bebida`;
+    - no Google, também `midia-sem-confirmacao` (abaixo);
     - no teste de região: `campanha-de-bebida-no-bairro`;
   - **jurídico:** o texto novo dos Termos e do README;
   - **parte d:** as telas do P53 e as sobras da parte 0 ("Pedir uma peça" no post barrado, a frase sobre "em dobro" e o detector "versão 2").
-- **Pergunta ao dono:** a confirmação da foto na gaveta da campanha do Google. A recomendada é a mesma caixa das gavetas da Meta (`plano-a4.md` §3.1, "O que difere do P53", item 10).
+- **Decidido em 08/12/2026, na recomendada: a confirmação da foto também na gaveta da campanha do Google** (era a pergunta ao dono; `plano-a4.md` §3.1, "O que difere do P53", item 10). Sem ela, a foto com bebida num anúncio do Google sairia sem a cláusula. Entrou no molde das gavetas da Meta (D-A4-59):
+  - a mesma caixa, desmarcada, logo depois da foto;
+  - `media_confirmation: 'sem_bebida'`, opcional no pedido do Google (V97);
+  - a regra no serviço (422 `midia-sem-confirmacao`, no campo dela, também para a confirmação da peça de bebida);
+  - a auditoria do pedido;
+  - os testes da regra no servidor (o de banco, que roda depois do "banco liberado") e na tela.
 - **Falta:**
   - os tipos, os testes e o build das partes c e d;
   - as medições das telas, de 320 a 1920 px, claro e escuro, Lite e Pro;

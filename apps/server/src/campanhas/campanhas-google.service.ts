@@ -40,13 +40,15 @@ import { tetoDaVerba } from '../policy/teto-da-verba.js';
 import { destinoDoPost } from '../posts/link-do-post.js';
 import { bairroDaArea } from '../regiao/coordenada.js';
 import { LIMITES_DO_GOOGLE, motivoDaFotoPequena, motivoDosTextos, recursoDaCampanhaGoogle } from './campanha-google-plano.js';
+import { semConfirmacaoDaMidia } from './campanha-nova-plano.js';
 import { fraseDoCorte, montarTemas, problemaDosTemas, termosDaLoja } from './temas-de-busca.js';
 
 // A campanha nova no Google, criada pausada (A5, Y9, parte 2; P45 pré-aprovado em 12/11/2026; D-A5-21 a D-A5-26). A
 // rota confere tudo o que a ferramenta `campanha_google_criar` exige antes de pedir: a peça aprovada, os textos nos
-// tamanhos do Google, a foto pronta e grande o bastante para os recortes, o nome e a logo da loja, a conta do Google Ads
-// da marca, a loja com o ponto no endereço, o cardápio dela (o destino), a verba (sem fração de centavo e dentro do teto
-// por campanha) e o fim. O pedido nasce em Aprovações, esperando o código do app; nada vai ao Google antes disso.
+// tamanhos do Google, a foto pronta e grande o bastante para os recortes (com a confirmação de que ela não mostra bebida
+// alcoólica, D-A4-59, desde a X10), o nome e a logo da loja, a conta do Google Ads da marca, a loja com o ponto no
+// endereço, o cardápio dela (o destino), a verba (sem fração de centavo e dentro do teto por campanha) e o fim. O pedido
+// nasce em Aprovações, esperando o código do app; nada vai ao Google antes disso.
 
 export const FLAG_DA_CAMPANHA_GOOGLE = 'campanha_google';
 
@@ -235,6 +237,12 @@ export class CampanhasGoogleService {
     if (foto.kind === 'video') throw recusa('nao-e-foto', 'Não é uma foto', 'No Google, a campanha nova leva uma foto: o vídeo fica para depois.', 'media_id');
     const pequena = motivoDaFotoPequena(foto.width, foto.height);
     if (pequena) throw recusa('foto-pequena', 'A foto é pequena', pequena, 'media_id');
+    // A pessoa confirma que a foto não mostra bebida alcoólica (D-A4-59, levada ao Google na X10, como nas gavetas da
+    // Meta): o Liame não vê o que a foto mostra, e a campanha do Google não leva a cláusula de advertência. A confirmação
+    // da peça de bebida (`so_a_bebida_da_oferta`) não vale aqui: a peça de bebida já ficou de fora. Vai para a auditoria.
+    if (body.media_confirmation !== 'sem_bebida') {
+      throw recusa('midia-sem-confirmacao', 'Confirme o que a foto mostra', semConfirmacaoDaMidia('foto'), 'media_confirmation');
+    }
 
     // A logo de Minha marca (quadrada, de pelo menos 128 × 128).
     if (!marca.logo_id || (marca.logo_lado ?? 0) < LIMITES_DO_GOOGLE.logoMinimo) throw SEM_LOGO;
@@ -337,6 +345,8 @@ export class CampanhasGoogleService {
         radius_km: body.radius_km,
         daily_budget_micros: body.daily_budget_micros,
         end_date: body.end_date ?? null,
+        // O que a pessoa confirmou sobre a foto (D-A4-59; no Google desde a X10): o Liame não vê o que a foto mostra.
+        media_confirmation: body.media_confirmation,
         action_id: pedido,
       },
     });

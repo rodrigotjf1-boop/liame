@@ -55,8 +55,8 @@ export const MEDIA_CONFIRMATIONS = ['sem_bebida', 'so_a_bebida_da_oferta'] as co
  * pelo dono em 07/12/2026): `sem_bebida`, a mídia não mostra bebida alcoólica (nem copo, garrafa ou lata de bebida, nem
  * alguém bebendo). Na peça de bebida (X10; D-A4-53), só na campanha nova: `so_a_bebida_da_oferta`, a foto mostra só a
  * bebida da oferta, sem ninguém bebendo e sem pessoa que pareça ter menos de 25 anos. O Liame não vê o que a foto mostra:
- * a confirmação é da pessoa e fica na auditoria do pedido. Vale na campanha nova e no teste de criativo (que aceita só
- * `sem_bebida`). Enum só no pedido (V23).
+ * a confirmação é da pessoa e fica na auditoria do pedido. Vale na campanha nova, no teste de criativo e, desde a X10, na
+ * campanha nova no Google (os dois últimos aceitam só `sem_bebida`). Enum só no pedido (V23).
  */
 export const MediaConfirmation = z.enum(MEDIA_CONFIRMATIONS);
 export type MediaConfirmation = z.infer<typeof MediaConfirmation>;

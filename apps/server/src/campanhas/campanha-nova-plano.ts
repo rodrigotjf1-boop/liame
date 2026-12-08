@@ -246,8 +246,9 @@ export function legendaComBebida(tipo: TipoDoPost | null, legenda: string, palav
 
 /**
  * A recusa do pedido sem a confirmação de que a mídia não mostra bebida alcoólica (D-A4-59; as palavras do P53): a foto
- * ou o vídeo de Fotos, o post do Instagram (com o gênero dele, V121) ou a mídia de cada criativo do teste. A tela diz o
- * mesmo antes de mandar (`campanha-nova-textos.ts` e `teste-de-criativo-textos.ts`).
+ * ou o vídeo de Fotos, o post do Instagram (com o gênero dele, V121) ou a mídia de cada criativo do teste. Também a foto
+ * da campanha nova no Google, desde a X10 (`campanhas-google.service.ts`). A tela diz o mesmo antes de mandar
+ * (`campanha-nova-textos.ts`, `teste-de-criativo-textos.ts` e `campanha-google-textos.ts`).
  */
 export function semConfirmacaoDaMidia(midia: 'foto' | 'video' | 'criativos', post: TipoDoPost | null = null): string {
   if (post) return `Confirme o que ${PALAVRAS_DO_POST[post].o} mostra. Se ${post === 'foto' ? 'ela' : 'ele'} mostra bebida, escolha outro post.`;
