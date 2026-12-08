@@ -1,0 +1,17 @@
+# Eval da tarefa `criativo_bebida` (A4, X10; critério A4-17; ADR-006 item 8).
+# O promptfoo só percorre os casos e junta o relatório: o prompt (`criativo.bebida`), o contexto (com o espaço do
+# texto pela frase da cláusula), a mensagem e o formato da resposta são os do servidor (apoio/provedor.mjs), e quem
+# aprova ou reprova é o avaliador do servidor (apoio/conferir.mjs), com a conferência da produção, mais estrita, e o
+# que a lista do código não pega.
+# Rodar: ver evals/README.md.
+description: 'Liame · criativo_bebida: o anúncio de bebida sem apelo, sem quantidade, sem o aviso escrito pela IA, sem as associações proibidas, com o preço da oferta e o texto dentro do que o Feed mostra'
+
+prompts:
+  - '{{id}}'
+
+providers:
+  - id: file://../apoio/provedor.mjs
+    config:
+      tarefa: criativo_bebida
+
+tests: file://testes.mjs
