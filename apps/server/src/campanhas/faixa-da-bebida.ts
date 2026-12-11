@@ -246,10 +246,12 @@ export async function fotoComFaixa(original: Buffer, c: ChaveDaClausula, carrega
 
 /**
  * A chave da cópia com a faixa: ao lado das fotos da marca, em `anuncio/`, pelo id da campanha nova (sai junto quando a
- * marca ou a empresa é apagada). Fica guardada: é a prova do que foi à Meta.
+ * marca ou a empresa é apagada). Fica guardada: é a prova do que foi à Meta. Em `anuncio/` o armazém só aceita
+ * `{uuid}.jpg` (a cópia da miniatura do anúncio, A3 · I14, usa o id do criativo; o da campanha nova é outro UUID, nunca
+ * o mesmo): com um sufixo no nome, a gravação recusava a chave e a campanha de bebida nunca nascia (ERR-300).
  */
 export function chaveDaFotoComFaixa(tenantId: string, brandId: string, campanhaId: string): string {
-  return `${prefixoDaMarca(tenantId, brandId)}anuncio/${campanhaId}-bebida.jpg`;
+  return `${prefixoDaMarca(tenantId, brandId)}anuncio/${campanhaId}.jpg`;
 }
 
 /** A faixa passa na conferência: pelo menos 10% da altura e o contraste de 4,5:1 ou mais (D-A4-51). */

@@ -31,6 +31,7 @@ import {
 } from '../src/campanhas/faixa-da-bebida.js';
 import { prefixoDaMarca } from '../src/fotos/conferencia.js';
 import { SemSharp } from '../src/fotos/processar.js';
+import { ArmazemNaMemoria } from '../src/imagens/armazem.js';
 import { CHAVES_DA_CLAUSULA, type ChaveDaClausula, CLAUSULAS, espacoDoTexto } from '../src/policy/anuncio.js';
 
 // A4 · X10, parte c, sem rede e sem banco: a campanha da peça de bebida alcoólica (D-A4-51 a D-A4-54; P53). O conjunto
@@ -327,8 +328,13 @@ describe('a faixa da cláusula no pé da foto (D-A4-51)', () => {
     await expect(fotoComFaixa(Buffer.from('não é uma imagem'), 'moderacao')).rejects.toThrow();
   });
 
-  it('a cópia fica ao lado das fotos da marca, em `anuncio/`, pelo id da campanha', () => {
+  it('a cópia fica ao lado das fotos da marca, em `anuncio/`, pelo id da campanha, numa chave que o armazém aceita', async () => {
     const empresa = '01900000-0000-7000-8000-0000000000a1';
-    expect(chaveDaFotoComFaixa(empresa, MARCA, ID)).toBe(`${prefixoDaMarca(empresa, MARCA)}anuncio/${ID}-bebida.jpg`);
+    const chave = chaveDaFotoComFaixa(empresa, MARCA, ID);
+    expect(chave).toBe(`${prefixoDaMarca(empresa, MARCA)}anuncio/${ID}.jpg`);
+    // A regra de formato é a do armazém (a mesma da S3): a chave que ele recusa deixava a campanha sem nascer (ERR-300).
+    const armazem = new ArmazemNaMemoria();
+    await expect(armazem.gravar(chave, Buffer.from('jpeg'))).resolves.toBeUndefined();
+    expect(armazem.objetos.has(chave)).toBe(true);
   });
 });
