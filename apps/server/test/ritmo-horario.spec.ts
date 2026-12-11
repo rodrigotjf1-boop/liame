@@ -45,6 +45,21 @@ describe('o horário do ritmo da semana (R7, parte 2b)', () => {
     expect(momentoDoHorario(em('2026-12-07', '01:00'), SEMANA, PASSA)).toBeNull();
   });
 
+  it('perto da meia-noite, "daqui a 15 minutos" já é amanhã: a janela de hoje desse horário acabou (ERR-302)', () => {
+    // A conta que o teste de banco do horário (`test/db/ritmo-passos.spec.ts`) usava às 23:52 de uma quinta: a janela
+    // das 00:07 de hoje já acabou, e o pausar é o de HOJE, o mesmo dia do pausar que o passo 5 grava.
+    expect(momentoDoHorario(em('2026-12-03', '23:52'), SEMANA, { de: '00:07', ate: '01:07' })).toEqual({ status: 'pausado', tipo: 'pausar', dia: '2026-12-03' });
+    // A escolha de agora: das 23:45 em diante a janela começa às 23:59, que ainda não chegou; o pausar é o de ontem.
+    for (const hora of ['23:45', '23:52', '23:58']) {
+      expect(momentoDoHorario(em('2026-12-03', hora), SEMANA, { de: '23:59', ate: '00:59' })).toEqual({ status: 'pausado', tipo: 'pausar', dia: '2026-12-02' });
+    }
+    // Na segunda, o de ontem é o da véspera da semana; no domingo, o de sábado (nunca o fim da semana).
+    expect(momentoDoHorario(em('2026-11-30', '23:50'), SEMANA, { de: '23:59', ate: '00:59' })).toEqual({ status: 'pausado', tipo: 'pausar', dia: '2026-11-29' });
+    expect(momentoDoHorario(em('2026-12-06', '23:50'), SEMANA, { de: '23:59', ate: '00:59' })).toEqual({ status: 'pausado', tipo: 'pausar', dia: '2026-12-05' });
+    // Antes das 23:45, os 15 minutos ainda são de hoje: às 23:44 a janela das 23:59 não começou.
+    expect(momentoDoHorario(em('2026-12-03', '23:44'), SEMANA, { de: '23:59', ate: '00:59' })).toEqual({ status: 'pausado', tipo: 'pausar', dia: '2026-12-02' });
+  });
+
   it('a situação em que o Liame deixou o objeto: pelo último passo de situação feito; os da verba não contam', () => {
     expect(situacaoDeixada([])).toBe('ativo');
     expect(situacaoDeixada([{ kind: 'ritmo' }, { kind: 'volta' }])).toBe('ativo');
