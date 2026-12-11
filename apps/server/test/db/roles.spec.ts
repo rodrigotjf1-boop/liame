@@ -46,6 +46,8 @@ const MATRIX: Record<string, string[]> = {
 const APPROVERS = new Set(['administrador', 'gestor', 'aprovador']);
 const DA_AGENCIA_PAPEIS = new Set(['agencia_dona', 'agencia_admin', 'agencia_membro']);
 const ANY_ID = '0192f1d4-3c1a-7b2e-9a10-5f1e2d3c4b5a';
+/** Quantas rotas o teste chama ao mesmo tempo (ERR-295): bem abaixo das 233 conexões que o Windows aceitou de uma vez. */
+const LOTE = 50;
 
 describe.skipIf(!hasDb)('papéis como dado', () => {
   let api: TestApi;
@@ -121,16 +123,20 @@ describe.skipIf(!hasDb)('papéis como dado', () => {
     const results: string[] = [];
     for (const [role, cookie] of Object.entries(sessions)) {
       // Corpo vazio e id que não existe: quem passa pelo guard recebe 400 ou 404, sem efeito colateral.
-      await Promise.all(
-        routes.map(async (route) => {
-          const needed = route.access!.kind === 'permissao' ? route.access!.permissions : [];
-          const allowed = needed.every((p) => MATRIX[role]!.includes(p));
-          const path = route.path.replace(/:[a-zA-Z_]+/g, ANY_ID);
-          const r = await api.call(route.method, path, { cookie, body: route.method === 'GET' ? undefined : {} });
-          const barred = r.status === 403 && r.body?.code === 'sem-permissao';
-          if (barred === allowed) results.push(`${role} ${route.method} ${route.path}: ${r.status} ${r.body?.code ?? ''}`);
-        }),
-      );
+      // Em lotes de LOTE rotas: todas de uma vez passavam da fila de conexões do Windows na primeira rajada do servidor
+      // recém-subido (233 aceitas; com 325 rotas, 92 ECONNREFUSED — ERR-295). A conferência é a mesma.
+      for (let i = 0; i < routes.length; i += LOTE) {
+        await Promise.all(
+          routes.slice(i, i + LOTE).map(async (route) => {
+            const needed = route.access!.kind === 'permissao' ? route.access!.permissions : [];
+            const allowed = needed.every((p) => MATRIX[role]!.includes(p));
+            const path = route.path.replace(/:[a-zA-Z_]+/g, ANY_ID);
+            const r = await api.call(route.method, path, { cookie, body: route.method === 'GET' ? undefined : {} });
+            const barred = r.status === 403 && r.body?.code === 'sem-permissao';
+            if (barred === allowed) results.push(`${role} ${route.method} ${route.path}: ${r.status} ${r.body?.code ?? ''}`);
+          }),
+        );
+      }
     }
     expect(results).toEqual([]);
   }, 90_000);

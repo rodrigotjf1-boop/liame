@@ -687,6 +687,19 @@ export {
   SaveBrandPhotoEditRequest,
 } from './dms-graph.js';
 export {
+  AI_KEY_LIMIT_MAX_USD,
+  AI_KEY_PROVIDERS,
+  AI_KEY_STATUSES,
+  AiCredential,
+  AiCredentialProvider,
+  AiCredentialsResponse,
+  AiKeyProvider,
+  AiKeyStatus,
+  RemoveAiCredentialRequest,
+  SaveAiCredentialRequest,
+  UpdateAiCredentialRequest,
+} from './ai-chave.js';
+export {
   CAROUSEL_ASPECTS,
   CAROUSEL_LIMITS,
   CreatePostItem,

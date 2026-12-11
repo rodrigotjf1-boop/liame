@@ -1377,6 +1377,51 @@ A W3, parte 4 (o fim da assinatura), foi aprovada pelo dono em 03/11/2026, como 
   - uma conta de teste da DMS na Anthropic para o piloto;
   - a franquia de cada plano (D-A7-5).
 
+**A W15, a chave de IA da empresa: o código (07 e 08/12/2026; ramo `feat/w15-chave-ia`; migrations `0197_chave_de_ia.sql` e `0198_uso_pela_chave.sql`; função `chave_ia`, desligada).** O dono aprovou o plano, o P52 e as decisões D-A7-110 a D-A7-125 na recomendada no mesmo dia (D-A7-116: em todos os planos, sem mudar a mensalidade; D-A7-114: a reserva pelo Liame desligada, só texto). Sem resposta do dono: os planos seguem sem os valores da franquia (D-A7-5), e tudo é simulado, sem a conta de teste na Anthropic (nenhuma chamada a provedor de verdade). Uma PR, um commit por parte:
+- **W15a, o servidor da chave** (migration 0197; `ai-architecture.md` §10.1, `data-model.md` §8):
+  - a tabela `ai_credential` guarda o provedor, os 4 últimos caracteres, a situação, o teto próprio do mês, a reserva e o aceite do nível pago do Google. A chave fica no cofre (propósito `ia_chave_provedor`), e há uma viva por provedor e empresa;
+  - a tabela `ai_credential_notice` guarda as entregas dos e-mails ao Dono;
+  - a permissão `ia_chave.gerenciar` é só do Dono e fica fora do parceiro; a função `chave_ia` nasce desligada;
+  - o contrato está em `packages/contracts/src/ai-chave.ts`, e as rotas são estas:
+    - `GET /v1/ai/credentials`, para quem vê Contas conectadas; os 4 últimos caracteres, só para o Dono;
+    - `POST /v1/ai/credentials`, informar ou trocar;
+    - `POST /v1/ai/credentials/{provider}/verify`, conferir de novo;
+    - `POST /v1/ai/credentials/{provider}/remove`, apagar;
+    - `PATCH /v1/ai/credentials/{provider}`, o teto e a reserva;
+  - a confirmação (a chave de acesso ou o código do app) é conferida antes de a chave ir ao provedor;
+  - a conferência é a mais barata de cada provedor, sem gerar conteúdo (D-A7-118);
+  - a falha se classifica pelo HTTP e depois pelo código (D-A7-114);
+  - a auditoria guarda o provedor e os 4 últimos caracteres, nunca a chave;
+  - o Google e a OpenAI ficam "Em avaliação": a rota recusa a chave deles até a W15d;
+- **W15b e W15c, o uso** (migration 0198):
+  - cada linha de `ai_usage` diz por qual chave foi;
+  - o gateway usa a chave da empresa em tudo o que é do provedor dela, com o teto próprio do mês: 70% avisa, 80% passa ao econômico do mesmo provedor, 100% para;
+  - a franquia e o teto da empresa contam só a chave do Liame;
+  - a chave que cai é marcada uma vez só (gravação condicional), com o e-mail e a auditoria;
+  - a chave que cai nunca passa calada para a do Liame. Isso só acontece com a reserva ligada pelo Dono, e a chamada fica marcada em `key_fallback`;
+  - a conferência antes do pedido do Criativo (D-A4-32) segue a mesma regra do gateway (`qualChave`): pela chave da empresa, a franquia cheia não nega o pedido e vale o teto do mês dela; a chave caída sem a reserva nega na hora (409 `chave-de-ia-caiu`). A busca fora da área achou a conferência antiga, que só olhava a franquia e negaria o pedido que a chave pagaria. A tela dos criativos segue com os números da franquia (o teto da chave está em Contas conectadas e em Sua equipe);
+- **W15e, os avisos:**
+  - os e-mails ao Dono saem pelo worker, com a entrega reservada: a chave informada, trocada, apagada, que caiu e que voltou, e o teto em 70% e em 100%;
+  - uma rotina diária confere de novo a chave conferida que ficou 30 dias sem uso;
+- **W15f, as telas do P52.** Em Contas conectadas:
+  - o cartão "Chave de IA da empresa": a situação de cada provedor; para o Dono, os 4 últimos caracteres, o teto, a reserva e as ações; "Ver detalhes" no Lite e os detalhes abertos no Pro; quem não é Dono vê só a situação;
+  - a gaveta "Informar a chave": um campo de senha que o navegador não guarda, o teto, a reserva, o aceite do Google, "O que muda" e a confirmação;
+  - apagar e o teto, em diálogos;
+  - a faixa da chave que caiu.
+
+  Em Sua equipe: as faixas da queda e do teto e o uso pelas duas chaves. O `decisoes-design.md` (08/12/2026) traz as duas mudanças aceitas no P52 e as diferenças da tela:
+  - a confirmação vem antes do provedor, e depois de uma recusa a pessoa digita um código novo;
+  - a chave tem de 20 a 300 caracteres, só letras, números, hífen e sublinhado;
+- **o jurídico** (proposto, a aprovar pelo dono): a Política 7.2, 7.21, 8, 8.1 e 9, os Termos 6.6 e 10.2 e o Contrato de operador 6.4, 9.3 e o Anexo III, com a linha no `docs/juridico/README.md`. A função só liga depois de os textos serem aprovados e publicados (V172);
+- **os testes** (08/12/2026, contra o Postgres local, com o provedor e o modelo simulados; o contrato conferido de novo em 10/12):
+  - os da W15 (6 arquivos, 57 testes), os da área (15 arquivos, 96), as listas fechadas (16 arquivos, 201), o web inteiro (100 arquivos, 1.681) e o banco (3 arquivos, 21), todos verdes;
+  - as mutações por cópia do arquivo (V137), 10 de 10 mortas: no servidor, a franquia que contaria o gasto pela chave (no gateway e no Criativo), a confirmação depois do provedor, a queda que não se grava, o outro provedor pela chave, o teto que não para e a conferência do Criativo sem a chave (duas); na tela, o anel de foco da Equipe e o `opcao--nao`;
+  - o contrato: o `docs/openapi.json` regerado e em dia (nada de `apps/server/src` nem de `packages` mudou depois dele); o oasdiff contra a `origin/main`, sem quebra, só com as 5 rotas novas; o Spectral sem achado (331 caminhos e 372 operações);
+  - o Semgrep sem achado nos arquivos da W15 que o CI lê (os 2 achados da varredura dos 43 arquivos estão num ajudante de teste, em linhas de antes da W15, e o CI não varre `test/`);
+  - a medida das telas da W15f com o CSS: 41 cenários (17 no Lite, 17 no Pro e 7 de gaveta e diálogo) × 16 larguras (de 320 a 1920) × 2 temas = 1.312 medidas, as 1.312 sem problema. Ela achou o `opcao--nao` na gaveta (ERR-298) e, de antes da W15, o escolhido de Sua equipe sem o anel de foco (ERR-297), agora com o teste `anel-de-foco.spec.ts`;
+  - no Windows, o `roles.spec` chama as rotas em lotes de 50 (ERR-295: só ~233 conexões aceitas na primeira rajada; nenhuma rota derrubava a API), e os modelos de teste da W15 levam a região `global` (ERR-293);
+- **a W15d ficou fora da PR**, porque é grande demais para ela: os dois evals novos, a ligação com as APIs de imagem e vídeo do Google e da OpenAI, a guarda e o Compliance da mídia criada e a tela da peça. A rodada paga dos evals dela custa cerca de US$ 30,50 nas duas rodadas (o teto proposto é de US$ 65; a conta está no `plano-a7.md` §3.1) e espera a autorização do dono. Até lá, o Google e a OpenAI aparecem "Em avaliação".
+
 ## Plano da região (`plano-regiao.md`, aprovado em 11/11/2026)
 
 **R9, o ritmo com a Performance Max: não entra (27/11/2026; só documentos; D-RG-108; base §19.8).** A D-RG-88 punha a campanha do Google criada pelo Liame no ritmo da semana depois da primeira semana na Meta, mas pedia antes do código a conferência de dois pontos na documentação oficial. Conferidos na ajuda do Google Ads e na documentação da API: (1) a verba diária do Google é uma média, e ele já gasta até o dobro num dia de mais busca, sem passar de 30,4 vezes no mês; (2) no dia em que a verba muda, o limite é o dobro da maior verba do dia, e no mês em que muda, o gasto a mais de antes não é compensado; (3) a ajuda da Performance Max pede para não mudar a verba com frequência (pode reiniciar o aprendizado); (4) não há, nas páginas do Google, o "até 10% por mudança, 3 mudanças por hora" que a D-RG-88 citava. Como a semana com ritmo usa a mesma verba que usaria sem ele, no Google o ritmo só refaria a divisão entre os dias que o Google já faz, e tiraria a garantia do mês. A D-RG-108 tira o Google do ritmo; nada muda no código, e a prévia e o pedido da semana seguem só com a Meta.

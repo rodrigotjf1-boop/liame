@@ -1,7 +1,9 @@
 'use client';
 
-import type { AutonomyResponse, TeamMember, TeamResponse, TeamShadowResponse } from '@liame/contracts';
+import type { AiCredentialsResponse, AutonomyResponse, TeamMember, TeamResponse, TeamShadowResponse } from '@liame/contracts';
+import Link from 'next/link';
 import type { ReactNode, Ref } from 'react';
+import { faixasDaQueda, faixasDoTeto } from '@/components/contas/chave-de-ia-textos';
 import { BEBIDA_NO_CRIATIVO_PRO, type BebidaNaEquipe, bebidaNaEquipe, MENSAGENS_SEM_BEBIDA, SOCIAL_SEM_BEBIDA } from '@/components/criativos/bebida-textos';
 import { Faixa } from '@/components/ui/faixa';
 import { Icone } from '@/components/ui/icone';
@@ -14,6 +16,7 @@ import { type CargaDosModelos, resumoDosModelos } from './modelos-textos';
 import { Avatar, ConfirmaNaLinha, SeloDaSituacao } from './pecas';
 import { gestorNaLista, type QuemVeAFicha, rodadaDoGestor, SUBTITULO_DA_EQUIPE, temModoAprovacao } from './aprovacao-textos';
 import { atividadeDo, avisosDa, ehMembro, FICHAS, gruposDa, mesDe, PROXIMAS_FASES, seloDaIa } from './textos';
+import { UsoPorChave } from './uso-por-chave';
 
 // "Sua equipe" (mockups/prototipo-equipe.html, P7 aprovado em 03/10/2026): a lista dos funcionários e o detalhe do
 // escolhido. Desenhado só com o que chega por parâmetro: o mesmo componente serve ao navegador e aos testes.
@@ -58,6 +61,11 @@ interface Props {
    * `escolha_de_modelo` ligada. Sem esta propriedade, a tela fica como antes.
    */
   modelos?: { carga: CargaDosModelos; acoes: AcoesDosModelos };
+  /**
+   * A chave de IA da empresa (A7, W15f; P52): com a função `chave_ia` ligada, a faixa da chave que caiu, a do teto dela e
+   * o uso pelas duas chaves. Sem esta propriedade (ou sem acesso), a tela fica como antes.
+   */
+  chaves?: AiCredentialsResponse | null;
   aoEscolher: (chave: string) => void;
   aoVoltar: () => void;
 }
@@ -75,7 +83,28 @@ function Grupo({ rotulo, quantos, children }: { rotulo: string; quantos: number;
   );
 }
 
-export function EquipeConteudo({ t, autonomia, sombra, historicos, escolhido, mostraDetalhe, modo, agora, nomeDaMarca, bebida, seletor, tituloRef, topo, membro, prontidao, quem, modelos, aoEscolher, aoVoltar }: Props) {
+export function EquipeConteudo({
+  t,
+  autonomia,
+  sombra,
+  historicos,
+  escolhido,
+  mostraDetalhe,
+  modo,
+  agora,
+  nomeDaMarca,
+  bebida,
+  seletor,
+  tituloRef,
+  topo,
+  membro,
+  prontidao,
+  quem,
+  modelos,
+  chaves,
+  aoEscolher,
+  aoVoltar,
+}: Props) {
   const naBebida = bebida ? bebidaNaEquipe(bebida) : null;
   /** A linha da bebida de cada funcionário (P53): o Criativo, o Gestor de tráfego (só com o caminho aberto) e o Social media. */
   const linhaDaBebida = (chave: string): string | null => {
@@ -167,6 +196,24 @@ export function EquipeConteudo({ t, autonomia, sombra, historicos, escolhido, mo
         {avisos.map((a) => (
           <Faixa key={a.chave} tipo={a.tipo} icone={<Icone nome={a.icone} />} titulo={a.titulo} texto={a.texto} />
         ))}
+        {chaves?.enabled &&
+          [...faixasDaQueda(chaves, 'equipe', agora), ...faixasDoTeto(chaves)].map((f) => (
+            <Faixa
+              key={f.chave}
+              tipo={f.tipo}
+              icone={<Icone nome={f.icone} />}
+              titulo={f.titulo}
+              texto={f.texto}
+              acao={
+                chaves.can_manage ? (
+                  <Link className={f.tipo === 'perigo' ? 'btn btn--sm btn--primary' : 'btn btn--sm'} href="/contas#chave-de-ia">
+                    Resolver em Contas conectadas
+                  </Link>
+                ) : undefined
+              }
+            />
+          ))}
+        {chaves?.enabled && <UsoPorChave t={t} chaves={chaves} />}
         <div className={`eqp-grade${mostraDetalhe ? ' mostra-detalhe' : ''}`}>
           <nav className="card eqp-lista" aria-label="Funcionários">
             <Grupo rotulo="Trabalhando para você" quantos={grupos.ativos.length}>

@@ -78,6 +78,14 @@ Estes Termos regem o uso do **Liame**, uma plataforma de marketing em que cada a
 
 6.5. **Os ajustes com IA no plano de conteúdo.** Na empresa em que a criação com a IA do plano de conteúdo e a edição de foto pelo DMS Graph forem ligadas, quem pede o plano escolhe como a IA pode usar o material: "Só os originais" ou "Ajustes com IA". Nenhuma das duas vem marcada, e cada item pode mudar na gaveta dele. Com "Ajustes com IA", a IA ajusta a luz, o fundo e o enquadramento das fotos do feed e do Story, com dois limites: **o produto à venda é o da foto real** (a IA não mexe no ingrediente, no tamanho, na quantidade, na cor nem na aparência dele) e **a IA não cria nem altera pessoa**. Antes de a foto ajustada entrar no post, o Compliance da imagem compara o antes e o depois: com qualquer problema, a foto original fica. Cada foto ajustada usa a franquia de imagem do DMS Graph, e o custo aparece antes da escolha. **A sua empresa aprova e responde pelo que publica**: confira o post, com o selo e a foto original ao lado, antes de aprovar.
 
+6.6. **A chave de IA da sua empresa.** Na empresa em que a função for ligada, o Dono pode informar a chave da conta que a empresa tem num fornecedor de IA da lista do Liame. Por enquanto, só a Anthropic, para escrever, conversar, analisar e enxergar; o Google e a OpenAI, para criar imagem e vídeo, estão em avaliação.
+- **Só entram fornecedor e nível de serviço que não usam os dados para treinar os modelos** (item 6.4). No Google, só a chave de um projeto com faturamento ativo, o que o Dono confirma ao informar.
+- Com a chave conferida, o que é daquele fornecedor vai pela conta da empresa, **com os mesmos modelos que o Liame avaliou**.
+- **O custo, o limite e a disponibilidade dessa conta são da sua empresa.** A fatura vem do fornecedor, e a franquia do plano não conta esse uso (item 10.2). O Dono define um teto mensal próprio, em dólar, que o Liame acompanha pela estimativa dele: com 70%, avisa; com 80%, passa ao modelo mais econômico do mesmo fornecedor; com 100%, para.
+- **Quando o fornecedor recusa a chave ou a conta fica sem crédito, o que ia por ela para**, e o Dono é avisado. O Liame só usa a chave dele no lugar se o Dono tiver escolhido isso, só para texto e dentro da franquia.
+- **Só o Dono informa, troca e apaga a chave.** Ele confirma com o código do app ou com a chave de acesso, e a confirmação é conferida antes de a chave ir ao fornecedor. Depois de informada, a chave não aparece mais no Liame: só os 4 últimos caracteres.
+- **Apagar a chave no Liame não a apaga no fornecedor.** Apague lá também.
+
 ## 7. Uso permitido
 
 Você concorda em não usar o Liame para:
@@ -117,7 +125,7 @@ O Liame aplica regras automáticas (e, quando ligado, o funcionário de Complian
 
 10.1. A assinatura é **mensal, por marca**, paga por PIX ou cartão, conforme o plano escolhido. Não há fidelidade nem percentual sobre o investimento em mídia.
 
-10.2. Cada plano inclui um uso de inteligência artificial adequado ao dia a dia da agência. Usos de custo maior (por exemplo, grandes volumes, imagens ou vídeos) são avaliados caso a caso: antes de acontecerem, o Liame mostra a estimativa de custo, indica quem arca com ele e sugere a forma de uso mais econômica. Quando o custo for do Cliente, nada é feito sem a sua aprovação.
+10.2. Cada plano inclui um uso de inteligência artificial adequado ao dia a dia da agência. Usos de custo maior (por exemplo, grandes volumes, imagens ou vídeos) são avaliados caso a caso: antes de acontecerem, o Liame mostra a estimativa de custo, indica quem arca com ele e sugere a forma de uso mais econômica. Quando o custo for do Cliente, nada é feito sem a sua aprovação. **O uso de IA pela chave da própria empresa (item 6.6) não conta na franquia do plano**: o fornecedor cobra direto da empresa, e a mensalidade é a mesma com ou sem a chave própria.
 
 10.3. Os preços podem ser reajustados com aviso de **30 dias**. Se não concordar, você pode cancelar antes do reajuste valer.
 

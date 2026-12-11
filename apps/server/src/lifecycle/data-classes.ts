@@ -143,6 +143,11 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   region_order_district: { class: 'CONFIDENTIAL', retention: 'com a conta conectada (as 4 semanas mais novas de cada loja do Regem)' },
   ai_usage: { class: 'PERSONAL', retention: 'com a empresa (registro técnico, sem conteúdo)' },
   ai_exchange: { class: 'CONFIDENTIAL', retention: '30 dias (o que foi enviado ao modelo e o que voltou)', purge: { job: 'conteudo_ia', days: 30 } },
+  // A chave de IA da empresa (A7, W15a, migration 0197): o provedor, os 4 últimos caracteres, a situação e as datas; a
+  // chave mora no cofre (`secret`, propósito `ia_chave_provedor`), que a revoga quando o Dono apaga ou troca.
+  ai_credential: { class: 'CONFIDENTIAL', retention: 'com a empresa (a apagada fica como histórico, sem o segredo)' },
+  // Os e-mails da chave de IA ao Dono (A7, W15e, migration 0197): cada entrega, sem o endereço nem a chave.
+  ai_credential_notice: { class: 'PERSONAL', retention: 'com a empresa e com a pessoa (some com qualquer uma das duas)' },
   // O que a conferência recusou (A3, D-A3-15): o funcionário, o fluxo, o porquê e a regra; sem o texto e sem quem pediu.
   ai_refusal: { class: 'INTERNAL', retention: 'com a empresa e a marca (a contagem do que foi recusado, sem conteúdo)' },
   // Retorno da pessoa sobre uma explicação (A3, I4): quem avaliou, o veredito e o motivo. Fica no Liame,

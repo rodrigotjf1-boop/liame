@@ -2,6 +2,7 @@
 
 import type { AutonomyItem, AutonomyResponse, BrandResponse, TeamResponse, TeamShadowResponse } from '@liame/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useChaveDeIa } from '@/components/contas/use-chave-de-ia';
 import { bebidaDoAjuste, type BebidaNaEquipe } from '@/components/criativos/bebida-textos';
 import { useAvisar } from '@/components/ui/avisos';
 import { Estado } from '@/components/ui/estado';
@@ -62,6 +63,9 @@ export function EquipeTela() {
   const [modelos, setModelos] = useState<CargaDosModelos>({ tipo: 'carregando' });
   const [tentativaDosModelos, setTentativaDosModelos] = useState(0);
   const [editandoModelo, setEditandoModelo] = useState<string | null>(null);
+  // A chave de IA da empresa (A7, W15f; P52): vale para a empresa inteira, então não muda com a marca. Sem acesso ou sem
+  // resposta, a tela fica como antes (as faixas e o uso dela só aparecem com a leitura certa).
+  const chaveDeIa = useChaveDeIa(podeVer && pode('contas.ver'));
   /** O elemento que recebe o foco depois da próxima pintura (pelo id). */
   const focar = useRef<string | null>(null);
   const seq = useRef(0);
@@ -438,6 +442,7 @@ export function EquipeTela() {
           },
         }}
         quem={{ souDono, podePedir }}
+        chaves={chaveDeIa.carga.tipo === 'ok' ? chaveDeIa.carga.dados : null}
         modelos={{
           carga: modelos,
           acoes: {

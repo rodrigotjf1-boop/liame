@@ -1,5 +1,6 @@
 import { type Database, type Tx, uuidv7, withContext } from '@liame/database';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { AiKeyProvider } from '@liame/contracts';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { APICallError, dynamicTool, generateText, type LanguageModel, type LanguageModelUsage, type ModelMessage, NoObjectGeneratedError, Output, RetryError, type ToolSet } from 'ai';
 import { sql } from 'drizzle-orm';
@@ -9,12 +10,13 @@ import { APP_CONFIG, type AppConfig } from '../config.js';
 import { DATABASE } from '../database/database.module.js';
 import { FlagService } from '../flags/flag.service.js';
 import { KillSwitchService } from '../kill-switch/kill-switch.service.js';
+import { ChavesDaEmpresa, classificarFalha, DERRUBA_A_CHAVE, type FalhaDaChave, gastoDaChaveNoMes, gravarAviso, qualChave } from './chave-da-empresa.js';
 import { FLAG_DA_ESCOLHA_DE_MODELO } from './escolha-de-modelo.js';
 import { paraGuardar, problemaDasImagens } from './imagens.js';
 import { type Esforco, ModelosIa } from './modelos.js';
 import { custoMicros, type LinhaDoPreco, type PrecoModelo, precoDaLinha, type TokensUsados, tokensDe } from './precos.js';
 import { limparJson, limparTexto } from './sanitizar.js';
-import { type Gasto, situacaoDoTeto, virouDeFaixa } from './teto.js';
+import { faixaDoTeto, type Gasto, situacaoDoTeto, virouDeFaixa } from './teto.js';
 
 // AI Gateway (ADR-006, `ai-architecture.md` §2): o único caminho até um modelo. Em toda chamada:
 // flag `ia` da empresa → trava (kill switch do provider `ai`) → rota ativa da tarefa → limite por pessoa
@@ -53,6 +55,13 @@ export interface AiErrorDetail {
   cortada?: boolean;
   /** No `indisponivel` sem resposta: o que as tentativas deste pedido custaram (já registrado em `ai_usage`), em microdólares. */
   custoUsdMicros?: number;
+  /**
+   * A chave de IA da empresa (A7, W15b; D-A7-114): no `indisponivel`, ela caiu (`recusada` ou `sem_credito`) e a reserva
+   * pelo Liame está desligada: nada passou calado para a chave do Liame, e a rotina espera o Dono resolver; no `teto`, o
+   * teto próprio da chave chegou a 100% no mês (`teto`). Para quem não olha este campo, segue um `indisponivel` ou um
+   * `teto` como os outros.
+   */
+  chaveDaEmpresa?: 'recusada' | 'sem_credito' | 'teto';
 }
 
 /** Toda falha da IA é esta. Quem chama cai no caminho sem IA: tela, aviso e relatório seguem (A3-6). */
@@ -198,9 +207,31 @@ type Rota = {
   economy_model: string | null;
 };
 
+/**
+ * Por qual chave o pedido vai (A7, W15b; D-A7-113): a do Liame (na franquia; `reserva`: porque a da empresa caiu e o Dono
+ * ligou "Usar a do Liame se a minha cair") ou a da empresa, com o teto próprio do mês.
+ */
+type Credencial =
+  | { tipo: 'liame'; reserva: boolean }
+  | { tipo: 'empresa'; id: string; provider: AiKeyProvider; chave: string; limite: bigint; gastoMes: bigint; mes: string; reserva: boolean };
+
+/** O que cada linha de `ai_usage` grava da chave (migration 0198), sem o segredo. */
+type ChaveDaLinha = { tipo: 'liame' | 'empresa'; id: string | null; reserva: boolean };
+const chaveDaLinha = (c: Credencial): ChaveDaLinha => (c.tipo === 'empresa' ? { tipo: 'empresa', id: c.id, reserva: false } : { tipo: 'liame', id: null, reserva: c.reserva });
+const DO_LIAME: Credencial = { tipo: 'liame', reserva: false };
+
 type Preparo =
-  | { barrado: 'travada' | 'sem-rota' | 'limite-usuario' | 'teto'; detalhe?: AiErrorDetail }
-  | { barrado: null; rota: Rota; gasto: Gasto; candidatos: Candidato[]; precos: Map<string, PrecoModelo> };
+  | { barrado: 'travada' | 'sem-rota' | 'limite-usuario' | 'teto' | 'indisponivel'; detalhe?: AiErrorDetail }
+  | {
+      barrado: null;
+      rota: Rota;
+      gasto: Gasto;
+      candidatos: Candidato[];
+      precos: Map<string, PrecoModelo>;
+      credencial: Credencial;
+      /** Pela chave da empresa com a reserva ligada: os modelos do Liame, se a chave cair no meio do pedido. */
+      doLiame: Candidato[];
+    };
 
 /** Qual teto barrou: o do mês, quando ele está cheio; senão, o do dia. */
 const qualTeto = (g: Gasto): 'dia' | 'mes' => (g.gastoMes >= g.tetoMes ? 'mes' : 'dia');
@@ -220,6 +251,10 @@ interface Tentativa {
   /** Ferramentas que o modelo pediu nesta chamada, e quantas falharam. */
   toolCalls: number;
   toolFailures: number;
+  /** Por qual chave foi (W15b). */
+  cred: ChaveDaLinha;
+  /** Pela chave da empresa: a falha classificada pelo provedor (D-A7-114); nula no resto. */
+  falha: FalhaDaChave | null;
 }
 
 interface Resposta {
@@ -252,6 +287,8 @@ export class AiGateway {
     private readonly flags: FlagService,
     private readonly switches: KillSwitchService,
     private readonly modelos: ModelosIa,
+    // A chave de IA da empresa (W15b). Sem ela (testes antigos que montam o gateway à mão), tudo vai pela do Liame.
+    @Optional() private readonly chaves?: ChavesDaEmpresa,
   ) {}
 
   private get db() {
@@ -315,10 +352,15 @@ export class AiGateway {
     }
     // A escolha do modelo no Pro (D-A3-12) só vale com a função ligada para a empresa.
     const comEscolha = await this.flags.isEnabled(FLAG_DA_ESCOLHA_DE_MODELO, this.flags.context({ ...contexto, brandId: req.brandId ?? null }));
+    // A chave de IA da empresa (W15b) só vale com a função `chave_ia` ligada para ela.
+    const comChave = this.chaves ? await this.chaves.ligada(req.tenantId) : false;
     const db = this.db;
-    const preparo = await withContext(db, contexto, (tx) => this.preparar(tx, req, comEscolha));
-    if (preparo.barrado) throw new AiError(preparo.barrado, `ia: ${preparo.barrado}`, preparo.detalhe);
-    const { rota, gasto, candidatos, precos } = preparo;
+    const preparo = await withContext(db, contexto, (tx) => this.preparar(tx, req, comEscolha, comChave));
+    if (preparo.barrado) {
+      if (preparo.detalhe?.chaveDaEmpresa) this.logger.warn(`ia: ${req.task} da empresa ${req.tenantId} parada pela chave de IA da empresa (${preparo.detalhe.chaveDaEmpresa})`);
+      throw new AiError(preparo.barrado, `ia: ${preparo.barrado}`, preparo.detalhe);
+    }
+    const { rota, gasto, candidatos, precos, credencial, doLiame } = preparo;
 
     const instrucoes = limparTexto(req.instructions);
     const contextoDoPedido = req.context ? limparTexto(req.context) : null;
@@ -349,53 +391,74 @@ export class AiGateway {
     const guardar = (t: Tentativa) => tentativas.push({ ...t, em: Math.max(t.em, (tentativas[tentativas.length - 1]?.em ?? 0) + 1) });
     const conversa: ModelMessage[] = [...enviado.messages];
     const usadas: Array<{ name: string; ok: boolean }> = [];
-    const pedir = (candidato: Candidato, model: LanguageModel, preco: PrecoModelo) =>
-      this.chamar(req, rota, candidato, model, preco, { instructions: enviado.instructions, context: enviado.context ?? null, messages: conversa }, { schema, ferramentas: opcoes.ferramentas, usadas, parar: opcoes.parar, aoUsarFerramenta: opcoes.aoUsarFerramenta });
+    const pedir = (candidato: Candidato, model: LanguageModel, preco: PrecoModelo, cred: Credencial) =>
+      this.chamar(req, rota, candidato, model, preco, cred, { instructions: enviado.instructions, context: enviado.context ?? null, messages: conversa }, { schema, ferramentas: opcoes.ferramentas, usadas, parar: opcoes.parar, aoUsarFerramenta: opcoes.aoUsarFerramenta });
 
     // Primeira rodada: o modelo da rota e, se ele falhar, a reserva da própria rota.
-    let resposta: Resposta | null = null;
-    let escolhido: { candidato: Candidato; model: LanguageModel; preco: PrecoModelo } | null = null;
-    for (const candidato of candidatos) {
-      const model = this.modelos.modelo(candidato.provider, candidato.model);
-      const preco = precos.get(chave(candidato.provider, candidato.model));
-      // Sem credencial ou sem preço cadastrado o modelo não roda: custo que não se mede não se gasta (A3-2).
-      if (!model || !preco) {
-        guardar(this.falha(candidato, model ? 'sem_preco' : 'sem_credencial'));
-        continue;
+    // Atribuídas dentro de `tentar`: o `as` impede o TypeScript de fixá-las em `null`.
+    let resposta = null as Resposta | null;
+    let escolhido = null as { candidato: Candidato; model: LanguageModel; preco: PrecoModelo; cred: Credencial } | null;
+    // A chave da empresa que caiu neste pedido (recusada ou sem crédito; D-A7-114): os outros modelos usariam a mesma chave.
+    let queda = null as (FalhaDaChave & { tipo: 'recusada' | 'sem_credito' }) | null;
+    const tentar = async (lista: Candidato[], cred: Credencial): Promise<void> => {
+      for (const candidato of lista) {
+        const model = cred.tipo === 'empresa' ? this.modelos.modeloDaEmpresa(candidato.provider, candidato.model, cred.chave) : this.modelos.modelo(candidato.provider, candidato.model);
+        const preco = precos.get(chave(candidato.provider, candidato.model));
+        // Sem credencial ou sem preço cadastrado o modelo não roda: custo que não se mede não se gasta (A3-2).
+        if (!model || !preco) {
+          guardar(this.falha(candidato, model ? 'sem_preco' : 'sem_credencial', cred));
+          continue;
+        }
+        // Modelo que não aceita rodar só nos Estados Unidos não é chamado enquanto essa for a regra do ambiente (D-A3-13).
+        if (!this.modelos.atendeARegiao(candidato.provider, candidato.model)) {
+          guardar(this.falha(candidato, 'fora_da_regiao', cred));
+          continue;
+        }
+        const t = await pedir(candidato, model, preco, cred);
+        guardar(t.tentativa);
+        if (t.resposta) {
+          resposta = t.resposta;
+          escolhido = { candidato, model, preco, cred };
+          return;
+        }
+        const f = t.tentativa.falha;
+        if (cred.tipo === 'empresa' && f && DERRUBA_A_CHAVE.has(f.tipo)) {
+          queda = f as FalhaDaChave & { tipo: 'recusada' | 'sem_credito' };
+          return;
+        }
       }
-      // Modelo que não aceita rodar só nos Estados Unidos não é chamado enquanto essa for a regra do ambiente (D-A3-13).
-      if (!this.modelos.atendeARegiao(candidato.provider, candidato.model)) {
-        guardar(this.falha(candidato, 'fora_da_regiao'));
-        continue;
-      }
-      const t = await pedir(candidato, model, preco);
-      guardar(t.tentativa);
-      if (t.resposta) {
-        resposta = t.resposta;
-        escolhido = { candidato, model, preco };
-        break;
-      }
-    }
+    };
+    await tentar(candidatos, credencial);
+    // A chave caiu e o Dono ligou a reserva: o texto segue pela do Liame, na franquia, marcado como reserva (D-A7-114).
+    if (!resposta && queda && doLiame.length) await tentar(doLiame, { tipo: 'liame', reserva: true });
 
     // Rodadas seguintes: enquanto o modelo pedir ferramenta, com o mesmo modelo. O teto é conferido de
-    // novo a cada rodada, contando o que este pedido já gastou.
+    // novo a cada rodada, contando o que este pedido já gastou (pela chave em uso: a franquia ou o teto próprio).
     let rodadas = 1;
     let parada: 'rodadas' | 'teto' | 'teto_da_rota' | 'pessoa' | null = null;
-    while (resposta && escolhido && resposta.finishReason === 'tool-calls') {
-      conversa.push(...resposta.mensagens);
+    const gastoPela = (tipo: 'liame' | 'empresa') => tentativas.reduce((n, t) => (t.cred.tipo === tipo ? n + t.custo : n), 0n);
+    while (resposta && escolhido && (resposta as Resposta).finishReason === 'tool-calls') {
+      const atual: { candidato: Candidato; model: LanguageModel; preco: PrecoModelo; cred: Credencial } = escolhido;
+      conversa.push(...(resposta as Resposta).mensagens);
       const gastoAqui = tentativas.reduce((n, t) => n + t.custo, 0n);
+      const tetoCheio =
+        atual.cred.tipo === 'empresa'
+          ? faixaDoTeto(atual.cred.gastoMes + gastoPela('empresa'), atual.cred.limite) === 'bloqueado'
+          : situacaoDoTeto({ ...gasto, gastoDia: gasto.gastoDia + gastoPela('liame'), gastoMes: gasto.gastoMes + gastoPela('liame') }) === 'bloqueado';
       if (opcoes.parar?.aborted) parada = 'pessoa';
       else if (rodadas >= opcoes.maxRodadas) parada = 'rodadas';
-      else if (situacaoDoTeto({ ...gasto, gastoDia: gasto.gastoDia + gastoAqui, gastoMes: gasto.gastoMes + gastoAqui }) === 'bloqueado') parada = 'teto';
+      else if (tetoCheio) parada = 'teto';
       else if (gastoAqui > BigInt(rota.max_cost_usd_micros)) parada = 'teto_da_rota';
       if (parada) {
         resposta = null;
         break;
       }
-      const t = await pedir(escolhido.candidato, escolhido.model, escolhido.preco);
+      const t = await pedir(atual.candidato, atual.model, atual.preco, atual.cred);
       guardar(t.tentativa);
       rodadas += 1;
       resposta = t.resposta;
+      const f = t.tentativa.falha;
+      if (!resposta && atual.cred.tipo === 'empresa' && f && DERRUBA_A_CHAVE.has(f.tipo)) queda = f as FalhaDaChave & { tipo: 'recusada' | 'sem_credito' };
     }
 
     const ultima = tentativas[tentativas.length - 1]!;
@@ -424,14 +487,25 @@ export class AiGateway {
     }
 
     const total = tentativas.reduce((n, t) => n + t.custo, 0n);
-    const faixa = virouDeFaixa(gasto, total);
+    // A franquia conta só o que foi pela chave do Liame (D-A7-115).
+    const faixa = virouDeFaixa(gasto, gastoPela('liame'));
     if (faixa) this.logger.warn(`ia: a empresa ${req.tenantId} entrou na faixa "${faixa}" do teto de custo de IA`);
+    await this.depoisDaChave(req, credencial, queda, gastoPela('empresa'));
     if (parada) {
       // A pessoa parou: não é falha. O uso das rodadas que aconteceram já está registrado.
       if (parada === 'pessoa') throw new AiError('parada', `ia: parada pela pessoa depois de ${rodadas} rodada(s)`);
       this.logger.warn(`ia: ${req.task} parou sem resposta depois de ${rodadas} rodada(s): ${parada}`);
-      if (parada === 'teto') throw new AiError('teto', 'ia: laço interrompido (teto)', { teto: qualTeto({ ...gasto, gastoDia: gasto.gastoDia + total, gastoMes: gasto.gastoMes + total }) });
+      if (parada === 'teto') {
+        if (credencial.tipo === 'empresa' && !tentativas.some((t) => t.cred.tipo === 'liame')) throw new AiError('teto', 'ia: laço interrompido (teto da chave da empresa)', { teto: 'mes', chaveDaEmpresa: 'teto' });
+        const doLiameAqui = gastoPela('liame');
+        throw new AiError('teto', 'ia: laço interrompido (teto)', { teto: qualTeto({ ...gasto, gastoDia: gasto.gastoDia + doLiameAqui, gastoMes: gasto.gastoMes + doLiameAqui }) });
+      }
       throw new AiError('indisponivel', `ia: laço interrompido (${parada})`);
+    }
+    if (!resposta && queda) {
+      // A chave da empresa caiu e nada respondeu pela reserva (desligada, ou a franquia cheia): nunca passa calada.
+      this.logger.warn(`ia: ${req.task} sem resposta: a chave de IA da empresa caiu (${(queda as FalhaDaChave).tipo})`);
+      throw new AiError('indisponivel', 'ia: a chave de IA da empresa caiu', { chaveDaEmpresa: (queda as FalhaDaChave & { tipo: 'recusada' | 'sem_credito' }).tipo, custoUsdMicros: Number(total) });
     }
     if (!resposta) {
       this.logger.warn(`ia: ${req.task} sem resposta (${tentativas.map((t) => `${chave(t.candidato.provider, t.candidato.model)}: ${t.errorCode}`).join('; ')})`);
@@ -518,8 +592,38 @@ export class AiGateway {
     );
   }
 
-  /** Tudo o que se decide antes de gastar: trava, rota, limite por pessoa, teto e preços. */
-  private async preparar(tx: Tx, req: GenerateRequest, comEscolha: boolean): Promise<Preparo> {
+  /**
+   * Depois do registro de uso: a chave da empresa que caiu (gravação condicional, e-mail ao Dono, auditoria) e o aviso do
+   * teto próprio em 70% e em 100% no mês. Uma falha aqui fica no log: a resposta, que já tem o custo gravado, sai.
+   */
+  private async depoisDaChave(req: GenerateRequest, credencial: Credencial, queda: (FalhaDaChave & { tipo: 'recusada' | 'sem_credito' }) | null, gastoDaEmpresa: bigint): Promise<void> {
+    if (!this.chaves || credencial.tipo !== 'empresa') return;
+    try {
+      if (queda) await this.chaves.marcarQueda(req.tenantId, credencial.id, credencial.provider, queda, req.userId ? 'api' : 'worker');
+      const antes = credencial.gastoMes;
+      const depois = antes + gastoDaEmpresa;
+      const limite = credencial.limite;
+      if (depois >= limite && antes < limite) await this.chaves.avisarTeto(req.tenantId, credencial.id, 'teto_100', credencial.mes);
+      else if (depois * 100n >= limite * 70n && antes * 100n < limite * 70n) await this.chaves.avisarTeto(req.tenantId, credencial.id, 'teto_70', credencial.mes);
+    } catch (err) {
+      this.logger.error(`ia: o aviso da chave de IA da empresa ${req.tenantId} falhou: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** Os modelos do pedido, na ordem: a escolha do Pro, a rota e a reserva dela; ou só o econômico. */
+  private montarCandidatos(rota: Rota, economico: boolean, escolha: { provider: string; model: string } | null): Candidato[] {
+    if (economico && rota.economy_provider && rota.economy_model) return [{ provider: rota.economy_provider, model: rota.economy_model, servedBy: 'economico' }];
+    return [
+      ...(escolha ? [{ provider: escolha.provider, model: escolha.model, servedBy: 'principal' as const }] : []),
+      { provider: rota.provider, model: rota.model, servedBy: escolha ? 'reserva' : 'principal' },
+      ...rota.fallback
+        .filter((f) => !escolha || f.provider !== escolha.provider || f.model !== escolha.model)
+        .map((f) => ({ provider: f.provider, model: f.model, servedBy: 'reserva' as const })),
+    ];
+  }
+
+  /** Tudo o que se decide antes de gastar: trava, rota, limite por pessoa, teto, a chave e preços. */
+  private async preparar(tx: Tx, req: GenerateRequest, comEscolha: boolean, comChave = false): Promise<Preparo> {
     if (await this.switches.check(tx, { tenantId: req.tenantId, provider: 'ai', brandId: req.brandId ?? null })) return { barrado: 'travada' };
 
     const rota = (
@@ -547,43 +651,82 @@ export class AiGateway {
     }
 
     // Dia e mês viram no fuso da empresa, como o orçamento de mídia. O teto é o da distribuição, senão a franquia dos
-    // planos, senão o padrão (`cobranca/franquia.ts`, D-A7-26).
+    // planos, senão o padrão (`cobranca/franquia.ts`, D-A7-26). A franquia e o teto contam só o que foi pela chave do
+    // Liame: o que foi pela chave da empresa tem o teto próprio (D-A7-115).
     const g = (
       await tx.execute<{ teto_dia: string; teto_mes: string; gasto_dia: string; gasto_mes: string }>(sql`
         select ${tetoDoDia(this.config.ai.dailyLimitUsdMicros)} as teto_dia,
                ${tetoDoMes(this.config.ai.monthlyLimitUsdMicros)} as teto_mes,
                (select coalesce(sum(u.cost_usd_micros), 0)::text from liame.ai_usage u
-                 where u.tenant_id = o.id and u.occurred_at >= date_trunc('day', now() at time zone o.timezone) at time zone o.timezone) as gasto_dia,
+                 where u.tenant_id = o.id and u.credential = 'liame'
+                   and u.occurred_at >= date_trunc('day', now() at time zone o.timezone) at time zone o.timezone) as gasto_dia,
                (select coalesce(sum(u.cost_usd_micros), 0)::text from liame.ai_usage u
-                 where u.tenant_id = o.id and u.occurred_at >= date_trunc('month', now() at time zone o.timezone) at time zone o.timezone) as gasto_mes
+                 where u.tenant_id = o.id and u.credential = 'liame'
+                   and u.occurred_at >= date_trunc('month', now() at time zone o.timezone) at time zone o.timezone) as gasto_mes
           from liame.organization o left join liame.ai_budget b on b.tenant_id = o.id
          where o.id = ${req.tenantId}`)
     ).rows[0];
     if (!g) throw new Error('ia: empresa não encontrada no contexto');
     const gasto: Gasto = { gastoDia: BigInt(g.gasto_dia), gastoMes: BigInt(g.gasto_mes), tetoDia: BigInt(g.teto_dia), tetoMes: BigInt(g.teto_mes) };
     const situacao = situacaoDoTeto(gasto);
+
+    // A chave de IA da empresa (W15b; D-A7-113): com ela conferida no provedor da rota, tudo o que é desse provedor vai por
+    // ela (o reserva e o econômico também), com o teto próprio do mês. O que é de outro provedor não vai: ficaria na
+    // franquia sem o Dono saber.
+    // A mesma regra da conferência antes do pedido do Criativo (`qualChave`, W15c).
+    const viva = comChave && this.chaves ? await this.chaves.daEmpresa(tx, req.tenantId, rota.provider) : null;
+    const qual = qualChave(comChave, viva?.linha ?? null, Boolean(viva?.chave));
+    if (viva && viva.chave && qual === 'empresa') {
+      const t = await gastoDaChaveNoMes(tx, req.tenantId, viva.linha.id);
+      const credencial: Credencial = {
+        tipo: 'empresa',
+        id: viva.linha.id,
+        provider: viva.linha.provider,
+        chave: viva.chave,
+        limite: BigInt(viva.linha.monthly_limit_usd_micros),
+        gastoMes: t.gasto,
+        mes: t.mes,
+        reserva: viva.linha.liame_fallback,
+      };
+      const faixa = faixaDoTeto(credencial.gastoMes, credencial.limite);
+      if (faixa === 'bloqueado') {
+        await this.registrarBarrado(tx, req, rota, 'teto', credencial);
+        await gravarAviso(tx, { tenantId: req.tenantId, credencialId: credencial.id, tipo: 'teto_100', evento: credencial.mes });
+        return { barrado: 'teto', detalhe: { teto: 'mes', chaveDaEmpresa: 'teto' } };
+      }
+      // A partir de 80% do teto próprio, o econômico da rota, se for do mesmo provedor.
+      const economicoDaChave = faixa === 'economico' && rota.economy_provider === credencial.provider && !!rota.economy_model;
+      const escolha = comEscolha && !economicoDaChave ? await this.escolhaDaEmpresa(tx, req, rota) : null;
+      const daChave = escolha && escolha.provider === credencial.provider ? escolha : null;
+      const candidatos = this.montarCandidatos(rota, economicoDaChave, daChave).filter((c) => c.provider === credencial.provider);
+      // A reserva pelo Liame (D-A7-114), se a chave cair no meio deste pedido: os modelos da rota, na franquia.
+      const doLiame = credencial.reserva && situacao !== 'bloqueado' ? this.montarCandidatos(rota, situacao === 'economico', null) : [];
+      const rotaDoPedido: Rota = daChave ? { ...rota, max_cost_usd_micros: daChave.max_cost } : rota;
+      return { barrado: null, rota: rotaDoPedido, gasto, candidatos, precos: await this.precos(tx, [...candidatos, ...doLiame]), credencial, doLiame };
+    }
+    // A chave caiu (ou o segredo sumiu do cofre) e a reserva está desligada: nunca passa calada para a do Liame.
+    const reserva = qual === 'reserva';
+    if (viva && qual === 'caiu') return { barrado: 'indisponivel', detalhe: { chaveDaEmpresa: viva.linha.status === 'sem_credito' ? 'sem_credito' : 'recusada' } };
+
     if (situacao === 'bloqueado') {
-      await this.registrarBarrado(tx, req, rota, 'teto');
+      // Pela reserva (a chave da empresa caiu), o barrado fica marcado como dela: a franquia cheia segurou a reserva.
+      await this.registrarBarrado(tx, req, rota, 'teto', { tipo: 'liame', reserva });
       return { barrado: 'teto', detalhe: { teto: qualTeto(gasto) } };
     }
 
     // A partir de 80% do teto, só o modelo econômico da rota (quando ela tem um, com eval aprovado).
-    const economico = situacao === 'economico' && rota.economy_provider && rota.economy_model;
+    const economico = situacao === 'economico' && !!rota.economy_provider && !!rota.economy_model;
     // A escolha da empresa no Pro (D-A3-27): o modelo escolhido vem primeiro, com o teto de UMA chamada dele, e o da rota
     // vira a primeira reserva. Não vale no econômico, nem com o modelo fora do catálogo da tarefa (volta ao automático).
     const escolha = comEscolha && !economico ? await this.escolhaDaEmpresa(tx, req, rota) : null;
-    const candidatos: Candidato[] = economico
-      ? [{ provider: rota.economy_provider!, model: rota.economy_model!, servedBy: 'economico' }]
-      : [
-          ...(escolha ? [{ provider: escolha.provider, model: escolha.model, servedBy: 'principal' as const }] : []),
-          { provider: rota.provider, model: rota.model, servedBy: escolha ? 'reserva' : 'principal' },
-          ...rota.fallback
-            .filter((f) => !escolha || f.provider !== escolha.provider || f.model !== escolha.model)
-            .map((f) => ({ provider: f.provider, model: f.model, servedBy: 'reserva' as const })),
-        ];
+    const candidatos = this.montarCandidatos(rota, economico, escolha);
     const rotaDoPedido: Rota = escolha ? { ...rota, max_cost_usd_micros: escolha.max_cost } : rota;
+    return { barrado: null, rota: rotaDoPedido, gasto, candidatos, precos: await this.precos(tx, candidatos), credencial: { tipo: 'liame', reserva }, doLiame: [] };
+  }
 
-    // O preço que vale hoje de cada candidato, com a faixa do prompt longo quando o modelo tem (o Haiku 5.5, 0089).
+  /** O preço que vale hoje de cada candidato, com a faixa do prompt longo quando o modelo tem (o Haiku 5.5, 0089). */
+  private async precos(tx: Tx, candidatos: Candidato[]): Promise<Map<string, PrecoModelo>> {
+    if (candidatos.length === 0) return new Map();
     const linhas = await tx.execute<LinhaDoPreco & { provider: string; model: string }>(sql`
       select distinct on (provider, model) provider, model,
              input_usd_micros_per_mtok::text as input, output_usd_micros_per_mtok::text as output,
@@ -596,8 +739,7 @@ export class AiGateway {
        where provider in ${[...new Set(candidatos.map((c) => c.provider))]} and model in ${[...new Set(candidatos.map((c) => c.model))]}
          and valid_from <= (now() at time zone 'UTC')::date
        order by provider, model, valid_from desc`);
-    const precos = new Map<string, PrecoModelo>(linhas.rows.map((p) => [chave(p.provider, p.model), precoDaLinha(p)]));
-    return { barrado: null, rota: rotaDoPedido, gasto, candidatos, precos };
+    return new Map<string, PrecoModelo>(linhas.rows.map((p) => [chave(p.provider, p.model), precoDaLinha(p)]));
   }
 
   /**
@@ -622,6 +764,7 @@ export class AiGateway {
     candidato: Candidato,
     model: LanguageModel,
     preco: PrecoModelo,
+    cred: Credencial,
     enviado: { instructions: string; context: string | null; messages: ModelMessage[] },
     opcoes: {
       schema: z.ZodType<unknown> | null;
@@ -650,7 +793,7 @@ export class AiGateway {
       const id = span.spanContext().traceId;
       const traceId = /^[0-9a-f]{32}$/.test(id) && !/^0+$/.test(id) ? id : null;
       const inicio = Date.now();
-      const tentativa = (outcome: 'ok' | 'erro', usage: LanguageModelUsage | undefined, errorCode: string | null): Tentativa => {
+      const tentativa = (outcome: 'ok' | 'erro', usage: LanguageModelUsage | undefined, errorCode: string | null, falha: FalhaDaChave | null = null): Tentativa => {
         const tokens = usage ? tokensDe(usage) : SEM_TOKENS;
         span.setAttributes({
           'gen_ai.usage.input_tokens': tokens.input + tokens.cacheRead + tokens.cacheWrite,
@@ -671,6 +814,8 @@ export class AiGateway {
           em: Date.now(),
           toolCalls: conta.chamadas,
           toolFailures: conta.falhas,
+          cred: chaveDaLinha(cred),
+          falha,
         };
       };
       try {
@@ -712,39 +857,64 @@ export class AiGateway {
         // O erro do SDK guarda o corpo enviado: nunca vai para o log nem para o span, só o código.
         span.setStatus({ code: SpanStatusCode.ERROR, message: codigo });
         this.logger.warn(`ia: ${req.task} em ${chave(candidato.provider, candidato.model)} falhou: ${codigo}`);
+        // Pela chave da empresa, a falha é classificada pelo provedor (D-A7-114): recusada e sem crédito derrubam a chave.
+        const falha = cred.tipo === 'empresa' ? falhaDoErro(cred.provider, err) : null;
         // Resposta fora do schema foi gerada e é cobrada: o uso dela entra no custo.
-        return { tentativa: tentativa('erro', NoObjectGeneratedError.isInstance(err) ? err.usage : undefined, codigo), resposta: null };
+        return { tentativa: tentativa('erro', NoObjectGeneratedError.isInstance(err) ? err.usage : undefined, codigo, falha), resposta: null };
       } finally {
         span.end();
       }
     });
   }
 
-  private falha(candidato: Candidato, errorCode: string): Tentativa {
-    return { id: uuidv7(), candidato, geo: null, tokens: SEM_TOKENS, custo: 0n, latenciaMs: 0, outcome: 'erro', errorCode, traceId: null, em: Date.now(), toolCalls: 0, toolFailures: 0 };
+  private falha(candidato: Candidato, errorCode: string, cred: Credencial): Tentativa {
+    return {
+      id: uuidv7(),
+      candidato,
+      geo: null,
+      tokens: SEM_TOKENS,
+      custo: 0n,
+      latenciaMs: 0,
+      outcome: 'erro',
+      errorCode,
+      traceId: null,
+      em: Date.now(),
+      toolCalls: 0,
+      toolFailures: 0,
+      cred: chaveDaLinha(cred),
+      falha: null,
+    };
   }
 
-  /** `respondeu`: esta chamada entregou a resposta do pedido (migration 0042). */
+  /** `respondeu`: esta chamada entregou a resposta do pedido (migration 0042). A chave da linha: migration 0198. */
   private async registrar(tx: Tx, req: GenerateRequest, rota: Rota, t: Tentativa, removidos: number, respondeu: boolean): Promise<void> {
     await tx.execute(sql`
       insert into liame.ai_usage (id, tenant_id, brand_id, user_id, workflow, task, route_version, prompt_version, provider, model, served_by,
                                   inference_geo, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, reasoning_tokens,
                                   cost_usd_micros, latency_ms, tool_calls, tool_failures, outcome, error_code, pii_removed, trace_id, occurred_at,
-                                  answered)
+                                  answered, credential, credential_id, key_fallback)
       values (${t.id}, ${req.tenantId}, ${req.brandId ?? null}, ${req.userId ?? null}, ${req.workflow}, ${req.task}, ${rota.version},
               ${req.promptVersion ?? null}, ${t.candidato.provider}, ${t.candidato.model}, ${t.candidato.servedBy}, ${t.geo},
               ${t.tokens.input}, ${t.tokens.cacheRead}, ${t.tokens.cacheWrite}, ${t.tokens.output}, ${t.tokens.reasoning},
               ${t.custo.toString()}, ${t.latenciaMs}, ${t.toolCalls}, ${t.toolFailures}, ${t.outcome}, ${t.errorCode}, ${removidos}, ${t.traceId},
-              ${new Date(t.em).toISOString()}, ${respondeu})`);
+              ${new Date(t.em).toISOString()}, ${respondeu}, ${t.cred.tipo}, ${t.cred.id}, ${t.cred.reserva})`);
   }
 
-  /** Pedido barrado antes de chegar a um modelo: fica registrado, sem modelo e sem custo. */
-  private async registrarBarrado(tx: Tx, req: GenerateRequest, rota: Rota, outcome: 'teto' | 'limite_usuario'): Promise<void> {
+  /** Pedido barrado antes de chegar a um modelo: fica registrado, sem modelo e sem custo, com a chave do teto que barrou. */
+  private async registrarBarrado(tx: Tx, req: GenerateRequest, rota: Rota, outcome: 'teto' | 'limite_usuario', cred: Credencial = DO_LIAME): Promise<void> {
+    const c = chaveDaLinha(cred);
     await tx.execute(sql`
-      insert into liame.ai_usage (id, tenant_id, brand_id, user_id, workflow, task, route_version, prompt_version, outcome)
+      insert into liame.ai_usage (id, tenant_id, brand_id, user_id, workflow, task, route_version, prompt_version, outcome, credential, credential_id, key_fallback)
       values (${uuidv7()}, ${req.tenantId}, ${req.brandId ?? null}, ${req.userId ?? null}, ${req.workflow}, ${req.task}, ${rota.version},
-              ${req.promptVersion ?? null}, ${outcome})`);
+              ${req.promptVersion ?? null}, ${outcome}, ${c.tipo}, ${c.id}, ${c.reserva})`);
   }
+}
+
+/** A falha do provedor pela chave da empresa, classificada (D-A7-114); nula quando não é do provedor (tempo, formato). */
+function falhaDoErro(provider: AiKeyProvider, err: unknown): FalhaDaChave | null {
+  const e = RetryError.isInstance(err) ? err.lastError : err;
+  if (!APICallError.isInstance(e)) return null;
+  return classificarFalha(provider, e.statusCode ?? null, e.responseBody ?? null);
 }
 
 /**

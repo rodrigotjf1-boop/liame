@@ -31,6 +31,9 @@ export const PERMISSIONS = [
   'empresa.exportar',
   'contas.ver',
   'contas.conectar',
+  // A chave de IA da empresa (A7, W15a, migration 0197; D-A7-110): informar, trocar, conferir, apagar e mudar o teto. Só o
+  // Dono tem, e quem vem de uma agência nunca (abaixo).
+  'ia_chave.gerenciar',
   // Ciclo fechado (A2.5, migration 0023).
   'vendas.ver',
   'atribuicao.gerenciar',
@@ -80,6 +83,8 @@ export const PERMISSOES_FORA_DO_PARCEIRO: readonly Permission[] = [
   'cobranca.ver',
   'cobranca.gerenciar',
   'cobranca.pagar',
+  // A chave de IA da empresa (D-A7-110): é do Dono, nunca de quem vem de uma agência.
+  'ia_chave.gerenciar',
 ];
 
 /** As permissões do papel, menos as que quem vem de uma agência nunca tem (D-A7-47). */

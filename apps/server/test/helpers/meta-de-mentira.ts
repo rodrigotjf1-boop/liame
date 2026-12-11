@@ -397,6 +397,8 @@ export async function ligarFlagDaEmpresa(
     | 'plano_conteudo'
     | 'criacao_ia'
     | 'resumo_mister'
+    | 'chave_ia'
+    | 'parceiros'
     | 'ia',
   tenantId: string,
   valor: boolean,

@@ -74,7 +74,7 @@ export class PecasController {
   @ApiOperation({
     summary: 'Pedir peças ao Criativo',
     description:
-      'Peças de anúncio (título, texto principal e botão) para uma oferta de Minha marca, escrita no pedido exatamente como está lá. O pedido é conferido antes de ir ao Criativo: a oferta de política, de categoria proibida ou de bebida alcoólica não vai, e a instrução não bate em regra, não cita concorrente, não leva link e não muda o preço (422 `pedido-recusado`, com o que mudar em cada campo). As peças saem na fila, cada uma conferida pelo código, e esperam a decisão de uma pessoa. Precisa do Criativo ligado (409 `criativo-desligado`) e de Minha marca preenchida (409 `sem-dossie`); um pedido de peças novas por marca de cada vez (409 `lote-em-andamento`); o pedido que não cabe no que resta do limite de uso de IA da empresa é negado na hora (409 `limite-de-ia`); até 30 pedidos por marca por dia (429).',
+      'Peças de anúncio (título, texto principal e botão) para uma oferta de Minha marca, escrita no pedido exatamente como está lá. O pedido é conferido antes de ir ao Criativo: a oferta de política, de categoria proibida ou de bebida alcoólica não vai, e a instrução não bate em regra, não cita concorrente, não leva link e não muda o preço (422 `pedido-recusado`, com o que mudar em cada campo). As peças saem na fila, cada uma conferida pelo código, e esperam a decisão de uma pessoa. Precisa do Criativo ligado (409 `criativo-desligado`) e de Minha marca preenchida (409 `sem-dossie`); um pedido de peças novas por marca de cada vez (409 `lote-em-andamento`); o pedido que não cabe no que resta do limite de uso de IA da empresa é negado na hora (409 `limite-de-ia`; pela chave de IA da empresa, o teto do mês dela), e também com a chave de IA da empresa caída sem a reserva (409 `chave-de-ia-caiu`); até 30 pedidos por marca por dia (429).',
   })
   @ApiAcceptedResponse({ standardSchema: AdPieceRequestResponse })
   @ApiBadRequestResponse({ standardSchema: ProblemDetails })
@@ -221,7 +221,7 @@ export class PecasController {
   @ApiOperation({
     summary: 'Pedir outra versão ao Criativo',
     description:
-      'O Criativo refaz a peça, diferente da versão atual, e a versão nova entra na mesma peça (`redoing` fica verdadeiro até lá). `instruction` diz o que mudar; sem ela, vale a do pedido original. É um pedido à IA: precisa do Criativo ligado (409 `criativo-desligado`), passa pela conferência do pedido (422 `pedido-recusado`), precisa caber no que resta do limite de uso de IA da empresa (409 `limite-de-ia`) e conta no limite de pedidos do dia (429). Um de cada vez por peça (409 `peca-refazendo`).',
+      'O Criativo refaz a peça, diferente da versão atual, e a versão nova entra na mesma peça (`redoing` fica verdadeiro até lá). `instruction` diz o que mudar; sem ela, vale a do pedido original. É um pedido à IA: precisa do Criativo ligado (409 `criativo-desligado`), passa pela conferência do pedido (422 `pedido-recusado`), precisa caber no que resta do limite de uso de IA da empresa (409 `limite-de-ia`; pela chave de IA da empresa, o teto do mês dela, e a chave caída sem a reserva dá 409 `chave-de-ia-caiu`) e conta no limite de pedidos do dia (429). Um de cada vez por peça (409 `peca-refazendo`).',
   })
   @ApiAcceptedResponse({ standardSchema: AdPieceResponse })
   @ApiBadRequestResponse({ standardSchema: ProblemDetails })
