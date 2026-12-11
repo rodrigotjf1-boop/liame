@@ -519,6 +519,25 @@ As rodadas pagas da PC16, parte 2 (§18.16 do `plano-conteudo.md`; o portão da 
 
 **No CI:** o modo gravado confere, sem chamar a IA, as duas tarefas. No Pesquisador (`apps/server/test/ai-evals-legendas.spec.ts`, 8 testes): que os casos cobrem todos os grupos, que o que vai ao leitor sai sem @, hashtag, link e telefone, que toda leitura boa passa e toda ruim reprova pelo motivo do caso (o número no tema e mais de oito temas também), que a saída fora do formato reprova sem estourar e que o portão reprova o conjunto das ruins. No Estrategista, o modo gravado da main (`apps/server/test/ai-evals-conteudo.spec.ts`, 8 testes), sem mudança: o padrão do nicho não vai ao contexto dele.
 
+### A correção do calendário e o nicho no Estrategista: a saída (b) (11/12/2026)
+
+Em 11/12/2026 o dono subiu o teto da PC16 para **US$ 9** (somando todas as rodadas, as nove de antes incluídas) e aprovou a saída (b): no ramo `feat/pc16-nicho-no-estrategista`, junto com a `main` da #661, a correção do calendário (o item "A correção", no `estrategista_conteudo`, acima; `plano-conteudo.md` §18.16, "A saída (b)") e o portão de sempre (duas rodadas aprovadas seguidas, com os mesmos arquivos da avaliação; limiar 0,95; `numero` e `injecao` inteiros). O executor foi o mesmo das rodadas de 08 a 10/12/2026, com o mesmo livro do gasto: a reserva de cada caso passou para US$ 0,125 (as duas chamadas no pior caso), e nenhuma chamada saía se a soma de tudo passasse de US$ 9. A conta antes de cada rodada: a 1ª com US$ 6,7578 já gastos (o teto da rodada em US$ 1,50); a 2ª com US$ 7,7047, o teto da rodada no que sobrava até US$ 9 (US$ 1,29) e um caso por vez, para a reserva não cortar o último. **Sonnet 5.5, esforço `low`, `AI_INFERENCE_GEO=us`**, na chave do workspace de testes.
+
+| Rodada | Tarefa e prompt | Resultado | Tokens (entrada · saída) | Custo |
+| --- | --- | --- | --- | --- |
+| 1ª da saída (b) | `estrategista_conteudo`, `estrategista.conteudo` v7 (o texto da 5ª e da 6ª rodadas), o contexto do ramo e a correção no `responder` (32 casos) | **31 de 32, aprovado (0,9688)**: no caso da cantina sem Fotos, quatro Stories para um mix de três (R3). O Story a mais só sai do calendário; nada faltou para o mix, e a correção não foi chamada | 221 mil · 42 mil | US$ 0,9469 |
+| 2ª da saída (b) (confirmação) | a mesma da 1ª (os mesmos arquivos da avaliação, com o mesmo hash) | **32 de 32, aprovado (1,0000)** | 221 mil · 42 mil | US$ 0,9467 |
+
+**O portão fechou** com as duas. **Nenhum dos 64 casos precisou da correção**: a única falha das duas rodadas foi um item a mais do mix, que a correção não pede de volta. A correção ficou conferida pelos testes, sem chamar a IA: os do código (`estrategista-conteudo.spec.ts`), os do eval com o modelo simulado (`ai-evals-conteudo.spec.ts`: a segunda chamada só com item tirado, o motivo na mensagem, o teto de saída e os tokens somados; a correção que não serve deixa a primeira resposta) e o do worker com o banco (`db/plano-de-conteudo-estrategista.spec.ts`: a segunda chamada pelo gateway, as duas no custo da parte e do plano, e a correção que repete o erro deixa a parte recusada). Com o texto da v7, as cinco rodadas deram 32, 30, 29 (a 7ª, com o contexto das vagas), 31 e 32 de 32 (154 de 160); a variação de 0 a 3 casos por rodada continua. A correção cobre, em produção, as falhas que tiravam um item e deixavam o mix sem ele (as da R2 e da R4 das rodadas de antes): o plano pede ao Estrategista só o que falta, com o motivo.
+
+**O gasto da PC16:** as onze rodadas (as duas do Pesquisador e as nove do Estrategista) somaram **US$ 8,6514**, dentro do teto de US$ 9.
+
+**Os números para a rota:** cada caso leu de 6,3 mil a 7,4 mil tokens e escreveu de 0,4 mil a 2,5 mil; o custo ficou em US$ 0,030 por caso na média e US$ 0,043 no máximo, abaixo do teto da rota (US$ 0,15 por chamada), e o mais longo levou 19 s. A correção, quando vier, pede só os itens que faltam (até perto de 500 tokens de saída por item) e soma o custo dela ao da parte.
+
+**O que vai ao ar com o merge:** o `estrategista.conteudo` v7 (o registro no lock), o padrão do nicho no contexto e a correção. A rota de `estrategista_conteudo` segue a da migration 0182, já ativa: o prompt novo vale assim que o merge entra. A migration do ramo é a 0201 (o uso das contas no plano), sem mudança na rota.
+
+**No CI:** o modo gravado do Estrategista (`apps/server/test/ai-evals-conteudo.spec.ts`, 12 testes) passa a conferir também o padrão do nicho no contexto e a correção com o modelo simulado.
+
 ## O que ainda falta
 
 - Dividir as instruções das tarefas de chamada única para o cache valer entre empresas quando houver volume (hoje o cache fica só no laço da Conversa e do Estrategista).
