@@ -48,7 +48,7 @@ const DA_DISTRIBUICAO = `created_by like 'distribuição:%'`;
 const BLOCO_DAS_ROTAS: Readonly<Record<string, readonly [string, string]>> = {
   '0196_ia_no_material.sql': ['-- (5) As rotas de modelo', '-- ------------------------------------------------------------ conferência'],
   '0199_anuncio_bebida.sql': ['-- (6) A rota de modelo', '-- ------------------------------------------------------------ conferência'],
-  '0200_temas_do_nicho.sql': ['-- (5) A rota de modelo', '-- ------------------------------------------------------------ conferência'],
+  '0200_temas_do_nicho.sql': ['-- (3) A rota de modelo', '-- ------------------------------------------------------------ conferência'],
 };
 function soAsRotas(arquivo: string, texto: string): string {
   const marcas = BLOCO_DAS_ROTAS[arquivo];
@@ -220,7 +220,7 @@ describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10
     }
     const depois = await ownerQuery<{ task: string; status: string }>(`select task, status from liame.ai_model_route where ${DA_DISTRIBUICAO} order by task`);
     expect(depois.map((x) => x.task)).toEqual(antes.map((x) => x.task));
-    expect(new Set(depois.map((x) => x.task)).size).toBe(19);
+    expect(new Set(depois.map((x) => x.task)).size).toBe(20);
     // Nunca duas ativas na mesma tarefa (o índice único garante; aqui fica dito).
     const ativas = await ownerQuery<{ task: string; n: number }>(`select task, count(*)::int as n from liame.ai_model_route where status = 'ativa' group by task having count(*) > 1`);
     expect(ativas).toEqual([]);
