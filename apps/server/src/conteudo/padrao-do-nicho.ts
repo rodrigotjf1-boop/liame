@@ -1,11 +1,8 @@
 import { CONTENT_PLAN_REFERENCE_MAX, type ContentPlanNichePattern, INSTAGRAM_HANDLE_MAX } from '@liame/contracts';
-import { type NichoDoPedido, nichoParaOModelo } from '../ai/estrategista/conteudo.js';
-import { juntarTemas, type TemasGuardados, temasDoBanco } from '../ai/pesquisador/legendas.js';
 import type { ErroConector } from '../connectors/cliente-http.js';
 import { horaDoInstagram } from '../connectors/meta/publicacao.js';
 import type { FieldError } from '../errors/problems.js';
 import { tipoDaPublicacao } from '../fotos/do-seu-instagram.js';
-import { diaNoFuso } from '../results/fora-do-normal.js';
 
 // A análise do nicho, parte 1 (PC16; `docs/plano-conteudo.md` §18.3 "A análise do nicho" e D-PC-68; migration 0194): as
 // contas de referência do pedido do plano e o padrão delas, calculado pelo código, sem IA. Funções puras:
@@ -18,8 +15,6 @@ import { diaNoFuso } from '../results/fora-do-normal.js';
 //   - o padrão de uma conta e das contas juntas (`padraoDaConta`, `juntarPadroes`, `padraoParaResposta`): a parte de cada
 //     formato, os posts por semana, as faixas de 2 horas no fuso da marca, as medianas de comentários, visualizações e
 //     curtidas por formato (curtidas só quando a Meta manda) e as hashtags mais usadas, dos últimos 90 dias;
-//   - o padrão que vai ao Estrategista (`nichoDasContas`, PC16, parte 2): o das contas marcadas no começo do plano, com os
-//     temas delas, pelo filtro do que pode ir ao modelo (`nichoParaOModelo`);
 //   - a situação da conta pela recusa da Meta (`situacaoDoErro`).
 // Fontes (lidas em 06/12/2026, v27.0, base §20.6 item 3): a referência `ig-user/business_discovery` e o guia "Business
 // Discovery" do Instagram API with Facebook Login. A página não traz os códigos de erro: o que não está lá cai em `erro`
@@ -380,26 +375,6 @@ export function padraoParaResposta(g: PadraoGuardado): ContentPlanNichePattern {
     hashtags: g.hashtags.slice(0, HASHTAGS_NA_RESPOSTA).map(([tag, posts]) => ({ tag, posts })),
     timezone: g.fuso,
   };
-}
-
-// ------------------------------------------------------------------ o padrão no calendário (PC16, parte 2)
-
-/** Uma conta de referência como o Estrategista a lê: o padrão e os temas guardados, e o instante da leitura. */
-export type ContaDoNicho = { username: string; pattern: PadraoGuardado | null; themes: unknown; read_at: Date | string | null };
-
-/**
- * O padrão do nicho do pedido do calendário: o das contas usadas (as marcadas no começo do plano), juntas (`juntarPadroes`),
- * com os temas delas (`juntarTemas`) e o dia da leitura mais recente no fuso da loja, pelo filtro do que pode ir ao modelo
- * (`nichoParaOModelo`, contra os @ de `todas` as contas do plano). Só conta a conta com post no período (a mesma régua da
- * marca no começo do plano). Nulo sem conta usada com padrão, ou sem post no período.
- */
-export function nichoDasContas(usadas: readonly ContaDoNicho[], todas: readonly string[], fuso: string): NichoDoPedido | null {
-  const comPadrao = usadas.filter((c) => c.pattern !== null && c.read_at !== null && c.pattern.posts > 0);
-  const junto = juntarPadroes(comPadrao.map((c) => c.pattern!));
-  if (!junto) return null;
-  const ultima = Math.max(...comPadrao.map((c) => new Date(c.read_at!).getTime()));
-  const temas = juntarTemas(comPadrao.map((c) => temasDoBanco(c.themes)).filter((t): t is TemasGuardados => t !== null));
-  return nichoParaOModelo({ contas: comPadrao.length, lidoEm: diaNoFuso(new Date(ultima), fuso), padrao: padraoParaResposta(junto), temas }, todas);
 }
 
 // ------------------------------------------------------------------ a recusa da Meta

@@ -154143,9 +154143,6 @@
                                 ],
                                 "maxLength": 60,
                                 "pattern": "^[a-z0-9_]+$"
-                              },
-                              "used_by_strategist": {
-                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -154157,8 +154154,7 @@
                               "read_at",
                               "pattern",
                               "themes",
-                              "themes_status",
-                              "used_by_strategist"
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -154400,11 +154396,6 @@
                         },
                         "used_by_strategist": {
                           "type": "boolean"
-                        },
-                        "strategist_status": {
-                          "type": "string",
-                          "maxLength": 60,
-                          "pattern": "^[a-z0-9_]+$"
                         }
                       },
                       "required": [
@@ -154413,8 +154404,7 @@
                         "themes",
                         "source",
                         "read_at",
-                        "used_by_strategist",
-                        "strategist_status"
+                        "used_by_strategist"
                       ],
                       "additionalProperties": false
                     },
@@ -156416,9 +156406,6 @@
                                 ],
                                 "maxLength": 60,
                                 "pattern": "^[a-z0-9_]+$"
-                              },
-                              "used_by_strategist": {
-                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -156430,8 +156417,7 @@
                               "read_at",
                               "pattern",
                               "themes",
-                              "themes_status",
-                              "used_by_strategist"
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -156673,11 +156659,6 @@
                         },
                         "used_by_strategist": {
                           "type": "boolean"
-                        },
-                        "strategist_status": {
-                          "type": "string",
-                          "maxLength": 60,
-                          "pattern": "^[a-z0-9_]+$"
                         }
                       },
                       "required": [
@@ -156686,8 +156667,7 @@
                         "themes",
                         "source",
                         "read_at",
-                        "used_by_strategist",
-                        "strategist_status"
+                        "used_by_strategist"
                       ],
                       "additionalProperties": false
                     },
@@ -159265,9 +159245,6 @@
                                 ],
                                 "maxLength": 60,
                                 "pattern": "^[a-z0-9_]+$"
-                              },
-                              "used_by_strategist": {
-                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -159279,8 +159256,7 @@
                               "read_at",
                               "pattern",
                               "themes",
-                              "themes_status",
-                              "used_by_strategist"
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -159522,11 +159498,6 @@
                         },
                         "used_by_strategist": {
                           "type": "boolean"
-                        },
-                        "strategist_status": {
-                          "type": "string",
-                          "maxLength": 60,
-                          "pattern": "^[a-z0-9_]+$"
                         }
                       },
                       "required": [
@@ -159535,8 +159506,7 @@
                         "themes",
                         "source",
                         "read_at",
-                        "used_by_strategist",
-                        "strategist_status"
+                        "used_by_strategist"
                       ],
                       "additionalProperties": false
                     },
@@ -161120,9 +161090,6 @@
                                 ],
                                 "maxLength": 60,
                                 "pattern": "^[a-z0-9_]+$"
-                              },
-                              "used_by_strategist": {
-                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -161134,8 +161101,7 @@
                               "read_at",
                               "pattern",
                               "themes",
-                              "themes_status",
-                              "used_by_strategist"
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -161377,11 +161343,6 @@
                         },
                         "used_by_strategist": {
                           "type": "boolean"
-                        },
-                        "strategist_status": {
-                          "type": "string",
-                          "maxLength": 60,
-                          "pattern": "^[a-z0-9_]+$"
                         }
                       },
                       "required": [
@@ -161390,8 +161351,7 @@
                         "themes",
                         "source",
                         "read_at",
-                        "used_by_strategist",
-                        "strategist_status"
+                        "used_by_strategist"
                       ],
                       "additionalProperties": false
                     },
@@ -162911,9 +162871,6 @@
                                 ],
                                 "maxLength": 60,
                                 "pattern": "^[a-z0-9_]+$"
-                              },
-                              "used_by_strategist": {
-                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -162925,8 +162882,7 @@
                               "read_at",
                               "pattern",
                               "themes",
-                              "themes_status",
-                              "used_by_strategist"
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -163168,11 +163124,6 @@
                         },
                         "used_by_strategist": {
                           "type": "boolean"
-                        },
-                        "strategist_status": {
-                          "type": "string",
-                          "maxLength": 60,
-                          "pattern": "^[a-z0-9_]+$"
                         }
                       },
                       "required": [
@@ -163181,8 +163132,7 @@
                         "themes",
                         "source",
                         "read_at",
-                        "used_by_strategist",
-                        "strategist_status"
+                        "used_by_strategist"
                       ],
                       "additionalProperties": false
                     },
@@ -164706,9 +164656,6 @@
                                     ],
                                     "maxLength": 60,
                                     "pattern": "^[a-z0-9_]+$"
-                                  },
-                                  "used_by_strategist": {
-                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
@@ -164720,8 +164667,7 @@
                                   "read_at",
                                   "pattern",
                                   "themes",
-                                  "themes_status",
-                                  "used_by_strategist"
+                                  "themes_status"
                                 ],
                                 "additionalProperties": false
                               }
@@ -164963,11 +164909,6 @@
                             },
                             "used_by_strategist": {
                               "type": "boolean"
-                            },
-                            "strategist_status": {
-                              "type": "string",
-                              "maxLength": 60,
-                              "pattern": "^[a-z0-9_]+$"
                             }
                           },
                           "required": [
@@ -164976,8 +164917,7 @@
                             "themes",
                             "source",
                             "read_at",
-                            "used_by_strategist",
-                            "strategist_status"
+                            "used_by_strategist"
                           ],
                           "additionalProperties": false
                         },
@@ -166534,9 +166474,6 @@
                                     ],
                                     "maxLength": 60,
                                     "pattern": "^[a-z0-9_]+$"
-                                  },
-                                  "used_by_strategist": {
-                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
@@ -166548,8 +166485,7 @@
                                   "read_at",
                                   "pattern",
                                   "themes",
-                                  "themes_status",
-                                  "used_by_strategist"
+                                  "themes_status"
                                 ],
                                 "additionalProperties": false
                               }
@@ -166791,11 +166727,6 @@
                             },
                             "used_by_strategist": {
                               "type": "boolean"
-                            },
-                            "strategist_status": {
-                              "type": "string",
-                              "maxLength": 60,
-                              "pattern": "^[a-z0-9_]+$"
                             }
                           },
                           "required": [
@@ -166804,8 +166735,7 @@
                             "themes",
                             "source",
                             "read_at",
-                            "used_by_strategist",
-                            "strategist_status"
+                            "used_by_strategist"
                           ],
                           "additionalProperties": false
                         },
@@ -168484,9 +168414,6 @@
                                     ],
                                     "maxLength": 60,
                                     "pattern": "^[a-z0-9_]+$"
-                                  },
-                                  "used_by_strategist": {
-                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
@@ -168498,8 +168425,7 @@
                                   "read_at",
                                   "pattern",
                                   "themes",
-                                  "themes_status",
-                                  "used_by_strategist"
+                                  "themes_status"
                                 ],
                                 "additionalProperties": false
                               }
@@ -168741,11 +168667,6 @@
                             },
                             "used_by_strategist": {
                               "type": "boolean"
-                            },
-                            "strategist_status": {
-                              "type": "string",
-                              "maxLength": 60,
-                              "pattern": "^[a-z0-9_]+$"
                             }
                           },
                           "required": [
@@ -168754,8 +168675,7 @@
                             "themes",
                             "source",
                             "read_at",
-                            "used_by_strategist",
-                            "strategist_status"
+                            "used_by_strategist"
                           ],
                           "additionalProperties": false
                         },
@@ -170444,9 +170364,6 @@
                                 ],
                                 "maxLength": 60,
                                 "pattern": "^[a-z0-9_]+$"
-                              },
-                              "used_by_strategist": {
-                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -170458,8 +170375,7 @@
                               "read_at",
                               "pattern",
                               "themes",
-                              "themes_status",
-                              "used_by_strategist"
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -170701,11 +170617,6 @@
                         },
                         "used_by_strategist": {
                           "type": "boolean"
-                        },
-                        "strategist_status": {
-                          "type": "string",
-                          "maxLength": 60,
-                          "pattern": "^[a-z0-9_]+$"
                         }
                       },
                       "required": [
@@ -170714,8 +170625,7 @@
                         "themes",
                         "source",
                         "read_at",
-                        "used_by_strategist",
-                        "strategist_status"
+                        "used_by_strategist"
                       ],
                       "additionalProperties": false
                     },
@@ -172394,9 +172304,6 @@
                                 ],
                                 "maxLength": 60,
                                 "pattern": "^[a-z0-9_]+$"
-                              },
-                              "used_by_strategist": {
-                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -172408,8 +172315,7 @@
                               "read_at",
                               "pattern",
                               "themes",
-                              "themes_status",
-                              "used_by_strategist"
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -172651,11 +172557,6 @@
                         },
                         "used_by_strategist": {
                           "type": "boolean"
-                        },
-                        "strategist_status": {
-                          "type": "string",
-                          "maxLength": 60,
-                          "pattern": "^[a-z0-9_]+$"
                         }
                       },
                       "required": [
@@ -172664,8 +172565,7 @@
                         "themes",
                         "source",
                         "read_at",
-                        "used_by_strategist",
-                        "strategist_status"
+                        "used_by_strategist"
                       ],
                       "additionalProperties": false
                     },
@@ -174358,9 +174258,6 @@
                                     ],
                                     "maxLength": 60,
                                     "pattern": "^[a-z0-9_]+$"
-                                  },
-                                  "used_by_strategist": {
-                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
@@ -174372,8 +174269,7 @@
                                   "read_at",
                                   "pattern",
                                   "themes",
-                                  "themes_status",
-                                  "used_by_strategist"
+                                  "themes_status"
                                 ],
                                 "additionalProperties": false
                               }
@@ -174615,11 +174511,6 @@
                             },
                             "used_by_strategist": {
                               "type": "boolean"
-                            },
-                            "strategist_status": {
-                              "type": "string",
-                              "maxLength": 60,
-                              "pattern": "^[a-z0-9_]+$"
                             }
                           },
                           "required": [
@@ -174628,8 +174519,7 @@
                             "themes",
                             "source",
                             "read_at",
-                            "used_by_strategist",
-                            "strategist_status"
+                            "used_by_strategist"
                           ],
                           "additionalProperties": false
                         },
@@ -176286,9 +176176,6 @@
                                 ],
                                 "maxLength": 60,
                                 "pattern": "^[a-z0-9_]+$"
-                              },
-                              "used_by_strategist": {
-                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -176300,8 +176187,7 @@
                               "read_at",
                               "pattern",
                               "themes",
-                              "themes_status",
-                              "used_by_strategist"
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -176543,11 +176429,6 @@
                         },
                         "used_by_strategist": {
                           "type": "boolean"
-                        },
-                        "strategist_status": {
-                          "type": "string",
-                          "maxLength": 60,
-                          "pattern": "^[a-z0-9_]+$"
                         }
                       },
                       "required": [
@@ -176556,8 +176437,7 @@
                         "themes",
                         "source",
                         "read_at",
-                        "used_by_strategist",
-                        "strategist_status"
+                        "used_by_strategist"
                       ],
                       "additionalProperties": false
                     },
@@ -178077,9 +177957,6 @@
                                 ],
                                 "maxLength": 60,
                                 "pattern": "^[a-z0-9_]+$"
-                              },
-                              "used_by_strategist": {
-                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -178091,8 +177968,7 @@
                               "read_at",
                               "pattern",
                               "themes",
-                              "themes_status",
-                              "used_by_strategist"
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -178334,11 +178210,6 @@
                         },
                         "used_by_strategist": {
                           "type": "boolean"
-                        },
-                        "strategist_status": {
-                          "type": "string",
-                          "maxLength": 60,
-                          "pattern": "^[a-z0-9_]+$"
                         }
                       },
                       "required": [
@@ -178347,8 +178218,7 @@
                         "themes",
                         "source",
                         "read_at",
-                        "used_by_strategist",
-                        "strategist_status"
+                        "used_by_strategist"
                       ],
                       "additionalProperties": false
                     },
@@ -179868,9 +179738,6 @@
                                 ],
                                 "maxLength": 60,
                                 "pattern": "^[a-z0-9_]+$"
-                              },
-                              "used_by_strategist": {
-                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -179882,8 +179749,7 @@
                               "read_at",
                               "pattern",
                               "themes",
-                              "themes_status",
-                              "used_by_strategist"
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -180125,11 +179991,6 @@
                         },
                         "used_by_strategist": {
                           "type": "boolean"
-                        },
-                        "strategist_status": {
-                          "type": "string",
-                          "maxLength": 60,
-                          "pattern": "^[a-z0-9_]+$"
                         }
                       },
                       "required": [
@@ -180138,8 +179999,7 @@
                         "themes",
                         "source",
                         "read_at",
-                        "used_by_strategist",
-                        "strategist_status"
+                        "used_by_strategist"
                       ],
                       "additionalProperties": false
                     },
@@ -181680,9 +181540,6 @@
                                 ],
                                 "maxLength": 60,
                                 "pattern": "^[a-z0-9_]+$"
-                              },
-                              "used_by_strategist": {
-                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -181694,8 +181551,7 @@
                               "read_at",
                               "pattern",
                               "themes",
-                              "themes_status",
-                              "used_by_strategist"
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -181937,11 +181793,6 @@
                         },
                         "used_by_strategist": {
                           "type": "boolean"
-                        },
-                        "strategist_status": {
-                          "type": "string",
-                          "maxLength": 60,
-                          "pattern": "^[a-z0-9_]+$"
                         }
                       },
                       "required": [
@@ -181950,8 +181801,7 @@
                         "themes",
                         "source",
                         "read_at",
-                        "used_by_strategist",
-                        "strategist_status"
+                        "used_by_strategist"
                       ],
                       "additionalProperties": false
                     },

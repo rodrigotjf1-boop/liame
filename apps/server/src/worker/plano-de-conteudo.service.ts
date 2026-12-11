@@ -1,4 +1,4 @@
-import { CONTENT_PLAN_REFERENCE_MAX, type ContentDate, type ContentInstagramXray } from '@liame/contracts';
+import type { ContentDate, ContentInstagramXray } from '@liame/contracts';
 import { type Database, type Tx, uuidv7 } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
@@ -35,7 +35,6 @@ import { funcionarioAtivo } from '../ai/registro/ativacao.js';
 import { activeTraceId, writeAudit } from '../audit/audit.js';
 import { ConteudoService, FLAG_DO_PLANO_DE_CONTEUDO, type QuemLe } from '../conteudo/conteudo.service.js';
 import { midiasDoCalendario } from '../conteudo/material.js';
-import { type ContaDoNicho, nichoDasContas } from '../conteudo/padrao-do-nicho.js';
 import { currentTx } from '../context/request-context.js';
 import { FLAG_DO_VIDEO_MONTADO } from '../video/video-montado.service.js';
 import { DATABASE } from '../database/database.module.js';
@@ -49,11 +48,9 @@ import { diaNoFuso } from '../results/fora-do-normal.js';
 // O Estrategista monta o calendário do plano de conteúdo (PC5, parte 2; seção 7 do `plano-conteudo.md`). Rotina da fila,
 // sem pessoa na sessão:
 //   1. lê, como a empresa, o pedido (`content_plan` montando), o raio-x, os produtos, as datas, as Fotos, o que já está
-//      agendado, o dossiê e as contas de referência;
+//      agendado e o dossiê;
 //   2. reparte o calendário em partes, uma por semana do período (a correção de 02/12/2026: uma resposta só não cabe no
-//      limite de saída da rota), gravadas em `content_plan_part` na primeira volta; na mesma transação, marca as contas de
-//      referência já lidas cujo padrão o calendário usa (PC16, parte 2: `used_in_plan` e `niche_accounts_used`), o mesmo
-//      padrão do nicho em todas as partes e na troca de um item;
+//      limite de saída da rota), gravadas em `content_plan_part` na primeira volta;
 //   3. para cada parte que espera, chama o Estrategista, sem transação aberta e sem ferramenta (tudo vem calculado no
 //      contexto, com o que as partes de antes puseram como já agendado), confere a parte (formato, R1 a R7, Compliance, o
 //      que a marca não diz e cada número do porquê) e grava a parte pronta, com o custo, antes de pedir a seguinte. A
@@ -90,17 +87,7 @@ export type ResultadoDoPlanoDeConteudo =
 
 type Lido =
   | { fim: Exclude<ResultadoDoPlanoDeConteudo, { status: 'proposto' | 'recusado' }> }
-  | {
-      pedido: PedidoDoCalendario;
-      base: BaseDaConferencia;
-      pediu: string | null;
-      unidade: string | null;
-      quem: QuemLe;
-      /** O fuso da loja do plano. */
-      fuso: string;
-      /** Os @ de todas as contas de referência do plano (PC16, parte 2): só para a conferência, nunca para o modelo. */
-      contas: string[];
-    };
+  | { pedido: PedidoDoCalendario; base: BaseDaConferencia; pediu: string | null; unidade: string | null; quem: QuemLe };
 
 /** O item que espera alternativas (PC5, parte 3b), com o plano e a marca dele. */
 export interface AlvoDaTroca {
@@ -210,12 +197,9 @@ export class PlanoDeConteudoEstrategista {
     const datas = await this.conteudo.datas(lido.quem, { brand_id: item.brandId, unit_id: lido.unidade ?? undefined, from: lido.pedido.de, to: lido.pedido.ate }, agora);
     lido.pedido.datas = this.datasDoPedido(datas.dates);
 
-    // ---- 2. as partes: repartidas na primeira volta e gravadas; nas seguintes, as mesmas. O padrão do nicho é o das contas
-    // que o plano marcou ao começar (PC16, parte 2): o mesmo em todas as partes, e nenhum no plano sem conta lida a tempo.
-    const comecado = await naEmpresa(() => this.partes(item, lido.pedido));
-    if (!comecado) return descartado;
-    let partes = comecado.partes;
-    lido.pedido.nicho = nichoDasContas(comecado.usadas, lido.contas, lido.fuso);
+    // ---- 2. as partes: repartidas na primeira volta e gravadas; nas seguintes, as mesmas
+    let partes = await naEmpresa(() => this.partes(item, lido.pedido));
+    if (!partes) return descartado;
 
     // ---- 3. cada parte que espera, na ordem: o Estrategista sem transação aberta, a conferência e a parte gravada
     for (let parte = partes.find((x) => x.status === 'esperando'); parte; parte = partes.find((x) => x.status === 'esperando')) {
@@ -298,50 +282,17 @@ export class PlanoDeConteudoEstrategista {
   }
 
   /**
-   * As partes do plano montando, na ordem, e as contas de referência cujo padrão o calendário usa. Na primeira volta, as
-   * partes são repartidas pelo pedido de agora (`partesDoPeriodo`) e gravadas, e as contas lidas naquele instante ficam
-   * marcadas (`marcarAsContasUsadas`), com o plano travado: as voltas seguintes, o recomeço das partes e a troca usam as
-   * mesmas, mesmo que o agendado mude ou outra conta seja lida depois. O plano com partes e sem a marca (começado antes da
-   * migration 0200) segue sem o padrão. Nulo se o plano não está mais montando.
+   * As partes do plano montando, na ordem. Na primeira volta, repartidas pelo pedido de agora (`partesDoPeriodo`) e
+   * gravadas: as voltas seguintes usam as mesmas, mesmo que o agendado mude. Nula se o plano não está mais montando.
    */
-  private async partes(item: ItemDoPlanoDeConteudo, pedido: PedidoDoCalendario): Promise<{ partes: ParteGravada[]; usadas: ContaDoNicho[] } | null> {
+  private async partes(item: ItemDoPlanoDeConteudo, pedido: PedidoDoCalendario): Promise<ParteGravada[] | null> {
     const tx = currentTx();
-    const plano = (
-      await tx.execute<{ status: string; niche_accounts_used: number | null }>(sql`select status, niche_accounts_used from liame.content_plan where id = ${item.id} for update`)
-    ).rows[0];
+    const plano = (await tx.execute<{ status: string }>(sql`select status from liame.content_plan where id = ${item.id} for update`)).rows[0];
     if (!plano || plano.status !== 'montando') return null;
     const lidas = await this.lerPartes(tx, item);
-    if (lidas.length) return { partes: lidas, usadas: await this.contasUsadas(tx, item) };
+    if (lidas.length) return lidas;
     await this.inserirPartes(tx, item, partesDoPeriodo(pedido));
-    if (plano.niche_accounts_used === null) await this.marcarAsContasUsadas(tx, item);
-    return { partes: await this.lerPartes(tx, item), usadas: await this.contasUsadas(tx, item) };
-  }
-
-  /**
-   * Marca as contas de referência cujo padrão o calendário usa (PC16, parte 2): as lidas com post no período, no instante
-   * em que o Estrategista começa, e a contagem no plano (0: começou sem o padrão, nenhuma estava pronta). Uma vez por plano.
-   * O `case` garante a ordem: o número de posts só é lido quando é número.
-   */
-  private async marcarAsContasUsadas(tx: Tx, item: ItemDoPlanoDeConteudo): Promise<void> {
-    await tx.execute(sql`
-      with usadas as (
-        update liame.content_plan_reference r
-           set used_in_plan = true, updated_at = now()
-         where r.plan_id = ${item.id} and r.tenant_id = ${item.tenantId} and r.status = 'lida' and r.pattern is not null
-           and case when jsonb_typeof(r.pattern -> 'posts') = 'number' then (r.pattern ->> 'posts')::numeric > 0 else false end
-        returning r.id)
-      update liame.content_plan set niche_accounts_used = (select count(*) from usadas)
-       where id = ${item.id} and tenant_id = ${item.tenantId} and niche_accounts_used is null`);
-  }
-
-  /** As contas de referência que o plano marcou como usadas, na ordem do pedido. */
-  private async contasUsadas(tx: Tx, item: ItemDoPlanoDeConteudo): Promise<ContaDoNicho[]> {
-    return (
-      await tx.execute<ContaDoNicho>(sql`
-        select username, pattern, themes, read_at from liame.content_plan_reference
-         where plan_id = ${item.id} and tenant_id = ${item.tenantId} and used_in_plan
-         order by position limit ${CONTENT_PLAN_REFERENCE_MAX}`)
-    ).rows;
+    return this.lerPartes(tx, item);
   }
 
   private async lerPartes(tx: Tx, item: ItemDoPlanoDeConteudo): Promise<ParteGravada[]> {
@@ -496,14 +447,6 @@ export class PlanoDeConteudoEstrategista {
     const fotos = await fotosDoCalendario(tx, item.brandId, fuso);
     const dossie = await dossieParaOModelo(marca.id, marca.name);
     const ranking = produtos.ranking;
-    // As contas de referência do plano (PC16, parte 2): o padrão das que o plano marcou como usadas vai ao Estrategista (na
-    // geração, `gerar` o refaz com as marcadas ao começar); os @ de todas ficam só na conferência.
-    const contas = (
-      await tx.execute<ContaDoNicho & { used_in_plan: boolean }>(sql`
-        select username, pattern, themes, read_at, used_in_plan from liame.content_plan_reference
-         where plan_id = ${item.id} and tenant_id = ${item.tenantId} order by position limit ${CONTENT_PLAN_REFERENCE_MAX}`)
-    ).rows;
-    const arrobas = contas.map((c) => c.username);
     const pedido: PedidoDoCalendario = {
       marca: marca.name,
       dossie: dossie?.texto ?? null,
@@ -524,23 +467,16 @@ export class PlanoDeConteudoEstrategista {
         : null,
       datas: [],
       fotos,
-      nicho: nichoDasContas(
-        contas.filter((c) => c.used_in_plan),
-        arrobas,
-        fuso,
-      ),
     };
     const nomes = [marca.name, ...(pedido.produtos ?? []).flatMap((pr) => [pr.codigo, pr.nome]), ...fotos.flatMap((f) => [f.produto ?? '', f.descricao ?? '']).filter(Boolean)];
     // A R8 (PC12, parte 1): com o vídeo montado ligado, o Reels com foto vale como montagem; sem ele, vira o pedido de vídeo.
     const montagemDoReels = await this.flags.isEnabled(FLAG_DO_VIDEO_MONTADO, contexto);
     return {
       pedido,
-      base: { daMarca: await proibidasDaMarca(marca.id), nomes, fontes: [], quotaLeft: null, montagemDoReels, contasDeReferencia: arrobas },
+      base: { daMarca: await proibidasDaMarca(marca.id), nomes, fontes: [], quotaLeft: null, montagemDoReels },
       pediu: plano.created_by,
       unidade: plano.unit_id,
       quem,
-      fuso,
-      contas: arrobas,
     };
   }
 

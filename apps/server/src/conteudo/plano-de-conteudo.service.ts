@@ -526,10 +526,10 @@ export class PlanoDeConteudoService {
   /**
    * A análise do nicho do plano (PC16): as contas de referência na ordem do pedido, cada uma com a situação, o padrão e os
    * temas dela, e o padrão e os temas das lidas, juntos, pelo código (`padrao-do-nicho.ts`, `ai/pesquisador/legendas.ts`).
-   * Nula sem contas. O uso pelo Estrategista (parte 2) sai das marcas que o worker grava quando começa o calendário
-   * (`used_in_plan` e `niche_accounts_used`), nunca de uma dedução da tela.
+   * Nula sem contas. O Estrategista ainda não lê o padrão nem os temas (`used_by_strategist` falso): o portão do eval dele
+   * não fechou nas rodadas pagas da parte 2 (`evals/README.md`), e o uso no calendário ficou para uma PR própria.
    */
-  private async nichoDoPlano(id: string, situacao: string): Promise<ContentPlanNiche | null> {
+  private async nichoDoPlano(id: string): Promise<ContentPlanNiche | null> {
     type Linha = {
       username: string;
       status: string;
@@ -540,15 +540,11 @@ export class PlanoDeConteudoService {
       read_at: Date | string | null;
       themes: unknown;
       themes_status: string | null;
-      used_in_plan: boolean;
-      niche_accounts_used: number | null;
     };
     const linhas = (
       await currentTx().execute<Linha>(sql`
-        select r.username, r.status, r.meta_code, r.followers_count::text, r.media_count::text, r.pattern, r.read_at, r.themes, r.themes_status,
-               r.used_in_plan, p.niche_accounts_used
-          from liame.content_plan_reference r join liame.content_plan p on p.id = r.plan_id
-         where r.plan_id = ${id} order by r.position limit ${CONTENT_PLAN_REFERENCE_MAX}`)
+        select username, status, meta_code, followers_count::text, media_count::text, pattern, read_at, themes, themes_status
+          from liame.content_plan_reference where plan_id = ${id} order by position limit ${CONTENT_PLAN_REFERENCE_MAX}`)
     ).rows;
     if (linhas.length === 0) return null;
     const numero = (v: string | null): number | null => (v === null ? null : Number(v));
@@ -556,8 +552,6 @@ export class PlanoDeConteudoService {
     const juntas = juntarPadroes(lidas.map((l) => l.pattern!));
     const ultima = lidas.reduce<number | null>((m, l) => Math.max(m ?? 0, new Date(l.read_at!).getTime()), null);
     const temasDe = (l: Linha) => (l.status === 'lida' ? temasDoBanco(l.themes) : null);
-    const usadas = linhas[0]!.niche_accounts_used;
-    const uso = usadas === null ? (situacao === 'montando' ? 'esperando' : 'nao_usado') : usadas > 0 ? 'usado' : 'sem_padrao';
     return {
       accounts: linhas.map((l) => ({
         username: l.username,
@@ -569,14 +563,12 @@ export class PlanoDeConteudoService {
         pattern: l.status === 'lida' && l.pattern ? padraoParaResposta(l.pattern) : null,
         themes: temasDe(l)?.temas.map((t) => ({ topic: t.tema, posts: t.posts })) ?? null,
         themes_status: l.status === 'lida' ? l.themes_status : null,
-        used_by_strategist: l.used_in_plan,
       })),
       pattern: juntas ? padraoParaResposta(juntas) : null,
       themes: juntarTemas(lidas.map(temasDe).filter((t): t is TemasGuardados => t !== null)).map((t) => ({ topic: t.tema, accounts: t.contas, posts: t.posts })),
       source: FONTE_DO_NICHO,
       read_at: ultima === null ? null : new Date(ultima).toISOString(),
-      used_by_strategist: uso === 'usado',
-      strategist_status: uso,
+      used_by_strategist: false,
     };
   }
 
@@ -626,7 +618,7 @@ export class PlanoDeConteudoService {
     if (!plano) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Plano não encontrado nesta empresa.');
     const { itens, hash } = await this.itensDoPlano(id);
     // A criação com IA vale para o plano agora (PC14): a mesma leitura da função que as rotas usam, para a tela não deduzir.
-    const nicho = await this.nichoDoPlano(id, plano.status);
+    const nicho = await this.nichoDoPlano(id);
     const resposta: ContentPlanDetailResponse = {
       plan: paraResposta(plano),
       items: itens,

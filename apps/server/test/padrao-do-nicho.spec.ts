@@ -12,7 +12,6 @@ import {
   juntarPadroes,
   lerDescoberta,
   mediana,
-  nichoDasContas,
   normalizarConta,
   padraoDaConta,
   padraoParaResposta,
@@ -235,81 +234,6 @@ describe('o padrão do nicho', () => {
   it('um dia inteiro depois do período não conta; o post do futuro não conta', () => {
     const r = padraoDaConta(conta([{ f: 'foto', q: AGORA.getTime() - 90 * DIA }, { f: 'foto', q: AGORA.getTime() + 60_000 }, { f: 'foto', q: AGORA.getTime() - 89 * DIA }]), AGORA, 'UTC');
     expect(r.posts).toBe(1);
-  });
-});
-
-describe('o padrão que vai ao Estrategista (PC16, parte 2)', () => {
-  const FUSO = 'America/Sao_Paulo';
-  // A "smash.da.vila": 2 Reels às 21h UTC (18h em São Paulo). A "pizzaria": 1 carrossel às 23h UTC (20h). A "parada": nada no período.
-  const vila = padraoDaConta(
-    conta([
-      { f: 'reels', q: em(1, 21), c: 10, v: 1000, h: ['smash', 'smashdavila', 'burger2x1'] },
-      { f: 'reels', q: em(4, 21), c: 20, v: 3000, h: ['smash', 'smashdavila'] },
-    ]),
-    AGORA,
-    FUSO,
-  );
-  const pizzaria = padraoDaConta(conta([{ f: 'carrossel', q: em(2, 23), c: 4, h: ['pizza'] }]), AGORA, FUSO);
-  const parada = padraoDaConta(conta([{ f: 'foto', q: em(200, 12), h: ['velha'] }]), AGORA, FUSO);
-  const temas = (lista: Array<[string, number]>) => ({ versao: 1, temas: lista.map(([tema, posts]) => ({ tema, posts })), legendas: 12, descartados: 1 });
-  const TODAS = ['smash.da.vila', 'pizzaria', 'parada', 'outra.casa'];
-
-  it('junta as contas usadas: o padrão, os temas e o dia da leitura mais recente no fuso da loja, sem o nome de uma conta nem algarismo', () => {
-    const n = nichoDasContas(
-      [
-        {
-          username: 'smash.da.vila',
-          pattern: vila,
-          themes: temas([
-            ['bastidores da chapa', 5],
-            ['promoção de 2 por 1', 4],
-            ['o smash da vila na rua', 3],
-          ]),
-          read_at: '2026-12-06T02:30:00Z',
-        },
-        { username: 'pizzaria', pattern: pizzaria, themes: temas([['Bastidores da chapa', 3], ['família reunida', 3], ['a pizzaria do bairro', 3]]), read_at: new Date('2026-12-05T12:00:00Z') },
-      ],
-      TODAS,
-      FUSO,
-    );
-    expect(n).not.toBeNull();
-    // 02:30 UTC do dia 06 ainda é o dia 05 em São Paulo.
-    expect(n!.lidoEm).toBe('2026-12-05');
-    expect(n!.contas).toBe(2);
-    // O padrão das duas juntas, só sem as hashtags com o nome de uma conta ("smashdavila") ou com algarismo ("burger2x1").
-    expect(n!.padrao).toEqual({ ...padraoParaResposta(juntarPadroes([vila, pizzaria])!), hashtags: [{ tag: 'smash', posts: 2 }, { tag: 'pizza', posts: 1 }] });
-    expect(n!.padrao.hours).toEqual([
-      { from: 18, to: 20, posts: 2, share: 0.67 },
-      { from: 20, to: 22, posts: 1, share: 0.33 },
-    ]);
-    // Os temas das duas juntos (o mesmo assunto vira um, com as contas somadas), sem o que traz o nome de uma conta, mesmo
-    // de uma palavra só ("pizzaria"), nem algarismo.
-    expect(n!.temas).toEqual([
-      { tema: 'bastidores da chapa', contas: 2, posts: 8 },
-      { tema: 'família reunida', contas: 1, posts: 3 },
-    ]);
-    // Nenhum @ sai daqui.
-    expect(JSON.stringify(n)).not.toMatch(/smash\.da\.vila|smashdavila|pizzaria|outra\.casa/);
-  });
-
-  it('só a conta com padrão, lida e com post no período; sem nenhuma assim, nulo', () => {
-    const so = nichoDasContas(
-      [
-        { username: 'pizzaria', pattern: pizzaria, themes: null, read_at: '2026-12-04T15:00:00Z' },
-        { username: 'parada', pattern: parada, themes: temas([['assunto antigo', 3]]), read_at: '2026-12-06T15:00:00Z' },
-        { username: 'outra.casa', pattern: null, themes: null, read_at: null },
-      ],
-      TODAS,
-      FUSO,
-    );
-    // A "parada" (nenhum post no período) não conta, nem a data dela.
-    expect(so).toMatchObject({ contas: 1, lidoEm: '2026-12-04', temas: [] });
-    expect(so!.padrao.posts).toBe(1);
-    expect(nichoDasContas([], TODAS, FUSO)).toBeNull();
-    expect(nichoDasContas([{ username: 'parada', pattern: parada, themes: null, read_at: '2026-12-06T15:00:00Z' }], TODAS, FUSO)).toBeNull();
-    expect(nichoDasContas([{ username: 'outra.casa', pattern: vila, themes: null, read_at: null }], TODAS, FUSO)).toBeNull();
-    // Os temas que o banco não reconhece (outra versão) ficam de fora; o padrão, não.
-    expect(nichoDasContas([{ username: 'pizzaria', pattern: pizzaria, themes: { versao: 2, temas: [{ tema: 'x', posts: 3 }] }, read_at: '2026-12-04T15:00:00Z' }], TODAS, FUSO)).toMatchObject({ contas: 1, temas: [] });
   });
 });
 

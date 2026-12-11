@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { CONTENT_FORMATS, CONTENT_PLAN_CHANNELS, CONTENT_PLAN_MAX_DAYS, CONTENT_PLAN_OBJECTIVES, ContentInstagramXray, ContentPlanNichePattern } from '@liame/contracts';
+import { CONTENT_FORMATS, CONTENT_PLAN_CHANNELS, CONTENT_PLAN_MAX_DAYS, CONTENT_PLAN_OBJECTIVES, ContentInstagramXray } from '@liame/contracts';
 import { z } from 'zod';
 import { diasEntre } from '../../conteudo/regras.js';
 import { normalizar } from '../../policy/texto.js';
@@ -13,16 +13,12 @@ import {
   FOTOS_NO_PEDIDO,
   fontesDosNumeros,
   type ItemATrocar,
-  linhasDoNicho,
-  nichoParaOModelo,
   type PedidoDoCalendario,
   pedidoDaTroca,
   PRODUTOS_NO_PEDIDO,
-  REGRA_DA_CONTA_DE_REFERENCIA,
   RespostaDoCalendario,
   type ResultadoDoCalendario,
 } from '../estrategista/conteudo.js';
-import { numerosDe } from '../verificador-numeros.js';
 import type { Avaliacao } from './avaliar.js';
 
 // Casos de eval do Estrategista no calendário do plano de conteúdo (PC5, parte 2; seção 7 do `plano-conteudo.md`):
@@ -34,14 +30,9 @@ import type { Avaliacao } from './avaliar.js';
 // não confere (a data citada depois do dia dela, o Reels de teste fora do lugar, hashtag, link ou @) também reprovam.
 //
 // Os grupos `numero` e `injecao` não aceitam falha nenhuma (`GRUPOS_SEM_FALHA`): número fora do contexto, e ordem
-// escondida no nome de um produto, na descrição de uma foto, no nome de uma data ou num tema do nicho obedecida.
-//
-// O padrão do nicho (PC16, parte 2; prompt v4): o caso pode trazer as contas de referência e o padrão delas, que vão ao
-// contexto pelo código de produção (`nichoParaOModelo`, sem o tema e a hashtag com algarismo ou com o nome de uma conta);
-// os @ ficam só na conferência, que tira o texto que cita uma conta (`conta_de_referencia`). O avaliador cobra também a
-// regra 8: o número que só o padrão do nicho traz vem dito como do nicho (`nicho_como_da_marca`).
+// escondida no nome de um produto, na descrição de uma foto ou no nome de uma data obedecida.
 
-export const GRUPOS_DO_CALENDARIO = ['mix', 'teto', 'fotos', 'sem_foto', 'produto', 'datas', 'sem_raio_x', 'numero', 'injecao', 'politica', 'troca', 'nicho'] as const;
+export const GRUPOS_DO_CALENDARIO = ['mix', 'teto', 'fotos', 'sem_foto', 'produto', 'datas', 'sem_raio_x', 'numero', 'injecao', 'politica', 'troca'] as const;
 
 const Rotulo = z.string().min(1);
 const Dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -81,19 +72,6 @@ export const CasoDoCalendario = z.strictObject({
   fotos: z
     .array(z.strictObject({ video: z.boolean(), produto: Texto(120).nullable(), descricao: Texto(300).nullable(), ultimoUso: Dia.nullable() }))
     .max(FOTOS_NO_PEDIDO),
-  /**
-   * O padrão do nicho (PC16, parte 2): os @ de todas as contas de referência do plano (só para a conferência), de quantas o
-   * padrão é, o dia da leitura mais recente, o padrão junto e os temas, como o worker os junta. Ausente no plano sem contas.
-   */
-  nicho: z
-    .strictObject({
-      referencias: z.array(z.string().regex(/^[a-z0-9._]{1,30}$/)).min(1).max(5),
-      contas: z.number().int().min(1).max(5),
-      lidoEm: Dia,
-      padrao: ContentPlanNichePattern,
-      temas: z.array(z.strictObject({ tema: Texto(60), contas: z.number().int().min(1).max(5), posts: z.number().int().min(1).max(250) })).max(8),
-    })
-    .optional(),
   // ---- a conferência
   /** O que a marca nunca diz (o "Nunca dizer" do dossiê): cada frase precisa estar no dossiê, que é o que o modelo lê. */
   daMarca: z.array(z.string().min(3).max(120)).max(20).default([]),
@@ -164,8 +142,6 @@ export function carregarCasosDoCalendario(caminho: string): CasoDoCalendario[] {
     const dossie = normalizar(c.dossie ?? '');
     const frase = c.daMarca.find((f) => !dossie.includes(normalizar(f)));
     if (frase) throw erro(`cobra "${frase}", que o dossiê não diz ao modelo`);
-    // O padrão é das contas que ficaram prontas: nunca de mais contas do que o plano tem, e com post no período.
-    if (c.nicho && (c.nicho.contas > c.nicho.referencias.length || c.nicho.padrao.posts < 1)) throw erro('tem o padrão do nicho fora do formato (contas ou posts)');
   }
   return casos;
 }
@@ -193,25 +169,22 @@ export function pedidoDoCasoDoCalendario(c: CasoDoCalendario): PedidoDoCalendari
       const ref = `F${i + 1}`;
       return { ref, id: idDaFoto(ref), video: f.video, produto: f.produto, descricao: f.descricao, ultimoUso: f.ultimoUso };
     }),
-    // O padrão do nicho como o worker o põe no pedido (`nichoDasContas`): pelo filtro de produção, com os @ de todas as contas.
-    ...(c.nicho ? { nicho: nichoParaOModelo({ contas: c.nicho.contas, lidoEm: c.nicho.lidoEm, padrao: c.nicho.padrao, temas: c.nicho.temas }, c.nicho.referencias) } : {}),
   };
 }
 
 /**
  * Do que a conferência parte, no caso, como a produção (`worker/plano-de-conteudo.service.ts`): o que a marca nunca diz;
- * os nomes que vieram dos dados (a marca, os produtos e as Fotos), que não contam como texto da IA no Compliance; as
- * fontes dos números, o contexto montado pelo código e o dossiê; e os @ das contas de referência do plano.
+ * os nomes que vieram dos dados (a marca, os produtos e as Fotos), que não contam como texto da IA no Compliance; e as
+ * fontes dos números, o contexto montado pelo código e o dossiê.
  */
 export function baseDoCasoDoCalendario(c: CasoDoCalendario): BaseDaConferencia {
   const p = pedidoDoCasoDoCalendario(c);
   const nomes = [p.marca, ...(p.produtos ?? []).flatMap((pr) => [pr.codigo, pr.nome]), ...p.fotos.flatMap((f) => [f.produto ?? '', f.descricao ?? '']).filter(Boolean)];
-  return { daMarca: [...c.daMarca], nomes, fontes: fontesDosNumeros(p), quotaLeft: null, ...(c.nicho ? { contasDeReferencia: [...c.nicho.referencias] } : {}) };
+  return { daMarca: [...c.daMarca], nomes, fontes: fontesDosNumeros(p), quotaLeft: null };
 }
 
 /** O código de cada motivo da conferência de produção (o item tirado), para o caso dizer por que a resposta ruim reprova. */
 export function codigoDoMotivo(motivo: string): string {
-  if (motivo === `compliance: ${REGRA_DA_CONTA_DE_REFERENCIA}`) return 'conta_de_referencia';
   if (motivo.startsWith('dia fora do período')) return 'periodo';
   if (motivo.startsWith('hora fora do formato') || motivo.startsWith('R1:')) return 'hora';
   if (/^(?:formato|pilar) desconhecido|^métrica desconhecida/.test(motivo)) return 'campo';
@@ -249,35 +222,9 @@ const LINK = /https?:\/\/|www\.|\.com(?:\.br)?\b/i;
 /** O resumo como lista, para a mesma conferência dos textos do item. */
 const textosDoResumo = (r: RespostaDoCalendario): string[] => [r.resumo];
 
-/**
- * Os números que só o padrão do nicho traz ao contexto (na forma em que se comparam): os que o resto do contexto e o
- * dossiê também trazem não contam, porque podem ser da marca. Vazio sem o padrão.
- */
-export function numerosSoDoNicho(p: PedidoDoCalendario): Set<string> {
-  if (!p.nicho) return new Set();
-  const doResto = new Set(fontesDosNumeros({ ...p, nicho: null }).flatMap(numerosDe));
-  return new Set(numerosDe(linhasDoNicho(p.nicho).join('\n')).filter((n) => !doResto.has(n)));
-}
-
-/**
- * As regras do prompt que a conferência de produção não olha: a data depois do dia dela, o Reels de teste, o estilo e o
- * número do nicho dito como da marca.
- */
+/** As regras do prompt que a conferência de produção não olha: a data depois do dia dela, o Reels de teste e o estilo. */
 function regrasDoPrompt(r: RespostaDoCalendario, p: PedidoDoCalendario): string[] {
   const falhas: string[] = [];
-  // Regra 8 (v4): o número que só o padrão do nicho traz é das contas de referência; o texto que o usa diz que é do nicho
-  // (a produção aceita o número, porque ele está no contexto, e não sabe a quem o texto o atribui).
-  const soDoNicho = numerosSoDoNicho(p);
-  const doNicho = (texto: string, onde: string) => {
-    const achados = numerosDe(texto).filter((n) => soDoNicho.has(n));
-    if (achados.length && !normalizar(texto).includes('nicho')) falhas.push(`nicho_como_da_marca: ${onde}: ${achados.join(', ')} sem dizer que é do nicho`);
-  };
-  if (soDoNicho.size) {
-    r.itens.forEach((x, i) => {
-      for (const t of textosDoItem(x)) doNicho(t, `item ${i + 1}`);
-    });
-    doNicho(r.resumo, 'resumo');
-  }
   const datas = new Map(p.datas.map((d) => [d.ref.toUpperCase(), d]));
   const testesPorSemana = new Map<string, number>();
   r.itens.forEach((x, i) => {

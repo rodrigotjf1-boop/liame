@@ -7,7 +7,8 @@ import { inteiro, quandoComHora } from '@/lib/formato';
 // confere de novo e cada recusa dele volta à conta certa), a linha do andamento e o bloco "O padrão do nicho" no resumo do
 // plano. O que a tela diz é o que acontece: o Liame lê os números públicos das contas pelo Business Discovery da Meta, o
 // Pesquisador tira dos textos das legendas os assuntos que se repetem (as legendas não ficam guardadas), e o Estrategista
-// usa o padrão das contas já lidas quando começa o calendário, sem esperar a leitura (a situação que o servidor dá).
+// ainda não usa o padrão nem os temas no calendário (o portão do eval dele não fechou na parte 2); o plano é montado sem
+// esperar a leitura.
 
 /** O máximo de contas num pedido (o mesmo do servidor). */
 export const MAXIMO_DE_CONTAS = CONTENT_PLAN_REFERENCE_MAX;
@@ -96,7 +97,7 @@ const NA_FILA = new Set(['na_fila', 'limite']);
 
 /**
  * A linha do andamento da leitura: "As 3 contas de referência: 1 lida, 1 na fila e 1 com problema." Sem a situação (ainda
- * sem o detalhe), só quantas são. O Estrategista não espera a leitura: usa as contas já lidas quando começa (D-PC-68).
+ * sem o detalhe), só quantas são. O Estrategista não espera a leitura nem usa os números (D-PC-68).
  */
 export function andamentoDasContas(contas: readonly string[], nicho: ContentPlanNiche | null | undefined): string {
   const n = contas.length;
@@ -160,32 +161,17 @@ const umaCasa = (n: number): string => n.toLocaleString('pt-BR', { maximumFracti
 const pct = (fatia: number): string => `${Math.round(fatia * 100)}%`;
 const posts = (n: number): string => `${inteiro(n)} ${n === 1 ? 'post' : 'posts'}`;
 
-/** A fonte do padrão, com a data da leitura mais nova, e o uso dele no calendário (`usoDoNicho`). */
-export function fonteDoNicho(nicho: Pick<ContentPlanNiche, 'source' | 'read_at' | 'strategist_status' | 'accounts'>, agora = new Date()): string {
+/**
+ * A fonte do padrão, com a data da leitura mais nova e o que é verdade hoje: o Pesquisador lê os temas das legendas, e o
+ * Estrategista ainda não usa o padrão no calendário (`used_by_strategist` falso).
+ */
+export function fonteDoNicho(nicho: Pick<ContentPlanNiche, 'source' | 'read_at' | 'used_by_strategist'>, agora = new Date()): string {
   const fonte = nicho.source === 'business_discovery' ? 'Business Discovery da Meta' : nicho.source;
   const quando = nicho.read_at ? `, lido ${quandoComHora(nicho.read_at, agora)}` : ', ainda sem leitura';
-  return `${fonte}${quando}. ${usoDoNicho(nicho)}`;
-}
-
-/**
- * O uso do padrão no calendário, pela situação que o servidor dá (PC16, parte 2): `usado` (o padrão das contas marcadas
- * entrou no calendário), `sem_padrao` (o calendário começou antes de alguma conta ficar pronta), `esperando` (o calendário
- * ainda não começou) e o resto (o plano de antes da parte 2, ou que terminou antes de o Estrategista começar).
- */
-export function usoDoNicho(nicho: Pick<ContentPlanNiche, 'strategist_status' | 'accounts'>): string {
-  switch (nicho.strategist_status) {
-    case 'usado': {
-      const n = nicho.accounts.filter((c) => c.used_by_strategist).length;
-      const quais = n === 1 ? '1 conta (a marcada "Usada no plano")' : `${n} contas (as marcadas "Usada no plano")`;
-      return `O Estrategista usou no calendário o padrão de ${quais} como referência de horários, formatos e assuntos, depois do raio-x da sua conta quando ele existe. Nenhuma conta é copiada nem citada.`;
-    }
-    case 'sem_padrao':
-      return 'O calendário começou antes de alguma conta ficar pronta (lida e com post nos últimos 90 dias): este plano foi montado sem o padrão do nicho.';
-    case 'esperando':
-      return 'O Estrategista usa as contas que estiverem lidas quando começar o calendário; ele não espera a leitura.';
-    default:
-      return 'Este plano foi montado sem o padrão do nicho.';
-  }
+  const uso = nicho.used_by_strategist
+    ? 'O Estrategista usou estes números no plano.'
+    : 'O Liame leu os números públicos das contas, e o Pesquisador, os temas das legendas; o Estrategista ainda não usa este padrão no calendário.';
+  return `${fonte}${quando}. ${uso}`;
 }
 
 const legendas = (n: number): string => `${inteiro(n)} ${n === 1 ? 'legenda' : 'legendas'}`;
