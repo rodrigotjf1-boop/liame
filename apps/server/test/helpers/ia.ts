@@ -20,6 +20,16 @@ export class ModelosDeTeste extends ModelosIa {
   override modelo(provider: string, model: string) {
     return this.porChave.get(`${provider}/${model}`) ?? null;
   }
+  /**
+   * Pela chave de IA da empresa (W15b): o simulado de `daEmpresa` (o mesmo `fornecedor/modelo`), e a chave recebida fica
+   * anotada, para o teste conferir que foi a da empresa, sem chamar ninguém de verdade.
+   */
+  readonly daEmpresa = new Map<string, MockLanguageModelV4>();
+  readonly chavesRecebidas: string[] = [];
+  override modeloDaEmpresa(provider: string, model: string, chave: string) {
+    this.chavesRecebidas.push(chave);
+    return this.daEmpresa.get(`${provider}/${model}`) ?? null;
+  }
 }
 
 export const uso = (input: number, output: number, cacheRead?: number, cacheWrite?: number) => ({

@@ -191,6 +191,16 @@ export class TestesDeRegiaoService {
           select meta_campaign_id from liame.campaign_test where tenant_id = ${quem.tenantId} and ad_account_id = ${conta.id} and meta_campaign_id is not null`)
       ).rows.map((r) => r.id),
     );
+    // As campanhas de bebida do Liame (X10; D-A4-54): o teste não mexe no público delas nesta fase.
+    const deBebida = new Set(
+      (
+        await tx.execute<{ id: string }>(sql`
+          select c.meta_campaign_id as id
+            from liame.ad_campaign_new c
+            join liame.ad_piece_version v on v.piece_id = c.piece_id and v.version = c.piece_version and v.tenant_id = c.tenant_id
+           where c.tenant_id = ${quem.tenantId} and c.ad_account_id = ${conta.id} and c.meta_campaign_id is not null and v.warning is not null`)
+      ).rows.map((r) => r.id),
+    );
     const alvos: typeof lido.conjuntos = [];
     for (const c of lido.conjuntos) {
       if (!conjuntoAlcancaOBairro(c.targeting, bairro).alcanca) continue;
@@ -199,6 +209,13 @@ export class TestesDeRegiaoService {
           'campanha-de-fora-no-bairro',
           `Não dá para testar ${bairro.nome} agora`,
           `O conjunto “${c.name.slice(0, 120)}” é de uma campanha criada fora do Liame e mostra anúncio no bairro. O Liame não muda campanha que não criou: com ela no ar, ${bairro.nome} não ficaria sem anúncio e o teste não mediria nada. Pause essa campanha na Meta durante o teste, ou escolha um bairro que ela não alcança.`,
+        );
+      }
+      if (deBebida.has(c.campaignId)) {
+        throw conflito(
+          'campanha-de-bebida-no-bairro',
+          `Não dá para testar ${bairro.nome} agora`,
+          `O conjunto “${c.name.slice(0, 120)}” é de uma campanha de bebida alcoólica e mostra anúncio no bairro. O teste de região não mexe no público da campanha de bebida nesta fase: pause essa campanha durante o teste, ou escolha um bairro que ela não alcança.`,
         );
       }
       if (anunciaSoNoBairro(c.targeting, bairro)) {

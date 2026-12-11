@@ -23,7 +23,9 @@ import { AppProblem, type FieldError } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
 import { ResultsService } from '../results/results.service.js';
 import { hashDaPeca, regrasDaConferencia, revisaoDaConferencia } from './apresentacao.js';
+import { type ChaveDaClausula, ehChaveDaClausula } from '../policy/anuncio.js';
 import { type MarcaDoCriativo, marcaDoCriativo, mensagemDoAchado, mensagemDoProblema } from './base.js';
+import { bebidaDesligada, caminhoDaBebida } from './bebida.js';
 import { pecaComHistorico, pecasComAVersaoAtual } from './consultas.js';
 import { CustoDasPecasService } from './custo.service.js';
 import { FLAG_DO_CRIATIVO, PEDIDOS_POR_DIA } from './pecas.service.js';
@@ -54,12 +56,16 @@ type PecaTravada = {
   author: string;
   review_status: string;
   redoing: boolean;
+  /** A frase da cláusula da versão atual (a peça de bebida, X10); nula na peça de sempre. */
+  warning: string | null;
+  /** O pedido de onde a peça nasceu foi pelo caminho de bebida. */
+  alcohol: boolean;
 };
 
 /** A peça com a versão atual e o pedido de onde nasceu: o que cada decisão lê ao travar a peça. */
 const PECA_COM_A_VERSAO_ATUAL = sql`
   select p.id, p.brand_id, p.status, p.version, p.review_status, q.offer, q.destination, q.instruction, q.reference_ad_id, q.reference_name,
-         v.title, v.body, v.button, v.content_hash, v.author,
+         v.title, v.body, v.button, v.content_hash, v.author, v.warning, q.alcohol,
          exists (select 1 from liame.ad_piece_request y where y.piece_id = p.id and y.status in ('pendente', 'gerando')) as redoing
     from liame.ad_piece p
     join liame.ad_piece_request q on q.id = p.request_id
@@ -93,9 +99,21 @@ function impedimentoDeAprovar(p: PecaTravada, hashVisto: string): ImpedimentoDeA
 /** A oferta da peça continua em Minha marca? Com ela fora (ou sem dossiê), o preço da peça pode não valer mais. */
 const ofertaAindaVale = (p: PecaTravada, marca: MarcaDoCriativo | null): marca is MarcaDoCriativo => marca !== null && marca.conteudo.offers.items.includes(p.offer);
 
-/** A conferência da versão atual com as regras e a marca de agora (a gravada com a versão é a do dia em que ela nasceu). */
-const conferirDeNovo = (p: PecaTravada, marca: MarcaDoCriativo): ConferenciaDaPeca =>
-  conferirPeca({ titulo: p.title, texto: p.body }, baseDoPedido({ oferta: p.offer, instrucao: p.instruction }, marca), p.author === 'criativo' ? 'ia' : 'pessoa');
+/** A frase da cláusula da peça de bebida (X10); nula na peça de sempre. */
+const clausulaDa = (p: PecaTravada): ChaveDaClausula | null => (p.warning && ehChaveDaClausula(p.warning) ? p.warning : null);
+
+/**
+ * A conferência da versão atual com as regras e a marca de agora (a gravada com a versão é a do dia em que ela nasceu).
+ * A peça de bebida é conferida pelo caminho de bebida, com a frase da versão dela.
+ */
+const conferirDeNovo = (p: PecaTravada, marca: MarcaDoCriativo): ConferenciaDaPeca => {
+  const clausula = clausulaDa(p);
+  return conferirPeca(
+    { titulo: p.title, texto: p.body },
+    baseDoPedido({ oferta: p.offer, instrucao: p.instruction, bebida: clausula ? { clausula } : null }, marca),
+    p.author === 'criativo' ? 'ia' : 'pessoa',
+  );
+};
 
 @Injectable()
 export class DecisoesDePecaService {
@@ -114,25 +132,41 @@ export class DecisoesDePecaService {
     if (p.status !== 'decidir') throw decidida();
     if (p.redoing) throw refazendo();
     if (body.base_version !== p.version) throw mudou();
+    // A peça de bebida (X10): editar só com o caminho aberto (a função e o ajuste da marca, agora); o botão é sempre
+    // "Ver cardápio" ("Saiba mais" na Meta); a frase pode mudar (a escolha do Pro), nunca sair. Na peça de sempre, não
+    // há frase a escolher.
+    const antes = clausulaDa(p);
+    if (antes) await this.exigirCaminhoDaBebida(tenantId, auth.userId, p.brand_id);
+    if (!antes && body.warning !== undefined) {
+      throw new AppProblem(422, 'sem-clausula', 'Esta peça não é de bebida', 'A frase da cláusula de advertência só vale na peça de bebida alcoólica.', {}, [{ path: 'warning', message: 'Esta peça não leva cláusula.' }]);
+    }
+    if (antes && body.button !== 'ver_cardapio') {
+      throw new AppProblem(422, 'botao-da-bebida', 'O anúncio de bebida tem o botão "Ver cardápio"', 'O anúncio de bebida leva só ao cardápio, com o botão "Saiba mais" na Meta: "Pedir agora" é um apelo de compra na própria peça.', {}, [{ path: 'button', message: 'Use "Ver cardápio".' }]);
+    }
+    const clausula: ChaveDaClausula | null = antes ? (body.warning ?? antes) : null;
     const nova: Peca = { titulo: body.title.replace(/\s+/g, ' ').trim(), texto: body.body.replace(/\s+/g, ' ').trim(), botao: body.button };
-    if (nova.titulo === p.title && nova.texto === p.body && nova.botao === p.button) {
+    if (nova.titulo === p.title && nova.texto === p.body && nova.botao === p.button && clausula === antes) {
       auditDetail({ resourceId: id, after: { version: p.version }, reason: 'nada mudou: nenhuma versão nova' });
       return this.detalhe(id);
     }
     const marca = await this.marcaDaPeca(p, agora);
     // Quem escreve responde pelo que escreve: a regra dos números em geral não roda; o preço continua o da oferta.
-    const conferencia = conferirPeca(nova, baseDoPedido({ oferta: p.offer, instrucao: p.instruction }, marca), 'pessoa');
+    const conferencia = conferirPeca(nova, baseDoPedido({ oferta: p.offer, instrucao: p.instruction, bebida: clausula ? { clausula } : null }, marca), 'pessoa');
     if (conferencia.situacao === 'barrou') {
       throw new AppProblem(422, 'texto-barrado', 'Este texto não passa na conferência', 'O texto bate numa regra de anúncio e não foi salvo. Veja o que mudar em cada campo.', {}, errosDaConferencia(conferencia));
     }
     const versao = p.version + 1;
     const tx = currentTx();
     await tx.execute(sql`
-      insert into liame.ad_piece_version (id, tenant_id, piece_id, version, title, body, button, review, review_status, rules_version, content_hash, author, created_by)
-      values (${uuidv7()}, ${tenantId}, ${id}, ${versao}, ${nova.titulo}, ${nova.texto}, ${nova.botao}, ${JSON.stringify(revisaoDaConferencia(conferencia))}::jsonb, ${conferencia.situacao},
-              ${JSON.stringify(regrasDaConferencia())}::jsonb, ${hashDaPeca(nova)}, 'pessoa', ${auth.userId})`);
+      insert into liame.ad_piece_version (id, tenant_id, piece_id, version, title, body, button, review, review_status, rules_version, content_hash, author, created_by, warning)
+      values (${uuidv7()}, ${tenantId}, ${id}, ${versao}, ${nova.titulo}, ${nova.texto}, ${nova.botao}, ${JSON.stringify(revisaoDaConferencia(conferencia, clausula))}::jsonb, ${conferencia.situacao},
+              ${JSON.stringify(regrasDaConferencia())}::jsonb, ${hashDaPeca(nova, clausula)}, 'pessoa', ${auth.userId}, ${clausula})`);
     await tx.execute(sql`update liame.ad_piece set version = ${versao}, review_status = ${conferencia.situacao}, updated_at = now() where id = ${id}`);
-    auditDetail({ resourceId: id, before: { version: p.version }, after: { version: versao, review_status: conferencia.situacao } });
+    auditDetail({
+      resourceId: id,
+      before: { version: p.version, ...(antes ? { clausula: antes } : {}) },
+      after: { version: versao, review_status: conferencia.situacao, ...(clausula ? { clausula } : {}) },
+    });
     return this.detalhe(id);
   }
 
@@ -146,12 +180,18 @@ export class DecisoesDePecaService {
     const p = await this.travar(id);
     const impede = impedimentoDeAprovar(p, body.content_hash);
     if (impede) throw PROBLEMA_DO_IMPEDIMENTO[impede]();
+    // A peça de bebida só é aprovada com o caminho aberto agora (D-A4-50; plano §3.1, item 9.3).
+    if (clausulaDa(p)) await this.exigirCaminhoDaBebida(tenantId, auth.userId, p.brand_id);
     const conferencia = conferirDeNovo(p, await this.marcaDaPeca(p, agora));
     if (conferencia.situacao === 'barrou') {
       throw new AppProblem(409, 'peca-barrada', 'Esta peça não passa na conferência', 'A peça bate numa regra de anúncio e não pode ser aprovada. Edite o texto, peça outra ou recuse.', {}, errosDaConferencia(conferencia));
     }
     await this.decidir(tenantId, auth, p, 'aprovada', null, null, agora);
-    auditDetail({ resourceId: id, before: { status: 'decidir' }, after: { status: 'aprovada', version: p.version, review_status: conferencia.situacao } });
+    auditDetail({
+      resourceId: id,
+      before: { status: 'decidir' },
+      after: { status: 'aprovada', version: p.version, review_status: conferencia.situacao, ...(clausulaDa(p) ? { clausula: clausulaDa(p) } : {}) },
+    });
     return this.detalhe(id);
   }
 
@@ -168,11 +208,15 @@ export class DecisoesDePecaService {
     const travadas = new Map((await this.travarVarias(body.brand_id, body.items.map((i) => i.id))).map((p) => [p.id, p]));
     // Minha marca de agora, lida uma vez: as peças são todas desta marca.
     const marca = travadas.size ? await marcaDoCriativo(body.brand_id, await this.resultados.fusoDaMarca(body.brand_id), agora) : null;
+    // O caminho de bebida, lido uma vez para a marca, só se alguma peça do lote é de bebida (X10).
+    const temBebida = [...travadas.values()].some((p) => clausulaDa(p) !== null);
+    const bebidaAberta = temBebida && (await caminhoDaBebida(tx, this.flags, { tenantId, userId: auth.userId, brandId: body.brand_id })) !== null;
     const avaliar = (item: { id: string; content_hash: string }): { motivo: string } | { p: PecaTravada; conferencia: ConferenciaDaPeca } => {
       const p = travadas.get(item.id);
       if (!p) return { motivo: 'nao_encontrada' };
       const impede = impedimentoDeAprovar(p, item.content_hash);
       if (impede) return { motivo: impede };
+      if (clausulaDa(p) && !bebidaAberta) return { motivo: 'bebida_desligada' };
       if (!ofertaAindaVale(p, marca)) return { motivo: 'oferta_mudou' };
       const conferencia = conferirDeNovo(p, marca);
       return conferencia.situacao === 'barrou' ? { motivo: 'peca_barrada' } : { p, conferencia };
@@ -235,9 +279,18 @@ export class DecisoesDePecaService {
     if (!ativo) throw new AppProblem(409, 'criativo-desligado', 'O Criativo não está ligado', 'Pedir outra versão depende da IA ligada para a empresa e do Criativo ativo. Dá para editar o texto, aprovar ou recusar.');
     const marca = await this.marcaDaPeca(p, agora);
     const instrucao = body.instruction ?? p.instruction;
-    const problemas = conferirPedido({ oferta: p.offer, instrucao, variacoes: 1 }, marca);
+    // A peça de bebida é refeita pelo caminho de bebida, só com ele aberto agora (X10).
+    const deBebida = clausulaDa(p) !== null;
+    if (deBebida) await this.exigirCaminhoDaBebida(tenantId, auth.userId, p.brand_id);
+    const problemas = conferirPedido({ oferta: p.offer, instrucao, variacoes: 1, destino: p.destination === 'whatsapp' ? 'whatsapp' : 'cardapio' }, marca, deBebida);
     if (problemas.length) {
-      const erros: FieldError[] = problemas.map((x) => ({ path: x.campo === 'instrucao' ? 'instruction' : 'offer', message: mensagemDoProblema(x) }));
+      // A peça que nasceu sem bebida continua sem bebida: a instrução não a muda de caminho (o anúncio de bebida nasce
+      // de um pedido novo, com a oferta da bebida).
+      const mensagem = (x: (typeof problemas)[number]): string =>
+        !deBebida && x.campo === 'instrucao' && x.motivo === 'bebida_alcoolica'
+          ? `A instrução cita bebida alcoólica ("${x.trecho}"), e esta peça nasceu de uma oferta sem bebida. Tire esse trecho, ou peça uma peça nova com a oferta da bebida.`
+          : mensagemDoProblema(x, deBebida);
+      const erros: FieldError[] = problemas.map((x) => ({ path: x.campo === 'instrucao' ? 'instruction' : 'offer', message: mensagem(x) }));
       throw new AppProblem(422, 'pedido-recusado', 'O Criativo não pode fazer este pedido', 'O pedido bate numa regra de anúncio. Veja o que mudar.', {}, erros);
     }
     // A versão nova também é um pedido à IA: sem caber no que resta do limite, é negada na hora (D-A4-32).
@@ -245,12 +298,12 @@ export class DecisoesDePecaService {
     await this.limite.consume(`pecas:${p.brand_id}`, PEDIDOS_POR_DIA, 86_400);
     const pedido = uuidv7();
     const novo = await currentTx().execute<{ id: string }>(sql`
-      insert into liame.ad_piece_request (id, tenant_id, brand_id, kind, offer, dossier_version, destination, variations, instruction, reference_ad_id, reference_name, piece_id, requested_by)
-      values (${pedido}, ${tenantId}, ${p.brand_id}, 'texto', ${p.offer}, ${marca.versao}, ${p.destination}, 1, ${instrucao}, ${p.reference_ad_id}, ${p.reference_name}, ${id}, ${auth.userId})
+      insert into liame.ad_piece_request (id, tenant_id, brand_id, kind, offer, dossier_version, destination, variations, instruction, reference_ad_id, reference_name, piece_id, requested_by, alcohol)
+      values (${pedido}, ${tenantId}, ${p.brand_id}, 'texto', ${p.offer}, ${marca.versao}, ${p.destination}, 1, ${instrucao}, ${p.reference_ad_id}, ${p.reference_name}, ${id}, ${auth.userId}, ${deBebida})
       on conflict (piece_id) where status in ('pendente', 'gerando') and piece_id is not null do nothing
       returning id`);
     if (!novo.rows[0]) throw refazendo();
-    auditDetail({ resourceId: id, after: { request_id: pedido, version: p.version, com_instrucao: body.instruction !== undefined } });
+    auditDetail({ resourceId: id, after: { request_id: pedido, version: p.version, com_instrucao: body.instruction !== undefined, ...(deBebida ? { bebida: true } : {}) } });
     return this.detalhe(id);
   }
 
@@ -318,6 +371,11 @@ export class DecisoesDePecaService {
     const peca = await pecaComHistorico(id);
     if (!peca) throw naoEncontrado();
     return peca;
+  }
+
+  /** A peça de bebida: o caminho precisa estar aberto agora (a função `anuncio_bebida` e o ajuste da marca); senão, 409. */
+  private async exigirCaminhoDaBebida(tenantId: string, userId: string, brandId: string): Promise<void> {
+    if (!(await caminhoDaBebida(currentTx(), this.flags, { tenantId, userId, brandId }))) throw bebidaDesligada();
   }
 
   /** As decisões são da empresa com o Criativo ligado (a flag); não dependem da IA estar ligada nem do limite de IA. */

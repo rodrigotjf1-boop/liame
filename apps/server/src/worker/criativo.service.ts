@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import { baseDoPedido, conferirPedido, contextoDaPeca, mensagemDaPeca, type PedidoDePeca, referenciaSegura } from '../ai/criativo/contexto.js';
 import { type DescartesDasPecas, type DestinoDaPeca, type PecaConferida, pecasDaResposta, RespostaDoCriativo, type TextoDaPeca } from '../ai/criativo/peca.js';
 import { CRIATIVO, PROMPT_CRIATIVO_TEXTO, TAREFA_CRIATIVO_TEXTO, WORKFLOW_DO_CRIATIVO } from '../ai/criativo/prompt.js';
+import { PROMPT_CRIATIVO_BEBIDA, TAREFA_CRIATIVO_BEBIDA } from '../ai/criativo/prompt-bebida.js';
 import { AiError, type AiErrorCode, AiGateway } from '../ai/gateway.js';
 import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
 import { registrarRecusa } from '../ai/recusas.js';
@@ -12,7 +13,10 @@ import { activeTraceId, writeAudit } from '../audit/audit.js';
 import { currentTx } from '../context/request-context.js';
 import { hashDaPeca, regrasDaConferencia, revisaoDaConferencia } from '../criativo/apresentacao.js';
 import { type MarcaDoCriativo, marcaDoCriativo } from '../criativo/base.js';
+import { caminhoDaBebida } from '../criativo/bebida.js';
 import { DATABASE } from '../database/database.module.js';
+import { FlagService } from '../flags/flag.service.js';
+import type { ChaveDaClausula } from '../policy/anuncio.js';
 import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
 import { ResultsService } from '../results/results.service.js';
 
@@ -42,6 +46,8 @@ export interface PedidoNaFila {
   /** "Pedir outra": a peça que o pedido refaz; nulo no pedido de peças novas. */
   pieceId: string | null;
   requestedBy: string | null;
+  /** O pedido foi pelo caminho de bebida (X10): o prompt `criativo.bebida`, conferido de novo aqui. */
+  alcohol?: boolean;
 }
 
 export type ResultadoDaGeracao =
@@ -57,7 +63,15 @@ export type ResultadoDaGeracao =
 
 type Lido =
   | { descartado: string }
-  | { descartado?: undefined; ativo: boolean; marca: MarcaDoCriativo | null; /** No "pedir outra": a versão atual da peça, ou `decidida` quando ela já não espera decisão. */ anterior: TextoDaPeca | 'decidida' | null };
+  | {
+      descartado?: undefined;
+      ativo: boolean;
+      marca: MarcaDoCriativo | null;
+      /** No "pedir outra": a versão atual da peça, ou `decidida` quando ela já não espera decisão. */
+      anterior: TextoDaPeca | 'decidida' | null;
+      /** No pedido de bebida: o caminho lido agora (a função e o ajuste da marca), ou nulo se fechou. */
+      bebida: { clausula: ChaveDaClausula } | null;
+    };
 
 /** O que a gravação fez: quantas peças (ou a versão nova) entraram, ou por que o pedido fecha sem nenhuma. */
 type Gravado = { pecas: number } | { fechar: 'sem_peca' | 'peca_decidida' } | null;
@@ -70,6 +84,7 @@ export class CriativoService {
     @Inject(DATABASE) private readonly database: Database | null,
     private readonly gateway: AiGateway,
     private readonly resultados: ResultsService,
+    private readonly flags: FlagService,
   ) {}
 
   /** Gera as peças do pedido. O relógio injetado vale para a operação inteira (V34). */
@@ -98,15 +113,18 @@ export class CriativoService {
         ativo: await funcionarioAtivo(tx, { tenantId: p.tenantId, brandId: p.brandId, agentKey: CRIATIVO.key, ativoPorPadrao: CRIATIVO.ativoPorPadrao }),
         marca: await marcaDoCriativo(p.brandId, await this.resultados.fusoDaMarca(p.brandId), agora, p.dossierVersion),
         anterior,
+        // As duas chaves da bebida, lidas agora (D-A4-50): a função ou o ajuste desligados depois do pedido fecham o caminho.
+        bebida: p.alcohol ? await caminhoDaBebida(tx, this.flags, { tenantId: p.tenantId, userId: p.requestedBy, brandId: p.brandId }) : null,
       };
     });
     if (lido.descartado !== undefined) return { status: 'descartado', motivo: lido.descartado };
     if (lido.anterior === 'decidida') return { status: 'recusado', motivo: 'peca_decidida' };
     if (!lido.ativo) return { status: 'sem_ia', motivo: 'funcionario_desligado' };
     if (!lido.marca) return { status: 'recusado', motivo: 'sem_dossie' };
-    const { marca, anterior } = lido;
+    if (p.alcohol && !lido.bebida) return { status: 'recusado', motivo: 'bebida_desligada' };
+    const { marca, anterior, bebida } = lido;
     // As regras de agora valem de novo: o pedido que elas não deixam mais ir fecha com o motivo, sem chamar o modelo.
-    const problema = conferirPedido({ oferta: p.offer, instrucao: p.instruction, variacoes: p.variations }, marca)[0];
+    const problema = conferirPedido({ oferta: p.offer, instrucao: p.instruction, variacoes: p.variations, destino: p.destination }, marca, bebida !== null)[0];
     if (problema) return { status: 'recusado', motivo: problema.motivo };
 
     const pedido: PedidoDePeca = {
@@ -115,10 +133,13 @@ export class CriativoService {
       variacoes: p.variations,
       dossie: marca.dossie,
       oferta: p.offer,
-      referencia: referenciaSegura(p.referenceName ? { anuncio: p.referenceName, titulo: null, texto: null } : null),
+      referencia: referenciaSegura(p.referenceName ? { anuncio: p.referenceName, titulo: null, texto: null } : null, bebida !== null),
       instrucao: p.instruction,
       anterior,
+      bebida,
     };
+    // A peça de bebida tem prompt e tarefa próprios (D-A4-58): a rota, o eval e o teto são os dela.
+    const prompt = bebida ? PROMPT_CRIATIVO_BEBIDA : PROMPT_CRIATIVO_TEXTO;
 
     // ---- 2. o Criativo: sem ferramenta; o que vem de fora vai na mensagem, entre marcas
     let r: Awaited<ReturnType<AiGateway['structured']>>;
@@ -128,9 +149,9 @@ export class CriativoService {
         brandId: p.brandId,
         userId: p.requestedBy,
         workflow: WORKFLOW_DO_CRIATIVO,
-        task: TAREFA_CRIATIVO_TEXTO,
-        promptVersion: `${PROMPT_CRIATIVO_TEXTO.key}@${PROMPT_CRIATIVO_TEXTO.version}`,
-        instructions: PROMPT_CRIATIVO_TEXTO.content,
+        task: bebida ? TAREFA_CRIATIVO_BEBIDA : TAREFA_CRIATIVO_TEXTO,
+        promptVersion: `${prompt.key}@${prompt.version}`,
+        instructions: prompt.content,
         context: contextoDaPeca(pedido),
         messages: [{ role: 'user', content: mensagemDaPeca(pedido) }],
         schema: RespostaDoCriativo,
@@ -145,7 +166,7 @@ export class CriativoService {
     if (!resposta.success) return { status: 'falhou', motivo: 'formato' };
 
     // ---- 3. a conferência de cada peça e a gravação
-    const { recusa, pecas, descartes } = pecasDaResposta(resposta.data, baseDoPedido({ oferta: p.offer, instrucao: p.instruction }, marca), p.variations, anterior);
+    const { recusa, pecas, descartes } = pecasDaResposta(resposta.data, baseDoPedido({ oferta: p.offer, instrucao: p.instruction, bebida }, marca), p.variations, anterior);
     if (recusa) {
       this.logger.warn(`pedido ${p.id}: o Criativo recusou (${recusa}); uso ${r.usageId}`);
       return { status: 'recusado', motivo: recusa, usageId: r.usageId };
@@ -168,7 +189,7 @@ export class CriativoService {
         items: n,
       });
     }
-    const gravado = await naTransacaoDaEmpresa(this.database, quem, () => this.gravar(p, { pecas, descartes, usageId: r.usageId, agora }));
+    const gravado = await naTransacaoDaEmpresa(this.database, quem, () => this.gravar(p, { pecas, descartes, usageId: r.usageId, agora, clausula: bebida?.clausula ?? null }));
     if (gravado === null) return { status: 'descartado', motivo: 'o pedido não está mais na fila' };
     return 'fechar' in gravado ? { status: 'recusado', motivo: gravado.fechar, usageId: r.usageId } : { status: 'concluido', pecas: gravado.pecas };
   }
@@ -179,17 +200,22 @@ export class CriativoService {
    * entra). Sem peça que sirva, não fecha nada (quem chama fecha como recusado). Nulo quando o pedido já não estava
    * sendo feito.
    */
-  private async gravar(p: PedidoNaFila, g: { pecas: PecaConferida[]; descartes: DescartesDasPecas; usageId: string; agora: Date }): Promise<Gravado> {
+  private async gravar(
+    p: PedidoNaFila,
+    g: { pecas: PecaConferida[]; descartes: DescartesDasPecas; usageId: string; agora: Date; clausula: ChaveDaClausula | null },
+  ): Promise<Gravado> {
     const tx = currentTx();
     const pedido = (await tx.execute<{ status: string }>(sql`select status from liame.ad_piece_request where id = ${p.id} for update`)).rows[0];
     if (pedido?.status !== 'gerando') return null;
     if (!g.pecas.length) return { fechar: 'sem_peca' };
     const regras = JSON.stringify(regrasDaConferencia());
+    // Na peça de bebida, a versão guarda a frase da cláusula (a de agora da marca), e o hash a inclui: a pessoa aprova o
+    // texto com a cláusula que vai à Meta (D-A4-51).
     const versao = (peca: PecaConferida, pieceId: string, numero: number) =>
       tx.execute(sql`
-        insert into liame.ad_piece_version (id, tenant_id, piece_id, version, title, body, button, review, review_status, rules_version, content_hash, author, request_id, usage_id)
-        values (${uuidv7()}, ${p.tenantId}, ${pieceId}, ${numero}, ${peca.titulo}, ${peca.texto}, ${peca.botao}, ${JSON.stringify(revisaoDaConferencia(peca.conferencia))}::jsonb,
-                ${peca.conferencia.situacao}, ${regras}::jsonb, ${hashDaPeca(peca)}, 'criativo', ${p.id}, ${g.usageId})`);
+        insert into liame.ad_piece_version (id, tenant_id, piece_id, version, title, body, button, review, review_status, rules_version, content_hash, author, request_id, usage_id, warning)
+        values (${uuidv7()}, ${p.tenantId}, ${pieceId}, ${numero}, ${peca.titulo}, ${peca.texto}, ${peca.botao}, ${JSON.stringify(revisaoDaConferencia(peca.conferencia, g.clausula))}::jsonb,
+                ${peca.conferencia.situacao}, ${regras}::jsonb, ${hashDaPeca(peca, g.clausula)}, 'criativo', ${p.id}, ${g.usageId}, ${g.clausula})`);
     let gravadas = g.pecas;
     if (p.pieceId) {
       const peca = (await tx.execute<{ status: string; version: number }>(sql`select status, version from liame.ad_piece where id = ${p.pieceId} for update`)).rows[0];
@@ -227,6 +253,8 @@ export class CriativoService {
         com_aviso: gravadas.filter((x) => x.conferencia.situacao === 'aviso').length,
         descartadas: Object.values(g.descartes).reduce((n, x) => n + x, 0),
         ...(p.pieceId ? { piece_id: p.pieceId } : {}),
+        // A peça de bebida: a frase da cláusula da versão (D-A4-51; plano §3.1, item 11).
+        ...(g.clausula ? { bebida: true, clausula: g.clausula } : {}),
       },
       traceId: activeTraceId(),
       origin: 'worker',

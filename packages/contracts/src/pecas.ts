@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ALCOHOL_WARNING_KEYS, AlcoholWarning } from './anuncio-bebida.js';
 
 // Peças do Criativo (A4, X6; `plano-a4.md` D-A4-28 a D-A4-34, propostas; protótipo P10, aguardando aprovação; sem tela
 // ainda). Quem opera campanhas pede peças para uma oferta de Minha marca; o Criativo (um funcionário de IA) escreve o
@@ -67,6 +68,8 @@ export const AdPieceRequestResponse = z.strictObject({
   requested_by: Pessoa.nullable(),
   created_at: z.string(),
   finished_at: z.string().nullable(),
+  /** O pedido foi pelo caminho de bebida (X10): o prompt `criativo.bebida`, com a cláusula posta pelo código. */
+  alcohol: z.boolean().optional(),
 });
 export type AdPieceRequestResponse = z.infer<typeof AdPieceRequestResponse>;
 
@@ -78,7 +81,11 @@ export type AdPieceRequestListResponse = z.infer<typeof AdPieceRequestListRespon
 
 /** Um achado da conferência: o que foi achado, em que campo e o trecho (nunca um dado pessoal). */
 export const AdPieceFinding = z.strictObject({
-  /** `preco_fora`, `numero_fora`, `gratis_fora`, o nome da regra de texto, `link`, `bebida_alcoolica`, `concorrente`, `regra_da_marca` ou `acima_do_recomendado`. */
+  /**
+   * `preco_fora`, `numero_fora`, `gratis_fora`, o nome da regra de texto, `link`, `bebida_alcoolica`, `concorrente`,
+   * `regra_da_marca` ou `acima_do_recomendado`; na peça de bebida (X10), também `bebida_imperativo`, `bebida_excesso`,
+   * `bebida_advertencia`, `bebida_associacao` e `aviso_fora_do_feed`.
+   */
   kind: Slug,
   /** `titulo` ou `texto`. */
   field: Slug,
@@ -87,7 +94,7 @@ export const AdPieceFinding = z.strictObject({
 export type AdPieceFinding = z.infer<typeof AdPieceFinding>;
 
 export const AdPieceReviewItem = z.strictObject({
-  /** `oferta`, `regras_da_liame`, `regras_da_marca` ou `tamanho`. */
+  /** `oferta`, `regras_da_liame`, `regras_da_marca`, `tamanho` e, na peça de bebida (X10), `bebida_alcoolica`. */
   item: Slug,
   /** `passou`, `aviso` ou `barrou`. */
   status: Slug,
@@ -126,6 +133,11 @@ export const AdPieceVersion = z.strictObject({
   cost_usd_micros: MicrosDeDolar.nullable(),
   created_by: Pessoa.nullable(),
   created_at: z.string(),
+  /**
+   * A peça de bebida (X10; D-A4-51): a cláusula de advertência que o Liame põe no fim do texto e na faixa da foto (a
+   * chave da frase, a frase em caixa alta e o texto inteiro que vai à Meta). Nula na peça de sempre.
+   */
+  warning: z.strictObject({ key: Slug, text: z.string(), full_body: z.string() }).nullable().optional(),
 });
 export type AdPieceVersion = z.infer<typeof AdPieceVersion>;
 
@@ -177,6 +189,11 @@ export const UpdateAdPieceRequest = z.strictObject({
   title: z.string().trim().min(1).max(60),
   body: z.string().trim().min(1).max(400),
   button: AdPieceButton,
+  /**
+   * Na peça de bebida (X10), outra frase da cláusula (a escolha do Pro); sem ela, fica a da versão. Na peça de sempre,
+   * 422 com o motivo. O texto nunca traz a cláusula: ela é posta pelo Liame.
+   */
+  warning: z.enum(ALCOHOL_WARNING_KEYS).optional(),
 });
 export type UpdateAdPieceRequest = z.infer<typeof UpdateAdPieceRequest>;
 
@@ -209,7 +226,7 @@ export const ApproveAdPiecesResponse = z.strictObject({
     z.strictObject({
       id: z.uuid(),
       approved: z.boolean(),
-      /** O porquê, quando não foi aprovada: `nao_encontrada`, `peca_decidida`, `peca_refazendo`, `peca_mudou`, `oferta_mudou` ou `peca_barrada`. */
+      /** O porquê, quando não foi aprovada: `nao_encontrada`, `peca_decidida`, `peca_refazendo`, `peca_mudou`, `oferta_mudou`, `peca_barrada` ou `bebida_desligada` (a peça de bebida com o anúncio de bebida desligado, X10). */
       reason: Slug.nullable(),
       /** A peça como está agora, com a versão atual e a conferência dela; nula quando não existe nesta marca. */
       piece: AdPieceResponse.nullable(),
@@ -282,7 +299,11 @@ export const AdPieceAiUsage = z.strictObject({
    * pedido deve custar). Nula quando a tarefa não tem modelo publicado.
    */
   request_estimate: z.strictObject({ usd_micros: MicrosDeDolar, basis: Slug, sample: z.number().int().min(0) }).nullable(),
-  /** O pedido cabe no que resta do limite? Sem caber, pedir peça e pedir outra são negados na hora. */
+  /**
+   * O pedido cabe no que resta do limite? Sem caber, pedir peça e pedir outra são negados na hora. Quando o pedido vai
+   * pela chave de IA da empresa (A7, W15c), vale o que resta do teto do mês dela, e a chave caída sem a reserva não deixa
+   * pedir; os números acima continuam os da franquia (o que foi pela chave do Liame).
+   */
   fits: z.boolean(),
 });
 export type AdPieceAiUsage = z.infer<typeof AdPieceAiUsage>;
@@ -313,8 +334,27 @@ export const AdPieceOptionsResponse = z.strictObject({
       /** A oferta escreve um preço (ou percentual) como preço? Sem isso, a peça sai sem preço. */
       has_value: z.boolean(),
       problems: z.array(AdPieceOfferProblem),
+      /** A oferta cita bebida alcoólica (X10): as palavras como o detector as leu; vazio quando não cita. */
+      alcohol_words: z.array(z.string()).optional(),
     }),
   ),
+  /**
+   * O anúncio de bebida para esta marca (X10; D-A4-50): a função da distribuição (`available`), o ajuste de Minha marca
+   * (`enabled`), a frase da cláusula e o espaço do texto do Criativo com ela, se quem pede pode ligar e o nome do Dono.
+   */
+  alcohol: z
+    .strictObject({
+      available: z.boolean(),
+      enabled: z.boolean(),
+      warning: Slug,
+      warning_text: z.string(),
+      body_max: z.int().min(1).max(125),
+      /** As 6 frases da cláusula, com o espaço do texto de cada uma: a escolha da frase da peça, no Pro. */
+      warnings: z.array(AlcoholWarning),
+      can_enable: z.boolean(),
+      owner_name: z.string().nullable(),
+    })
+    .optional(),
   /** Os anúncios da marca com pedidos confirmados nos últimos 7 dias completos, do que mais vendeu para o que menos (até 10). */
   reference_ads: z.array(z.strictObject({ ad_id: z.uuid(), name: z.string(), campaign: z.string().nullable(), orders: z.number().int().min(1) })),
   /** O período dos pedidos dos anúncios de referência. */

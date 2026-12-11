@@ -5,6 +5,7 @@ import {
   bloqueioDaLegenda,
   campanhaNovaDoRecurso,
   comMaiuscula,
+  conferenciaDaBebida,
   CupomDaCampanhaNova,
   type CupomDoEstado,
   EstadoDaCampanhaNova,
@@ -21,8 +22,12 @@ import {
   tipoDoPostNoEstado,
   tipoQueViraAnuncio,
 } from '../campanhas/campanha-nova-plano.js';
+import { chaveDaFotoComFaixa, contrasteDaFaixa, type FotoComFaixa, fotoComFaixa } from '../campanhas/faixa-da-bebida.js';
 import { contaConectada } from '../connections/conectada.js';
 import { ErroConector } from '../connectors/cliente-http.js';
+import { SemSharp } from '../fotos/processar.js';
+import { FalhaDoArmazem } from '../imagens/armazem.js';
+import type { ChaveDaClausula } from '../policy/anuncio.js';
 import type { ApplyOptions, ApplyResult, Connector, ReadResult, ResourceRef } from './connectors.js';
 import { recusaDaMeta } from './meta-anuncios.js';
 import {
@@ -37,6 +42,7 @@ import {
   mudarSituacaoNaMeta,
   SEM_ACESSO,
   tokenDaConta,
+  VALIDADE_DA_MIDIA_S,
 } from './meta-criacao.js';
 import type { ResourceState } from './tools.js';
 
@@ -50,7 +56,11 @@ import type { ResourceState } from './tools.js';
 //   vídeo ainda está sendo preparado) continua dali, sem criar de novo;
 // - a recusa da Meta encerra a criação com o motivo; o que já foi criado fica na Meta, pausado, e nada se apaga (D-A4-31);
 // - a foto e a capa do vídeo vão pelo endereço assinado do armazenamento (a Meta guarda a imagem na biblioteca da conta);
-//   o vídeo, pelo `file_url`, e a Meta prepara antes de o criativo poder usá-lo (até 15 minutos).
+//   o vídeo, pelo `file_url`, e a Meta prepara antes de o criativo poder usá-lo (até 15 minutos);
+// - a campanha de bebida (X10; D-A4-50 a D-A4-54): antes de qualquer chamada à Meta, o caminho aberto agora (a função e o
+//   ajuste da marca), a cópia da foto com a faixa da cláusula e a conferência do que vai à Meta (18 anos ou mais, só os
+//   Feeds, "Saiba mais" para o cardápio, o texto terminado na cláusula, as melhorias desligadas); antes de ativar, o
+//   caminho e a conferência de novo. A recusa fica no pedido e na auditoria, com o motivo.
 // O token da empresa sai do cofre só na hora de chamar e nunca vai para log, estado ou auditoria.
 
 const PROVIDER = 'meta_ads';
@@ -68,8 +78,18 @@ export type CupomDaCampanha = {
   desativar(tx: Tx, alvo: { tenantId: string; cupomId: string }): Promise<{ ok: true } | { ok: false; mensagem: string }>;
 };
 
-/** O que o conector precisa do resto do app; ligado na subida (API e worker): as dependências dos passos comuns e o cupom. */
-export type DependenciasDaCampanhaNova = DependenciasDaCriacaoNaMeta & { cupom?: CupomDaCampanha };
+/**
+ * O caminho do anúncio de bebida (A4, X10, parte c; D-A4-50), lido na hora: a função `anuncio_bebida` e o ajuste "Anúncios
+ * com bebida alcoólica" da marca (`criativo/bebida.ts`, `caminhoDaBebida`). Aberto, a frase da cláusula da marca;
+ * fechado, nulo. Sem a dependência ligada, o caminho conta como fechado: a campanha de bebida não nasce nem é ativada.
+ */
+export type CaminhoDaBebidaNaCampanha = (tx: Tx, alvo: { tenantId: string; brandId: string }) => Promise<ChaveDaClausula | null>;
+
+/**
+ * O que o conector precisa do resto do app; ligado na subida (API e worker): as dependências dos passos comuns, o cupom e
+ * o caminho do anúncio de bebida.
+ */
+export type DependenciasDaCampanhaNova = DependenciasDaCriacaoNaMeta & { cupom?: CupomDaCampanha; bebida?: CaminhoDaBebidaNaCampanha };
 
 /** O erro do cupom que sobe como veio (o passageiro do Regem, para o executor adiar), sem virar recusa da Meta. */
 class ErroDoCupom extends Error {
@@ -110,6 +130,10 @@ type Linha = {
   credential_secret_id: string | null;
   midia_chave: string | null;
   midia_viva: boolean;
+  /** A frase da cláusula da versão da peça de bebida (X10; 0199); nula na peça de sempre e no post. */
+  warning: string | null;
+  /** O que a pessoa confirmou sobre a mídia no pedido (D-A4-59 e D-A4-53; 0199); nula nos pedidos de antes. */
+  media_confirmation: string | null;
 };
 
 const recusado = (mensagem: string): ApplyResult => ({ ok: false, reason: 'recusado', mensagem });
@@ -119,6 +143,16 @@ const SUMIU = 'Esta campanha nova não está mais aqui (a peça, a mídia ou a c
 const VIDEO_SEM_PREPARO = 'A Meta não terminou de preparar o vídeo em 15 minutos: a campanha não foi criada. Peça de novo; se repetir, use outro vídeo.';
 const VIDEO_RECUSADO = 'A Meta não aceitou o vídeo: a campanha não foi criada. Use outro vídeo de Fotos.';
 const FICOU_PAUSADO = 'O que já foi criado na Meta ficou pausado: nada aparece para ninguém nem gasta.';
+/** O caminho do anúncio de bebida fechou depois do pedido (X10; D-A4-50): a função ou o ajuste da marca desligados. */
+const BEBIDA_DESLIGADA = 'O anúncio de bebida foi desligado para a marca ou para a empresa (em Minha marca, só o Dono liga de novo).';
+/** A foto da campanha de bebida sem lugar para a faixa da cláusula no pé dela (X10; D-A4-51). */
+const FOTO_SEM_LUGAR_PARA_A_FAIXA = 'A foto não tem lugar para a faixa da cláusula de advertência no pé dela: ela é baixa ou estreita demais. Peça de novo com outra foto de Fotos.';
+/** A foto da campanha de bebida que não abriu para a faixa (o arquivo guardado não é uma imagem que o Liame leia). */
+const FOTO_NAO_ABRIU = 'O Liame não conseguiu abrir a foto para pôr a faixa da cláusula de advertência. Peça de novo com outra foto de Fotos.';
+
+/** O fim do motivo da campanha que não nasceu: o que ficou na Meta, ou nada. */
+const naoNasceu = (linha: Pick<Linha, 'meta_campaign_id'>): string =>
+  linha.meta_campaign_id ? ` A campanha não foi criada. ${FICOU_PAUSADO}` : ' A campanha não foi criada, e nada foi criado na Meta.';
 
 /** O post desta campanha saiu do Instagram (ou da leitura): o Reels, a foto ou o carrossel, com o gênero de cada um. */
 export const postSaiu = (tipo: TipoDoPost): string =>
@@ -179,7 +213,7 @@ export async function lerCampanhaNova(tx: Tx, ref: ResourceRef, travar = false):
            c.coupon, c.coupon_id, c.coupon_created_at, c.coupon_deactivated_at,
            (extract(epoch from now() - c.video_waiting_since) * 1000)::bigint as video_esperando_ms,
            c.brand_id, c.name, c.objective, c.radius_km::text, c.daily_budget_micros::text, c.end_date::text as end_date, c.link,
-           c.piece_id, c.piece_version, v.title, v.body, v.button,
+           c.piece_id, c.piece_version, v.title, v.body, v.button, v.warning, c.media_confirmation,
            c.media_id, m.kind as media_kind, coalesce(m.sha256, m.object_key) as media_file, m.object_key as midia_chave,
            c.instagram_media_id, c.instagram_media_kind, im.caption as reels_legenda,
            -- A mídia viva: a foto ou o vídeo pronto em Fotos; o post (o Reels, a foto ou o carrossel), ainda na leitura do
@@ -245,6 +279,8 @@ export async function lerCampanhaNova(tx: Tx, ref: ResourceRef, travar = false):
       ? { origem: { sugestao: origem.data.suggestion_id, tipo: origem.data.suggestion_kind, motivo: origem.data.reason, porque: origem.data.why, lido_em: origem.data.read_at } }
       : {}),
     ...(cupom?.success ? { cupom: { codigo: cupom.data.code, regra: cupom.data.rule, loja: cupom.data.account_id, origem: cupom.data.source.code } } : {}),
+    // A peça de bebida (X10; D-A4-51 e D-A4-53): a frase da versão e a confirmação da pessoa. Também só entra quando existe.
+    ...(!doPost && l.warning !== null ? { bebida: { clausula: l.warning, confirmacao: l.media_confirmation } } : {}),
   });
   return { linha: { ...l, version: Number(l.version), video_esperando_ms: l.video_esperando_ms === null ? null : Number(l.video_esperando_ms) }, estado };
 }
@@ -280,6 +316,12 @@ export class CampanhaNovaNaMetaConnector implements Connector {
       if (linha.version !== expectedVersion) return { ok: false, reason: 'estado-mudou', current: { state: estado as unknown as ResourceState, version: linha.version } };
       if (options.validateOnly) return { ok: true, state: desired, version: linha.version };
       if (!this.deps) return recusado(FORA_DO_AMBIENTE);
+      // A campanha de bebida (X10; D-A4-54): antes de ativar, o caminho aberto agora e a conferência do que foi à Meta, de
+      // novo. Recusada, fica pausada como está; pausar vale sempre (só diminui o gasto).
+      if (ativar && estado.bebida) {
+        const motivo = (await this.caminhoAberto(tx, linha, estado, this.deps)) ? conferenciaDaBebida(estado, null) : BEBIDA_DESLIGADA;
+        if (motivo) return recusado(`${motivo} A campanha continua pausada.`);
+      }
       return this.mudarSituacao(tx, linha, estado, ativar, this.deps);
     }
     if (linha.status === 'cancelada') return recusado('Esta campanha nova foi cancelada: nada foi criado na Meta.');
@@ -296,10 +338,15 @@ export class CampanhaNovaNaMetaConnector implements Connector {
     // Meta (o pedido de antes da regra, ou a legenda mudada no Instagram depois do pedido), pelo mesmo detector do pedido.
     if (post && (estado.midia.tipo === 'reels' || estado.midia.tipo === 'post')) {
       const naLegenda = bloqueioDaLegenda(estado.midia.legenda);
-      if (naLegenda) {
-        const depois = linha.meta_campaign_id ? ` A campanha não foi criada. ${FICOU_PAUSADO}` : ' A campanha não foi criada, e nada foi criado na Meta.';
-        return this.naoCriou(tx, linha, `${legendaComBebida(post, estado.midia.legenda, naLegenda.words)}${depois}`);
-      }
+      if (naLegenda) return this.naoCriou(tx, linha, `${legendaComBebida(post, estado.midia.legenda, naLegenda.words)}${naoNasceu(linha)}`);
+    }
+    // A campanha de bebida (X10; D-A4-50 a D-A4-54): o caminho aberto agora, a cópia da foto com a faixa da cláusula e a
+    // conferência do que vai à Meta, tudo antes de qualquer chamada a ela. Sem isso, a campanha não nasce, com o motivo.
+    let midiaDaBebida: MidiaNaMeta | null = null;
+    if (estado.bebida) {
+      const pronta = await this.prepararABebida(tx, linha, estado, deps);
+      if (typeof pronta === 'string') return this.naoCriou(tx, linha, `${pronta}${naoNasceu(linha)}`);
+      midiaDaBebida = pronta;
     }
 
     await tx.execute(sql`update liame.ad_campaign_new set status = 'criando', updated_at = now() where id = ${linha.id}`);
@@ -329,7 +376,7 @@ export class CampanhaNovaNaMetaConnector implements Connector {
       if (!linha.meta_campaign_id) await guardar('meta_campaign_id', campanha);
       const conjunto = linha.meta_adset_id ?? (await criarNaMeta(g, 'adsets', parametrosDoConjunto(estado, campanha), chave('conjunto')));
       if (!linha.meta_adset_id) await guardar('meta_adset_id', conjunto);
-      const midia = await this.midia(tx, g, linha, estado, guardar);
+      const midia = midiaDaBebida ?? (await this.midia(tx, g, linha, estado, guardar));
       if (midia === 'recusado') return this.naoCriou(tx, linha, `${VIDEO_RECUSADO} ${FICOU_PAUSADO}`);
       if (midia === 'sem_preparo') return this.naoCriou(tx, linha, `${VIDEO_SEM_PREPARO} ${FICOU_PAUSADO}`);
       const criativo = linha.meta_creative_id ?? (await criarNaMeta(g, 'adcreatives', parametrosDoCriativo(estado, midia), chave('criativo')));
@@ -382,6 +429,50 @@ export class CampanhaNovaNaMetaConnector implements Connector {
     if (!feito.ok) return `${deixado} (${feito.mensagem})`;
     await tx.execute(sql`update liame.ad_campaign_new set coupon_deactivated_at = now(), updated_at = now() where id = ${linha.id}`);
     return ` O cupom ${codigo}, que tinha sido criado no Regem, foi desativado.`;
+  }
+
+  /** O caminho do anúncio de bebida aberto agora para a marca da campanha (a função e o ajuste; sem a dependência, fechado). */
+  private async caminhoAberto(tx: Tx, linha: Linha, estado: EstadoDaCampanhaNova, deps: DependenciasDaCampanhaNova): Promise<boolean> {
+    return deps.bebida ? (await deps.bebida(tx, { tenantId: linha.tenant_id, brandId: estado.marca })) !== null : false;
+  }
+
+  /**
+   * A campanha de bebida antes de qualquer chamada à Meta (A4, X10, parte c; D-A4-50 a D-A4-54): o caminho aberto agora, a
+   * conferência do pedido e dos parâmetros, a cópia da foto com a faixa da cláusula (gravada ao lado das fotos da marca,
+   * pelo id da campanha; a de Fotos fica como está) e a conferência de novo, com a cópia. Devolve a mídia do criativo, ou
+   * o motivo de não criar. A cópia é refeita a cada tentativa (o mesmo desenho, na mesma chave), e o endereço assinado é
+   * novo. Sem o sharp neste processo, a falha sobe: o executor tenta de novo.
+   */
+  private async prepararABebida(tx: Tx, linha: Linha, estado: EstadoDaCampanhaNova, deps: DependenciasDaCampanhaNova): Promise<MidiaNaMeta | string> {
+    const clausula = estado.bebida!.clausula;
+    if (!(await this.caminhoAberto(tx, linha, estado, deps))) return BEBIDA_DESLIGADA;
+    const antes = conferenciaDaBebida(estado, null);
+    if (antes) return antes;
+    if (!linha.midia_chave) return MIDIA_SAIU;
+    let original: Buffer;
+    try {
+      original = await deps.armazem.ler(linha.midia_chave);
+    } catch (err) {
+      if (err instanceof FalhaDoArmazem && err.semArquivo) return MIDIA_SAIU;
+      throw err;
+    }
+    let composta: FotoComFaixa | null;
+    try {
+      composta = await fotoComFaixa(original, clausula);
+    } catch (err) {
+      if (err instanceof SemSharp) throw err;
+      this.logger.warn(`campanha nova ${linha.id}: a foto não abriu para a faixa (${(err instanceof Error ? err.message : String(err)).slice(0, 200)})`);
+      return FOTO_NAO_ABRIU;
+    }
+    if (!composta) return FOTO_SEM_LUGAR_PARA_A_FAIXA;
+    const chave = chaveDaFotoComFaixa(linha.tenant_id, estado.marca, linha.id);
+    await deps.armazem.gravar(chave, composta.bytes);
+    const midia: MidiaNaMeta = {
+      tipo: 'foto',
+      imagem: await deps.armazem.enderecoDeLeitura(chave, VALIDADE_DA_MIDIA_S),
+      faixa: { clausula, parte: composta.parte, contraste: contrasteDaFaixa() },
+    };
+    return conferenciaDaBebida(estado, midia) ?? midia;
   }
 
   /**

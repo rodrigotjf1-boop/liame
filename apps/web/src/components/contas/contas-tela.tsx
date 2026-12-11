@@ -32,6 +32,8 @@ import { CartaoAutorizacao } from './cartao-autorizacao';
 import { CartaoAutorizacaoRegem } from './cartao-autorizacao-regem';
 import { CartaoDmsGraph } from './cartao-dms-graph';
 import { CartaoVendasGoogle } from './cartao-vendas-google';
+import { ChaveDeIaNasContas } from './chave-de-ia-nas-contas';
+import { faixasDaQueda } from './chave-de-ia-textos';
 import { DialogoConectar } from './dialogo-conectar';
 import { DialogoConectarRegem } from './dialogo-conectar-regem';
 import { DialogoConversao } from './dialogo-conversao';
@@ -40,6 +42,7 @@ import { DialogoLojasRegem } from './dialogo-lojas-regem';
 import { DialogoRevogar } from './dialogo-revogar';
 import { FaixaVolta } from './faixa-volta';
 import { type ContaDaTabela, LinhaConta } from './linha-conta';
+import { useChaveDeIa } from './use-chave-de-ia';
 import {
   AVISO_LOJA_DESLIGADA,
   CONFIRMA_DESLIGAR_LOJA,
@@ -154,6 +157,8 @@ export function ContasTela() {
     volta.conexao ? { id: volta.conexao, origem: 'volta', conexao: null, tentativas: 0, perdida: false } : null,
   );
   const agora = useAgora(60_000, estado);
+  // A chave de IA da empresa (A7, W15f; P52): a faixa da chave que caiu no topo e o cartão depois do DMS Graph.
+  const chaveDeIa = useChaveDeIa(pode('contas.ver'));
   const podeVer = pode('contas.ver');
   const podeConectar = pode('contas.conectar');
   // A última leitura boa das vendas informadas ao Google, por marca (o cartão não some numa falha passageira).
@@ -637,6 +642,22 @@ export function ContasTela() {
         />
       ))}
 
+      {chaveDeIa.carga.tipo === 'ok' &&
+        faixasDaQueda(chaveDeIa.carga.dados, 'contas', agora).map((f) => (
+          <FaixaDeAviso
+            key={f.chave}
+            tipo={f.tipo}
+            icone={<Icone nome={f.icone} />}
+            titulo={f.titulo}
+            texto={f.texto}
+            acao={
+              <a className="btn" href="#chave-de-ia">
+                Ir para a chave de IA
+              </a>
+            }
+          />
+        ))}
+
       {estado.tipo === 'carregando' && <TabelaCarregando />}
       {estado.tipo === 'erro' && (
         <div className="card">
@@ -812,6 +833,8 @@ export function ContasTela() {
       )}
 
       {dados && <CartaoDmsGraph />}
+
+      {dados && <ChaveDeIaNasContas estado={chaveDeIa} reserva={titulo} agora={agora} />}
 
       {dialogo?.tipo === 'conectar' && (
         <DialogoConectar

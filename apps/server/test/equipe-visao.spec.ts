@@ -417,7 +417,7 @@ describe('a leitura `equipe_trabalho`: o que a LIA recebe de Sua equipe (A3, P7)
       { o_que: 'escreveu peças de anúncio, a pedido', oferta: 'Combo sexta por R$ 34,90', pecas_escritas: '3', barradas_na_conferencia: '1', quem_pediu: 'você' },
       { o_que: 'escreveu uma peça de anúncio, a pedido', pecas_escritas: '1', quem_pediu: 'outra pessoa da empresa' },
       { o_que: 'escreveu outra versão de uma peça, a pedido', peca: 'Sexta é dia de combo', versao_da_peca: '2', conferencia: 'passou na conferência, com um aviso', quem_pediu: 'você' },
-      { o_que: 'não atendeu um pedido de peça', oferta: 'Smash e chope por R$ 39,90', motivo: 'ele não escreve anúncio de bebida alcoólica', quem_pediu: 'outra pessoa da empresa' },
+      { o_que: 'não atendeu um pedido de peça', oferta: 'Smash e chope por R$ 39,90', motivo: 'a oferta ou a instrução cita bebida alcoólica, e o anúncio de bebida não estava ligado em Minha marca', quem_pediu: 'outra pessoa da empresa' },
       { o_que: 'não conseguiu atender um pedido de peça', motivo: 'a IA não respondeu', quem_pediu: 'você' },
       { o_que: 'teve uma peça aprovada: ela está na biblioteca', peca: 'Sexta é dia de combo', quem_decidiu: 'outra pessoa da empresa' },
       { o_que: 'teve uma peça recusada, com o motivo guardado', peca: 'Combo no capricho', quem_decidiu: 'você' },

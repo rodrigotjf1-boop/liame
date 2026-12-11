@@ -7,7 +7,7 @@ import { type LinhaDaDecisao, type LinhaDaPeca, type LinhaDaVersao, respostaDaPe
 // peça com o histórico. Rodam na transação de quem chama, sob a RLS da empresa.
 
 export const COLUNAS_DO_PEDIDO = sql`r.id, r.brand_id, r.kind, r.offer, r.dossier_version, r.destination, r.variations, r.instruction, r.reference_ad_id, r.reference_name,
-  r.piece_id, r.status, r.reason, r.pieces, r.requested_by, u.name as requester, r.created_at, r.finished_at`;
+  r.piece_id, r.status, r.reason, r.pieces, r.requested_by, u.name as requester, r.created_at, r.finished_at, r.alcohol`;
 
 /** A peça com a oferta e o destino do pedido de onde nasceu, se veio do Criativo e se ele a está refazendo agora. */
 export const COLUNAS_DA_PECA = sql`p.id, p.brand_id, p.request_id, p.status, q.offer, q.destination,
@@ -19,7 +19,7 @@ export const COLUNAS_DA_PECA = sql`p.id, p.brand_id, p.request_id, p.status, q.o
  * A versão, com o custo de IA dela: a parte dela na chamada que a escreveu (uma chamada escreve todas as peças do
  * pedido; o pedido guarda quantas ficaram). Na versão de uma pessoa não há chamada, e o custo vem nulo.
  */
-export const COLUNAS_DA_VERSAO = sql`v.version, v.title, v.body, v.button, v.review, v.content_hash, v.author, v.created_by, c.name as creator, v.created_at,
+export const COLUNAS_DA_VERSAO = sql`v.version, v.title, v.body, v.button, v.review, v.content_hash, v.author, v.created_by, c.name as creator, v.created_at, v.warning,
   (select (u.cost_usd_micros / greatest(rq.pieces, 1))::text
      from liame.ai_usage u join liame.ad_piece_request rq on rq.id = v.request_id
     where u.id = v.usage_id) as cost_usd_micros`;

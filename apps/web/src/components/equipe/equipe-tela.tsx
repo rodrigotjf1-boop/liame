@@ -2,6 +2,8 @@
 
 import type { AutonomyItem, AutonomyResponse, BrandResponse, TeamResponse, TeamShadowResponse } from '@liame/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useChaveDeIa } from '@/components/contas/use-chave-de-ia';
+import { bebidaDoAjuste, type BebidaNaEquipe } from '@/components/criativos/bebida-textos';
 import { useAvisar } from '@/components/ui/avisos';
 import { Estado } from '@/components/ui/estado';
 import { Icone } from '@/components/ui/icone';
@@ -24,7 +26,7 @@ import { acaoDa, type ChaveDoMembro, ehMembro, FICHAS, modoEscrito, plataformaDe
 
 type Carga =
   | { tipo: 'carregando' }
-  | { tipo: 'ok'; equipe: TeamResponse; autonomia: AutonomyResponse | null; sombra: TeamShadowResponse | null; marca: string }
+  | { tipo: 'ok'; equipe: TeamResponse; autonomia: AutonomyResponse | null; sombra: TeamShadowResponse | null; marca: string; bebida: BebidaNaEquipe | null }
   | { tipo: 'erro'; problema: Problema };
 
 /** O motivo gravado na parada da empresa acionada por esta tela (a parada pede um). */
@@ -38,6 +40,8 @@ export function EquipeTela() {
   // A frase da rodada do Gestor: "a sua aprovação" só ao dono, e "peça a mudança" só a quem pode pedir (ERR-136).
   const souDono = me.organizations.find((o) => o.id === me.active_organization_id)?.role === 'dono';
   const podePedir = pode('campanhas.operar');
+  // O anúncio de bebida da marca (X10, P53) vem de Minha marca (`dossie.ver`): sem ele, a lista fica como antes.
+  const podeVerBebida = pode('dossie.ver');
   const titulo = useRef<HTMLHeadingElement>(null);
   const [marcas, setMarcas] = useState<BrandResponse[] | null>(null);
   const [erroMarcas, setErroMarcas] = useState<Problema | null>(null);
@@ -59,6 +63,9 @@ export function EquipeTela() {
   const [modelos, setModelos] = useState<CargaDosModelos>({ tipo: 'carregando' });
   const [tentativaDosModelos, setTentativaDosModelos] = useState(0);
   const [editandoModelo, setEditandoModelo] = useState<string | null>(null);
+  // A chave de IA da empresa (A7, W15f; P52): vale para a empresa inteira, então não muda com a marca. Sem acesso ou sem
+  // resposta, a tela fica como antes (as faixas e o uso dela só aparecem com a leitura certa).
+  const chaveDeIa = useChaveDeIa(podeVer && pode('contas.ver'));
   /** O elemento que recebe o foco depois da próxima pintura (pelo id). */
   const focar = useRef<string | null>(null);
   const seq = useRef(0);
@@ -95,13 +102,19 @@ export function EquipeTela() {
         // mesmo jeito e o bloco diz que não carregou.
         chamar(() => api.GET('/v1/autonomy', { params: { query } })),
         chamar(() => api.GET('/v1/team/shadow', { params: { query } })),
-      ]).then(([e, a, s]) => {
+        // O anúncio de bebida só acrescenta uma linha ao Criativo, ao Gestor e ao Social media: sem ele, a equipe abre igual.
+        podeVerBebida ? chamar(() => api.GET('/v1/brand-alcohol-ads', { params: { query } })) : Promise.resolve(null),
+      ]).then(([e, a, s, b]) => {
         // Só a resposta mais nova vale (trocar de marca no meio de uma leitura não mistura as equipes).
         if (id !== seq.current) return;
-        setCarga(e.ok ? { tipo: 'ok', equipe: e.data, autonomia: a.ok ? a.data : null, sombra: s.ok ? s.data : null, marca } : { tipo: 'erro', problema: e.problema });
+        setCarga(
+          e.ok
+            ? { tipo: 'ok', equipe: e.data, autonomia: a.ok ? a.data : null, sombra: s.ok ? s.data : null, marca, bebida: b?.ok ? bebidaDoAjuste(b.data) : null }
+            : { tipo: 'erro', problema: e.problema },
+        );
       }),
     );
-  }, [marca, tentativa]);
+  }, [marca, tentativa, podeVerBebida]);
 
   // Os modelos só são pedidos no Pro (no Lite, tudo fica no automático e a tela não mostra a escolha).
   const noPro = modo === 'pro';
@@ -379,6 +392,7 @@ export function EquipeTela() {
         modo={modo}
         agora={agora}
         nomeDaMarca={nomeDaMarca}
+        bebida={carga.bebida}
         seletor={seletor}
         tituloRef={titulo}
         topo={{
@@ -428,6 +442,7 @@ export function EquipeTela() {
           },
         }}
         quem={{ souDono, podePedir }}
+        chaves={chaveDeIa.carga.tipo === 'ok' ? chaveDeIa.carga.dados : null}
         modelos={{
           carga: modelos,
           acoes: {

@@ -4,6 +4,7 @@ import type {
   AdPieceOptionsResponse,
   AdPieceRequestResponse,
   AdPieceResponse,
+  AlcoholWarningKey,
   BrandPhoto,
   BrandResponse,
   CreateAdPieceRequest,
@@ -91,6 +92,19 @@ export function CriativosTela() {
   useEffect(() => {
     if (pecaPedida) setPecaDoEndereco(pecaPedida);
   }, [pecaPedida]);
+  // "Pedir uma peça" pelo endereço (`/criativos?pedir=1&marca=…`: o post de bebida barrado em Fotos, X10), com a marca
+  // dele. Vale a cada chegada, pelo mesmo caminho da peça do endereço (ERR-159).
+  const marcaDoEndereco = parametros.get('marca');
+  const pedirPedido = parametros.get('pedir') === '1';
+  const [pedirDoEndereco, setPedirDoEndereco] = useState(pedirPedido);
+  const [pedirAplicado, setPedirAplicado] = useState(pedirPedido);
+  if (pedirPedido !== pedirAplicado) {
+    setPedirAplicado(pedirPedido);
+    setPedirDoEndereco(pedirPedido);
+  }
+  useEffect(() => {
+    if (pedirPedido) setPedirDoEndereco(true);
+  }, [pedirPedido]);
   const agora = useAgora(60_000, carga);
 
   const carregarMarcas = useCallback(async () => {
@@ -105,6 +119,11 @@ export function CriativosTela() {
   useEffect(() => {
     if (podeVer) disparar(carregarMarcas());
   }, [podeVer, carregarMarcas]);
+
+  // A marca do endereço (`?marca=`), quando é uma das ativas, vale a cada chegada (V148).
+  useEffect(() => {
+    if (marcas && marcaDoEndereco && marcas.some((b) => b.id === marcaDoEndereco)) setMarca(marcaDoEndereco);
+  }, [marcas, marcaDoEndereco]);
 
   /** Lê a tela inteira da marca: o que dá para pedir, as peças e os pedidos. `quieto`: sem voltar ao esqueleto (a releitura depois de uma ação e a espera do Criativo). */
   const ler = useCallback(async (brandId: string, quieto: boolean) => {
@@ -188,6 +207,14 @@ export function CriativosTela() {
     setPecaDoEndereco(null);
     disparar(abrirPeca(pecaDoEndereco));
   }, [carga.tipo, abrirPeca, pecaDoEndereco]);
+
+  // O pedido do endereço abre assim que as opções da marca dele chegam; sem poder pedir agora, a tela diz por quê.
+  useEffect(() => {
+    if (carga.tipo !== 'ok' || !pedirDoEndereco) return;
+    if (marcaDoEndereco && carga.marca !== marcaDoEndereco && marcas?.some((b) => b.id === marcaDoEndereco)) return;
+    setPedirDoEndereco(false);
+    if (podeOperar && !motivoDeNaoPedir(carga.opcoes)) setPedindo({ anuncio: null });
+  }, [carga, pedirDoEndereco, marcaDoEndereco, marcas, podeOperar]);
 
   // Enquanto o Criativo escreve (um pedido novo ou uma versão nova), a tela lê de novo de tempos em tempos e avisa
   // quando fica pronto. A pessoa pode estar com a peça aberta: ela é lida de novo só se foi a que mudou.
@@ -411,7 +438,7 @@ export function CriativosTela() {
     setOcupado(null);
   }
 
-  async function salvarEdicao(p: AdPieceResponse, texto: { title: string; body: string; button: 'pedir_agora' | 'ver_cardapio' | 'enviar_mensagem' }): Promise<Problema | null> {
+  async function salvarEdicao(p: AdPieceResponse, texto: { title: string; body: string; button: 'pedir_agora' | 'ver_cardapio' | 'enviar_mensagem'; warning?: AlcoholWarningKey }): Promise<Problema | null> {
     const r = await chamar(() => api.PUT('/v1/ad-pieces/{id}', { params: { path: { id: p.id } }, body: { base_version: p.current.version, ...texto } }));
     if (!r.ok) return recusa(r.problema, p.id);
     guardar(r.data);
@@ -506,8 +533,9 @@ export function CriativosTela() {
             : null
         }
         teste={
-          // Só com a função ligada, para quem opera campanhas, com as lojas lidas e outra peça aprovada na marca.
-          opcoesDoTeste?.enabled && campanhas && podeOperar && pecas.some((x) => x.status === 'aprovada' && x.id !== detalhe.id)
+          // Só com a função ligada, para quem opera campanhas, com as lojas lidas e outra peça aprovada na marca (a de
+          // bebida não entra no teste, X10).
+          opcoesDoTeste?.enabled && campanhas && podeOperar && pecas.some((x) => x.status === 'aprovada' && x.id !== detalhe.id && !x.current.warning)
             ? { abrindo: abrindoTeste, aoTestar: (p) => disparar(abrirTeste(p, carga.marca)) }
             : null
         }
@@ -576,7 +604,7 @@ export function CriativosTela() {
         <GavetaTesteDeCriativo
           brandId={carga.marca}
           peca={montandoTeste.peca}
-          outras={pecas.filter((x) => x.status === 'aprovada' && x.id !== montandoTeste.peca.id)}
+          outras={pecas.filter((x) => x.status === 'aprovada' && x.id !== montandoTeste.peca.id && !x.current.warning)}
           midias={montandoTeste.midias}
           opcoes={opcoesDoTeste}
           campanhas={campanhas}

@@ -11,6 +11,8 @@
 .eqp-item:hover { background: var(--surface-hover); }
 .eqp-item:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .eqp-item[aria-current="true"] { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border-strong); }
+/* ERR-297: a regra de cima tem a mesma especificidade do foco e vem depois; sem esta, o escolhido ficava sem o anel (como em Aprovações). */
+.eqp-item[aria-current="true"]:focus-visible { box-shadow: var(--focus-ring); }
 .eqp-txt { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
 .eqp-txt b { font-size: var(--text-sm); font-weight: 600; }
 .eqp-txt span { font-size: var(--text-xs); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -165,3 +167,8 @@
 .mdl-op-nome { font-weight: 600; overflow-wrap: anywhere; }
 .mdl-op-meta { grid-column: 2; font-size: var(--text-xs); color: var(--text-muted); overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .mdl-op { transition: none; } }
+
+/* O anúncio de bebida na lista (A4, X10; P53): a linha do Criativo, do Gestor de tráfego e do Social media quebra a
+   linha (as outras ficam numa linha só, com reticências) e a nota das mensagens abaixo da lista. */
+.eqp-txt .eqp-bebida { margin-top: 2px; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.eqp-bebida-nota { margin: 0; overflow-wrap: anywhere; }

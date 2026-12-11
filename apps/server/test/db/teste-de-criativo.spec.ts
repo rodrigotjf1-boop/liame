@@ -238,6 +238,16 @@ describe.skipIf(!hasDb)('o teste de criativo na Meta (plano da região, R8)', ()
     await ownerQuery(`update liame.ad_piece set status = 'decidir' where id = $1`, [e.pecas[1]]);
     expect(await codigo(await pedir(e, fotos))).toEqual([422, 'peca-nao-aprovada']);
     await ownerQuery(`update liame.ad_piece set status = 'aprovada' where id = $1`, [e.pecas[1]]);
+    // A peça de bebida alcoólica (X10; D-A4-54) não entra no teste nesta fase: 422 no campo da peça do criativo.
+    await ownerQuery(`update liame.ad_piece_version set warning = 'moderacao' where piece_id = $1`, [e.pecas[1]]);
+    const deBebida = await pedir(e, fotos);
+    expect([deBebida.status, deBebida.body.code, deBebida.body.detail, (deBebida.body.errors as Array<{ path: string }> | undefined)?.[0]?.path]).toEqual([
+      422,
+      'peca-de-bebida',
+      'A peça do criativo B é de bebida alcoólica, e o teste de criativo não aceita a peça de bebida nesta fase. Anuncie a bebida pela campanha nova, que vai só para maiores de 18, com a cláusula.',
+      'arms.1.piece_id',
+    ]);
+    await ownerQuery(`update liame.ad_piece_version set warning = null where piece_id = $1`, [e.pecas[1]]);
     expect(await codigo(await pedir(e, [fotos[0], randomUUID()]))).toEqual([422, 'midia-fora-das-fotos']);
     // Sem a confirmação de que a foto ou o vídeo de cada criativo não mostra bebida alcoólica (D-A4-59): recusado, com o
     // motivo, e nada criado; o valor fora da lista não passa do contrato.

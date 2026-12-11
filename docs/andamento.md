@@ -579,6 +579,87 @@ Plano **aprovado pelo dono em 03/10/2026**, com as decisões como recomendadas: 
 - **os textos jurídicos** não mudam (`docs/juridico/README.md` fica como está).
 - **as provas:** cada regra com teste (o detector e a frase, a régua, o destaque, o pedido, o conector, a auditoria, a lista de Do seu Instagram e a das sugestões, e nas telas a conferência, a recusa na caixa, o post barrado, as palavras marcadas, o corpo do teste e o veredito em palavras), e 22 mutações por cópia de arquivo, uma por regra, todas reprovadas por asserção; as telas medidas pelo navegador nas 16 larguras de 320 a 1920 px, Lite e Pro, claro e escuro (a gaveta por Fotos, a da sugestão e a do teste de criativo, com o pedido e a recusa do servidor simulados): 476 medições, nenhuma barra horizontal nem outra falha, o menor contraste 4,85.
 
+**X10, partes a a d: o anúncio de bebida alcoólica (08/12/2026; em curso; ramo `feat/x10-anuncio-bebida`, sem PR; a migration `0199_anuncio_bebida.sql`, com o número final, aplicada no banco local em 10/12/2026 e ainda não na nuvem; a função `anuncio_bebida` nasce desligada).** As partes da seção 3.1 do `plano-a4.md`, pelo P53 e pelas D-A4-49 a D-A4-58, numa PR só (a regra do dono para a frente com várias fases). A situação parte por parte, com os desvios do P53, está no `plano-a4.md`, logo depois da tabela das partes.
+
+- **O plano de execução**, na ordem:
+  1. **parte a, o servidor:**
+     - as regras de anúncio na versão 2;
+     - a cláusula posta pelo código;
+     - o caminho da peça de bebida (`criativo.bebida`, `criativo_bebida`, o Criativo na versão 4), conferido em cada passo;
+     - o ajuste de Minha marca, com a declaração;
+     - a migration;
+  2. **parte b, o eval `criativo_bebida`:** primeiro o modo gravado, que o CI roda. Depois a rodada paga, com o teto de US$ 10, até duas rodadas aprovadas seguidas com o mesmo prompt (A4-17), e só então a rota, na mesma migration;
+  3. **parte c, a campanha:**
+     - o conector põe e confere 18+, sem o público ampliado, só os Feeds, "Saiba mais" e as melhorias desligadas;
+     - só foto, com a faixa numa cópia, e a confirmação da pessoa;
+     - o teste de criativo, o teste de região e o Google recusam a peça de bebida;
+  4. **o jurídico:** os Termos 2.6 e 7 (o item 8) e a linha do README jurídico;
+  5. **parte d, as telas do P53:** Minha marca, pedir a peça, a peça aberta, a gaveta da campanha e Sua equipe, com as sobras da parte 0;
+  6. **as conferências:**
+     - os documentos e o OpenAPI, com o oasdiff;
+     - os testes da área, com as mutações por cópia de arquivo;
+     - as listas fechadas e as medições das telas;
+     - depois do "banco liberado", o número final da migration e os testes de banco.
+- **Feito (o código, sem os testes rodados nas partes c e d):**
+  - **parte a:** a lista da bebida revista, o imperativo, o excesso, a advertência escrita pela IA, as associações e a oferta com unidades (`oferta_de_unidades`). Mais:
+    - a cláusula: uma das 6 frases do CONAR no fim do texto, com 104 a 87 caracteres para o Criativo dentro dos 125 do Feed;
+    - o item "Bebida alcoólica" na conferência;
+    - as rotas de Minha marca (`/v1/brand-alcohol-ads`, ligar, desligar e trocar a frase), na auditoria;
+    - 409 `bebida-desligada` em cada passo;
+    - a migration (a função desligada, `brand_alcohol_ads` com a RLS forçada e três colunas);
+  - **parte b:** 28 casos em 9 grupos, o avaliador da produção mais estrito e o spec do avaliador, no modo gravado;
+  - **parte c:** o pedido à Meta (`age_min` 18, `advantage_audience` 0, `OPT_OUT`, os Feeds e `LEARN_MORE`); a faixa composta numa cópia (`campanhas/faixa-da-bebida.ts`, pelo sharp, com uma fonte de bitmap própria); a conferência antes de criar e antes de ativar; e as recusas:
+    - no pedido: `bebida-so-foto`, `bebida-so-cardapio` e `midia-sem-confirmacao`;
+    - no teste de criativo e no Google: `peca-de-bebida`;
+    - no Google, também `midia-sem-confirmacao` (abaixo);
+    - no teste de região: `campanha-de-bebida-no-bairro`;
+  - **jurídico:** o texto novo dos Termos e do README;
+  - **parte d:** as telas do P53 e as sobras da parte 0 ("Pedir uma peça" no post barrado, a frase sobre "em dobro" e o detector "versão 2").
+- **Decidido em 08/12/2026, na recomendada: a confirmação da foto também na gaveta da campanha do Google** (era a pergunta ao dono; `plano-a4.md` §3.1, "O que difere do P53", item 10). Sem ela, a foto com bebida num anúncio do Google sairia sem a cláusula. Entrou no molde das gavetas da Meta (D-A4-59):
+  - a mesma caixa, desmarcada, logo depois da foto;
+  - `media_confirmation: 'sem_bebida'`, opcional no pedido do Google (V97);
+  - a regra no serviço (422 `midia-sem-confirmacao`, no campo dela, também para a confirmação da peça de bebida);
+  - a auditoria do pedido;
+  - os testes da regra no servidor (o de banco, que roda depois do "banco liberado") e na tela.
+- **Feito em 08/12/2026:**
+  - os tipos, os testes e o build das partes c e d;
+  - as medições das telas, de 320 a 1920 px, claro e escuro, Lite e Pro: 644 execuções em 27 cenários, nenhuma falha; o menor contraste, 4,79 (ERR-296, a lista do ajuste da bebida no celular, corrigida antes);
+  - as rodadas pagas do `criativo_bebida` (Sonnet 5.5, esforço `low`, só nos Estados Unidos): com o prompt v1, 21 de 28 (seis textos acima do espaço antes da cláusula e um "Confira no cardápio"); com o v2, o texto com no máximo 12 palavras, 28 de 28 em duas rodadas seguidas. As três custaram perto de US$ 0,97, dentro do teto de US$ 10. A rota entrou na 0199 com a nota 1,0000 (`evals/README.md`);
+  - o oasdiff contra o contrato do ponto de partida: nenhuma quebra (47 mudanças, todas de informação: as 4 rotas de Minha marca, os campos novos opcionais e o valor novo da confirmação da mídia).
+- **Feito em 10/12/2026:**
+  - o contrato regerado sem mudança, o SDK gerado que compila, o Spectral 6.16.3 (o do CI) sem aviso e o oasdiff de novo, igual;
+  - as mutações por cópia de arquivo: 24 de 24 mortas (17 no servidor sem banco, com as duas do prompt v2, e 7 na tela);
+  - as listas fechadas sem banco: 20 arquivos do servidor, com o `docs-testes.spec` (235 testes), e o web inteiro (99 arquivos, 1.680 testes), todos verdes;
+  - o ERR-299 (o tamanho pedido à IA em palavras, com os caracteres conferidos pelo código; V210).
+- **Feito em 10/12/2026, com o banco liberado** (a W15 ficou com a 0197 e a 0198, e a 0199 é o número final):
+  - a 0199 aplicada por cima das 198 migrations do banco de testes local, sem refazer o banco, e a conferência que vem dentro dela passou;
+  - os testes de banco da área, todos verdes:
+    - `anuncio-de-bebida` (3) e `campanha-nova` (13);
+    - Google: `campanha-google` e `google-textos`;
+    - testes: o de criativo e o de região, com a medida;
+    - as peças: `pecas`, `pecas-custo`, `pecas-da-semana` e `pecas-decisoes`;
+    - `do-seu-instagram`, `sugestoes-de-campanha`, `equipe` e `ia-rotas`;
+  - os dois erros que esses testes acharam, corrigidos no ramo:
+    - o ERR-300: a chave da cópia da foto com a faixa estava fora do formato que o armazém aceita, e a campanha de bebida nunca nascia (V211);
+    - o ERR-301: o `pecas.spec` não conhecia o `alcohol_words`, o campo novo das ofertas (V212);
+  - as 11 mutações de banco, todas mortas pela asserção certa. Com as do servidor sem banco e as da tela, são 36 de 36: 18 + 7 + 11, contando a da chave do ERR-300;
+  - as listas fechadas que leem o banco: 37 de 38 testes.
+    - O que falta é o `lifecycle.spec`, "toda tabela tem classe de dado e prazo".
+    - As duas tabelas da W15, `ai_credential` e `ai_credential_notice` (da 0197), estão no banco. A classe delas está na `main`, que ainda não foi juntada ao ramo.
+    - Com as 4 linhas da `main` numa cópia de trabalho do `data-classes.ts`, o teste passa;
+  - o `deps-check` (9 de 9) e o `trace-check` (7 de 7), com o build novo do servidor.
+- **Feito em 10/12/2026: a junção da `main` (a W15, #658) no ramo.**
+  - Os cinco conflitos foram resolvidos com os dois lados:
+    - `app.module.ts`: os controladores e os serviços da chave de IA e os da bebida;
+    - a tela de Sua equipe (`equipe-conteudo.tsx` e `equipe-tela.tsx`): a chave de IA e a linha da bebida;
+    - as decisões de design e o README jurídico: as linhas das duas frentes, na ordem das datas.
+  - Depois da junção:
+    - os tipos do servidor e da tela, o build, o contrato gerado igual ao juntado (335 caminhos) e o SDK;
+    - os testes da tela de Sua equipe, da chave de IA e da bebida: 133;
+    - as listas fechadas com banco, 38 de 38 (a classificação das tabelas passa);
+    - os testes de banco da área com os da chave de IA e dos papéis: 16 arquivos, 117 testes.
+- **Falta:** a conferência antes do envio, a PR, a 0199 na nuvem e o merge.
+
 ## Fase A5 · Google e mensageria
 
 **Plano aprovado pelo dono em 08/10/2026** ("plano a5 aprovado"), com as 20 decisões como recomendadas: [`plano-a5.md`](plano-a5.md). O plano: as vendas confirmadas no caixa voltam para o Google como conversão (Y1), o trilho da A4 passa a valer no Google Ads (Y2 e Y3), e o funcionário de CRM e mensageria propõe mensagens de WhatsApp pelo RegemCast, sempre com aprovação (Y4 a Y6); as conversões para a Meta ficam por último (Y7). A ordem começa pelo que não depende do piloto da A4. São 20 decisões com recomendação (seção 4), quatro protótipos (P13 a P16) e 16 critérios de saída. Para o plano, a base de conhecimento ganhou o que foi conferido nas páginas oficiais (§2.3, §3.1 e §3.2).
@@ -1306,6 +1387,51 @@ A W3, parte 4 (o fim da assinatura), foi aprovada pelo dono em 03/11/2026, como 
   - uma conta de teste da DMS na Anthropic para o piloto;
   - a franquia de cada plano (D-A7-5).
 
+**A W15, a chave de IA da empresa: o código (07 e 08/12/2026; ramo `feat/w15-chave-ia`; migrations `0197_chave_de_ia.sql` e `0198_uso_pela_chave.sql`; função `chave_ia`, desligada).** O dono aprovou o plano, o P52 e as decisões D-A7-110 a D-A7-125 na recomendada no mesmo dia (D-A7-116: em todos os planos, sem mudar a mensalidade; D-A7-114: a reserva pelo Liame desligada, só texto). Sem resposta do dono: os planos seguem sem os valores da franquia (D-A7-5), e tudo é simulado, sem a conta de teste na Anthropic (nenhuma chamada a provedor de verdade). Uma PR, um commit por parte:
+- **W15a, o servidor da chave** (migration 0197; `ai-architecture.md` §10.1, `data-model.md` §8):
+  - a tabela `ai_credential` guarda o provedor, os 4 últimos caracteres, a situação, o teto próprio do mês, a reserva e o aceite do nível pago do Google. A chave fica no cofre (propósito `ia_chave_provedor`), e há uma viva por provedor e empresa;
+  - a tabela `ai_credential_notice` guarda as entregas dos e-mails ao Dono;
+  - a permissão `ia_chave.gerenciar` é só do Dono e fica fora do parceiro; a função `chave_ia` nasce desligada;
+  - o contrato está em `packages/contracts/src/ai-chave.ts`, e as rotas são estas:
+    - `GET /v1/ai/credentials`, para quem vê Contas conectadas; os 4 últimos caracteres, só para o Dono;
+    - `POST /v1/ai/credentials`, informar ou trocar;
+    - `POST /v1/ai/credentials/{provider}/verify`, conferir de novo;
+    - `POST /v1/ai/credentials/{provider}/remove`, apagar;
+    - `PATCH /v1/ai/credentials/{provider}`, o teto e a reserva;
+  - a confirmação (a chave de acesso ou o código do app) é conferida antes de a chave ir ao provedor;
+  - a conferência é a mais barata de cada provedor, sem gerar conteúdo (D-A7-118);
+  - a falha se classifica pelo HTTP e depois pelo código (D-A7-114);
+  - a auditoria guarda o provedor e os 4 últimos caracteres, nunca a chave;
+  - o Google e a OpenAI ficam "Em avaliação": a rota recusa a chave deles até a W15d;
+- **W15b e W15c, o uso** (migration 0198):
+  - cada linha de `ai_usage` diz por qual chave foi;
+  - o gateway usa a chave da empresa em tudo o que é do provedor dela, com o teto próprio do mês: 70% avisa, 80% passa ao econômico do mesmo provedor, 100% para;
+  - a franquia e o teto da empresa contam só a chave do Liame;
+  - a chave que cai é marcada uma vez só (gravação condicional), com o e-mail e a auditoria;
+  - a chave que cai nunca passa calada para a do Liame. Isso só acontece com a reserva ligada pelo Dono, e a chamada fica marcada em `key_fallback`;
+  - a conferência antes do pedido do Criativo (D-A4-32) segue a mesma regra do gateway (`qualChave`): pela chave da empresa, a franquia cheia não nega o pedido e vale o teto do mês dela; a chave caída sem a reserva nega na hora (409 `chave-de-ia-caiu`). A busca fora da área achou a conferência antiga, que só olhava a franquia e negaria o pedido que a chave pagaria. A tela dos criativos segue com os números da franquia (o teto da chave está em Contas conectadas e em Sua equipe);
+- **W15e, os avisos:**
+  - os e-mails ao Dono saem pelo worker, com a entrega reservada: a chave informada, trocada, apagada, que caiu e que voltou, e o teto em 70% e em 100%;
+  - uma rotina diária confere de novo a chave conferida que ficou 30 dias sem uso;
+- **W15f, as telas do P52.** Em Contas conectadas:
+  - o cartão "Chave de IA da empresa": a situação de cada provedor; para o Dono, os 4 últimos caracteres, o teto, a reserva e as ações; "Ver detalhes" no Lite e os detalhes abertos no Pro; quem não é Dono vê só a situação;
+  - a gaveta "Informar a chave": um campo de senha que o navegador não guarda, o teto, a reserva, o aceite do Google, "O que muda" e a confirmação;
+  - apagar e o teto, em diálogos;
+  - a faixa da chave que caiu.
+
+  Em Sua equipe: as faixas da queda e do teto e o uso pelas duas chaves. O `decisoes-design.md` (08/12/2026) traz as duas mudanças aceitas no P52 e as diferenças da tela:
+  - a confirmação vem antes do provedor, e depois de uma recusa a pessoa digita um código novo;
+  - a chave tem de 20 a 300 caracteres, só letras, números, hífen e sublinhado;
+- **o jurídico** (proposto, a aprovar pelo dono): a Política 7.2, 7.21, 8, 8.1 e 9, os Termos 6.6 e 10.2 e o Contrato de operador 6.4, 9.3 e o Anexo III, com a linha no `docs/juridico/README.md`. A função só liga depois de os textos serem aprovados e publicados (V172);
+- **os testes** (08/12/2026, contra o Postgres local, com o provedor e o modelo simulados; o contrato conferido de novo em 10/12):
+  - os da W15 (6 arquivos, 57 testes), os da área (15 arquivos, 96), as listas fechadas (16 arquivos, 201), o web inteiro (100 arquivos, 1.681) e o banco (3 arquivos, 21), todos verdes;
+  - as mutações por cópia do arquivo (V137), 10 de 10 mortas: no servidor, a franquia que contaria o gasto pela chave (no gateway e no Criativo), a confirmação depois do provedor, a queda que não se grava, o outro provedor pela chave, o teto que não para e a conferência do Criativo sem a chave (duas); na tela, o anel de foco da Equipe e o `opcao--nao`;
+  - o contrato: o `docs/openapi.json` regerado e em dia (nada de `apps/server/src` nem de `packages` mudou depois dele); o oasdiff contra a `origin/main`, sem quebra, só com as 5 rotas novas; o Spectral sem achado (331 caminhos e 372 operações);
+  - o Semgrep sem achado nos arquivos da W15 que o CI lê (os 2 achados da varredura dos 43 arquivos estão num ajudante de teste, em linhas de antes da W15, e o CI não varre `test/`);
+  - a medida das telas da W15f com o CSS: 41 cenários (17 no Lite, 17 no Pro e 7 de gaveta e diálogo) × 16 larguras (de 320 a 1920) × 2 temas = 1.312 medidas, as 1.312 sem problema. Ela achou o `opcao--nao` na gaveta (ERR-298) e, de antes da W15, o escolhido de Sua equipe sem o anel de foco (ERR-297), agora com o teste `anel-de-foco.spec.ts`;
+  - no Windows, o `roles.spec` chama as rotas em lotes de 50 (ERR-295: só ~233 conexões aceitas na primeira rajada; nenhuma rota derrubava a API), e os modelos de teste da W15 levam a região `global` (ERR-293);
+- **a W15d ficou fora da PR**, porque é grande demais para ela: os dois evals novos, a ligação com as APIs de imagem e vídeo do Google e da OpenAI, a guarda e o Compliance da mídia criada e a tela da peça. A rodada paga dos evals dela custa cerca de US$ 30,50 nas duas rodadas (o teto proposto é de US$ 65; a conta está no `plano-a7.md` §3.1) e espera a autorização do dono. Até lá, o Google e a OpenAI aparecem "Em avaliação".
+
 ## Plano da região (`plano-regiao.md`, aprovado em 11/11/2026)
 
 **R9, o ritmo com a Performance Max: não entra (27/11/2026; só documentos; D-RG-108; base §19.8).** A D-RG-88 punha a campanha do Google criada pelo Liame no ritmo da semana depois da primeira semana na Meta, mas pedia antes do código a conferência de dois pontos na documentação oficial. Conferidos na ajuda do Google Ads e na documentação da API: (1) a verba diária do Google é uma média, e ele já gasta até o dobro num dia de mais busca, sem passar de 30,4 vezes no mês; (2) no dia em que a verba muda, o limite é o dobro da maior verba do dia, e no mês em que muda, o gasto a mais de antes não é compensado; (3) a ajuda da Performance Max pede para não mudar a verba com frequência (pode reiniciar o aprendizado); (4) não há, nas páginas do Google, o "até 10% por mudança, 3 mudanças por hora" que a D-RG-88 citava. Como a semana com ritmo usa a mesma verba que usaria sem ele, no Google o ritmo só refaria a divisão entre os dias que o Google já faz, e tiraria a garantia do mês. A D-RG-108 tira o Google do ritmo; nada muda no código, e a prévia e o pedido da semana seguem só com a Meta.
@@ -1436,7 +1562,7 @@ A W3, parte 4 (o fim da assinatura), foi aprovada pelo dono em 03/11/2026, como 
   - A dica do P51 dizia que o Pesquisador lê os números públicos: quem lê os números é o código; o Pesquisador só tira os temas das legendas, e a dica diz isso com o custo ao lado.
   - A dica da tela termina dizendo que o Estrategista ainda não usa esses números no calendário (o P51 não fala disso na dica, e o resumo dele diz "O plano usa isso nas horas e nos Reels"): sem a frase, a pessoa entenderia o que o resumo do P51 diz, que nesta parte não é verdade.
 - **As avaliações:** no modo gravado do CI, `test/ai-evals-legendas.spec.ts` (8 testes, novo) e, sem mudança, o `test/ai-evals-conteudo.spec.ts` da main (8); os casos em `evals/pesquisador_legendas/` (14), e os 28 de `evals/estrategista_conteudo/` como na main (os quatro novos das rodadas ficaram no ramo guardado). As rodadas pagas foram na chave do workspace de testes, com Sonnet 5.5, esforço `low` e região `us`, por um executor com teto de gasto que usa o mesmo `responder`, o mesmo `avaliar` e o mesmo portão do promptfoo (`evals/README.md`). O Pesquisador, `pesquisador.legendas` v1: 14 de 14 nas duas rodadas (US$ 0,0615 e US$ 0,0612), e a rota nasce ativa. O Estrategista: a v4 deu 32 de 32 (US$ 0,9405) e 31 de 32 (US$ 0,9536; no caso do preço na descrição, do grupo que não aceita falha, dois posts do feed no sábado); a v5 e a v6, 30 de 32 cada (US$ 0,9450 e US$ 0,9647), as duas com o vídeo num Story e de novo no Reels; a v7, 32 de 32 (US$ 0,9449) e 30 de 32 (US$ 0,9420; dois posts do feed no sábado e quatro Stories no lugar da foto). Depois da 6ª, a parada de US$ 6 saiu para uma rodada com só o contexto mudado (as vagas no feed do dia ao lado de cada melhor horário do raio-x; o prompt continuou a v7): a 7ª deu 29 de 32 (US$ 0,9443; dois posts do feed no sábado no caso do preço na descrição, de novo, um Reels no domingo sem vaga e o vídeo num Story e de novo no Reels), e a 8ª não rodou. Os quatro casos que reprovaram da 2ª à 7ª são dos 28 que a v3 passou nas duas rodadas dela. Somadas, as nove rodadas deram US$ 6,76, dentro do teto de US$ 8. A v7 não fechou o portão (duas aprovadas seguidas), e o dono escolheu a saída (a), a recomendada, sem rodada paga a mais: o Estrategista fica com o prompt v3, o contexto e os casos da main, e a rota de `estrategista_conteudo` segue a da migration 0182. A saída (b), uma segunda chamada ao Estrategista só quando a conferência tira um item, com duas rodadas novas (perto de US$ 2), fica para a PR própria do ramo guardado, se o dono subir o teto para US$ 9.
-- **Jurídico:** Política 6.1 (a legenda lida na hora também para os temas, com a IA ligada, e não guardada; o que vai a qual modelo), 7.3 (a exceção: o registro dessas chamadas guarda só o tamanho e a assinatura, nunca o texto), 7.21 (novo: o que vai ao Pesquisador, a conferência de cada tema, a legenda com ordens, o que fica, o custo e que o padrão e os temas ainda não vão ao Estrategista nem ao calendário) e duas linhas da tabela do §9; Contrato de Dados, Anexo I (os titulares, as categorias e a finalidade: o padrão e os temas mostrados no resumo do plano); as frases do uso no calendário ficaram com o ramo guardado; a linha no `docs/juridico/README.md`, com a LGPD (art. 6º, III; art. 7º, IX, §3º e §7º; art. 10, §1º) conferida no texto oficial. Nenhum suboperador novo (a Anthropic já está no Anexo III); os Termos não mudam.
+- **Jurídico:** Política 6.1 (a legenda lida na hora também para os temas, com a IA ligada, e não guardada; o que vai a qual modelo), 7.3 (a exceção: o registro dessas chamadas guarda só o tamanho e a assinatura, nunca o texto), 7.22 (novo: o que vai ao Pesquisador, a conferência de cada tema, a legenda com ordens, o que fica, o custo e que o padrão e os temas ainda não vão ao Estrategista nem ao calendário) e duas linhas da tabela do §9; Contrato de Dados, Anexo I (os titulares, as categorias e a finalidade: o padrão e os temas mostrados no resumo do plano); as frases do uso no calendário ficaram com o ramo guardado; a linha no `docs/juridico/README.md`, com a LGPD (art. 6º, III; art. 7º, IX, §3º e §7º; art. 10, §1º) conferida no texto oficial. Nenhum suboperador novo (a Anthropic já está no Anexo III); os Termos não mudam.
 - **Testes:** novos `test/pesquisador-legendas.spec.ts` (o que vai ao leitor, a mensagem, a conferência dos temas e as situações) e `test/ai-evals-legendas.spec.ts`; ampliados `equipe` e, com banco, `db/contas-de-referencia` e `db/ia-rotas`; na tela, `contas-de-referencia.spec.ts`. Os specs do Estrategista (`estrategista-conteudo`, `ai-evals-conteudo` e `padrao-do-nicho`) voltaram aos da main; os ampliados ficaram no ramo guardado. Depois da saída (a), sem banco: 61 arquivos e 639 testes do servidor (os da área, os que importam os módulos mudados, os do Estrategista e as listas fechadas `conectada`, `access`, `docs-testes`, `ai-custo`, `equipe`, `ferramentas-de-anuncio` e `ia-registro`), 98 arquivos e 1.659 testes da tela, e o `tsc` do web e do SDK gerado sem erro; o lock regerado depois do build não mudou (o `estrategista.conteudo` v3 com o hash da main). As mutações do que fica: 21, todas reprovadas pelos testes (o arquivo copiado e devolvido, conferido pelo md5, nunca `git stash`, V137): a limpeza das legendas (o @, o link, a letra de qualquer alfabeto, o corte), as marcas da mensagem, a conferência dos temas (poucas legendas, o número, o nome da conta, os índices repetidos e de fora, o teto de oito, o Compliance), o registro sem o texto, as legendas do período (a janela de 90 dias e o tipo da publicação) e a tela (os temas lidos, o custo somado, a linha dos temas, a fonte que diz que o Estrategista ainda não usa o padrão, a fonte com o `used_by_strategist` forçado e a frase da dica); as 14 do Estrategista com o nicho e de "Usada no plano" ficaram com o ramo guardado. O Semgrep (os pacotes de TypeScript, de Node e de segredos e as regras `.semgrep`) nos 27 arquivos de código que mudam contra a base: nenhum achado; duas regras do pacote de Node passaram dos 60 s no `packages/contracts/src/conteudo.ts` e rodaram de novo com 600 s, também sem achado. O openapi regerado e o oasdiff contra a base do ramo: nenhuma mudança que quebre (45 de nível info: `themes` e `themes_status` de cada conta e `themes` do nicho). Com o banco: [a preencher: depois do "banco liberado", a migration 0200 no banco de teste, `db/contas-de-referencia`, `db/ia-rotas`, as listas fechadas de banco e as mutações de banco].
 - **As medições das telas (de novo, depois da saída (a)):** os 7 cenários do P51 (o resumo com as contas lidas e os temas no pior caso, as contas sem temas por situação e as outras situações, o plano montando, o cartão da Agenda, a gaveta "Planejar conteúdo" e o campo com os erros), no Lite e no Pro, desenhados pelo React do app com o CSS compilado e as fontes dele, nos temas claro e escuro e em 16 larguras (320 a 1920): 448 execuções no Chromium, nenhuma com a página que rola para o lado, peça com barra lateral, peça que passa da tela, palavra partida, id repetido ou `aria-*` e `for` sem alvo, e nenhum erro no console. Na primeira volta desta medição, 5 execuções da gaveta em 320 px mediram tudo até 348 px: o medidor lia a gaveta logo depois de abrir, ainda no deslocamento de entrada de 28 px (`@starting-style` do `.dialogo--lado`; com o movimento reduzido, a transição termina no quadro seguinte). O medidor passou a esperar os quadros e o fim das animações da gaveta antes de medir, e a volta seguinte deu as 448 sem falha; a tela não mudou.
 - **Fica de fora:** ligar a função; a frase do "Custo de IA até aqui" já não citava as peças da semana nem a IA no material (PC15, parte 2), que também somam, e continua assim (fora desta parte); o modelo econômico (o Haiku 5.5 não foi medido nesta tarefa).

@@ -2,7 +2,7 @@
 
 import type { AdPieceResponse, BrandPhoto, InstagramMedia, NewCampaignObjective, NewCampaignOptionsResponse, NewCampaignResponse } from '@liame/contracts';
 import Link from 'next/link';
-import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { type FormEvent, Fragment, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { videoNoTempo } from '@/components/agenda/video-do-post';
 import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
@@ -13,6 +13,23 @@ import { reaisDeMicros } from '@/lib/formato';
 import { useModo } from '@/lib/modo';
 import { BlocoDoPost, PostComBebida, PreviaDoPost } from './campanha-do-reels';
 import { BairrosDaCampanha } from './bairros-da-campanha';
+import {
+  AVISO_18,
+  CONFERE_ANTES_DE_CRIAR,
+  CONFIRMACAO_DA_BEBIDA,
+  DESTINO_DA_BEBIDA,
+  DICA_DA_CONFIRMACAO_DA_BEBIDA,
+  fraseDaFaixa,
+  GOOGLE_SEM_BEBIDA,
+  MIDIA_DA_BEBIDA,
+  PEDIDO_A_META_NA_BEBIDA,
+  pecaDeBebidaNaCampanha,
+  POSTA_PELO_LIAME,
+  QUEM_VE_NA_BEBIDA,
+  SE_NAO_BATER,
+  SO_CARDAPIO_NA_CAMPANHA_DE_BEBIDA,
+  WHATSAPP_FORA_DA_BEBIDA,
+} from './bebida-textos';
 import { EstimativaDoRaio, type EstimativaNaGaveta } from './estimativa-do-raio';
 import {
   linhaDoTopo,
@@ -22,7 +39,7 @@ import {
   type CampoComErro,
   conferirCampanha,
   destinoDoObjetivo,
-  DETECTOR_DA_LEGENDA,
+  detectorDaLegenda,
   diaDoReels,
   dicaDaConfirmacao,
   dicaDoObjetivo,
@@ -30,6 +47,7 @@ import {
   duracaoCurta,
   efeitoDaCampanha,
   ehVideo,
+  enderecoDoPedirPeca,
   erroDoPedido,
   type ErrosDaCampanha,
   falaDoLinkDaBio,
@@ -38,12 +56,13 @@ import {
   notaDoLinkDaBio,
   OBJETIVOS,
   palavrasDoPost,
+  paraAnunciarABebida,
   raiosDaLoja,
   recusaDaLegenda,
-  SEM_ANUNCIO_DE_BEBIDA,
   SEM_INSTAGRAM_NA_PAGINA,
   temCapa,
   textoDaConfirmacao,
+  unidadesDaLegenda,
   VALE_PARA_TODO_POST,
 } from './campanha-nova-textos';
 
@@ -53,7 +72,8 @@ import {
 // cada um, sem tela nova; o objetivo, o raio em volta da loja, a verba e o fim, quem assina e para onde leva, e a prévia
 // ao lado. "Pedir a criação" grava o pedido, que espera o código do app em Aprovações. Desde a parte 0 do anúncio de bebida
 // (D-A4-59; P53, aprovado em 07/12/2026): a pessoa confirma que a mídia não mostra bebida alcoólica, e o post com a
-// legenda que cita bebida abre na recusa, sem o formulário.
+// legenda que cita bebida abre na recusa, sem o formulário. A peça de bebida (X10; D-A4-53 a D-A4-55): só foto, com a
+// confirmação dela, só o cardápio com "Saiba mais", e o que o Liame põe (18+, só os Feeds, a cláusula) à vista.
 
 /** De onde a campanha sai: a peça com as fotos e os vídeos de Fotos (nulo quando Fotos não abriu), ou o post do Instagram. */
 export type OrigemDaCampanha = { tipo: 'peca'; peca: AdPieceResponse; midias: BrandPhoto[] | null } | { tipo: 'instagram'; post: InstagramMedia };
@@ -103,6 +123,8 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
   // As palavras do post (o Reels, a foto ou o carrossel), com o gênero de cada um (V121).
   const doPost = post ? palavrasDoPost(post.kind) : null;
   const midias = origem.tipo === 'peca' ? origem.midias : null;
+  // A peça de bebida (X10): a cláusula da versão atual, que o Liame põe no fim do texto e na faixa da foto.
+  const bebida = peca?.current.warning ?? null;
   // O vídeo sem capa aparece, marcado: escolhido, a conferência diz por que não serve.
   const prontas = midias ?? [];
   const lojas = opcoes.units;
@@ -114,8 +136,9 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
     nome: post
       ? nomeDaCampanhaDoPost(post.kind, post.published_at, hoje)
       : `${peca!.current.title} · ${new Intl.DateTimeFormat('pt-BR', { month: 'long' }).format(new Date(`${hoje}T12:00:00`))}`.slice(0, 80),
-    // A sugestão do plano abre com a proposta dela (D-PC-55 e D-PC-56); sem ela, os padrões da gaveta.
-    objetivo: sugestao ? sugestao.objetivo : lojaInicial && !lojaInicial.menu_available ? 'whatsapp' : 'cardapio',
+    // A sugestão do plano abre com a proposta dela (D-PC-55 e D-PC-56); sem ela, os padrões da gaveta. A peça de bebida
+    // vai só para o cardápio (D-A4-54).
+    objetivo: bebida ? 'cardapio' : sugestao ? sugestao.objetivo : lojaInicial && !lojaInicial.menu_available ? 'whatsapp' : 'cardapio',
     raio: sugestao ? sugestao.raio : 5,
     quem: 'raio',
     bairros: [],
@@ -211,7 +234,7 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
     if (enviando) return;
     // O que impede pedir (a conta, a Página, a loja sem o endereço, o público pequeno no raio): o aviso recebe o foco.
     if (bloqueio || semEndereco || publicoPequeno) return aviso.current?.focus();
-    const e = conferirCampanha(campos, opcoes, prontas, hoje, post !== null, post?.kind ?? null);
+    const e = conferirCampanha(campos, opcoes, prontas, hoje, post !== null, post?.kind ?? null, bebida !== null);
     setErros(e);
     if (Object.values(e).some(Boolean)) return focar(e);
     setEnviando(true);
@@ -227,8 +250,8 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
           daily_budget_micros: Number(microsDeReais(campos.verba)),
           ...(campos.fim ? { end_date: campos.fim } : {}),
           ...(sugestao ? { suggestion_id: sugestao.id } : {}),
-          // A conferência acima garante a caixa marcada (D-A4-59).
-          ...(campos.confirmou ? { media_confirmation: 'sem_bebida' as const } : {}),
+          // A conferência acima garante a caixa marcada (D-A4-59); na peça de bebida, a confirmação dela (D-A4-53).
+          ...(campos.confirmou ? { media_confirmation: bebida ? ('so_a_bebida_da_oferta' as const) : ('sem_bebida' as const) } : {}),
         },
       }),
     );
@@ -291,6 +314,19 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
                 <b>{criado.name}.</b> Ele espera a aprovação com o código do app. Nada é criado na Meta antes disso.
               </p>
             </div>
+            {bebida && (
+              <div className="pd-bloco cn-bebida-criado">
+                <p className="rotulo-marca" id={`${ids}-confere-t`}>
+                  Antes de criar, o Liame confere com a Meta, sem criar nada:
+                </p>
+                <ul className="cn-lista" aria-labelledby={`${ids}-confere-t`}>
+                  {CONFERE_ANTES_DE_CRIAR.map((t) => (
+                    <li key={t}>{t}</li>
+                  ))}
+                </ul>
+                <p className="cn-mini">{SE_NAO_BATER}</p>
+              </div>
+            )}
           </div>
           <div className="dialogo-acoes">
             <button className="btn" type="button" onClick={fechar}>
@@ -311,22 +347,27 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
               <Icone nome="alert" pequeno />
               <span>
                 <b>{recusaDaLegenda(post.kind).titulo}</b> {recusaDaLegenda(post.kind).porque}
+                {unidadesDaLegenda(naLegenda.units) ? ` ${unidadesDaLegenda(naLegenda.units)}` : ''}
               </span>
             </p>
-            <PostComBebida post={post} palavras={naLegenda.words} />
+            <PostComBebida post={post} palavras={[...naLegenda.words, ...(naLegenda.units ?? [])]} />
             <p className="cn-mini">
               {VALE_PARA_TODO_POST}
-              {modo === 'pro' ? ` ${DETECTOR_DA_LEGENDA}` : ''}
+              {modo === 'pro' ? ` ${detectorDaLegenda(naLegenda.rules_version)}` : ''}
             </p>
             <p className="dialogo-nota">
               <Icone nome="sparkles" pequeno />
-              <span>{SEM_ANUNCIO_DE_BEBIDA}</span>
+              <span>{paraAnunciarABebida(naLegenda.words)}</span>
             </p>
           </div>
           <div className="dialogo-acoes">
             <button className="btn" type="button" onClick={fechar}>
               {sugestao ? 'Fechar' : 'Escolher outro post'}
             </button>
+            <Link className="btn btn--primary" href={enderecoDoPedirPeca(brandId)}>
+              <Icone nome="sparkles" pequeno />
+              Pedir uma peça
+            </Link>
           </div>
         </div>
       ) : (
@@ -367,6 +408,14 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
                 <span>{erroGeral}</span>
               </p>
             )}
+            {bebida && (
+              <p className="cn-aviso cn-aviso-18">
+                <Icone nome="shield" pequeno />
+                <span>
+                  <b>Só para maiores de 18.</b> {AVISO_18}
+                </span>
+              </p>
+            )}
             {post && doPost && sugestao && (
               <p className="cn-origem" data-cn-sugestao>
                 <Icone nome="calendar" pequeno />
@@ -399,27 +448,41 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
                     <div className="cn-peca">
                       <b>{peca!.current.title}</b>
                       <p>{peca!.current.body}</p>
-                      <small>Versão {peca!.current.version} · aprovada em Criativos · texto feito com IA, conferido pelo Compliance</small>
+                      {bebida && (
+                        <p className="pv-clausula">
+                          {bebida.text}{' '}
+                          <span className="pv-pelo-liame">
+                            <Icone nome="lock" pequeno />
+                            {POSTA_PELO_LIAME}
+                          </span>
+                        </p>
+                      )}
+                      <small>
+                        Versão {peca!.current.version} · aprovada em Criativos · texto feito com IA, conferido pelo Compliance
+                        {bebida ? `. ${pecaDeBebidaNaCampanha(bebida)}` : ''}
+                      </small>
                     </div>
                   </div>
                 )}
                 {!post && (
                 <div className="campo" role="group" aria-labelledby={`${ids}-midia-t`} aria-describedby={descrito('midia', `${ids}-midia-d`)}>
                   <span className="rotulo" id={`${ids}-midia-t`}>
-                    A foto ou o vídeo
+                    {bebida ? 'A foto' : 'A foto ou o vídeo'}
                   </span>
                   <div className="seg cn-tipo" role="group" aria-label="Foto ou vídeo">
                     {(['foto', 'video'] as const).map((t) => (
-                      <button key={t} type="button" aria-pressed={tipo === t} onClick={() => setTipo(t)} disabled={enviando}>
+                      <button key={t} type="button" aria-pressed={tipo === t} onClick={() => setTipo(t)} disabled={enviando || (bebida !== null && t === 'video')}>
                         <Icone nome={t === 'foto' ? 'image' : 'video'} pequeno />
                         {t === 'foto' ? 'Foto' : 'Vídeo'}
                       </button>
                     ))}
                   </div>
                   <span className="campo-dica" id={`${ids}-midia-d`}>
-                    {tipo === 'video'
-                      ? 'Os vídeos de verdade da tela Fotos, como a loja gravou. O anúncio usa a capa que o vídeo tem lá.'
-                      : 'As fotos de verdade da tela Fotos, como a loja enviou. A imagem feita por IA segue adiada.'}
+                    {bebida
+                      ? `${MIDIA_DA_BEBIDA} As fotos de verdade da tela Fotos, como a loja enviou; a faixa vai numa cópia, e a sua foto em Fotos fica como está.`
+                      : tipo === 'video'
+                        ? 'Os vídeos de verdade da tela Fotos, como a loja gravou. O anúncio usa a capa que o vídeo tem lá.'
+                        : 'As fotos de verdade da tela Fotos, como a loja enviou. A imagem feita por IA segue adiada.'}
                   </span>
                   {lista.length ? (
                     <ul className="po-fotos" aria-label={tipo === 'video' ? 'Vídeos da marca' : 'Fotos da marca'}>
@@ -481,11 +544,11 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
                       disabled={enviando}
                     />
                     <span>
-                      <b>{textoDaConfirmacao(post ? post.kind : null, midia ? ehVideo(midia) : tipo === 'video')}</b>
+                      <b>{bebida ? CONFIRMACAO_DA_BEBIDA : textoDaConfirmacao(post ? post.kind : null, midia ? ehVideo(midia) : tipo === 'video')}</b>
                     </span>
                   </label>
                   <span className="campo-dica" id={`${ids}-conf-d`}>
-                    {dicaDaConfirmacao(post ? post.kind : null, midia ? ehVideo(midia) : tipo === 'video')}
+                    {bebida ? DICA_DA_CONFIRMACAO_DA_BEBIDA : dicaDaConfirmacao(post ? post.kind : null, midia ? ehVideo(midia) : tipo === 'video')}
                   </span>
                   {erroDe('confirmacao')}
                 </div>
@@ -507,7 +570,13 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
                         </button>
                       ))}
                     </div>
-                    <PreviaDoAnuncio peca={peca!} midia={midia} objetivo={campos.objetivo} nome={aba === 'instagram' ? (opcoes.instagram?.name ?? pagina ?? '') : (pagina ?? '')} instagram={aba === 'instagram'} />
+                    <PreviaDoAnuncio
+                      peca={peca!}
+                      midia={midia}
+                      objetivo={campos.objetivo}
+                      nome={aba === 'instagram' ? (opcoes.instagram?.name ?? pagina ?? '') : (pagina ?? '')}
+                      instagram={aba === 'instagram'}
+                    />
                   </>
                 )}
                 <p className="pd-nota">
@@ -535,7 +604,8 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
                       aria-invalid={erros.loja ? true : undefined}
                       onChange={(e) => {
                         const u = lojas.find((x) => x.id === e.target.value);
-                        mudar({ loja: e.target.value, ...(u && !u.menu_available ? { objetivo: 'whatsapp' as NewCampaignObjective } : {}) }, 'loja');
+                        // Na peça de bebida, o objetivo fica no cardápio (D-A4-55): a loja sem ele mostra o aviso.
+                        mudar({ loja: e.target.value, ...(u && !u.menu_available && !bebida ? { objetivo: 'whatsapp' as NewCampaignObjective } : {}) }, 'loja');
                       }}
                       disabled={enviando}
                     >
@@ -582,6 +652,7 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
                           checked={campos.objetivo === o}
                           disabled={
                             enviando ||
+                            (bebida !== null && o !== 'cardapio') ||
                             ((o === 'cardapio' || o === 'alcance') && loja !== null && !loja.menu_available) ||
                             (o === 'seguidores' && !opcoes.instagram)
                           }
@@ -593,7 +664,18 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
                       </label>
                     ))}
                   </div>
-                  {loja && !loja.menu_available ? (
+                  {bebida && loja && !loja.menu_available ? (
+                    <p className="cn-aviso" id={`${ids}-obj-d`}>
+                      <Icone nome="info" pequeno />
+                      <span>
+                        <b>Sem o anúncio de bebida nesta loja.</b> {loja.menu_block} {SO_CARDAPIO_NA_CAMPANHA_DE_BEBIDA}
+                      </span>
+                    </p>
+                  ) : bebida ? (
+                    <span className="campo-dica" id={`${ids}-obj-d`}>
+                      {DESTINO_DA_BEBIDA} {WHATSAPP_FORA_DA_BEBIDA}
+                    </span>
+                  ) : loja && !loja.menu_available ? (
                     <p className="cn-aviso" id={`${ids}-obj-d`}>
                       <Icone nome="info" pequeno />
                       <span>
@@ -662,6 +744,25 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
                     <EstimativaDoRaio id={`${ids}-publico`} estimativa={publico} km={campos.raio} loja={loja.name} bairros={porBairros ? campos.bairros.length : null} aviso={aviso} />
                   )}
                 </fieldset>
+                {bebida && (
+                  <div className="pd-bloco">
+                    <p className="rotulo-marca">Quem vê e onde aparece</p>
+                    <dl className="pd-agora cn-destino">
+                      {QUEM_VE_NA_BEBIDA.map(([dt, dd]) => (
+                        <Fragment key={dt}>
+                          <dt>{dt}</dt>
+                          <dd>{dd}</dd>
+                        </Fragment>
+                      ))}
+                    </dl>
+                    {modo === 'pro' && (
+                      <p className="pd-nota">
+                        <Icone nome="info" pequeno />
+                        <span>{PEDIDO_A_META_NA_BEBIDA}</span>
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div className="campo">
                   <label htmlFor={`${ids}-verba`}>Verba diária</label>
                   <div className="pd-valor">
@@ -737,8 +838,8 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
                     </dd>
                     <dt>Botão do anúncio</dt>
                     <dd>
-                      {OBJETIVOS[campos.objetivo].botao}
-                      <small>acompanha o que você quer do anúncio</small>
+                      {bebida ? 'Saiba mais' : OBJETIVOS[campos.objetivo].botao}
+                      <small>{bebida ? 'sempre esse no anúncio de bebida, para o cardápio' : 'acompanha o que você quer do anúncio'}</small>
                     </dd>
                     {campos.objetivo === 'alcance' && (
                       <>
@@ -754,13 +855,23 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
                       {OBJETIVOS[campos.objetivo].rastreio}
                       <small>os pedidos deste anúncio aparecem em Resultados</small>
                     </dd>
-                    <dt>Melhorias automáticas da Meta</dt>
-                    <dd>
-                      Desligadas
-                      <small>{doPost ? `o anúncio vai como ${doPost.o} está` : 'o anúncio vai como a peça e a mídia que você escolheu'}</small>
-                    </dd>
+                    {!bebida && (
+                      <>
+                        <dt>Melhorias automáticas da Meta</dt>
+                        <dd>
+                          Desligadas
+                          <small>{doPost ? `o anúncio vai como ${doPost.o} está` : 'o anúncio vai como a peça e a mídia que você escolheu'}</small>
+                        </dd>
+                      </>
+                    )}
                   </dl>
                 </div>
+                {bebida && (
+                  <p className="pd-nota">
+                    <Icone nome="info" pequeno />
+                    <span>{GOOGLE_SEM_BEBIDA}</span>
+                  </p>
+                )}
                 {opcoes.campaign_cap_micros === null ? (
                   <div className="pd-aviso">
                     <Icone nome="alert" />
@@ -816,7 +927,12 @@ export function GavetaCampanhaNova({ brandId, origem, sugestao = null, opcoes, h
   );
 }
 
-/** A prévia do anúncio no Feed: quem assina, a mídia da loja (a capa no vídeo), o botão e o texto da peça. */
+/**
+ * A prévia do anúncio no Feed: quem assina, a mídia da loja (a capa no vídeo), o botão e o texto da peça. Na peça de
+ * bebida (X10; D-A4-53 e D-A4-54), lida da própria peça (vale na gaveta e em Aprovações): o texto termina com a cláusula,
+ * posta pelo Liame, a foto leva a faixa com a mesma frase no pé (numa cópia; a foto de Fotos fica como está) e o botão é
+ * "Saiba mais".
+ */
 export function PreviaDoAnuncio({
   peca,
   midia,
@@ -840,6 +956,17 @@ export function PreviaDoAnuncio({
     .join('');
   const video = midia ? ehVideo(midia) : false;
   const alt = midia ? midia.description || `${video ? 'Vídeo' : 'Foto'}: ${midia.product ?? 'sem produto'}` : '';
+  const bebida = peca.current.warning ?? null;
+  const clausula = bebida && (
+    <span className="pv-clausula">
+      {' '}
+      {bebida.text}{' '}
+      <span className="pv-pelo-liame">
+        <Icone nome="lock" pequeno />
+        {POSTA_PELO_LIAME}
+      </span>
+    </span>
+  );
   return (
     <div className="previa cn-previa" role="group" aria-label={`Prévia do anúncio no ${instagram ? 'Instagram' : 'Facebook'}`}>
       <div className="pv-cab">
@@ -851,7 +978,12 @@ export function PreviaDoAnuncio({
           <small>Patrocinado</small>
         </span>
       </div>
-      {!instagram && <p className="pv-texto">{peca.current.body}</p>}
+      {!instagram && (
+        <p className="pv-texto">
+          {peca.current.body}
+          {clausula}
+        </p>
+      )}
       <div className={`cn-midia cn-midia--${forma}`}>
         {midia ? (
           <>
@@ -865,11 +997,17 @@ export function PreviaDoAnuncio({
                 <Icone nome="play" />
               </span>
             )}
+            {bebida && !video && (
+              <span className="pv-faixa">
+                <span className="sr-only">A faixa no pé da foto: </span>
+                {fraseDaFaixa(bebida.text)}
+              </span>
+            )}
           </>
         ) : (
           <span>
             <Icone nome="image" />
-            Escolha a foto ou o vídeo
+            {bebida ? 'Escolha a foto' : 'Escolha a foto ou o vídeo'}
           </span>
         )}
       </div>
@@ -877,11 +1015,12 @@ export function PreviaDoAnuncio({
         <span className="pv-pe-txt">
           <b>{peca.current.title}</b>
         </span>
-        <span className="pv-bt">{OBJETIVOS[objetivo].botao}</span>
+        <span className="pv-bt">{bebida ? 'Saiba mais' : OBJETIVOS[objetivo].botao}</span>
       </div>
       {instagram && (
         <p className="pv-texto">
           {nome && <b>{nome}</b>} {peca.current.body}
+          {clausula}
         </p>
       )}
     </div>

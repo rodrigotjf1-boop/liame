@@ -510,11 +510,16 @@ export const InstagramMedia = z.strictObject({
    * anúncio do Criativo, e o anúncio a partir de um post usa a legenda como está, sem lugar para a cláusula de
    * advertência; a lista pode crescer, V23). `words`: as palavras achadas, sem acento e em minúsculas, como o detector
    * devolve (`captionWordSpans` diz onde elas estão na legenda). Opcional: a resposta de antes de 07/12/2026 não traz.
+   * Desde a X10 (P53): `units`, as palavras de mais de uma unidade ou de excesso da mesma legenda ("em dobro", "balde"),
+   * pelo mesmo detector, do jeito de `words` (vazio quando não há), e `rules_version`, a versão das regras de anúncio que
+   * leu a legenda. Opcionais: a resposta de antes da X10 não traz.
    */
   ad_block: z
     .strictObject({
       reason: Slug,
       words: z.array(z.string().min(1).max(60)).min(1).max(20),
+      units: z.array(z.string().min(1).max(60)).max(20).optional(),
+      rules_version: z.int().min(1).optional(),
     })
     .nullable()
     .optional(),
