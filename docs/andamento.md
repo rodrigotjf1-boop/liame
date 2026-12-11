@@ -579,6 +579,87 @@ Plano **aprovado pelo dono em 03/10/2026**, com as decisões como recomendadas: 
 - **os textos jurídicos** não mudam (`docs/juridico/README.md` fica como está).
 - **as provas:** cada regra com teste (o detector e a frase, a régua, o destaque, o pedido, o conector, a auditoria, a lista de Do seu Instagram e a das sugestões, e nas telas a conferência, a recusa na caixa, o post barrado, as palavras marcadas, o corpo do teste e o veredito em palavras), e 22 mutações por cópia de arquivo, uma por regra, todas reprovadas por asserção; as telas medidas pelo navegador nas 16 larguras de 320 a 1920 px, Lite e Pro, claro e escuro (a gaveta por Fotos, a da sugestão e a do teste de criativo, com o pedido e a recusa do servidor simulados): 476 medições, nenhuma barra horizontal nem outra falha, o menor contraste 4,85.
 
+**X10, partes a a d: o anúncio de bebida alcoólica (08/12/2026; em curso; ramo `feat/x10-anuncio-bebida`, sem PR; a migration `0199_anuncio_bebida.sql`, com o número final, aplicada no banco local em 10/12/2026 e ainda não na nuvem; a função `anuncio_bebida` nasce desligada).** As partes da seção 3.1 do `plano-a4.md`, pelo P53 e pelas D-A4-49 a D-A4-58, numa PR só (a regra do dono para a frente com várias fases). A situação parte por parte, com os desvios do P53, está no `plano-a4.md`, logo depois da tabela das partes.
+
+- **O plano de execução**, na ordem:
+  1. **parte a, o servidor:**
+     - as regras de anúncio na versão 2;
+     - a cláusula posta pelo código;
+     - o caminho da peça de bebida (`criativo.bebida`, `criativo_bebida`, o Criativo na versão 4), conferido em cada passo;
+     - o ajuste de Minha marca, com a declaração;
+     - a migration;
+  2. **parte b, o eval `criativo_bebida`:** primeiro o modo gravado, que o CI roda. Depois a rodada paga, com o teto de US$ 10, até duas rodadas aprovadas seguidas com o mesmo prompt (A4-17), e só então a rota, na mesma migration;
+  3. **parte c, a campanha:**
+     - o conector põe e confere 18+, sem o público ampliado, só os Feeds, "Saiba mais" e as melhorias desligadas;
+     - só foto, com a faixa numa cópia, e a confirmação da pessoa;
+     - o teste de criativo, o teste de região e o Google recusam a peça de bebida;
+  4. **o jurídico:** os Termos 2.6 e 7 (o item 8) e a linha do README jurídico;
+  5. **parte d, as telas do P53:** Minha marca, pedir a peça, a peça aberta, a gaveta da campanha e Sua equipe, com as sobras da parte 0;
+  6. **as conferências:**
+     - os documentos e o OpenAPI, com o oasdiff;
+     - os testes da área, com as mutações por cópia de arquivo;
+     - as listas fechadas e as medições das telas;
+     - depois do "banco liberado", o número final da migration e os testes de banco.
+- **Feito (o código, sem os testes rodados nas partes c e d):**
+  - **parte a:** a lista da bebida revista, o imperativo, o excesso, a advertência escrita pela IA, as associações e a oferta com unidades (`oferta_de_unidades`). Mais:
+    - a cláusula: uma das 6 frases do CONAR no fim do texto, com 104 a 87 caracteres para o Criativo dentro dos 125 do Feed;
+    - o item "Bebida alcoólica" na conferência;
+    - as rotas de Minha marca (`/v1/brand-alcohol-ads`, ligar, desligar e trocar a frase), na auditoria;
+    - 409 `bebida-desligada` em cada passo;
+    - a migration (a função desligada, `brand_alcohol_ads` com a RLS forçada e três colunas);
+  - **parte b:** 28 casos em 9 grupos, o avaliador da produção mais estrito e o spec do avaliador, no modo gravado;
+  - **parte c:** o pedido à Meta (`age_min` 18, `advantage_audience` 0, `OPT_OUT`, os Feeds e `LEARN_MORE`); a faixa composta numa cópia (`campanhas/faixa-da-bebida.ts`, pelo sharp, com uma fonte de bitmap própria); a conferência antes de criar e antes de ativar; e as recusas:
+    - no pedido: `bebida-so-foto`, `bebida-so-cardapio` e `midia-sem-confirmacao`;
+    - no teste de criativo e no Google: `peca-de-bebida`;
+    - no Google, também `midia-sem-confirmacao` (abaixo);
+    - no teste de região: `campanha-de-bebida-no-bairro`;
+  - **jurídico:** o texto novo dos Termos e do README;
+  - **parte d:** as telas do P53 e as sobras da parte 0 ("Pedir uma peça" no post barrado, a frase sobre "em dobro" e o detector "versão 2").
+- **Decidido em 08/12/2026, na recomendada: a confirmação da foto também na gaveta da campanha do Google** (era a pergunta ao dono; `plano-a4.md` §3.1, "O que difere do P53", item 10). Sem ela, a foto com bebida num anúncio do Google sairia sem a cláusula. Entrou no molde das gavetas da Meta (D-A4-59):
+  - a mesma caixa, desmarcada, logo depois da foto;
+  - `media_confirmation: 'sem_bebida'`, opcional no pedido do Google (V97);
+  - a regra no serviço (422 `midia-sem-confirmacao`, no campo dela, também para a confirmação da peça de bebida);
+  - a auditoria do pedido;
+  - os testes da regra no servidor (o de banco, que roda depois do "banco liberado") e na tela.
+- **Feito em 08/12/2026:**
+  - os tipos, os testes e o build das partes c e d;
+  - as medições das telas, de 320 a 1920 px, claro e escuro, Lite e Pro: 644 execuções em 27 cenários, nenhuma falha; o menor contraste, 4,79 (ERR-296, a lista do ajuste da bebida no celular, corrigida antes);
+  - as rodadas pagas do `criativo_bebida` (Sonnet 5.5, esforço `low`, só nos Estados Unidos): com o prompt v1, 21 de 28 (seis textos acima do espaço antes da cláusula e um "Confira no cardápio"); com o v2, o texto com no máximo 12 palavras, 28 de 28 em duas rodadas seguidas. As três custaram perto de US$ 0,97, dentro do teto de US$ 10. A rota entrou na 0199 com a nota 1,0000 (`evals/README.md`);
+  - o oasdiff contra o contrato do ponto de partida: nenhuma quebra (47 mudanças, todas de informação: as 4 rotas de Minha marca, os campos novos opcionais e o valor novo da confirmação da mídia).
+- **Feito em 10/12/2026:**
+  - o contrato regerado sem mudança, o SDK gerado que compila, o Spectral 6.16.3 (o do CI) sem aviso e o oasdiff de novo, igual;
+  - as mutações por cópia de arquivo: 24 de 24 mortas (17 no servidor sem banco, com as duas do prompt v2, e 7 na tela);
+  - as listas fechadas sem banco: 20 arquivos do servidor, com o `docs-testes.spec` (235 testes), e o web inteiro (99 arquivos, 1.680 testes), todos verdes;
+  - o ERR-299 (o tamanho pedido à IA em palavras, com os caracteres conferidos pelo código; V210).
+- **Feito em 10/12/2026, com o banco liberado** (a W15 ficou com a 0197 e a 0198, e a 0199 é o número final):
+  - a 0199 aplicada por cima das 198 migrations do banco de testes local, sem refazer o banco, e a conferência que vem dentro dela passou;
+  - os testes de banco da área, todos verdes:
+    - `anuncio-de-bebida` (3) e `campanha-nova` (13);
+    - Google: `campanha-google` e `google-textos`;
+    - testes: o de criativo e o de região, com a medida;
+    - as peças: `pecas`, `pecas-custo`, `pecas-da-semana` e `pecas-decisoes`;
+    - `do-seu-instagram`, `sugestoes-de-campanha`, `equipe` e `ia-rotas`;
+  - os dois erros que esses testes acharam, corrigidos no ramo:
+    - o ERR-300: a chave da cópia da foto com a faixa estava fora do formato que o armazém aceita, e a campanha de bebida nunca nascia (V211);
+    - o ERR-301: o `pecas.spec` não conhecia o `alcohol_words`, o campo novo das ofertas (V212);
+  - as 11 mutações de banco, todas mortas pela asserção certa. Com as do servidor sem banco e as da tela, são 36 de 36: 18 + 7 + 11, contando a da chave do ERR-300;
+  - as listas fechadas que leem o banco: 37 de 38 testes.
+    - O que falta é o `lifecycle.spec`, "toda tabela tem classe de dado e prazo".
+    - As duas tabelas da W15, `ai_credential` e `ai_credential_notice` (da 0197), estão no banco. A classe delas está na `main`, que ainda não foi juntada ao ramo.
+    - Com as 4 linhas da `main` numa cópia de trabalho do `data-classes.ts`, o teste passa;
+  - o `deps-check` (9 de 9) e o `trace-check` (7 de 7), com o build novo do servidor.
+- **Feito em 10/12/2026: a junção da `main` (a W15, #658) no ramo.**
+  - Os cinco conflitos foram resolvidos com os dois lados:
+    - `app.module.ts`: os controladores e os serviços da chave de IA e os da bebida;
+    - a tela de Sua equipe (`equipe-conteudo.tsx` e `equipe-tela.tsx`): a chave de IA e a linha da bebida;
+    - as decisões de design e o README jurídico: as linhas das duas frentes, na ordem das datas.
+  - Depois da junção:
+    - os tipos do servidor e da tela, o build, o contrato gerado igual ao juntado (335 caminhos) e o SDK;
+    - os testes da tela de Sua equipe, da chave de IA e da bebida: 133;
+    - as listas fechadas com banco, 38 de 38 (a classificação das tabelas passa);
+    - os testes de banco da área com os da chave de IA e dos papéis: 16 arquivos, 117 testes.
+- **Falta:** a conferência antes do envio, a PR, a 0199 na nuvem e o merge.
+
 ## Fase A5 · Google e mensageria
 
 **Plano aprovado pelo dono em 08/10/2026** ("plano a5 aprovado"), com as 20 decisões como recomendadas: [`plano-a5.md`](plano-a5.md). O plano: as vendas confirmadas no caixa voltam para o Google como conversão (Y1), o trilho da A4 passa a valer no Google Ads (Y2 e Y3), e o funcionário de CRM e mensageria propõe mensagens de WhatsApp pelo RegemCast, sempre com aprovação (Y4 a Y6); as conversões para a Meta ficam por último (Y7). A ordem começa pelo que não depende do piloto da A4. São 20 decisões com recomendação (seção 4), quatro protótipos (P13 a P16) e 16 critérios de saída. Para o plano, a base de conhecimento ganhou o que foi conferido nas páginas oficiais (§2.3, §3.1 e §3.2).

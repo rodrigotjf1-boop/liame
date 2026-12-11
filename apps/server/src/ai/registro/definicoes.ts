@@ -8,6 +8,7 @@ import { LIA, PROMPT_CONVERSA_LIA } from '../conversa/prompt.js';
 import { PROMPT_CRIATIVO_GOOGLE } from '../criativo/google.js';
 import { PROMPT_CRIATIVO_MIDIA } from '../criativo/midia.js';
 import { CRIATIVO, PROMPT_CRIATIVO_TEXTO } from '../criativo/prompt.js';
+import { PROMPT_CRIATIVO_BEBIDA } from '../criativo/prompt-bebida.js';
 import { CRM, PROMPT_CRM_MENSAGEM } from '../crm/prompt.js';
 import { ESTRATEGISTA, PROMPT_ESTRATEGISTA, PROMPT_ESTRATEGISTA_CONTEUDO } from '../estrategista/prompt.js';
 import { ANALISTA, PROMPT_EXPLICAR_RESULTADOS } from '../explicar/prompt.js';
@@ -79,6 +80,9 @@ export interface FuncionarioDef {
  * depois das duas rodadas pagas, na migration 0127, com o Haiku 5.5 (o mais barato que passou). O estilo das miniaturas
  * (`social.estilo`, plano de conteúdo, PC2, parte 4) do mesmo jeito: o prompt, a rotina e o eval antes; a rota da tarefa
  * `estilo_das_miniaturas` só depois das duas rodadas pagas aprovadas pelo dono, e até lá a leitura fica "ainda não liberada".
+ * O anúncio de bebida alcoólica (`criativo.bebida`, A4, X10) é um prompt à parte do `criativo.texto` (D-A4-58), com o eval
+ * `criativo_bebida` e a rota própria, que só fica ativa com duas rodadas pagas aprovadas; a função `anuncio_bebida` e a
+ * declaração da marca abrem o caminho, e a cláusula de advertência é posta pelo código, nunca pela IA.
  */
 export const PROMPTS: PromptDef[] = [
   PROMPT_EXPLICAR_RESULTADOS,
@@ -100,6 +104,7 @@ export const PROMPTS: PromptDef[] = [
   PROMPT_SOCIAL_ESTILO,
   PROMPT_CRIATIVO_MIDIA,
   PROMPT_COMPLIANCE_IMAGEM,
+  PROMPT_CRIATIVO_BEBIDA,
 ];
 export const FUNCIONARIOS: FuncionarioDef[] = [ANALISTA, LIA, ESTRATEGISTA, PESQUISADOR, CRIATIVO, CRM, SOCIAL];
 

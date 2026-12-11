@@ -15,8 +15,8 @@ import { hasDb, OWNER_URL } from './env.js';
 // Os textos da campanha nova no Google pelo Criativo (A5 · Y9, parte 4; D-A5-22; P45, "Pedir ao Criativo"), com o
 // modelo simulado: a proposta conferida volta inteira, sem o texto que não passa (que conta em Sua equipe, sem o texto);
 // o que vai ao modelo é a oferta do pedido da peça e a peça aprovada; abaixo do mínimo do Google, sem IA; a recusa do
-// Criativo; sem a IA ligada ou com o Criativo desligado, sem IA; a função desligada e a peça que não serve recusam antes
-// de qualquer chamada.
+// Criativo; sem a IA ligada ou com o Criativo desligado, sem IA; a função desligada, a peça que não serve e a peça de
+// bebida alcoólica (X10) recusam antes de qualquer chamada.
 
 type Empresa = { cookie: string; tenantId: string; brandId: string; userId: string };
 
@@ -68,8 +68,8 @@ describe.skipIf(!hasDb)('os textos do Google pelo Criativo (Y9, parte 4)', () =>
     return { cookie: s.cookie, tenantId, brandId, userId: s.me.user.id as string };
   }
 
-  /** Uma peça da marca, na situação dada, com a oferta no pedido dela. */
-  async function peca(e: Empresa, status = 'aprovada'): Promise<string> {
+  /** Uma peça da marca, na situação dada, com a oferta no pedido dela; com `warning`, a peça de bebida alcoólica (X10). */
+  async function peca(e: Empresa, status = 'aprovada', warning: string | null = null): Promise<string> {
     const pedido = randomUUID();
     const id = randomUUID();
     await ownerQuery(
@@ -81,9 +81,9 @@ describe.skipIf(!hasDb)('os textos do Google pelo Criativo (Y9, parte 4)', () =>
       [id, e.tenantId, e.brandId, pedido, status, e.userId],
     );
     await ownerQuery(
-      `insert into liame.ad_piece_version (id, tenant_id, piece_id, version, title, body, button, review, review_status, rules_version, content_hash, author)
-       values ($1, $2, $3, 1, 'Sexta é dia de combo', 'Smash, batata e refri por R$ 34,90. Peça pelo cardápio online.', 'pedir_agora', '{}'::jsonb, 'passou', '{}'::jsonb, $4, 'criativo')`,
-      [randomUUID(), e.tenantId, id, randomBytes(32).toString('hex')],
+      `insert into liame.ad_piece_version (id, tenant_id, piece_id, version, title, body, button, review, review_status, rules_version, content_hash, author, warning)
+       values ($1, $2, $3, 1, 'Sexta é dia de combo', 'Smash, batata e refri por R$ 34,90. Peça pelo cardápio online.', 'pedir_agora', '{}'::jsonb, 'passou', '{}'::jsonb, $4, 'criativo', $5)`,
+      [randomUUID(), e.tenantId, id, randomBytes(32).toString('hex'), warning],
     );
     return id;
   }
@@ -141,5 +141,14 @@ describe.skipIf(!hasDb)('os textos do Google pelo Criativo (Y9, parte 4)', () =>
     expect((await pedir(desligada, await peca(desligada))).body.code).toBe('funcao-desligada');
     expect((await pedir(e, await peca(e, 'decidir'))).body.code).toBe('peca-nao-aprovada');
     expect((await pedir(e, await peca(desligada))).body.code).toBe('peca-nao-encontrada');
+
+    // A peça de bebida alcoólica (X10; D-A4-54): 422 no campo da peça, ANTES de chamar a IA; a mesma IA atende a peça
+    // comum logo depois (a ordem provada pela contagem das chamadas, V204).
+    const mock = responder(BOA);
+    const deBebida = await pedir(e, await peca(e, 'aprovada', 'moderacao'));
+    expect([deBebida.status, deBebida.body.code, (deBebida.body.errors as { path: string }[] | undefined)?.[0]?.path]).toEqual([422, 'peca-de-bebida', 'piece_id']);
+    expect(mock.doGenerateCalls).toHaveLength(0);
+    expect((await pedir(e, p)).body).toMatchObject({ origin: 'ia', reason: null });
+    expect(mock.doGenerateCalls).toHaveLength(1);
   }, 180_000);
 });

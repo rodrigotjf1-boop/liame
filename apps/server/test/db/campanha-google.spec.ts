@@ -118,7 +118,20 @@ describe.skipIf(!hasDb)('a campanha nova no Google: o pedido e a criação (A5 �
   const pedir = (e: Cenario, extra: Record<string, unknown> = {}) =>
     api.call('POST', '/v1/google-campaigns', {
       cookie: e.cookie,
-      body: { brand_id: e.brandId, piece_id: e.peca, media_id: e.foto, unit_id: e.unitId, name: 'Combo sexta · Google · novembro', business_name: 'Mister Burgers', radius_km: 5, daily_budget_micros: 30_000_000, ...TEXTOS, ...extra },
+      body: {
+        brand_id: e.brandId,
+        piece_id: e.peca,
+        media_id: e.foto,
+        unit_id: e.unitId,
+        name: 'Combo sexta · Google · novembro',
+        business_name: 'Mister Burgers',
+        radius_km: 5,
+        daily_budget_micros: 30_000_000,
+        // A confirmação de que a foto não mostra bebida alcoólica (D-A4-59; no Google desde a X10).
+        media_confirmation: 'sem_bebida',
+        ...TEXTOS,
+        ...extra,
+      },
     });
   const pedidoDe = async (id: string) =>
     (await ownerQuery<{ status: string; status_reason: string | null; plan_hash: string; tool: string; provider: string; before_state: Record<string, unknown> }>(
@@ -146,6 +159,29 @@ describe.skipIf(!hasDb)('a campanha nova no Google: o pedido e a criação (A5 �
     const p = await pedir(e, { media_id: pequena.id });
     expect([p.status, p.body.code, p.body.detail]).toEqual([422, 'foto-pequena', 'A foto é pequena para o recorte deitado: o Google pede pelo menos 600 × 314, e o maior recorte desta foto dá 520 × 272. Use outra foto.']);
 
+    // Sem a confirmação de que a foto não mostra bebida alcoólica (D-A4-59; no Google desde a X10, como nas gavetas da
+    // Meta): recusado, com as palavras da tela, no campo dela, e nada gravado. A confirmação da peça de bebida não vale no
+    // Google; o valor fora da lista não passa do contrato.
+    const semConfirmacao = await pedir(e, { media_confirmation: undefined });
+    expect([semConfirmacao.status, semConfirmacao.body.code, semConfirmacao.body.detail, (semConfirmacao.body.errors as { path: string }[] | undefined)?.[0]?.path]).toEqual([
+      422,
+      'midia-sem-confirmacao',
+      'Confirme o que a foto mostra. Se ela mostra bebida, escolha outra foto.',
+      'media_confirmation',
+    ]);
+    expect(await codigo(await pedir(e, { media_confirmation: 'so_a_bebida_da_oferta' }))).toEqual([422, 'midia-sem-confirmacao']);
+    expect((await pedir(e, { media_confirmation: 'com_bebida' })).status).toBe(400);
+    // A peça de bebida alcoólica (X10; D-A4-54): não vira campanha no Google, com o motivo no campo da peça, mesmo com a
+    // confirmação da foto; a Performance Max combina os textos e as imagens sozinha, sem garantir a cláusula.
+    await ownerQuery(`update liame.ad_piece_version set warning = 'moderacao' where piece_id = $1`, [e.peca]);
+    const deBebida = await pedir(e);
+    expect([deBebida.status, deBebida.body.code, (deBebida.body.errors as { path: string }[] | undefined)?.[0]?.path]).toEqual([422, 'peca-de-bebida', 'piece_id']);
+    expect(deBebida.body.detail).toBe(
+      'No Google, a peça de bebida não vira campanha: a Performance Max combina os textos e as imagens sozinha, e o Liame não garante a cláusula de advertência em cada combinação. Anuncie a bebida pela campanha nova na Meta.',
+    );
+    await ownerQuery(`update liame.ad_piece_version set warning = null where piece_id = $1`, [e.peca]);
+    expect((await ownerQuery<{ n: number }>(`select count(*)::int as n from liame.google_campaign_new where piece_id = $1`, [e.peca]))[0]!.n).toBe(0);
+
     // A logo de Minha marca; a loja no endereço.
     await ownerQuery(`update liame.brand set logo_id = null, logo_width = null, logo_height = null, logo_updated_at = null where id = $1`, [e.brandId]);
     expect(await codigo(await pedir(e))).toEqual([409, 'sem-logo']);
@@ -159,6 +195,12 @@ describe.skipIf(!hasDb)('a campanha nova no Google: o pedido e a criação (A5 �
     const r = await pedir(e);
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     expect(r.body).toMatchObject({ status: 'pedida', piece_version: 1, link: CARDAPIO, business_name: 'Mister Burgers', radius_km: 5, daily_budget_micros: 30_000_000, ...TEXTOS, google: { account_id: e.cliente, campaign_id: null } });
+    // A confirmação da foto fica na auditoria do pedido (D-A4-59): o Liame não vê o que a foto mostra.
+    const [auditoria] = await ownerQuery<{ after: Record<string, unknown> }>(
+      `select "after" from liame.audit_event where chain_key = $1 and resource_id = $2 and action = 'campanha_google.pedir' order by chain_seq`,
+      [e.tenantId, r.body.id],
+    );
+    expect(auditoria!.after.media_confirmation).toBe('sem_bebida');
     const pedido = await pedidoDe(r.body.action_id as string);
     expect(pedido).toMatchObject({ status: 'aguardando_aprovacao', tool: 'campanha_google_criar', provider: 'google_ads' });
     expect(pedido.before_state).toMatchObject({

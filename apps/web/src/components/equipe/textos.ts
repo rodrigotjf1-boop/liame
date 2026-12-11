@@ -1139,7 +1139,8 @@ const RETIRADA: Record<string, string> = {
 /** Por que o Criativo não atendeu um pedido (`ad_piece_request.reason`), como a pessoa lê. */
 const PEDIDO_DE_PECA: Record<string, string> = {
   politica: 'O pedido fere uma regra de anúncio.',
-  bebida_alcoolica: 'Ele não escreve anúncio de bebida alcoólica.',
+  bebida_alcoolica: 'A oferta ou a instrução cita bebida alcoólica, e o anúncio de bebida não estava ligado em Minha marca.',
+  bebida_desligada: 'O anúncio de bebida foi desligado em Minha marca antes de ele escrever.',
   categoria_proibida: 'A oferta é de uma categoria que ele não anuncia.',
   sem_peca: 'Nenhuma peça passou na conferência.',
   formato: 'A resposta veio fora do formato.',

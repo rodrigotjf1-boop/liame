@@ -25,8 +25,8 @@
       "hash": "03a7a98b83ce9ddf97c62f7119fd0f624f465d87f42a20ac57760b6ba883e6d8"
     },
     "campanha_criar": {
-      "version": 2,
-      "hash": "f1c477f5ccf24292a6709167fb954c9263109d4458b31c6331d93dd3e4b8c8fb"
+      "version": 3,
+      "hash": "a2d1b231d276139ae58f6b2779e1cb9b934de8395fb2eb210363d4e7fd199652"
     },
     "campanha_google_ativar": {
       "version": 1,
@@ -41,8 +41,8 @@
       "hash": "832bca63f9b423f44e872bf16ae01a2a22a844fa713c44b429eefeaf87c5b8bd"
     },
     "campanha_nova_ativar": {
-      "version": 1,
-      "hash": "569135226340f45938087911a8cc5f974151d3ca1f71ff302f555c213f75ad02"
+      "version": 2,
+      "hash": "983fb45c5824243d0defc573587ae59cbe7018e6f18ac12efff2ea3271b368ae"
     },
     "campanha_nova_pausar": {
       "version": 1,
@@ -202,6 +202,10 @@
       "version": 5,
       "hash": "d5b0881843f940a0b418c132c1e1c51469aec5fd4e96cabe976975afa2679963"
     },
+    "criativo.bebida": {
+      "version": 2,
+      "hash": "1233c3f203070e14337b8e60f275ec7273cd7346d198ded7121f2f50a0b86b31"
+    },
     "criativo.google": {
       "version": 2,
       "hash": "efe058fcd33b6b223d8f4b1d294571b6673759f1df5e6b84347ad388fb21d92f"
@@ -273,8 +277,8 @@
       "hash": "c0dd5badc7b8b72166b98eb81b70fd93d399e8da98d5c71b9d7fdc1609bc4b24"
     },
     "criativo": {
-      "version": 3,
-      "hash": "a31a0fc707a33695503ec375db4e1d792f7215ef9e76a471f26fd0171accf0bd"
+      "version": 4,
+      "hash": "e9b72a838f193896d54b30bf610dad9876f590fc72996d2973897c2f53bbe9bd"
     },
     "crm": {
       "version": 1,

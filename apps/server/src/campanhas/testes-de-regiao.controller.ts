@@ -43,7 +43,7 @@ export class TestesDeRegiaoController {
   @ApiOperation({
     summary: 'Pedir um teste de região: um bairro 14 dias sem anúncio',
     description:
-      'Um bairro da área de entrega fica 14 dias sem anúncio nas campanhas que o Liame criou, e o caixa diz quanto o anúncio traz ali (a ferramenta `teste_de_regiao`, que espera o código do app em Aprovações; aprovar não muda nada na Meta). A rota recusa, com o motivo, o bairro com menos de 15 pedidos por semana nas 4 semanas ou com menos de 3 outros bairros para comparar, a marca sem os pedidos por bairro do Regem, outro teste vivo na marca, uma campanha criada fora do Liame mostrando anúncio no bairro, uma campanha do Liame que só anuncia nele e uma campanha do Google que o alcança.',
+      'Um bairro da área de entrega fica 14 dias sem anúncio nas campanhas que o Liame criou, e o caixa diz quanto o anúncio traz ali (a ferramenta `teste_de_regiao`, que espera o código do app em Aprovações; aprovar não muda nada na Meta). A rota recusa, com o motivo, o bairro com menos de 15 pedidos por semana nas 4 semanas ou com menos de 3 outros bairros para comparar, a marca sem os pedidos por bairro do Regem, outro teste vivo na marca, uma campanha criada fora do Liame mostrando anúncio no bairro, uma campanha do Liame que só anuncia nele, uma campanha de bebida alcoólica do Liame mostrando anúncio no bairro (409 `campanha-de-bebida-no-bairro`: o teste não mexe no público dela nesta fase, X10) e uma campanha do Google que o alcança.',
   })
   @ApiCreatedResponse({ standardSchema: RegionTestResponse })
   @ApiBadRequestResponse({ standardSchema: ProblemDetails })

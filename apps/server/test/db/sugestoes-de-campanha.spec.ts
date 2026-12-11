@@ -397,7 +397,7 @@ describe.skipIf(!hasDb)('as sugestões de campanha do plano (PC9, parte 2)', () 
 
     // A legenda mudou no Instagram depois que a sugestão abriu: a lista diz por quê, e "Usar a sugestão" não vira pedido.
     await ownerQuery(`update liame.instagram_media set caption = $2 where media_id = $1`, [semBebida, 'Smash duplo e uma caipirinha.']);
-    expect((await ler(e)).items.find((i) => i.post?.id === semBebida)?.post?.ad_block).toEqual({ reason: 'legenda_com_bebida', words: ['caipirinha'] });
+    expect((await ler(e)).items.find((i) => i.post?.id === semBebida)?.post?.ad_block).toEqual({ reason: 'legenda_com_bebida', words: ['caipirinha'], units: [], rules_version: 2 });
     meta.reels.set(semBebida, true);
     const r = await pedir(e, semBebida, { suggestion_id: sugestao.id });
     expect([r.status, r.body.code, (r.body.errors as Array<{ path: string }> | undefined)?.[0]?.path]).toEqual([422, 'legenda-com-bebida', 'instagram_media_id']);

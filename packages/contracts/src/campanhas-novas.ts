@@ -49,12 +49,14 @@ export type NewCampaignInstagramKind = (typeof NEW_CAMPAIGN_INSTAGRAM_KINDS)[num
 export const instagramKindForCampaign = (kind: string): NewCampaignInstagramKind | null =>
   (NEW_CAMPAIGN_INSTAGRAM_KINDS as readonly string[]).includes(kind) ? (kind as NewCampaignInstagramKind) : null;
 
-export const MEDIA_CONFIRMATIONS = ['sem_bebida'] as const;
+export const MEDIA_CONFIRMATIONS = ['sem_bebida', 'so_a_bebida_da_oferta'] as const;
 /**
  * O que a pessoa confirma sobre a foto, o vídeo ou o post do anúncio (D-A4-59, a parte 0 do anúncio de bebida, aprovada
  * pelo dono em 07/12/2026): `sem_bebida`, a mídia não mostra bebida alcoólica (nem copo, garrafa ou lata de bebida, nem
- * alguém bebendo). O Liame não vê o que a foto mostra: a confirmação é da pessoa e fica na auditoria do pedido. Vale na
- * campanha nova e no teste de criativo. Enum só no pedido (V23): a peça de bebida (X10) acrescenta a confirmação dela.
+ * alguém bebendo). Na peça de bebida (X10; D-A4-53), só na campanha nova: `so_a_bebida_da_oferta`, a foto mostra só a
+ * bebida da oferta, sem ninguém bebendo e sem pessoa que pareça ter menos de 25 anos. O Liame não vê o que a foto mostra:
+ * a confirmação é da pessoa e fica na auditoria do pedido. Vale na campanha nova, no teste de criativo e, desde a X10, na
+ * campanha nova no Google (os dois últimos aceitam só `sem_bebida`). Enum só no pedido (V23).
  */
 export const MediaConfirmation = z.enum(MEDIA_CONFIRMATIONS);
 export type MediaConfirmation = z.infer<typeof MediaConfirmation>;
@@ -111,9 +113,10 @@ export const CreateNewCampaignRequest = z
      */
     suggestion_id: z.uuid().optional(),
     /**
-     * A pessoa confirma que a foto, o vídeo ou o post não mostra bebida alcoólica (`sem_bebida`; D-A4-59). Opcional no
-     * schema, para não apertar o pedido de antes (V97); sem ela, o pedido é recusado (422 `midia-sem-confirmacao`). Fica na
-     * auditoria do pedido.
+     * A pessoa confirma que a foto, o vídeo ou o post não mostra bebida alcoólica (`sem_bebida`; D-A4-59) ou, na peça de
+     * bebida (X10; D-A4-53), que a foto mostra só a bebida da oferta, sem ninguém bebendo e sem pessoa que pareça ter menos
+     * de 25 anos (`so_a_bebida_da_oferta`). Opcional no schema, para não apertar o pedido de antes (V97); sem a confirmação
+     * certa para a peça, o pedido é recusado (422 `midia-sem-confirmacao`). Fica na campanha e na auditoria do pedido.
      */
     media_confirmation: MediaConfirmation.optional(),
   })

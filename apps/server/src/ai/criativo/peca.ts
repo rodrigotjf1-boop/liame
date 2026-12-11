@@ -1,5 +1,15 @@
 import { z } from 'zod';
-import { bebidasAlcoolicas, gratisForaDasFontes, temLink, valoresComerciais, valoresForaDaOferta } from '../../policy/anuncio.js';
+import {
+  bebidasAlcoolicas,
+  espacoDoTexto,
+  gratisForaDasFontes,
+  regrasDaBebida,
+  temLink,
+  valoresComerciais,
+  valoresForaDaOferta,
+  type ChaveDaClausula,
+  type RegraDaBebida,
+} from '../../policy/anuncio.js';
 import { conferirTexto, normalizar, type RegraDeTexto } from '../../policy/texto.js';
 import { temDadoPessoal, temMarcaDeRemocao } from '../sanitizar.js';
 import { conferirNumeros } from '../verificador-numeros.js';
@@ -69,9 +79,15 @@ export interface BaseDaPeca {
   concorrentes: string[];
   /** A instrução de quem pediu, quando houve. */
   instrucao: string | null;
+  /**
+   * A peça de bebida (X10; D-A4-51 e D-A4-52): a frase da cláusula que o código põe no fim do texto. Com ela, a bebida
+   * deixa de barrar nas regras da Liame e a peça passa pelo item "Bebida alcoólica". Ausente na peça de sempre.
+   */
+  bebida?: { clausula: ChaveDaClausula } | null;
 }
 
-export const ITENS_DA_CONFERENCIA = ['oferta', 'regras_da_liame', 'regras_da_marca', 'tamanho'] as const;
+/** A ordem do P53: os quatro itens de sempre e, só na peça de bebida, o item "Bebida alcoólica" no fim. */
+export const ITENS_DA_CONFERENCIA = ['oferta', 'regras_da_liame', 'regras_da_marca', 'tamanho', 'bebida_alcoolica'] as const;
 export type ItemDaConferencia = (typeof ITENS_DA_CONFERENCIA)[number];
 export type SituacaoDaConferencia = 'passou' | 'aviso' | 'barrou';
 
@@ -84,7 +100,21 @@ export type TipoDeAchado =
   | 'bebida_alcoolica'
   | 'concorrente'
   | 'regra_da_marca'
-  | 'acima_do_recomendado';
+  | 'acima_do_recomendado'
+  // A peça de bebida (X10; D-A4-51 e D-A4-52): o item "Bebida alcoólica".
+  | 'bebida_imperativo'
+  | 'bebida_excesso'
+  | 'bebida_advertencia'
+  | 'bebida_associacao'
+  | 'aviso_fora_do_feed';
+
+/** O achado de cada regra da peça de bebida. */
+const TIPO_DA_REGRA_DA_BEBIDA: Record<RegraDaBebida, TipoDeAchado> = {
+  imperativo: 'bebida_imperativo',
+  excesso: 'bebida_excesso',
+  advertencia: 'bebida_advertencia',
+  associacao: 'bebida_associacao',
+};
 
 export interface AchadoDaPeca {
   tipo: TipoDeAchado;
@@ -120,6 +150,8 @@ export function conferirPeca(peca: TextoDaPeca, base: BaseDaPeca, autor: 'ia' | 
   const liame: AchadoDaPeca[] = [];
   const marca: AchadoDaPeca[] = [];
   const tamanho: AchadoDaPeca[] = [];
+  const doBebida: AchadoDaPeca[] = [];
+  const bebida = base.bebida ?? null;
   let citaValor = false;
   const fontesDosNumeros = [base.oferta, base.fatos, base.instrucao ?? ''];
   for (const campo of CAMPOS) {
@@ -139,16 +171,27 @@ export function conferirPeca(peca: TextoDaPeca, base: BaseDaPeca, autor: 'ia' | 
     // O que sai do gateway já vem limpo: o dado pessoal chega como a marca da limpeza ("[email]").
     if (temMarcaDeRemocao(t) && !doTexto.some((a) => a.regra === 'dado_pessoal')) liame.push({ tipo: 'dado_pessoal', campo, trecho: 'dado pessoal no texto' });
     if (temLink(t)) liame.push({ tipo: 'link', campo, trecho: 'endereço de site no texto' });
-    for (const trecho of bebidasAlcoolicas(t)) liame.push({ tipo: 'bebida_alcoolica', campo, trecho });
+    // A bebida barra nas regras da Liame, menos na peça de bebida: lá ela é a oferta, e a regra é a do item próprio.
+    if (!bebida) for (const trecho of bebidasAlcoolicas(t)) liame.push({ tipo: 'bebida_alcoolica', campo, trecho });
     for (const a of conferirTexto(t, { daMarca: base.concorrentes })) if (a.regra === 'regra_da_marca') liame.push({ tipo: 'concorrente', campo, trecho: a.trecho });
     // O que a marca nunca diz.
     for (const a of conferirTexto(t, { daMarca: base.proibidas })) if (a.regra === 'regra_da_marca') marca.push({ tipo: 'regra_da_marca', campo, trecho: a.trecho });
-    // O tamanho: recomendação da Meta, só avisa.
     const n = caracteres(t);
-    if (n > TAMANHO_RECOMENDADO[campo]) tamanho.push({ tipo: 'acima_do_recomendado', campo, trecho: `${n} de ${TAMANHO_RECOMENDADO[campo]}` });
+    if (bebida) {
+      // O item "Bebida alcoólica": as regras dos Anexos "A", "P" e "T" do CONAR no título e no texto, e a cláusula
+      // dentro do que o Feed mostra (o texto com a cláusula passando de 125, ela ficaria atrás do "ver mais": barra).
+      for (const a of regrasDaBebida(t)) doBebida.push({ tipo: TIPO_DA_REGRA_DA_BEBIDA[a.regra], campo, trecho: a.trecho });
+      const espaco = espacoDoTexto(bebida.clausula);
+      if (campo === 'texto' && n > espaco) doBebida.push({ tipo: 'aviso_fora_do_feed', campo, trecho: `${n} de ${espaco}` });
+      if (campo === 'titulo' && n > TAMANHO_RECOMENDADO.titulo) tamanho.push({ tipo: 'acima_do_recomendado', campo, trecho: `${n} de ${TAMANHO_RECOMENDADO.titulo}` });
+    } else if (n > TAMANHO_RECOMENDADO[campo]) {
+      // O tamanho: recomendação da Meta, só avisa.
+      tamanho.push({ tipo: 'acima_do_recomendado', campo, trecho: `${n} de ${TAMANHO_RECOMENDADO[campo]}` });
+    }
   }
   const item = (nome: ItemDaConferencia, achados: AchadoDaPeca[], comAchado: SituacaoDaConferencia): ItemConferido => ({ item: nome, situacao: achados.length ? comAchado : 'passou', achados });
   const itens = [item('oferta', oferta, 'barrou'), item('regras_da_liame', liame, 'barrou'), item('regras_da_marca', marca, 'barrou'), item('tamanho', tamanho, 'aviso')];
+  if (bebida) itens.push(item('bebida_alcoolica', doBebida, 'barrou'));
   const situacao: SituacaoDaConferencia = itens.some((i) => i.situacao === 'barrou') ? 'barrou' : itens.some((i) => i.situacao === 'aviso') ? 'aviso' : 'passou';
   return { situacao, itens, cita_valor: citaValor, caracteres: { titulo: caracteres(peca.titulo), texto: caracteres(peca.texto) } };
 }
@@ -193,7 +236,8 @@ export function pecasDaResposta(
   const vistas = new Set<string>(anterior ? [chaveDaPeca(anterior)] : []);
   const pecas: PecaConferida[] = [];
   for (const bruta of r.pecas) {
-    const p: Peca = { titulo: arrumar(bruta.titulo), texto: arrumar(bruta.texto), botao: bruta.botao };
+    // Na peça de bebida, o botão é sempre "Ver cardápio" (na Meta, "Saiba mais"; D-A4-53): o código decide, não o modelo.
+    const p: Peca = { titulo: arrumar(bruta.titulo), texto: arrumar(bruta.texto), botao: base.bebida ? 'ver_cardapio' : bruta.botao };
     if (!p.titulo || !p.texto) descartes.vazia += 1;
     else if (caracteres(p.titulo) > TAMANHO_MAXIMO.titulo || caracteres(p.texto) > TAMANHO_MAXIMO.texto) descartes.longa += 1;
     else if (temDadoPessoal(`${p.titulo}\n${p.texto}`)) descartes.dado_pessoal += 1;

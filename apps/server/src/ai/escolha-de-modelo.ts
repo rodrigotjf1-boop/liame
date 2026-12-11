@@ -32,6 +32,7 @@ const QUEM_USA: Record<string, string> = {
   crm_mensagem: 'CRM',
   social_resposta: 'Social media',
   criativo_midia: 'Criativo',
+  criativo_bebida: 'Criativo',
   compliance_imagem: 'Compliance',
 };
 
