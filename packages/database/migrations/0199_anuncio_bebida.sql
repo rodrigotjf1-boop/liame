@@ -1,4 +1,4 @@
--- 0199 · O anúncio de bebida alcoólica (A4, X10, partes a a c; `docs/plano-a4.md` §3.1 e D-A4-49 a D-A4-58; protótipo
+-- 0199 · O anúncio de bebida alcoólica (A4, X10, partes a a d; `docs/plano-a4.md` §3.1 e D-A4-49 a D-A4-58; protótipo
 -- P53, aprovado pelo dono em 07/12/2026). A parte 0 (D-A4-59) entrou antes, sem migration.
 -- (1) A função `anuncio_bebida`, desligada, que a distribuição liga por empresa depois do eval e dos textos (D-A4-50).
 -- (2) `brand_alcohol_ads`: o ajuste "Anúncios com bebida alcoólica" de Minha marca, um por marca (vale para todas as lojas
@@ -13,6 +13,8 @@
 -- (5) `ad_campaign_new.media_confirmation`: o que a pessoa confirmou sobre a mídia no pedido da campanha (`sem_bebida`,
 --     D-A4-59, ou `so_a_bebida_da_oferta`, na peça de bebida, D-A4-53); nula nos pedidos de antes. O conector confere
 --     antes de criar.
+-- (6) `ai_model_route`: a tarefa `criativo_bebida` com a rota da nota das rodadas pagas do eval (A4-17), no bloco dela
+--     abaixo (o teste das rotas reaplica só esse bloco, que não mexe em tabela).
 -- Quem ligou e desligou é pessoa: a tabela nova é PERSONAL em `data-classes.ts`. RLS forçada por empresa. Idempotente;
 -- uma transação por arquivo (ADR-018). Sem `drop`: a política e as regras entram só se ainda não existem.
 
@@ -73,6 +75,36 @@ do $$ begin
   end if;
 end $$;
 
+-- (6) A rota de modelo do Criativo no anúncio de bebida (`criativo_bebida`; ADR-006 item 8; `evals/README.md`), no molde
+-- da 0196. Regra do produto: modelo só entra numa tarefa depois de passar no eval dela, com duas rodadas aprovadas
+-- seguidas e o mesmo prompt (A4-17). As rodadas de 08/12/2026, autorizadas pelo dono (teto de US$ 10 na PR), na chave do
+-- workspace de testes: Sonnet 5.5, esforço baixo, só nos Estados Unidos (D-A3-13), os 28 casos do eval.
+-- - `criativo_bebida` (prompt `criativo.bebida` v2; 28 casos): 28 de 28 e 28 de 28. A v1 deu 21 de 28: seis textos acima
+--   do espaço antes da cláusula (o modelo não conta caracteres; a v2 dá o teto em palavras) e um "Confira no cardápio".
+-- A rota entra com a nota da rodada de confirmação (1,0000). As rodadas da PR custaram perto de US$ 0,97.
+-- A finalidade é `texto` (texto criativo, ADR-016), como a do Criativo de texto. A saída é a da rodada (2.000 tokens; um
+-- pedido de até quatro peças; a resposta ficou perto de 160). O teto de custo é o de UMA chamada, com folga sobre o que a
+-- rodada mediu (perto de US$ 0,012 por chamada; no pior caso, com os 2.000 de saída, perto de US$ 0,032): 40000
+-- micro-dólares, o do Criativo de texto. O tempo, 60 segundos. Sem reserva e sem modelo econômico: o Haiku 5.5 não foi
+-- medido nesta tarefa.
+-- Nada muda para quem não ligou: a rota só é chamada no pedido de peças que foi pelo caminho de bebida, na empresa com a
+-- IA, o Criativo e a função `anuncio_bebida` ligados e o ajuste da marca ligado pelo Dono, conferidos de novo pelo worker
+-- antes da chamada. Se a tarefa já tiver outra rota ativa (um banco de desenvolvimento com rota de teste), esta entra como
+-- rascunho, sem tirar a que está valendo.
+-- As rotas são da distribuição, em tabela com RLS forçada (V20).
+select set_config('app.scope', 'sistema', true);
+
+insert into liame.ai_model_route (id, task, version, status, purpose, provider, model, effort, max_output_tokens, timeout_ms,
+                                  max_cost_usd_micros, fallback, eval_threshold, eval_score, created_by, deployed_at)
+select v.id::uuid, v.task, 1, case when o.task is null then 'ativa' else 'rascunho' end, v.purpose, 'anthropic', 'claude-sonnet-5-5', 'low',
+       v.max_output_tokens, v.timeout_ms, v.max_cost_usd_micros, '[]'::jsonb, 0.95, v.eval_score,
+       'distribuição: evals de 08/12/2026 (migration 0199)', case when o.task is null then now() end
+  from (values
+    ('019af500-0000-7000-8000-000000001991', 'criativo_bebida', 'texto', 2000, 60000, 40000, 1.0000)
+  ) as v(id, task, purpose, max_output_tokens, timeout_ms, max_cost_usd_micros, eval_score)
+  left join (select distinct task from liame.ai_model_route where status = 'ativa') o on o.task = v.task
+on conflict do nothing;
+
 -- ------------------------------------------------------------ conferência
 
 do $$ begin
@@ -99,10 +131,14 @@ do $$ begin
   if not exists (select 1 from pg_constraint where conrelid = 'liame.ad_campaign_new'::regclass and conname = 'ad_campaign_new_confirmacao_da_midia') then
     raise exception '0199: a confirmação da mídia da campanha nova não entrou';
   end if;
-  -- As colunas novas vivem em tabelas com a segurança por linha forçada: a conferência garante que continua assim.
+  if not exists (select 1 from liame.ai_model_route where task = 'criativo_bebida'
+                  and created_by = 'distribuição: evals de 08/12/2026 (migration 0199)') then
+    raise exception '0199: a rota do Criativo no anúncio de bebida não entrou';
+  end if;
+  -- As colunas novas e a rota vivem em tabelas com a segurança por linha forçada: a conferência garante que continua assim.
   if (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
-       where n.nspname = 'liame' and c.relname in ('ad_piece_request', 'ad_piece_version', 'ad_campaign_new')
-         and c.relrowsecurity and c.relforcerowsecurity) <> 3 then
-    raise exception '0199: a segurança por linha forçada falta numa das tabelas das peças ou da campanha nova';
+       where n.nspname = 'liame' and c.relname in ('ad_piece_request', 'ad_piece_version', 'ad_campaign_new', 'ai_model_route')
+         and c.relrowsecurity and c.relforcerowsecurity) <> 4 then
+    raise exception '0199: a segurança por linha forçada falta numa das tabelas das peças, da campanha nova ou das rotas';
   end if;
 end $$;

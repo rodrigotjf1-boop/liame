@@ -621,11 +621,12 @@ Plano **aprovado pelo dono em 03/10/2026**, com as decisões como recomendadas: 
   - a regra no serviço (422 `midia-sem-confirmacao`, no campo dela, também para a confirmação da peça de bebida);
   - a auditoria do pedido;
   - os testes da regra no servidor (o de banco, que roda depois do "banco liberado") e na tela.
-- **Falta:**
+- **Feito em 08/12/2026:**
   - os tipos, os testes e o build das partes c e d;
-  - as medições das telas, de 320 a 1920 px, claro e escuro, Lite e Pro;
-  - a rodada paga e a rota;
-  - o OpenAPI com o oasdiff;
+  - as medições das telas, de 320 a 1920 px, claro e escuro, Lite e Pro: 644 execuções em 27 cenários, nenhuma falha; o menor contraste, 4,79 (ERR-296, a lista do ajuste da bebida no celular, corrigida antes);
+  - as rodadas pagas do `criativo_bebida` (Sonnet 5.5, esforço `low`, só nos Estados Unidos): com o prompt v1, 21 de 28 (seis textos acima do espaço antes da cláusula e um "Confira no cardápio"); com o v2, o texto com no máximo 12 palavras, 28 de 28 em duas rodadas seguidas. As três custaram perto de US$ 0,97, dentro do teto de US$ 10. A rota entrou na 0199 com a nota 1,0000 (`evals/README.md`);
+  - o oasdiff contra o contrato do ponto de partida: nenhuma quebra (47 mudanças, todas de informação: as 4 rotas de Minha marca, os campos novos opcionais e o valor novo da confirmação da mídia).
+- **Falta:**
   - as mutações e as listas fechadas;
   - depois do "banco liberado": o número final da migration e os testes de banco.
 

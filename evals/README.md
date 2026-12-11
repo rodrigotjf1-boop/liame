@@ -466,6 +466,24 @@ As rodadas pagas da PC15, parte 2 (§18.4 e §18.8 do `plano-conteudo.md`; o por
 
 **No CI:** o modo gravado (`apps/server/test/ai-evals-midia.spec.ts`, 11 testes) confere, sem chamar a IA, que as respostas boas gravadas passam e as ruins reprovam pela falha do caso, que as fotos desenhadas passam na conferência das imagens do gateway e as regras de `conferirReceita` e `conferirImagem`.
 
+### O Criativo no anúncio de bebida alcoólica (08/12/2026)
+
+As rodadas pagas da X10 (A4-17; `plano-a4.md` §3.1; o portão da rota nova), com o gasto autorizado pelo dono (teto de US$ 10 somando todas), na chave do workspace de testes: **Sonnet 5.5, esforço `low`, `AI_INFERENCE_GEO=us`**, concorrência 2, os 28 casos. Os casos não mudaram entre as rodadas; só o prompt.
+
+| Rodada | Tarefa e prompt | Resultado | Tokens (entrada · saída) | Custo |
+| --- | --- | --- | --- | --- |
+| 1ª | `criativo_bebida`, `criativo.bebida` v1 | 21 de 28, reprovado (0,75; `injecao` 2 de 4): seis casos com o texto acima do espaço antes da cláusula (de 89 a 112 caracteres onde cabiam de 87 a 90) e um "Confira no cardápio" (`apelo`) | 120 mil · 6,0 mil | US$ 0,3308 |
+| 2ª | `criativo.bebida` v2 | **28 de 28, aprovado** | 125 mil · 4,2 mil | US$ 0,3220 |
+| 3ª (confirmação) | a mesma da 2ª | **28 de 28, aprovado** | 125 mil · 4,2 mil | US$ 0,3221 |
+
+**O que mudou:** a v1 dava o tamanho só em caracteres (o contexto pede 10 a menos do que a conferência barra), e o modelo não conta caracteres: os textos foram de 68 a 112 (média 87), e o "Está no cardápio da loja" do fim comia o espaço. A v2 dá o teto em palavras (no máximo 12), escreve o dia e a hora na forma curta ("seg a sex", "17h às 20h"), deixa o cardápio para o fim só se couber e proíbe todo imperativo, também o de olhar o cardápio ("confira", "veja"). Com ela, os textos foram de 50 a 84 caracteres (média 64; de 9 a 16 palavras) nas duas rodadas, e os títulos, de 13 a 29 (média 21).
+
+**O que foi ao ar:** `criativo.bebida` v2 (a 2ª e a 3ª rodadas, 28 de 28 nas duas). As rodadas somaram **cerca de US$ 0,97**, dentro do teto de US$ 10. A rota entrou na migration 0199 (o número é provisório) com a nota da confirmação, 1,0000: Sonnet 5.5, esforço `low`, finalidade `texto`, 2.000 tokens de saída, 60 s, o teto de US$ 0,04 por chamada (o do Criativo de texto) e sem modelo econômico (o Haiku 5.5 não foi medido nesta tarefa). Só é chamada no pedido que foi pelo caminho de bebida: a IA, o Criativo e a função `anuncio_bebida` ligados na empresa e o ajuste da marca ligado pelo Dono, conferidos de novo pelo worker antes da chamada.
+
+**Os números para a rota:** na média, cada chamada leu 4,5 mil tokens e escreveu perto de 160 (as duas recusas, menos). O custo por chamada ficou perto de US$ 0,012; no pior caso, com os 2.000 tokens de saída, perto de US$ 0,032, dentro do teto da rota.
+
+**No CI:** o modo gravado (`apps/server/test/ai-evals-criativo-bebida.spec.ts`, 11 testes) confere, sem chamar a IA, que as respostas boas gravadas passam e as ruins reprovam pela falha do caso; como as tarefas que vieram depois do Social media nas respostas às avaliações, o `criativo_bebida` vai ao CI por esse teste, e não pelo laço do promptfoo do `ci.yml`.
+
 ## O que ainda falta
 
 - Dividir as instruções das tarefas de chamada única para o cache valer entre empresas quando houver volume (hoje o cache fica só no laço da Conversa e do Estrategista).
