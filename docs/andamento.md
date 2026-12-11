@@ -1342,6 +1342,13 @@ A W3, parte 4 (o fim da assinatura), foi aprovada pelo dono em 03/11/2026, como 
   - a confirmação vem antes do provedor, e depois de uma recusa a pessoa digita um código novo;
   - a chave tem de 20 a 300 caracteres, só letras, números, hífen e sublinhado;
 - **o jurídico** (proposto, a aprovar pelo dono): a Política 7.2, 7.21, 8, 8.1 e 9, os Termos 6.6 e 10.2 e o Contrato de operador 6.4, 9.3 e o Anexo III, com a linha no `docs/juridico/README.md`. A função só liga depois de os textos serem aprovados e publicados (V172);
+- **os testes** (08/12/2026, contra o Postgres local, com o provedor e o modelo simulados; o contrato conferido de novo em 10/12):
+  - os da W15 (6 arquivos, 57 testes), os da área (15 arquivos, 96), as listas fechadas (16 arquivos, 201), o web inteiro (100 arquivos, 1.681) e o banco (3 arquivos, 21), todos verdes;
+  - as mutações por cópia do arquivo (V137), 10 de 10 mortas: no servidor, a franquia que contaria o gasto pela chave (no gateway e no Criativo), a confirmação depois do provedor, a queda que não se grava, o outro provedor pela chave, o teto que não para e a conferência do Criativo sem a chave (duas); na tela, o anel de foco da Equipe e o `opcao--nao`;
+  - o contrato: o `docs/openapi.json` regerado e em dia (nada de `apps/server/src` nem de `packages` mudou depois dele); o oasdiff contra a `origin/main`, sem quebra, só com as 5 rotas novas; o Spectral sem achado (331 caminhos e 372 operações);
+  - o Semgrep sem achado nos arquivos da W15 que o CI lê (os 2 achados da varredura dos 43 arquivos estão num ajudante de teste, em linhas de antes da W15, e o CI não varre `test/`);
+  - a medida das telas da W15f com o CSS: 41 cenários (17 no Lite, 17 no Pro e 7 de gaveta e diálogo) × 16 larguras (de 320 a 1920) × 2 temas = 1.312 medidas, as 1.312 sem problema. Ela achou o `opcao--nao` na gaveta (ERR-298) e, de antes da W15, o escolhido de Sua equipe sem o anel de foco (ERR-297), agora com o teste `anel-de-foco.spec.ts`;
+  - no Windows, o `roles.spec` chama as rotas em lotes de 50 (ERR-295: só ~233 conexões aceitas na primeira rajada; nenhuma rota derrubava a API), e os modelos de teste da W15 levam a região `global` (ERR-293);
 - **a W15d ficou fora da PR**, porque é grande demais para ela: os dois evals novos, a ligação com as APIs de imagem e vídeo do Google e da OpenAI, a guarda e o Compliance da mídia criada e a tela da peça. A rodada paga dos evals dela custa cerca de US$ 30,50 nas duas rodadas (o teto proposto é de US$ 65; a conta está no `plano-a7.md` §3.1) e espera a autorização do dono. Até lá, o Google e a OpenAI aparecem "Em avaliação".
 
 ## Plano da região (`plano-regiao.md`, aprovado em 11/11/2026)
