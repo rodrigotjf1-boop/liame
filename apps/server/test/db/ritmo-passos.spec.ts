@@ -964,8 +964,11 @@ describe.skipIf(!hasDb)('o ritmo da semana: os passos do dia (R7, parte 1b-2)', 
     // O executor confere o portão no relógio de verdade: as janelas saem da hora de agora na loja, e são escolhidas para
     // valer em qualquer dia e hora em que o teste rodar (V194): a de pausar começa daqui a 15 minutos (ainda não começou
     // hoje, e a última que acabou é a de ontem, ou a véspera da semana na segunda; nunca a do fim da semana), e a de
-    // ligar começa agora (sempre a de hoje, mesmo perto da meia-noite). O único momento em que não dá é o domingo depois
-    // das 23:45 (a de pausar começaria na semana seguinte): aí o teste para, dizendo por quê.
+    // ligar começa agora (sempre a de hoje, mesmo perto da meia-noite). Das 23:45 em diante, "daqui a 15 minutos" já é
+    // depois da meia-noite: a janela de hoje desse horário (00:00 a 00:14) já teria acabado, o pausar seria o de HOJE e o
+    // passo 5, que grava o pausar de hoje, bateria no índice único (ERR-302; o CI das 23:52 de 10/12/2026, no #659). Aí a
+    // de pausar começa às 23:59, que ainda não chegou. O único minuto em que não dá é o 23:59: aí o teste para, dizendo
+    // por quê.
     const naLoja = () => {
       const d = new Date();
       return { dia: diaNoFuso(d, 'America/Sao_Paulo'), hora: new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d) };
@@ -976,11 +979,12 @@ describe.skipIf(!hasDb)('o ritmo da semana: os passos do dia (R7, parte 1b-2)', 
     };
     const agora1 = naLoja();
     const semana = { de: segundaDe(agora1.dia), ate: diasDepois(segundaDe(agora1.dia), 6) };
-    const futura = { de: somar(agora1.hora, 15), ate: somar(agora1.hora, 75) };
-    if (diaDaSemana(agora1.dia) === 0 && agora1.hora >= '23:45') {
-      console.warn('o teste do horário não roda no domingo depois das 23:45 (a janela de pausar cairia na semana seguinte)');
+    if (agora1.hora >= '23:59') {
+      console.warn('o teste do horário não roda às 23:59 (não sobra minuto de hoje para a janela de pausar começar depois de agora)');
       return;
     }
+    const deDaFutura = agora1.hora >= '23:45' ? '23:59' : somar(agora1.hora, 15);
+    const futura = { de: deDaFutura, ate: somar(deDaFutura, 60) };
     const id = await ritmo(e, [{ recurso: a.recurso, nome: 'Combo noite', base: 60, dias: todosOsDias(60) }], { inicio: semana.de, horario: futura });
     const rotina = novaRotina();
     const volta = () => rotina.executarPassos(20, { tenantIds: [e.tenantId] }, new Date());
@@ -994,6 +998,8 @@ describe.skipIf(!hasDb)('o ritmo da semana: os passos do dia (R7, parte 1b-2)', 
     // 1. Fora da janela: a verba do dia já é a de hoje (só registra), e a campanha é pausada pelo pausar da janela que acabou.
     const fora = momentoDoHorario(agora1, semana, futura)!;
     expect(fora).toMatchObject({ status: 'pausado', tipo: 'pausar' });
+    // O pausar de hoje tem de estar livre para o passo 5 (ERR-302).
+    expect(fora.dia, 'o pausar da janela que acabou não pode ser o de hoje').not.toBe(agora1.dia);
     expect(resumo(await volta())).toEqual([
       [a.recurso, 'igual'],
       [a.recurso, 'pedido'],
