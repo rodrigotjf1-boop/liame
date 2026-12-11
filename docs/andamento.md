@@ -626,9 +626,12 @@ Plano **aprovado pelo dono em 03/10/2026**, com as decisões como recomendadas: 
   - as medições das telas, de 320 a 1920 px, claro e escuro, Lite e Pro: 644 execuções em 27 cenários, nenhuma falha; o menor contraste, 4,79 (ERR-296, a lista do ajuste da bebida no celular, corrigida antes);
   - as rodadas pagas do `criativo_bebida` (Sonnet 5.5, esforço `low`, só nos Estados Unidos): com o prompt v1, 21 de 28 (seis textos acima do espaço antes da cláusula e um "Confira no cardápio"); com o v2, o texto com no máximo 12 palavras, 28 de 28 em duas rodadas seguidas. As três custaram perto de US$ 0,97, dentro do teto de US$ 10. A rota entrou na 0199 com a nota 1,0000 (`evals/README.md`);
   - o oasdiff contra o contrato do ponto de partida: nenhuma quebra (47 mudanças, todas de informação: as 4 rotas de Minha marca, os campos novos opcionais e o valor novo da confirmação da mídia).
-- **Falta:**
-  - as mutações e as listas fechadas;
-  - depois do "banco liberado": o número final da migration e os testes de banco.
+- **Feito em 10/12/2026:**
+  - o contrato regerado sem mudança, o SDK gerado que compila, o Spectral 6.16.3 (o do CI) sem aviso e o oasdiff de novo, igual;
+  - as mutações por cópia de arquivo: 24 de 24 mortas (17 no servidor sem banco, com as duas do prompt v2, e 7 na tela);
+  - as listas fechadas sem banco: 20 arquivos do servidor, com o `docs-testes.spec` (235 testes), e o web inteiro (99 arquivos, 1.680 testes), todos verdes;
+  - o ERR-299 (o tamanho pedido à IA em palavras, com os caracteres conferidos pelo código; V210).
+- **Falta, depois do "banco liberado":** o número final da migration, os testes de banco da área, as listas fechadas que leem o banco e as 11 mutações de banco.
 
 ## Fase A5 · Google e mensageria
 
