@@ -529,6 +529,72 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
     expect(await noBanco(id)).toMatchObject({ status: 'falhou', last_error: 'indisponivel', error: MENSAGEM_DA_IA_FORA });
   });
 
+  it('a correção (PC16, parte 2; a saída (b)): o item tirado volta pela segunda chamada, com o motivo; as duas contam no custo; sem a correção que serve, fica a primeira', async () => {
+    const d = await donoDasPartes();
+    const mix = { reels: 0, carrossel: 0, foto: 2, story: 1 };
+    const foto = (dia: string, hora: string) => ({
+      dia,
+      hora,
+      formato: 'foto',
+      pilar: 'bastidor',
+      metrica: 'alcance',
+      foto: null,
+      foto_a_produzir: 'A equipe no balcão, sorrindo',
+      ideia: 'Quem prepara o seu pedido, de perto.',
+      chamada: null,
+      produto: null,
+      data: null,
+      porque: 'O objetivo pede conversa com quem segue a marca.',
+      reels_de_teste: false,
+    });
+    // Duas fotos no mesmo dia: a conferência tira a segunda (o teto do feed é um por dia), e o calendário voltaria (2 de 3).
+    const primeira = { resumo: 'Bastidores da equipe e Stories para conversar.', itens: [foto(seg(0), '10:00'), foto(seg(0), '18:30'), { ...foto(seg(1), '09:15'), formato: 'story' }] };
+    const pelaCorrecao = (novos: unknown[]) => {
+      const mock = new MockLanguageModelV4({
+        doGenerate: async ({ prompt }) => {
+          const corpo = JSON.stringify(prompt).includes('A conferência do Liame tirou') ? { itens: novos } : primeira;
+          return { content: [{ type: 'text' as const, text: JSON.stringify(corpo) }], finishReason: { unified: 'stop' as const, raw: undefined }, usage: uso(2000, 800), warnings: [] };
+        },
+      });
+      modelos.porChave.set(`${alvo.provider}/${alvo.model}`, mock);
+      return mock;
+    };
+
+    const id = await pedir(d, { mix });
+    const desde = new Date().toISOString();
+    const mock = pelaCorrecao([foto(seg(2), '18:30')]);
+    expect(await rodar(d)).toEqual([{ id, tenantId: d.tenantId, status: 'proposto' }]);
+    expect(mock.doGenerateCalls).toHaveLength(2);
+    const [antes, correcao] = mock.doGenerateCalls.map((c) => JSON.stringify(c.prompt));
+    // A segunda: o mesmo prompt, o contexto com só o que falta e os que ficaram agendados, e o motivo de cada tirado.
+    expect(correcao).toContain(JSON.stringify(PROMPT_ESTRATEGISTA_CONTEUDO.content.slice(0, 200)).slice(1, -1));
+    expect(antes).toContain('Quantos de cada formato, exatamente (3 itens): Reels 0, carrossel 0, foto 2, Stories 1.');
+    expect(correcao).toContain('Quantos de cada formato, exatamente (1 itens): Reels 0, carrossel 0, foto 1, Stories 0.');
+    expect(correcao).toContain(`- ${seg(0)} (segunda) às 18:30, foto: o dia não tinha mais vaga no feed`);
+    expect(correcao).not.toContain('Monte o calendário do plano de conteúdo');
+    expect((await api.call('GET', `/v1/content/plans/${id}`, { cookie: d.cookie })).body.items.map((i: { day: string; time: string; format: string }) => [i.day, i.time, i.format])).toEqual([
+      [seg(0), '10:00', 'foto'],
+      [seg(1), '09:15', 'story'],
+      [seg(2), '18:30', 'foto'],
+    ]);
+    // As duas chamadas no uso de IA e no custo da parte e do plano; nenhum item de fora no fim.
+    expect((await usosDesde(d.tenantId, desde)).map((u) => [u.outcome, u.custo])).toEqual([
+      ['ok', 24_000],
+      ['ok', 24_000],
+    ]);
+    expect(await ownerQuery(`select status, left_out, ai_cost_usd_micros::int as custo from liame.content_plan_part where plan_id = $1`, [id])).toEqual([{ status: 'pronta', left_out: 0, custo: 48_000 }]);
+    expect(Number((await noBanco(id)).custo)).toBe(48_000);
+
+    // A correção que repete o problema (a foto de novo no dia sem vaga): fica a primeira resposta, que volta por poucos
+    // itens, como antes da saída (b); as duas chamadas contam.
+    const outro = await pedir(d, { mix });
+    const repete = pelaCorrecao([foto(seg(0), '20:00')]);
+    expect(await rodar(d)).toEqual([{ id: outro, tenantId: d.tenantId, status: 'recusado', motivo: 'poucos_itens' }]);
+    expect(repete.doGenerateCalls).toHaveLength(2);
+    expect(await noBanco(outro)).toMatchObject({ status: 'montando', attempts: 1, last_error: 'poucos_itens' });
+    expect(Number((await noBanco(outro)).custo)).toBe(48_000);
+  });
+
   it('as regras da tabela das partes (V119): cada uma recusa o caso de fora e aceita o certo', async () => {
     const planId = await pedir(comIa);
     const certo = {

@@ -4,11 +4,14 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import {
   alternativasDaResposta,
+  calendarioCorrigido,
   type BaseDaConferencia,
   calendarioDaResposta,
   calendarioDasPartes,
   chaveDaData,
   contextoDoCalendario,
+  type CorrecaoDoCalendario,
+  correcaoDoCalendario,
   DATAS_NO_PEDIDO,
   type Formato,
   fontesDosNumeros,
@@ -23,6 +26,7 @@ import {
   pedidoDaParte,
   pedidoDaTroca,
   PRODUTOS_NO_PEDIDO,
+  RespostaDaCorrecao,
   RespostaDoCalendario,
   TAREFA_ESTRATEGISTA_CONTEUDO,
   WORKFLOW_DO_CONTEUDO,
@@ -56,8 +60,11 @@ import { diaNoFuso } from '../results/fora-do-normal.js';
 //      padrão do nicho em todas as partes e na troca de um item;
 //   3. para cada parte que espera, chama o Estrategista, sem transação aberta e sem ferramenta (tudo vem calculado no
 //      contexto, com o que as partes de antes puseram como já agendado), confere a parte (formato, R1 a R7, Compliance, o
-//      que a marca não diz e cada número do porquê) e grava a parte pronta, com o custo, antes de pedir a seguinte. A
-//      parte cortada pelo limite de saída vira as duas metades da semana; a metade cortada encerra o plano;
+//      que a marca não diz e cada número do porquê) e grava a parte pronta, com o custo, antes de pedir a seguinte. Quando
+//      a conferência tira item e falta item para o mix, uma segunda chamada (a correção, PC16 parte 2, saída (b)) pede só
+//      os que faltam, com o motivo de cada tirado; vale o calendário junto se ele passa com mais itens, e as duas chamadas
+//      contam no custo da parte. A parte cortada pelo limite de saída vira as duas metades da semana; a metade cortada
+//      encerra o plano;
 //   4. com todas prontas, confere o calendário inteiro e grava os itens: o plano passa a `proposto`, com o resumo e a
 //      auditoria do agente (o custo de IA, D-PC-29, já entrou a cada chamada).
 // O worker pode cair no meio: a parte pronta fica gravada e não volta ao modelo nem ao custo. Nada publica nem agenda.
@@ -255,7 +262,23 @@ export class PlanoDeConteudoEstrategista {
         return err.code === 'indisponivel' || err.code === 'entrada-grande' ? { status: 'recusado', motivo: err.code, custo } : { status: 'sem_ia', motivo: err.code, voltaEm: err.detalhe.voltaEm };
       }
 
-      const calendario = calendarioDaResposta(r.object, pedido, base);
+      // A correção (PC16, parte 2; a saída (b)): a conferência tirou item e falta item para o mix → uma segunda chamada, com
+      // o motivo de cada item tirado, pede só os que faltam. Sem item tirado, nenhuma chamada a mais. Vale o calendário
+      // junto quando ele passa com mais itens; senão, a primeira resposta, como antes.
+      let calendario = calendarioDaResposta(r.object, pedido, base);
+      let tirados = calendario.ok ? calendario.tirados.length : 0;
+      let custoDaParte = r.costUsdMicros;
+      const correcao = correcaoDoCalendario(r.object, pedido, base);
+      if (correcao) {
+        const segunda = await this.corrigir(item, lido.pediu, correcao);
+        custoDaParte += segunda.custo;
+        const corrigido = calendarioCorrigido(calendario, correcao, segunda.bruto, pedido, base);
+        calendario = corrigido.resultado;
+        tirados = corrigido.tirados;
+        this.logger.log(
+          `plano ${item.id}: a correção da parte de ${parte.de} a ${parte.ate} pediu ${correcao.faltam} item(ns) no lugar de ${correcao.tirados} tirado(s); ${corrigido.resposta ? `${corrigido.novos} voltaram` : 'ficou a primeira resposta'}${corrigido.motivosDosNovos.length ? ` (${corrigido.motivosDosNovos.slice(0, 4).join(' | ')})` : ''}; uso ${segunda.usageId ?? 'sem uso'}`,
+        );
+      }
       if (!calendario.ok) {
         this.logger.warn(`calendário do Estrategista recusado na parte de ${parte.de} a ${parte.ate} (${calendario.recusa}: ${calendario.detalhe.slice(0, 6).join(' | ')}); uso ${r.usageId}`);
         await registrarRecusa(database, {
@@ -269,12 +292,13 @@ export class PlanoDeConteudoEstrategista {
           rules: calendario.recusa === 'compliance' ? calendario.detalhe.map((d) => d.replace(/^resumo: /, '')) : undefined,
           rulesVersion: calendario.recusa === 'compliance' ? REGRAS_DE_TEXTO_VERSAO : null,
         });
-        return { status: 'recusado', motivo: calendario.recusa, custo: r.costUsdMicros };
+        return { status: 'recusado', motivo: calendario.recusa, custo: custoDaParte };
       }
       if (calendario.tirados.length) {
         this.logger.log(`plano ${item.id}: ${calendario.tirados.length} item(ns) fora das regras saíram (${calendario.tirados.slice(0, 4).flatMap((t) => t.motivos).join(' | ')}); uso ${r.usageId}`);
       }
-      const depois = await naEmpresa(() => this.parteMontada(item, parte!, { resumo: calendario.resumo, itens: calendario.itens, tirados: calendario.tirados.length }, r.costUsdMicros, r.usageId));
+      const montado = calendario;
+      const depois = await naEmpresa(() => this.parteMontada(item, parte!, { resumo: montado.resumo, itens: montado.itens, tirados }, custoDaParte, r.usageId));
       if (!depois) return descartado;
       partes = depois;
     }
@@ -295,6 +319,34 @@ export class PlanoDeConteudoEstrategista {
     }
     const tirados = prontas.reduce((s, x) => s + x.tirados, 0) + inteiro.tirados.length;
     return naEmpresa(() => this.gravar(item, { resumo: inteiro.resumo, itens: inteiro.itens, tirados, partes: prontas.length, usageId: prontas[prontas.length - 1]?.usageId ?? null, agora }));
+  }
+
+  /**
+   * A segunda chamada da parte (a correção, PC16 parte 2): o mesmo prompt e a mesma versão, o contexto do pedido da
+   * correção (os itens que ficaram como agendados, o mix só do que falta) e a mensagem com o motivo de cada item tirado.
+   * Sem transação aberta, como a primeira. A falha da IA (cortada, fora do ar, limite) não derruba a parte: fica a primeira
+   * resposta, e o que a chamada custou conta no plano (D-PC-29).
+   */
+  private async corrigir(item: ItemDoPlanoDeConteudo, pediu: string | null, c: CorrecaoDoCalendario): Promise<{ bruto: unknown; custo: number; usageId: string | null }> {
+    try {
+      const r = await this.gateway.structured({
+        tenantId: item.tenantId,
+        brandId: item.brandId,
+        userId: pediu,
+        workflow: WORKFLOW_DO_CONTEUDO,
+        task: TAREFA_ESTRATEGISTA_CONTEUDO,
+        promptVersion: `${PROMPT_ESTRATEGISTA_CONTEUDO.key}@${PROMPT_ESTRATEGISTA_CONTEUDO.version}`,
+        instructions: PROMPT_ESTRATEGISTA_CONTEUDO.content,
+        context: contextoDoCalendario(c.pedido),
+        messages: [{ role: 'user', content: c.mensagem }],
+        schema: RespostaDaCorrecao,
+      });
+      return { bruto: r.object, custo: r.costUsdMicros, usageId: r.usageId };
+    } catch (err) {
+      if (!(err instanceof AiError)) throw err;
+      this.logger.warn(`plano ${item.id}: a correção não veio (${err.code}); fica a primeira resposta`);
+      return { bruto: null, custo: err.detalhe.custoUsdMicros ?? 0, usageId: null };
+    }
   }
 
   /**

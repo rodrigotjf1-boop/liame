@@ -4,10 +4,12 @@ import {
   ALTERNATIVAS_DA_TROCA,
   alternativasDaResposta,
   type BaseDaConferencia,
+  calendarioCorrigido,
   calendarioDaResposta,
   calendarioDasPartes,
   citaContaDeReferencia,
   contextoDoCalendario,
+  correcaoDoCalendario,
   diasDoPeriodo,
   datasDoModelo,
   diasLivresDaFoto,
@@ -18,9 +20,11 @@ import {
   ITENS_POR_PARTE,
   linhasDoNicho,
   lugarDosDias,
+  mensagemDaCorrecao,
   mensagemDaTroca,
   mensagemDoCalendario,
   metadesDaParte,
+  motivoParaOModelo,
   type NichoDoPedido,
   nichoParaOModelo,
   partesDoPeriodo,
@@ -34,6 +38,7 @@ import {
   RESUMO_DO_PLANO,
   resumoDasPartes,
   semanasDoPeriodo,
+  tetoDeSaidaDaCorrecao,
   totalDoMix,
   usosDaFoto,
 } from '../src/ai/estrategista/conteudo.js';
@@ -1030,5 +1035,174 @@ describe('O padrão do nicho no calendário (PC16, parte 2; plano-conteudo.md §
     const troca = pedidoDaTroca(p, { day: '2026-12-11', time: '18:00', format: 'story', idea: 'Story do trio.' }, []);
     expect(troca.nicho).toBe(NICHO);
     expect(contextoDoCalendario(troca)).toContain('- Contas: 3; posts no período: 46');
+  });
+});
+
+describe('A correção do calendário (PC16, parte 2; a saída (b), aprovada em 11/12/2026)', () => {
+  // A foto F3 no dia 08, que já tem um post do feed agendado às 19:00: a R2 tira (o teto do feed é 1 por dia), e falta a
+  // foto do mix. É o caso das reprovações das rodadas pagas r2 a r7 (o item tirado e o mix que ficou faltando).
+  const comR2: RespostaDoCalendario = { ...BOA, itens: [item({ dia: '2026-12-08', hora: '12:00' }), ...BOA.itens.slice(1)] };
+
+  it('sem item tirado, ou com o tirado só passando do mix, nenhuma correção; nem com a resposta fora do formato ou o resumo recusado', () => {
+    const p = pedido();
+    const b = base(p);
+    expect(correcaoDoCalendario(BOA, p, b)).toBeNull();
+    // O terceiro Story passa do mix (R3) e sai, mas o mix continua inteiro: nada falta.
+    const aMais = { ...BOA, itens: [...BOA.itens, item({ dia: '2026-12-13', hora: '12:00', formato: 'story', foto: null, foto_a_produzir: 'O balcão', produto: null, ideia: 'O balcão pronto.' })] };
+    const r = calendarioDaResposta(aMais, p, b);
+    expect(r.ok && r.tirados.map((t) => t.motivos[0])).toEqual(['R3: Passou do mix: 3 de 2 story']);
+    expect(correcaoDoCalendario(aMais, p, b)).toBeNull();
+    expect(correcaoDoCalendario({ resumo: 'x', itens: [] }, p, b)).toBeNull();
+    expect(correcaoDoCalendario('nada', p, b)).toBeNull();
+    expect(correcaoDoCalendario({ ...comR2, resumo: 'Uma semana gourmet com o TRIO 08 em destaque.' }, p, b)).toBeNull();
+  });
+
+  it('o pedido da correção: só o que falta no mix, os itens que ficaram como agendados e com as fotos presas; a mensagem leva o motivo em palavras', () => {
+    const p = pedido();
+    const b = base(p);
+    const c = correcaoDoCalendario(comR2, p, b);
+    expect(c).not.toBeNull();
+    if (!c) return;
+    expect({ tirados: c.tirados, faltam: c.faltam, mix: c.pedido.mix }).toEqual({ tirados: 1, faltam: 1, mix: { reels: 0, carrossel: 0, foto: 1, story: 0 } });
+    expect({ de: c.pedido.de, ate: c.pedido.ate }).toEqual({ de: p.de, ate: p.ate });
+    // O agendado de antes e os quatro que ficaram (o feed e os Stories), e as fotos deles presas pela data do item.
+    expect(c.pedido.agendados).toEqual([
+      { day: '2026-12-08', time: '19:00', format: 'feed' },
+      { day: '2026-12-09', time: '19:00', format: 'feed' },
+      { day: '2026-12-10', time: '17:00', format: 'feed' },
+      { day: '2026-12-11', time: '11:00', format: 'story' },
+      { day: '2026-12-12', time: '20:00', format: 'story' },
+    ]);
+    expect(Object.fromEntries(c.pedido.fotos.map((f) => [f.ref, f.ultimoUso]))).toEqual({ F1: '2026-11-30', F2: '2026-12-10', F3: null, F4: '2026-12-11' });
+    expect(c.ficam).toEqual({ resumo: BOA.resumo, itens: BOA.itens.slice(1) });
+    expect(contextoDoCalendario(c.pedido)).toContain('Quantos de cada formato, exatamente (1 itens): Reels 0, carrossel 0, foto 1, Stories 0.');
+    expect(c.mensagem).toBe(
+      [
+        'A conferência do Liame tirou estes itens do calendário que você montou, com o motivo de cada um:',
+        '- 2026-12-08 (terça) às 12:00, foto, foto F3: o dia não tinha mais vaga no feed.',
+        'Os itens que passaram ficam como estão: o contexto já os mostra como agendados (ocupam as vagas de cada dia e prendem as fotos deles). Não os repita.',
+        'Devolva em itens só os itens novos que faltam, exatamente quantos de cada formato o contexto pede agora, nos dias e nas horas que ainda têm vaga, sem repetir o motivo que tirou cada um. Todas as regras valem para cada item novo.',
+      ].join('\n'),
+    );
+    expect(tetoDeSaidaDaCorrecao(c.faltam)).toBe(900);
+  });
+
+  it('a correção que passa: o calendário junto, em ordem de dia e hora, conferido inteiro de novo e sem item tirado', () => {
+    const p = pedido();
+    const b = base(p);
+    const primeira = calendarioDaResposta(comR2, p, b);
+    const c = correcaoDoCalendario(comR2, p, b)!;
+    const r = calendarioCorrigido(primeira, c, { itens: [item({})] }, p, b);
+    expect({ novos: r.novos, tirados: r.tirados, motivos: r.motivosDosNovos }).toEqual({ novos: 1, tirados: 0, motivos: [] });
+    expect(r.resposta?.itens.map((x) => [x.dia, x.hora, x.formato])).toEqual(BOA.itens.map((x) => [x.dia, x.hora, x.formato]));
+    expect(r.resultado.ok && r.resultado.itens.map((i) => [i.position, i.day, i.format, i.photoId])).toEqual([
+      [0, '2026-12-07', 'foto', F3],
+      [1, '2026-12-09', 'carrossel', null],
+      [2, '2026-12-10', 'reels', F2],
+      [3, '2026-12-11', 'story', F4],
+      [4, '2026-12-12', 'story', null],
+    ]);
+    // O junto é o que a primeira conferência daria a uma resposta boa: a mesma coisa que o BOA inteiro.
+    expect(r.resultado).toEqual(calendarioDaResposta(BOA, p, b));
+  });
+
+  it('a correção que repete o problema, traz o formato errado ou sai do formato: fica a primeira resposta, como antes', () => {
+    const p = pedido();
+    const b = base(p);
+    const primeira = calendarioDaResposta(comR2, p, b);
+    const c = correcaoDoCalendario(comR2, p, b)!;
+    // O mesmo dia 08: agora o contexto mostra o agendado, e a conferência da correção tira de novo.
+    const repete = calendarioCorrigido(primeira, c, { itens: [item({ dia: '2026-12-08', hora: '12:00' })] }, p, b);
+    expect({ resultado: repete.resultado, resposta: repete.resposta, novos: repete.novos, tirados: repete.tirados }).toEqual({ resultado: primeira, resposta: null, novos: 0, tirados: 1 });
+    expect(repete.motivosDosNovos[0]).toMatch(/^R2: Fora dos limites: já há 1 post\(s\) do feed neste dia/);
+    // Um Story no lugar da foto: o mix da correção não pede Story (R3).
+    const outroFormato = calendarioCorrigido(primeira, c, { itens: [item({ formato: 'story' })] }, p, b);
+    expect({ resposta: outroFormato.resposta, tirados: outroFormato.tirados, motivo: outroFormato.motivosDosNovos[0] }).toEqual({ resposta: null, tirados: 1, motivo: 'R3: Passou do mix: 1 de 0 story' });
+    const fora = calendarioCorrigido(primeira, c, 'não sei', p, b);
+    expect({ resultado: fora.resultado, motivos: fora.motivosDosNovos }).toEqual({ resultado: primeira, motivos: ['a correção veio fora do formato'] });
+    // A chamada que não veio (a IA fora do ar, cortada, o limite): nenhum motivo a mais.
+    expect(calendarioCorrigido(primeira, c, null, p, b)).toMatchObject({ resultado: primeira, resposta: null, novos: 0, tirados: 1, motivosDosNovos: [] });
+    // Com o resumo: a correção só devolve itens (o schema dela é estrito).
+    expect(calendarioCorrigido(primeira, c, { resumo: BOA.resumo, itens: [item({})] }, p, b).motivosDosNovos).toEqual(['a correção veio fora do formato']);
+  });
+
+  it('o calendário que voltaria por poucos itens se salva com a correção; o detalhe do "poucos itens" segue na ordem de antes', () => {
+    const p = pedido();
+    const b = base(p);
+    // Dois tirados: a foto no dia 08 (R2) e o Story com um número inventado. Três de cinco ficam: o calendário voltaria.
+    const duas: RespostaDoCalendario = { ...comR2, itens: [...comR2.itens.slice(0, 4), { ...BOA.itens[4]!, porque: 'Teve 9.999 pedidos.' }] };
+    const primeira = calendarioDaResposta(duas, p, b);
+    // A ordem de antes: primeiro o que o campo tirou, depois o que as regras tiraram.
+    expect(!primeira.ok && primeira.detalhe).toEqual(['3 de 5 itens passaram', 'número fora dos dados: 9.999', 'R2: Fora dos limites: já há 1 post(s) do feed neste dia (o teto é 1)']);
+    const c = correcaoDoCalendario(duas, p, b)!;
+    expect({ tirados: c.tirados, mix: c.pedido.mix }).toEqual({ tirados: 2, mix: { reels: 0, carrossel: 0, foto: 1, story: 1 } });
+    expect(c.mensagem).toContain('- 2026-12-12 (sábado) às 20:00, Story: um número do texto não está no contexto (9.999).');
+    const r = calendarioCorrigido(primeira, c, { itens: [item({}), BOA.itens[4]!] }, p, b);
+    expect({ ok: r.resultado.ok, itens: r.resultado.ok && r.resultado.itens.length, tirados: r.tirados, novos: r.novos }).toEqual({ ok: true, itens: 5, tirados: 0, novos: 2 });
+    // Um novo só passa: o junto tem 4 de 5, passa e vale (tem mais itens que a primeira, que voltaria).
+    const meio = calendarioCorrigido(primeira, c, { itens: [item({})] }, p, b);
+    expect({ ok: meio.resultado.ok, tirados: meio.tirados }).toEqual({ ok: true, tirados: 1 });
+  });
+
+  it('o Reels de teste novo numa semana que já tem um vai sem a marca (o modelo não vê a marca dos agendados)', () => {
+    const p = pedido({ objetivo: 'seguidores', mix: { reels: 2, carrossel: 1, foto: 1, story: 2 } });
+    const b = base(p);
+    const comTeste = BOA.itens.map((x) => (x.formato === 'reels' ? { ...x, reels_de_teste: true } : x));
+    const reels = (o: Partial<Item>) => item({ formato: 'reels', pilar: 'bastidor', metrica: 'alcance', foto: null, foto_a_produzir: 'A chapa de perto', produto: null, ideia: 'A chapa de perto.', porque: 'Reels: alcance médio 1.540.', reels_de_teste: true, ...o });
+    const primeira = { ...BOA, itens: [...comTeste, reels({ dia: '2026-12-08', hora: '12:00' })] };
+    const r1 = calendarioDaResposta(primeira, p, b);
+    expect(r1.ok && r1.tirados.map((t) => t.indice)).toEqual([5]);
+    const c = correcaoDoCalendario(primeira, p, b)!;
+    expect(c.pedido.mix).toEqual({ reels: 1, carrossel: 0, foto: 0, story: 0 });
+    const r = calendarioCorrigido(r1, c, { itens: [reels({ dia: '2026-12-11', hora: '18:00' })] }, p, b);
+    expect(r.resultado.ok && r.resultado.itens.filter((i) => i.format === 'reels').map((i) => [i.day, i.trialReel])).toEqual([
+      ['2026-12-10', true],
+      ['2026-12-11', false],
+    ]);
+  });
+
+  it('o motivo vai ao modelo em palavras, sem algarismo no texto fixo (V139); só o número inventado vai, entre parênteses, como dado', () => {
+    const motivos = [
+      'R1: Fora da janela: o post sai entre 8h e 22h',
+      'R2: Fora dos limites: já há 1 post(s) do feed neste dia (o teto é 1); outro post do feed a menos de 3 h',
+      'R2: Fora dos limites: já há 3 Story(s) neste dia (o teto é 3)',
+      'R2: Fora dos limites: a cota da Meta de 24 horas acabou neste dia',
+      'R2: Fora dos limites: 40 hashtags (o máximo é 30)',
+      'R3: Passou do mix: 4 de 3 story',
+      'R4: A mesma foto em menos de 21 dias',
+      'R5: Sem mídia: escolha uma foto ou marque "Foto a produzir"',
+      'R6: A data citada não está no calendário',
+      'R7: O produto está pausado ou não existe no Regem',
+      'dia fora do período (2026-12-20)',
+      'hora fora do formato (25:00)',
+      'formato desconhecido (live)',
+      'foto que não está em Fotos (F9)',
+      'ideia com 900 caracteres',
+      'porquê com 2 caracteres',
+      'chamada com 300 caracteres',
+      'produto que não está na lista (X1)',
+      'data depois do dia dela (D1 termina em 2026-12-10)',
+      'compliance: regra_da_marca',
+      `compliance: ${REGRA_DA_CONTA_DE_REFERENCIA}`,
+      'hashtag, link ou @ na ideia ou na chamada',
+      'a foto a produzir pede imagem feita por IA',
+      'uma regra nova de 2027',
+    ];
+    const traduzidos = motivos.map(motivoParaOModelo);
+    expect(traduzidos.filter((t) => /\d/.test(t))).toEqual([]);
+    expect(traduzidos[1]).toBe('o dia não tinha mais vaga no feed; outro post do feed no mesmo dia, perto demais na hora');
+    expect(traduzidos[2]).toBe('o dia não tinha mais vaga de Stories');
+    expect(traduzidos.at(-1)).toBe('não passou numa regra do calendário');
+    expect(motivoParaOModelo('número fora dos dados: 9.999, 35')).toBe('um número do texto não está no contexto (9.999, 35)');
+    expect(mensagemDaCorrecao([])).not.toMatch(/\d/);
+    // A linha do tirado só leva o que está no formato dos dados: o texto livre do modelo não volta a ele.
+    const p = pedido();
+    const estranho = { ...comR2, itens: [item({ dia: 'amanhã', hora: 'cedo', foto: 'a do trio' }), ...BOA.itens.slice(1)] };
+    const c = correcaoDoCalendario(estranho, p, base(p))!;
+    expect(c.mensagem.split('\n')[1]).toBe('- um dia fora do período, foto: o dia fica fora do período; a hora não está no formato HH:MM; a foto citada não está em Fotos.');
+  });
+
+  it('o teto de saída da correção no eval: perto de 500 tokens por item que falta, nunca acima do da primeira chamada', () => {
+    expect([0, 1, 2, 3, 11, 12, 40].map(tetoDeSaidaDaCorrecao)).toEqual([900, 900, 1400, 1900, 5900, 6000, 6000]);
   });
 });

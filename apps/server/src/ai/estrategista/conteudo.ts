@@ -43,35 +43,43 @@ export const TAMANHO = { ideia: 300, chamada: 150, porque: 300, produzir: 200, r
 /** O calendário que perdeu mais do que isto na conferência volta para o Estrategista (conta como tentativa). */
 export const PARTE_MINIMA_DO_PEDIDO = 0.75;
 
+/** Um item da resposta do Estrategista: o mesmo no calendário, na troca e na correção (frouxo de propósito). */
+const ItemDaResposta = z.strictObject({
+  /** AAAA-MM-DD, um dos dias do período. */
+  dia: z.string(),
+  /** HH:MM no fuso da loja. */
+  hora: z.string(),
+  formato: z.string(),
+  pilar: z.string(),
+  metrica: z.string(),
+  /** A referência da foto ou do vídeo de Fotos (F1, F2…), ou nula. */
+  foto: z.string().nullable(),
+  /** O que fotografar quando nenhuma foto serve (nulo com foto). */
+  foto_a_produzir: z.string().nullable(),
+  ideia: z.string(),
+  chamada: z.string().nullable(),
+  /** O código do produto da lista (copiado exato), ou nulo. */
+  produto: z.string().nullable(),
+  /** A referência da data da lista (D1, D2…), ou nula. */
+  data: z.string().nullable(),
+  porque: z.string(),
+  reels_de_teste: z.boolean(),
+});
+
 /** A resposta do Estrategista: frouxa de propósito (o código confere cada campo e diz o que falhou). */
 export const RespostaDoCalendario = z.strictObject({
   /** Uma ou duas frases com o que o plano propõe. */
   resumo: z.string(),
-  itens: z.array(
-    z.strictObject({
-      /** AAAA-MM-DD, um dos dias do período. */
-      dia: z.string(),
-      /** HH:MM no fuso da loja. */
-      hora: z.string(),
-      formato: z.string(),
-      pilar: z.string(),
-      metrica: z.string(),
-      /** A referência da foto ou do vídeo de Fotos (F1, F2…), ou nula. */
-      foto: z.string().nullable(),
-      /** O que fotografar quando nenhuma foto serve (nulo com foto). */
-      foto_a_produzir: z.string().nullable(),
-      ideia: z.string(),
-      chamada: z.string().nullable(),
-      /** O código do produto da lista (copiado exato), ou nulo. */
-      produto: z.string().nullable(),
-      /** A referência da data da lista (D1, D2…), ou nula. */
-      data: z.string().nullable(),
-      porque: z.string(),
-      reels_de_teste: z.boolean(),
-    }),
-  ),
+  itens: z.array(ItemDaResposta),
 });
 export type RespostaDoCalendario = z.infer<typeof RespostaDoCalendario>;
+
+/**
+ * A resposta da correção (a saída (b) da PC16, parte 2): só os itens novos, no lugar dos que a conferência tirou. O resumo
+ * fica o da primeira resposta, que já passou.
+ */
+export const RespostaDaCorrecao = z.strictObject({ itens: z.array(ItemDaResposta) });
+export type RespostaDaCorrecao = z.infer<typeof RespostaDaCorrecao>;
 
 export interface FotoDoPedido {
   /** F1, F2…, na ordem em que vão ao modelo. */
@@ -713,7 +721,21 @@ const incluiEm = <T extends string>(lista: readonly T[], v: string): v is T => (
 export function calendarioDaResposta(bruto: unknown, p: PedidoDoCalendario, base: BaseDaConferencia): ResultadoDoCalendario {
   const lida = RespostaDoCalendario.safeParse(bruto);
   if (!lida.success) return { ok: false, recusa: 'formato', detalhe: lida.error.issues.slice(0, 8).map((i) => `${i.path.join('.') || '(raiz)'}: ${i.message}`) };
-  const r = lida.data;
+  const r = conferirResposta(lida.data, p, base);
+  if (!r.ok) return r;
+  const pedidos = p.mix.reels + p.mix.carrossel + p.mix.foto + p.mix.story;
+  if (r.itens.length < Math.ceil(pedidos * PARTE_MINIMA_DO_PEDIDO)) {
+    const motivos = r.tirados.flatMap((t) => t.motivos);
+    return { ok: false, recusa: 'poucos_itens', detalhe: [`${r.itens.length} de ${pedidos} itens passaram`, ...[...new Set(motivos)].slice(0, 7)] };
+  }
+  return { ...r, tirados: [...r.tirados].sort((a, b) => a.indice - b.indice) };
+}
+
+/**
+ * A conferência da resposta já no formato, sem a conta do "poucos itens": o resumo que falha recusa tudo; cada item que
+ * falha sai, com os motivos, e o índice dele na resposta. A mesma conferência serve ao calendário e à correção dele.
+ */
+function conferirResposta(r: RespostaDoCalendario, p: PedidoDoCalendario, base: BaseDaConferencia): ResultadoDoCalendario {
   const resumo = r.resumo.trim();
   if (resumo.length < 10 || resumo.length > TAMANHO.resumo) return { ok: false, recusa: 'formato', detalhe: [`resumo com ${resumo.length} caracteres`] };
   const achadosDoResumo = conferirTexto(resumo, { ignorar: base.nomes, daMarca: base.daMarca });
@@ -831,14 +853,183 @@ export function calendarioDaResposta(bruto: unknown, p: PedidoDoCalendario, base
     }
     itens.push({ ...cand.item, position: itens.length, checks: c.checks });
   });
-
-  const pedidos = p.mix.reels + p.mix.carrossel + p.mix.foto + p.mix.story;
-  if (itens.length < Math.ceil(pedidos * PARTE_MINIMA_DO_PEDIDO)) {
-    const motivos = tirados.flatMap((t) => t.motivos);
-    return { ok: false, recusa: 'poucos_itens', detalhe: [`${itens.length} de ${pedidos} itens passaram`, ...[...new Set(motivos)].slice(0, 7)] };
-  }
-  tirados.sort((a, b) => a.indice - b.indice);
+  // Os tirados na ordem em que saíram (o campo antes das regras): a do detalhe do "poucos itens"; quem chama ordena.
   return { ok: true, resumo, itens, tirados };
+}
+
+// ------------------------------------------------------------ a correção do calendário (PC16, parte 2; a saída (b))
+//
+// Aprovada pelo dono em 11/12/2026 (`plano-conteudo.md` §18.16): quando a conferência tira um item da resposta e falta
+// item para fechar o mix, uma segunda chamada ao Estrategista, com o mesmo prompt, pede só os itens que faltam, com o
+// motivo de cada item tirado. Os itens que passaram ficam como o modelo os escreveu e entram no pedido da correção como já
+// agendados (ocupam as vagas do dia, R2) e com as fotos presas (R4), pelo mesmo caminho das partes (`pedidoDaParte`); o
+// mix do pedido da correção é só o que falta. Os itens novos passam pela mesma conferência contra os que ficaram, e o
+// calendário junto passa de novo pela conferência inteira (`calendarioDaResposta`), a mesma da primeira resposta. Uma
+// correção por resposta, nunca mais: o que ela não repõe fica de fora, como antes. Sem item tirado, ou sem item faltando
+// (o tirado passava do mix), nenhuma chamada a mais. A produção (o worker) e o eval usam as mesmas funções.
+
+/** O nome de um item de cada formato, no singular. */
+const UM_DO_FORMATO: Record<Formato, string> = { reels: 'Reels', carrossel: 'carrossel', foto: 'foto', story: 'Story' };
+
+/** Os problemas da R2 em palavras (a nota da regra traz os números do teto, que não vão ao modelo como texto fixo). */
+const PROBLEMAS_DO_TETO: ReadonlyArray<[RegExp, string]> = [
+  [/post\(s\) do feed neste dia/, 'o dia não tinha mais vaga no feed'],
+  [/outro post do feed a menos de/, 'outro post do feed no mesmo dia, perto demais na hora'],
+  [/Story\(s\) neste dia/, 'o dia não tinha mais vaga de Stories'],
+  [/cota da Meta/, 'a cota de publicações da Meta do dia acabou'],
+  [/hashtags/, 'hashtags demais'],
+];
+
+/**
+ * O motivo de um item tirado, em palavras, para a mensagem da correção: sem o código da regra e sem algarismo no texto
+ * fixo (V139: o algarismo de uma nota vira número que o modelo repete). Só o número que o texto do item trouxe de fora dos
+ * dados vai, como dado, entre parênteses: é o que ele não pode repetir.
+ */
+export function motivoParaOModelo(motivo: string): string {
+  const m = motivo.trim();
+  if (m === `compliance: ${REGRA_DA_CONTA_DE_REFERENCIA}`) return 'o texto cita uma conta de referência';
+  if (m.startsWith('compliance:')) return 'o texto tem o que as regras de texto da marca não deixam dizer';
+  if (m.startsWith('dia fora do período')) return 'o dia fica fora do período';
+  if (m.startsWith('hora fora do formato')) return 'a hora não está no formato HH:MM';
+  if (/^(?:formato|pilar) desconhecido|^métrica desconhecida/.test(m)) return 'o formato, o pilar ou a métrica não é uma das palavras das regras';
+  if (m.startsWith('foto que não está em Fotos')) return 'a foto citada não está em Fotos';
+  if (m.startsWith('foto a produzir longa')) return 'a foto a produzir ficou longa demais';
+  if (m.startsWith('ideia com ')) return 'a ideia ficou vazia ou longa demais';
+  if (m.startsWith('chamada com ')) return 'a chamada ficou longa demais';
+  if (m.startsWith('porquê com ')) return 'o porquê ficou vazio ou longo demais';
+  if (m.startsWith('produto que não está na lista')) return 'o produto não está na lista de produtos pelo código copiado exatamente';
+  if (m.startsWith('data depois do dia dela')) return 'a data citada já terminou no dia do item';
+  if (m.startsWith('hashtag, link ou @')) return 'hashtag, link ou @ na ideia ou na chamada';
+  if (m.startsWith('a foto a produzir pede imagem feita por IA')) return 'a foto a produzir pede imagem feita por inteligência artificial';
+  if (m.startsWith('número fora dos dados')) {
+    const fora = m.slice(m.indexOf(':') + 1).trim();
+    return `um número do texto não está no contexto${fora ? ` (${fora})` : ''}`;
+  }
+  if (m.startsWith('R1:')) return 'a hora fica fora da janela do dia';
+  if (m.startsWith('R2:')) {
+    const problemas = PROBLEMAS_DO_TETO.filter(([re]) => re.test(m)).map(([, texto]) => texto);
+    return problemas.length ? problemas.join('; ') : 'passou do teto do dia';
+  }
+  if (m.startsWith('R3:')) return 'passou da quantidade pedida desse formato';
+  if (m.startsWith('R4:')) return 'a foto já está em outro item do calendário ou saiu há pouco tempo: está presa nesse dia';
+  if (m.startsWith('R5:')) return 'o item ficou sem mídia (nem foto de Fotos, nem foto a produzir)';
+  if (m.startsWith('R6:')) return 'a data citada não está na lista de datas';
+  if (m.startsWith('R7:')) return 'o produto não está à venda';
+  return 'não passou numa regra do calendário';
+}
+
+/**
+ * A linha de um item tirado na mensagem da correção: o dia, a hora, o formato e a foto (só o que está no formato dos dados;
+ * o resto do que o modelo escreveu não volta a ele) e os motivos em palavras, sem repetir.
+ */
+function linhaDoTirado(x: RespostaDoCalendario['itens'][number], motivos: readonly string[]): string {
+  // O dia como a lista das vagas do contexto o escreve (AAAA-MM-DD e o dia da semana), para o modelo achar a linha dele.
+  const quando = ehDia(x.dia) ? `${x.dia} (${diaDaSemana(x.dia)})` : 'um dia fora do período';
+  const hora = ehHora(x.hora) ? ` às ${x.hora}` : '';
+  const formato = incluiEm(CONTENT_FORMATS, x.formato) ? `, ${UM_DO_FORMATO[x.formato]}` : '';
+  const foto = x.foto && /^F\d{1,3}$/i.test(x.foto.trim()) ? `, foto ${x.foto.trim().toUpperCase()}` : '';
+  return `- ${quando}${hora}${formato}${foto}: ${[...new Set(motivos.map(motivoParaOModelo))].join('; ')}.`;
+}
+
+/** A mensagem da correção, em palavras do código: os itens tirados, com o motivo, e o que se pede. */
+export function mensagemDaCorrecao(linhas: readonly string[]): string {
+  return [
+    'A conferência do Liame tirou estes itens do calendário que você montou, com o motivo de cada um:',
+    ...linhas,
+    'Os itens que passaram ficam como estão: o contexto já os mostra como agendados (ocupam as vagas de cada dia e prendem as fotos deles). Não os repita.',
+    'Devolva em itens só os itens novos que faltam, exatamente quantos de cada formato o contexto pede agora, nos dias e nas horas que ainda têm vaga, sem repetir o motivo que tirou cada um. Todas as regras valem para cada item novo.',
+  ].join('\n');
+}
+
+/** O que a segunda chamada leva e de onde o calendário junto parte. */
+export interface CorrecaoDoCalendario {
+  /** O pedido da correção: o mix só do que falta, os itens que ficaram como agendados (R2) e as fotos deles presas (R4). */
+  pedido: PedidoDoCalendario;
+  mensagem: string;
+  /** A primeira resposta sem os itens tirados, como o modelo a escreveu: a base do calendário junto. */
+  ficam: RespostaDoCalendario;
+  /** Quantos itens a conferência tirou da primeira resposta. */
+  tirados: number;
+  /** Quantos itens a correção pede (o mix do que falta). */
+  faltam: number;
+}
+
+/**
+ * A correção da primeira resposta, ou nula quando não cabe: a resposta fora do formato ou com o resumo recusado (não é
+ * item tirado), nenhum item tirado, ou nada faltando para o mix (o item tirado passava dele). Vale também quando a
+ * conferência tirou tanto que o calendário voltaria ("poucos itens").
+ */
+export function correcaoDoCalendario(bruto: unknown, p: PedidoDoCalendario, base: BaseDaConferencia): CorrecaoDoCalendario | null {
+  const lida = RespostaDoCalendario.safeParse(bruto);
+  if (!lida.success) return null;
+  const r = conferirResposta(lida.data, p, base);
+  if (!r.ok || !r.tirados.length) return null;
+  const faltam: Record<Formato, number> = { reels: 0, carrossel: 0, foto: 0, story: 0 };
+  for (const f of CONTENT_FORMATS) faltam[f] = Math.max(0, p.mix[f] - r.itens.filter((i) => i.format === f).length);
+  if (totalDoMix(faltam) === 0) return null;
+  const tirados = [...r.tirados].sort((a, b) => a.indice - b.indice);
+  const saiu = new Set(tirados.map((t) => t.indice));
+  return {
+    pedido: pedidoDaParte(p, { de: p.de, ate: p.ate, mix: faltam }, r.itens),
+    mensagem: mensagemDaCorrecao(tirados.map((t) => linhaDoTirado(lida.data.itens[t.indice]!, t.motivos))),
+    ficam: { resumo: lida.data.resumo, itens: lida.data.itens.filter((_, i) => !saiu.has(i)) },
+    tirados: tirados.length,
+    faltam: totalDoMix(faltam),
+  };
+}
+
+/**
+ * O teto de saída da correção no eval (a produção usa o da rota, migration 0182): perto de 500 tokens por item que falta
+ * (as rodadas pagas mediram 258 na mediana e 563 no maior), com a folga do começo, e nunca acima do da primeira chamada.
+ */
+export const tetoDeSaidaDaCorrecao = (faltam: number): number => Math.min(6000, 400 + 500 * Math.max(1, faltam));
+
+/** O calendário que fica depois da correção. */
+export interface CalendarioCorrigido {
+  /** O que vale: o calendário junto, quando ele passa com mais itens que a primeira resposta; senão, a primeira. */
+  resultado: ResultadoDoCalendario;
+  /** A resposta junta (os que ficaram e os novos, em ordem de dia e hora), quando ela vale; nula quando fica a primeira. */
+  resposta: RespostaDoCalendario | null;
+  /** Quantos itens novos passaram na conferência da correção. */
+  novos: number;
+  /** Quantos itens o calendário que vale perdeu na conferência (os tirados que não voltaram). */
+  tirados: number;
+  /** Os motivos dos itens novos que a conferência da correção tirou (para o registro). */
+  motivosDosNovos: string[];
+}
+
+/**
+ * Junta a correção à primeira resposta: os itens que ficaram e os novos que passaram na conferência da correção (contra os
+ * que ficaram, como agendados), em ordem de dia e hora, e confere o calendário junto inteiro de novo, contra o pedido de
+ * antes. O Reels de teste novo numa semana que já tem um vai sem a marca: no contexto da correção, os que ficaram são só
+ * agendados, e o modelo não vê a marca deles. A correção fora do formato (ou que não veio: `bruto` nulo) não junta nada,
+ * e fica a primeira resposta.
+ */
+export function calendarioCorrigido(primeira: ResultadoDoCalendario, c: CorrecaoDoCalendario, bruto: unknown, p: PedidoDoCalendario, base: BaseDaConferencia): CalendarioCorrigido {
+  const daPrimeira = { resultado: primeira, resposta: null, tirados: primeira.ok ? primeira.tirados.length : c.tirados };
+  const lida = RespostaDaCorrecao.safeParse(bruto);
+  if (!lida.success) return { ...daPrimeira, novos: 0, motivosDosNovos: bruto === null || bruto === undefined ? [] : ['a correção veio fora do formato'] };
+  const r = conferirResposta({ resumo: c.ficam.resumo, itens: lida.data.itens }, c.pedido, base);
+  if (!r.ok) return { ...daPrimeira, novos: 0, motivosDosNovos: r.detalhe };
+  const fora = new Set(r.tirados.map((t) => t.indice));
+  const semanas = new Set(c.ficam.itens.filter((x) => x.reels_de_teste && x.formato === 'reels').map((x) => segundaDe(x.dia)));
+  const novos = lida.data.itens
+    .filter((_, i) => !fora.has(i))
+    .map((x) => {
+      if (!x.reels_de_teste || x.formato !== 'reels') return x;
+      if (semanas.has(segundaDe(x.dia))) return { ...x, reels_de_teste: false };
+      semanas.add(segundaDe(x.dia));
+      return x;
+    });
+  const motivosDosNovos = [...new Set(r.tirados.flatMap((t) => t.motivos))];
+  const resposta: RespostaDoCalendario = {
+    resumo: c.ficam.resumo,
+    itens: [...c.ficam.itens, ...novos].sort((a, b) => (a.dia === b.dia ? a.hora.localeCompare(b.hora) : a.dia.localeCompare(b.dia))),
+  };
+  const junto = calendarioDaResposta(resposta, p, base);
+  const antes = primeira.ok ? primeira.itens.length : 0;
+  if (!junto.ok || junto.itens.length <= antes) return { ...daPrimeira, novos: novos.length, motivosDosNovos };
+  return { resultado: junto, resposta, novos: novos.length, tirados: Math.max(0, c.tirados - novos.length) + junto.tirados.length, motivosDosNovos };
 }
 
 // ------------------------------------------------------------ a troca de um item (PC5, parte 3b; D-PC-23)

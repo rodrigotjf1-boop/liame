@@ -198,13 +198,16 @@ describe.skipIf(!hasDb)('as contas de referência do plano (PC16, partes 1 e 2)'
     expect(d.plan.reference_accounts).toEqual(['burguer.rei', 'smash_da_vila']);
     expect(d.niche).toEqual({
       accounts: [
-        { username: 'burguer.rei', status: 'na_fila', meta_code: null, followers_count: null, media_count: null, read_at: null, pattern: null },
-        { username: 'smash_da_vila', status: 'na_fila', meta_code: null, followers_count: null, media_count: null, read_at: null, pattern: null },
+        { username: 'burguer.rei', status: 'na_fila', meta_code: null, followers_count: null, media_count: null, read_at: null, pattern: null, themes: null, themes_status: null, used_by_strategist: false },
+        { username: 'smash_da_vila', status: 'na_fila', meta_code: null, followers_count: null, media_count: null, read_at: null, pattern: null, themes: null, themes_status: null, used_by_strategist: false },
       ],
       pattern: null,
+      themes: [],
       source: 'business_discovery',
       read_at: null,
       used_by_strategist: false,
+      // O plano ainda montando: o Estrategista não chegou às contas.
+      strategist_status: 'esperando',
     });
     // A lista: a função ligada e as contas do último pedido (o próximo começa delas).
     const lista = ContentPlansResponse.parse((await api.call('GET', `/v1/content/plans?brand_id=${e.brandId}`, { cookie: e.cookie })).body);
