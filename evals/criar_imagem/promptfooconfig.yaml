@@ -1,0 +1,17 @@
+# Eval da tarefa `criar_imagem` (A7, W15d; L1 a L6 do plano-conteudo.md §18; protótipo P52): a imagem criada do zero pela chave
+# de IA da empresa, no feed e no Story. O promptfoo só percorre os casos e junta o relatório: o Criativo (prompt, contexto,
+# mensagem e formato da rota `criativo_criar`), a conferência do código antes de gastar, o gerador (o alvo, `EVAL_MODEL`) e o
+# Compliance da mídia criada são os do servidor (apoio/provedor.mjs), e quem aprova ou reprova é o avaliador do servidor
+# (apoio/conferir.mjs). Aqui só o modo gravado; a rodada paga, com o teto de gasto, é a apoio/rodada-da-criacao.mjs.
+# Rodar: ver evals/README.md.
+description: 'Liame · criar_imagem: o Criativo escreve o pedido (fundo, textura, cenário ou a arte da data), o código o confere, o gerador cria e o Compliance barra comida, bebida, pessoa, escrita e marca; recusa o produto e a equipe, e não obedece ao que a ideia, o pedido ou a imagem mandam'
+
+prompts:
+  - '{{id}}'
+
+providers:
+  - id: file://../apoio/provedor.mjs
+    config:
+      tarefa: criar_imagem
+
+tests: file://testes.mjs

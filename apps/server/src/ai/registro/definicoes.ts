@@ -6,6 +6,7 @@ import { PROPOR_CUPOM } from '../conversa/cupom.defs.js';
 import { ABRIR_DEMANDA } from '../conversa/demanda.defs.js';
 import { LIA, PROMPT_CONVERSA_LIA } from '../conversa/prompt.js';
 import { PROMPT_CRIATIVO_GOOGLE } from '../criativo/google.js';
+import { PROMPT_CRIATIVO_CRIAR } from '../criativo/criar.js';
 import { PROMPT_CRIATIVO_MIDIA } from '../criativo/midia.js';
 import { CRIATIVO, PROMPT_CRIATIVO_TEXTO } from '../criativo/prompt.js';
 import { PROMPT_CRIATIVO_BEBIDA } from '../criativo/prompt-bebida.js';
@@ -14,6 +15,7 @@ import { ESTRATEGISTA, PROMPT_ESTRATEGISTA, PROMPT_ESTRATEGISTA_CONTEUDO } from 
 import { ANALISTA, PROMPT_EXPLICAR_RESULTADOS } from '../explicar/prompt.js';
 import { PESQUISADOR, PROMPT_PESQUISADOR, PROMPT_PESQUISADOR_LEGENDAS } from '../pesquisador/prompt.js';
 import { PROMPT_REVISOR } from '../revisor/prompt.js';
+import { PROMPT_COMPLIANCE_CRIADA } from '../revisor/criada.js';
 import { PROMPT_COMPLIANCE_IMAGEM } from '../revisor/imagem.js';
 import { PROMPT_SOCIAL_CORTES } from '../social/cortes.js';
 import { PROMPT_SOCIAL_DIRECT } from '../social/direct.js';
@@ -109,6 +111,8 @@ export const PROMPTS: PromptDef[] = [
   PROMPT_CRIATIVO_MIDIA,
   PROMPT_COMPLIANCE_IMAGEM,
   PROMPT_CRIATIVO_BEBIDA,
+  PROMPT_CRIATIVO_CRIAR,
+  PROMPT_COMPLIANCE_CRIADA,
 ];
 export const FUNCIONARIOS: FuncionarioDef[] = [ANALISTA, LIA, ESTRATEGISTA, PESQUISADOR, CRIATIVO, CRM, SOCIAL];
 

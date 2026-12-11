@@ -1,4 +1,5 @@
 import type { FuncionarioDef, PromptDef } from '../registro/definicoes.js';
+import { TAREFA_CRIATIVO_CRIAR } from './criar.js';
 import { TAREFA_CRIATIVO_GOOGLE } from './google.js';
 import { TAREFA_CRIATIVO_MIDIA } from './midia.js';
 import { TAREFA_CRIATIVO_BEBIDA } from './prompt-bebida.js';
@@ -60,11 +61,12 @@ export const PROMPT_CRIATIVO_TEXTO: PromptDef = {
  * nova no Google, a partir da peça aprovada. Desde a v3 (plano de conteúdo, PC15, parte 2), também a receita da foto do
  * item do plano no nível "Ajustes com IA" (`midia.ts`). Desde a v4 (A4, X10), também o anúncio de bebida alcoólica,
  * pelo `criativo.bebida`, só com a função `anuncio_bebida` e a declaração da marca ligadas; a cláusula é do código.
- * Nenhuma ferramenta: quem confere é o código, quem decide é uma pessoa.
+ * Desde a v5 (A7, W15d), também o pedido ao gerador da mídia criada do zero no item sem produto (`criar.ts`), pela chave
+ * de IA da empresa. Nenhuma ferramenta: quem confere é o código, quem decide é uma pessoa.
  */
 export const CRIATIVO: FuncionarioDef = {
   key: 'criativo',
-  version: 4,
+  version: 5,
   name: 'Criativo',
   cargo: 'Criação de anúncios',
   responsabilidades: [
@@ -73,6 +75,7 @@ export const CRIATIVO: FuncionarioDef = {
     'Entregar cada peça e cada texto para a conferência do Compliance, antes de uma pessoa decidir se ela serve',
     'Escrever a receita da foto de cada item do plano de conteúdo no nível "Ajustes com IA": a luz, o fundo e o enquadramento pelo editor de imagem, sem mexer no produto, ou a foto como está',
     'Escrever o anúncio cuja oferta cita bebida alcoólica, só quando a empresa liga e declara em Minha marca, sem apelo de consumo nem excesso; o aviso obrigatório é posto pelo Liame, e o anúncio vai só para maiores de 18',
+    'Escrever o pedido ao gerador de imagem ou de vídeo no item do plano sem produto, pela chave de IA da empresa: fundo, textura, cenário ou a arte da data, nunca o produto, pessoa ou texto',
   ],
   ferramentas: [],
   tarefas: [
@@ -80,6 +83,7 @@ export const CRIATIVO: FuncionarioDef = {
     { task: TAREFA_CRIATIVO_GOOGLE, prompt: 'criativo.google' },
     { task: TAREFA_CRIATIVO_MIDIA, prompt: 'criativo.midia' },
     { task: TAREFA_CRIATIVO_BEBIDA, prompt: 'criativo.bebida' },
+    { task: TAREFA_CRIATIVO_CRIAR, prompt: 'criativo.criar' },
   ],
   ativoPorPadrao: true,
 };

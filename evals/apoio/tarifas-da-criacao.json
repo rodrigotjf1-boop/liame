@@ -1,0 +1,10 @@
+{
+  "_nota": "As tarifas da rodada paga da mídia criada (A7, W15d), em micro-dólares por milhão de tokens: entrada (o texto do pedido), texto (o texto e o raciocínio que saem) e midia (a imagem ou o vídeo). Os geradores das rotas são os mesmos da ai_model_price da migration 0202 (o teste de banco test/db/criar-do-zero.spec.ts confere); o por_imagem é o do Nano Banana Pro de comparação, só no eval (a página dá a tabela por imagem). O texto é o modelo das rotas criativo_criar e compliance_criada (o EVAL_MODELO_DO_TEXTO, quando falta), com o preço da migration 0083. Relidas em 11/12/2026 (docs/base-conhecimento.md §10.3).",
+  "texto": { "modelo": "anthropic/claude-sonnet-5-5", "entrada": 2, "saida": 10 },
+  "geradores": {
+    "gemini-nano-banana-3": { "entrada": 1500000, "texto": 7500000, "midia": 30000000 },
+    "gemini-omni-1.2-flash": { "entrada": 1500000, "texto": 9000000, "midia": 12000000 },
+    "gpt-image-2.6-sunburst": { "entrada": 5000000, "texto": 30000000, "midia": 30000000 },
+    "gemini-3-pro-image": { "por_imagem": { "1K": 134000, "2K": 134000 } }
+  }
+}

@@ -10,6 +10,7 @@ import { ParadasSemAssinaturaService } from './paradas-sem-assinatura.service.js
 import { AvisosDosTermosService } from './avisos-dos-termos.service.js';
 import { CobrancasDoMesService } from './cobrancas-do-mes.service.js';
 import { MidiaComIaService } from './midia-com-ia.service.js';
+import { CriarDoZeroService } from './criar-do-zero.service.js';
 import { CobrancasPixLoop } from './cobrancas-pix-loop.js';
 import { CobrancasReleituraLoop } from './cobrancas-releitura-loop.js';
 import { FimDaAssinaturaService } from './fim-da-assinatura.service.js';
@@ -161,6 +162,7 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
     private readonly releitura: CobrancasReleituraLoop,
     private readonly avisoNoAsaas: AvisoNoAsaasLoop,
     private readonly midiaComIa: MidiaComIaService,
+    private readonly criarDoZero: CriarDoZeroService,
     /** O hub da DMS: a falha de um laço vai também à lista de erros dele (desligado por padrão, `HUB_LIGADO`). */
     @Optional() private readonly hub?: HubDms,
   ) {}
@@ -323,6 +325,10 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
       // Graph e o Compliance da imagem levam perto de um minuto). A peça da semana espera a vez da IA na foto.
       this.loop('midia-com-ia-abrir', 200, 60_000, (n) => this.midiaComIa.abrir(n)),
       this.loop('midia-com-ia', 2, 15_000, async (n) => (await this.midiaComIa.executarLote(n)).length),
+      // Criar a imagem e o vídeo do zero pela chave de IA da empresa (A7, W15d): a fila do pedido da pessoa é olhada a cada
+      // 15 segundos, um item por volta (o gerador leva até 3 minutos na imagem e 10 no vídeo). Os quadros do vídeo são do
+      // `liame-render`; a conferência deles volta para cá.
+      this.loop('criar-do-zero', 1, 15_000, async (n) => (await this.criarDoZero.executarLote(n)).length),
       // As contas de referência do plano (PC16, parte 1; D-PC-68): a cada minuto, as que esperam a leitura pelo Business
       // Discovery da Meta, uma chamada por conta; o plano não espera. O limite da Meta volta na hora que ela pede.
       this.loop('contas-de-referencia', 5, 60_000, async (n) => (await this.contasDeReferencia.executarLote(n)).length),

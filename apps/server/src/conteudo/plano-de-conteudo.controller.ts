@@ -4,6 +4,7 @@ import {
   ApproveContentPlanAdjustmentRequest,
   ApproveContentPlanRequest,
   ChooseContentPlanItemMediaRequest,
+  ChooseCreatedContentPlanItemMediaRequest,
   ContentPlan,
   ContentPlanAdjustment,
   ContentPlanAdjustmentsResponse,
@@ -11,6 +12,7 @@ import {
   ContentPlanDetailResponse,
   ContentPlanGoalProposalQuery,
   ContentPlanGoalProposalResponse,
+  ContentPlanItemMediaCreateResponse,
   ContentPlanMaterialCheck,
   ContentPlanMaterialCheckRequest,
   ContentPlanReportQuery,
@@ -19,6 +21,7 @@ import {
   ContentPlanPiecesResponse,
   ContentPlansQuery,
   ContentPlansResponse,
+  CreateContentPlanItemMediaRequest,
   CreateContentPlanRequest,
   ContentPlanDecisionsResponse,
   EditContentPlanItemRequest,
@@ -50,6 +53,7 @@ import { Auth, Permissao } from '../auth/access.js';
 import type { AuthContext } from '../context/request-context.js';
 import { AjusteDoPlanoService } from './ajuste-do-plano.service.js';
 import { CampanhasDoPlanoService } from './campanhas-do-plano.service.js';
+import { CriarMidiaDoItemService } from './criar-midia.service.js';
 import { DecisaoDoItemService } from './decisao-do-item.service.js';
 import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
 
@@ -70,6 +74,7 @@ export class PlanoDeConteudoController {
     private readonly ajustes: AjusteDoPlanoService,
     private readonly campanhas: CampanhasDoPlanoService,
     private readonly decisoes: DecisaoDoItemService,
+    private readonly criacoes: CriarMidiaDoItemService,
   ) {}
 
   @Get('content/plans/:id/campaigns')
@@ -432,6 +437,72 @@ export class PlanoDeConteudoController {
     @Body({ schema: ChooseContentPlanItemMediaRequest }) body: ChooseContentPlanItemMediaRequest,
   ): Promise<EditContentPlanItemResponse> {
     return this.decisoes.escolherMidia(auth, id, itemId, body);
+  }
+
+  @Get('content/plans/:id/items/:itemId/media-create')
+  @Permissao('campanhas.operar')
+  @ApiOperation({
+    summary: 'O que o item pode criar com IA, com a estimativa',
+    description:
+      '"Criar a imagem com IA" e "Criar o vídeo com IA" (A7, W15d; P52; funções `criacao_ia` e `chave_ia`): no item sem produto (fora dos pilares do produto), a imagem no feed e no Story e o vídeo no Reels. `state`: `pronto`, `desligada` (`reason`: `criacao_ia` ou `chave_ia`) ou `item_fora` (`item_fora`, `plano_fora`, `com_produto`, `pilar_do_produto`, `formato`). Cada opção é um provedor da rota da tarefa (o Google; na imagem, também a OpenAI), com o modelo, se pode criar agora (`reason`: `em_avaliacao` até os evals passarem, `sem_chave`, `chave_caiu`, `teto`) e a estimativa de cada tamanho (1K, 2K) ou duração (4, 6, 8 s em 720p), pelo preço do provedor lido em 11/12/2026 (Termos 10.2); `exact` falso quando o provedor não dá o preço por imagem (a OpenAI: o teto de uma criação). Com a mídia criada esperando "Usar esta imagem", `preview` traz a miniatura da imagem ou o próprio vídeo por um endereço de 5 minutos, só para quem vê as Fotos (ela fica fora de Fotos). Só lê; nada chama o provedor.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanItemMediaCreateResponse })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  opcoesDaCriacao(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+  ): Promise<ContentPlanItemMediaCreateResponse> {
+    return this.criacoes.opcoes(auth, id, itemId);
+  }
+
+  @Post('content/plans/:id/items/:itemId/media-create')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.criar_midia', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Criar a imagem ou o vídeo do item com IA',
+    description:
+      'O pedido entra na fila do item (`ai_create.status`: `na_fila`), e o worker cria pela chave de IA da EMPRESA (A7, W15d; L1 a L6): o Criativo escreve o pedido ao gerador (conferido pelo código), o Google ou a OpenAI criam, e o Compliance da mídia criada olha a imagem (ou 6 quadros do vídeo) antes de ela chegar à pessoa; a mídia fica fora de Fotos até "Usar esta imagem" (`media-create/choice`). O pedido da pessoa (até 200 letras, opcional) é dado. Antes de gastar: 422 `item-sem-criacao`, 422 `tipo-fora-do-formato`, 422 `provedor-fora`, 422 `pedido-com-produto`, `pedido-texto-na-arte` ou `pedido-com-pessoa`, 409 `em-avaliacao` (a rota da tarefa ainda em rascunho), `sem-chave`, `chave-caiu`, `teto-da-chave`, 409 `criacao-em-andamento` (uma por vez), 409 `limite-de-criacoes` (3 por item, reservadas na gravação), 409 `funcao-desligada`, `chave-ia-desligada` e `plano-mudou`. `key` é gerada pela tela a cada pedido: a mesma chave de novo não conta de novo; com outras escolhas, 409 `pedido-repetido`. Na trilha, as escolhas e o tamanho do pedido, nunca o texto.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  criarMidia(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: CreateContentPlanItemMediaRequest }) body: CreateContentPlanItemMediaRequest,
+  ): Promise<ContentPlanDetailResponse> {
+    return this.criacoes.criar(auth, id, itemId, body);
+  }
+
+  @Post('content/plans/:id/items/:itemId/media-create/choice')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.escolher_midia_criada', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Usar a mídia criada com IA no item, ou deixar de lado',
+    description:
+      '"Usar esta imagem" (`new`; A7, W15d): a mídia criada e conferida entra no item pela mesma edição do `edit` (a reconferência e o 422 `edicao-barrada` sem salvar, a decisão `editado`, a peça refeita e o item agendado que perde a aprovação); o post com ela sai marcado como IA no Instagram (L3). `previous`: o item fica com a mídia de antes, e a criada sai. Sem a mídia criada pronta, 409 `sem-midia-criada`; com o `content_hash` do calendário que a pessoa viu (409 `plano-mudou`).',
+  })
+  @ApiOkResponse({ standardSchema: EditContentPlanItemResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  escolherMidiaCriada(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: ChooseCreatedContentPlanItemMediaRequest }) body: ChooseCreatedContentPlanItemMediaRequest,
+  ): Promise<EditContentPlanItemResponse> {
+    return this.criacoes.escolher(auth, id, itemId, body);
   }
 
   @Post('content/plans/:id/items/:itemId/restore')

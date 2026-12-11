@@ -9,7 +9,11 @@ import { type JobScope, tenantFilter } from './outbox-publisher.js';
 
 /** O envio que não terminou em 15 minutos é limpo: a linha `enviando` que ficou para trás (a rota caiu no meio). */
 export const ENVIO_ABANDONADO_MIN = 15;
-/** A prévia da foto editada (F4): a pessoa compara antes de guardar, com mais tempo que um envio. */
+/**
+ * A prévia da foto editada (F4): a pessoa compara antes de guardar, com mais tempo que um envio. Vale também para a
+ * imagem criada pela IA (A7, W15d), guardada `enviando` até o Compliance da mídia criada conferir; o vídeo criado tem o
+ * tempo do vídeo (os quadros esperam a vez no `liame-render`).
+ */
 export const PREVIA_DA_EDICAO_ABANDONADA_MIN = 60;
 /**
  * O envio do vídeo (A6 · Z10) tem 2 horas: o arquivo de até 300 MB vai do navegador ao armazenamento, e numa conexão
@@ -46,7 +50,7 @@ export class FotosLoop {
       tx.execute<{ id: string; object_key: string; kind: string }>(sql`
         select id, object_key, kind from liame.brand_photo
          where (removed_at is not null
-                or (status = 'enviando' and created_at < case when kind = 'video' then ${videoAbandonado}::timestamptz when edited_at is not null then ${previaAbandonada}::timestamptz else ${abandonado}::timestamptz end))
+                or (status = 'enviando' and created_at < case when kind = 'video' then ${videoAbandonado}::timestamptz when edited_at is not null or ai_created_at is not null then ${previaAbandonada}::timestamptz else ${abandonado}::timestamptz end))
            ${tenantFilter(scope, sql`tenant_id`)}
          order by updated_at, id
          limit ${limite}`),

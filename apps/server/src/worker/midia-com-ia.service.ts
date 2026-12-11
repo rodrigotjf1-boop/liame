@@ -62,7 +62,7 @@ type ItemLido = {
   brand_name: string | null;
 };
 
-type FotoLida = { id: string; kind: string; status: string; removed_at: Date | null; edited_from_id: string | null; edited_at: Date | null; object_key: string | null; width: number | null; height: number | null; light_high: string | number | null };
+type FotoLida = { id: string; kind: string; status: string; removed_at: Date | null; edited_from_id: string | null; edited_at: Date | null; ai_created_at: Date | null; object_key: string | null; width: number | null; height: number | null; light_high: string | number | null };
 
 @Injectable()
 export class MidiaComIaService {
@@ -179,6 +179,8 @@ export class MidiaComIaService {
     const original = atual?.edited_from_id ? fotos.find((f) => f.id === atual.edited_from_id) : atual;
     if (!atual || !original || original.kind !== 'foto_produto' || original.status !== 'pronta' || original.removed_at || !original.object_key || !original.width || !original.height) return final('original', atual?.edited_from_id ? 'original_saiu' : 'foto');
     if (atual.edited_at && !pedido) return final('mantida', 'ja_ajustada');
+    // A mídia criada do zero pela IA (A7, W15d) não volta a ser ajustada: ela já foi conferida como criada.
+    if (atual.ai_created_at) return final('mantida', 'criada_pela_ia');
     if (!(await criacaoLigada(this.flags, { tenantId }, item.brand_id))) return final('original', 'funcao_desligada');
     if (!ativo) return final('original', 'criativo_desligado');
     // O Graph pronto (a ligação, a permissão e a franquia de agora), sem gasto: antes da receita, para não gastar IA numa
@@ -339,7 +341,7 @@ export class MidiaComIaService {
   private async fotosDoItem(tx: Tx, tenantId: string, fotoId: string): Promise<FotoLida[]> {
     return (
       await tx.execute<FotoLida>(sql`
-        select f.id, f.kind, f.status, f.removed_at, f.edited_from_id, f.edited_at, f.object_key, f.width, f.height, a.light_high
+        select f.id, f.kind, f.status, f.removed_at, f.edited_from_id, f.edited_at, f.ai_created_at, f.object_key, f.width, f.height, a.light_high
           from liame.brand_photo f
           left join liame.brand_photo_analysis a on a.photo_id = f.id
          where f.tenant_id = ${tenantId}

@@ -1,0 +1,370 @@
+import type { ContentPlanItem, ContentPlanItemMediaCreateResponse, MediaCreateOption } from '@liame/contracts';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { CriarComIaDoItem } from '@/components/plano-conteudo/criar-com-ia-do-item';
+import {
+  avisoDaCriacao,
+  avisoDaEscolhaCriada,
+  conferirPedidoDaCriacaoNaTela,
+  CRIACAO_EM_CURSO,
+  custoDaCriada,
+  erroDaCriacao,
+  motivoDaCriacao,
+  motivoDaOpcao,
+  opcaoInicial,
+  porqueForaDaCriacao,
+  precoDaEscolha,
+  problemasDaCriada,
+  situacaoDaCriacao,
+  usdEstimado,
+} from '@/components/plano-conteudo/criar-com-ia-textos';
+import type { Problema } from '@/lib/api';
+
+// Criar do zero com IA na tela (A7, W15d; o P52): o preço antes de criar (Termos 10.2), o porquê de cada opção desligada
+// ("Em avaliação" até os evals passarem, sem a chave, a chave que caiu, o teto), o pedido pela mesma régua do servidor, a
+// situação de cada etapa (a fila, a criação, a conferência, a pronta, a barrada, a que falhou), a mídia criada com o selo e
+// "Usar esta imagem", e as recusas do servidor (no campo ou na parte).
+
+const id = (n: number) => `0190d2b0-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const NBSP = String.fromCharCode(160);
+const sem = (s: string) => s.replaceAll(NBSP, ' ');
+const nada = () => {};
+/** A etiqueta <input> do rádio de um provedor, para conferir os atributos sem depender da ordem. */
+function radio(h: string, provedor: string): string {
+  const m = new RegExp(`data-p52-provedor="${provedor}"><input ([^>]*)/>`).exec(h);
+  if (!m?.[1]) throw new Error(`sem o rádio de ${provedor}`);
+  return m[1];
+}
+
+function item(extra: Partial<ContentPlanItem> = {}): ContentPlanItem {
+  return {
+    id: id(101),
+    position: 1,
+    day: '2026-12-24',
+    time: '18:00',
+    format: 'story',
+    pillar: 'data',
+    metric: 'alcance',
+    photo_id: id(951),
+    photo_to_produce: null,
+    template: null,
+    idea: 'A arte do Natal',
+    cta: null,
+    link_url: null,
+    product_code: null,
+    date_ref: 'natal',
+    why: 'A data da semana',
+    trial_reel: false,
+    collaborators: null,
+    status: 'proposto',
+    checks: [],
+    alternatives_status: null,
+    alternatives: null,
+    alternatives_error: null,
+    ...extra,
+  };
+}
+
+type Criacao = NonNullable<ContentPlanItem['ai_create']>;
+const criacao = (extra: Partial<Criacao> = {}): Criacao => ({
+  status: 'feita',
+  reason: null,
+  kind: 'imagem',
+  provider: 'google',
+  model: 'gemini-nano-banana-3',
+  size: '1K',
+  seconds: null,
+  request: 'luzes de Natal quentes',
+  media_id: id(777),
+  cost_usd_micros: 52_000,
+  explanation: 'Fundo vermelho com luzes, sem produto.',
+  compliance: [],
+  requests_used: 1,
+  ...extra,
+});
+
+const google = (extra: Partial<MediaCreateOption> = {}): MediaCreateOption => ({
+  provider: 'google',
+  model: 'gemini-nano-banana-3',
+  available: true,
+  reason: null,
+  estimates: [
+    { size: '1K', seconds: null, usd_micros: 41_100, exact: false },
+    { size: '2K', seconds: null, usd_micros: 57_900, exact: false },
+  ],
+  ...extra,
+});
+const openai = (extra: Partial<MediaCreateOption> = {}): MediaCreateOption => ({
+  provider: 'openai',
+  model: 'gpt-image-2.6-sunburst',
+  available: false,
+  reason: 'em_avaliacao',
+  estimates: [
+    { size: '1K', seconds: null, usd_micros: 300_000, exact: false },
+    { size: '2K', seconds: null, usd_micros: 300_000, exact: false },
+  ],
+  ...extra,
+});
+const video = (extra: Partial<MediaCreateOption> = {}): MediaCreateOption => ({
+  provider: 'google',
+  model: 'gemini-omni-1.2-flash',
+  available: true,
+  reason: null,
+  estimates: [4, 6, 8].map((s) => ({ size: null, seconds: s, usd_micros: s * 70_000 + 20_000, exact: false })),
+  ...extra,
+});
+
+const opcoes = (extra: Partial<ContentPlanItemMediaCreateResponse> = {}): ContentPlanItemMediaCreateResponse => ({
+  state: 'pronto',
+  reason: null,
+  kind: 'imagem',
+  options: [google(), openai()],
+  requests_used: 0,
+  requests_max: 3,
+  preview: null,
+  ...extra,
+});
+
+const problema = (extra: Partial<Problema>): Problema => ({ status: 409, code: 'x', title: 'Recusado', ...extra });
+
+describe('o preço antes de criar (Termos 10.2)', () => {
+  it('em dólar com três casas abaixo de US$ 1 e duas acima, sempre para cima', () => {
+    expect(usdEstimado(33_600)).toBe('US$ 0,034');
+    expect(usdEstimado(560_000)).toBe('US$ 0,560');
+    expect(usdEstimado(1)).toBe('US$ 0,001');
+    expect(usdEstimado(0)).toBe('US$ 0,000');
+    expect(usdEstimado(1_234_567)).toBe('US$ 1,24');
+  });
+
+  it('o Google com a estimativa ("perto de") e a fatura dele; a OpenAI pelo teto, porque a página não dá o preço por imagem', () => {
+    expect(precoDaEscolha(google().estimates[0]!, 'google')).toBe('perto de US$ 0,042 por imagem, pela sua chave no Google, estimado. A fatura é do Google; não conta na franquia do plano');
+    expect(precoDaEscolha({ size: '1K', seconds: null, usd_micros: 134_000, exact: true }, 'google')).toMatch(/^US\$ 0,134 por imagem/);
+    expect(precoDaEscolha(openai().estimates[0]!, 'openai')).toBe('até US$ 0,300 por imagem, pela sua chave na OpenAI (a página da OpenAI não dá o preço por imagem; a fatura diz o real)');
+    expect(precoDaEscolha(video().estimates[2]!, 'google')).toBe('perto de US$ 0,580, pela sua chave no Google, estimado. A fatura é do Google; não conta na franquia do plano');
+  });
+
+  it('o custo da mídia criada: o gerador pela chave da empresa e o Criativo com o Compliance pela IA do plano', () => {
+    expect(custoDaCriada({ cost_usd_micros: 52_000, provider: 'google' })).toBe(
+      'Custou US$ 0,052, estimado: o gerador pela sua chave no Google (a fatura é do Google) e o Criativo com o Compliance pela IA do plano.',
+    );
+  });
+});
+
+describe('as opções: por que não dá para criar agora', () => {
+  it('"Em avaliação" até os evals passarem, mesmo com a chave; sem a chave, a chave que caiu e o teto, com quem resolve', () => {
+    expect(motivoDaOpcao({ provider: 'google', reason: 'em_avaliacao' }, 'video', true)).toBe(
+      'Em avaliação: o Liame ainda está testando o vídeo criado do zero no Google. Até passar nos testes de qualidade, fica desligado, mesmo com a chave.',
+    );
+    expect(motivoDaOpcao({ provider: 'openai', reason: 'sem_chave' }, 'imagem', true)).toBe('A empresa não tem a chave de IA na OpenAI. Você resolve em Contas conectadas.');
+    expect(motivoDaOpcao({ provider: 'openai', reason: 'sem_chave' }, 'imagem', false)).toBe('A empresa não tem a chave de IA na OpenAI. Quem cuida da chave de IA é o Dono.');
+    expect(motivoDaOpcao({ provider: 'google', reason: 'chave_caiu' }, 'imagem', true)).toMatch(/^A chave de IA da empresa no Google caiu \(recusada ou sem crédito\)\./);
+    expect(motivoDaOpcao({ provider: 'google', reason: 'teto' }, 'imagem', false)).toMatch(/chegou ao teto do mês que o Dono definiu/);
+    expect(motivoDaOpcao({ provider: 'google', reason: null }, 'imagem', true)).toBeNull();
+  });
+
+  it('a opção marcada ao abrir: a primeira que pode criar; sem nenhuma, a primeira', () => {
+    expect(opcaoInicial([openai(), google()])?.provider).toBe('google');
+    expect(opcaoInicial([google({ available: false, reason: 'sem_chave' }), openai()])?.provider).toBe('google');
+    expect(opcaoInicial([])).toBeNull();
+  });
+
+  it('o item fora: só o item com produto diz por quê (L1)', () => {
+    expect(porqueForaDaCriacao('com_produto')).toMatch(/vem sempre da foto real da loja/);
+    expect(porqueForaDaCriacao('pilar_do_produto')).toMatch(/vem sempre da foto real da loja/);
+    expect(porqueForaDaCriacao('formato')).toBeNull();
+  });
+});
+
+describe('o pedido para a IA (a mesma régua do servidor)', () => {
+  it('vazio vale; comida, texto e pessoa não; acima de 200 letras, a recusa do servidor', () => {
+    expect(conferirPedidoDaCriacaoNaTela('   ')).toBeNull();
+    expect(conferirPedidoDaCriacaoNaTela('luzes quentes, fundo de madeira')).toBeNull();
+    expect(conferirPedidoDaCriacaoNaTela('um hambúrguer na mesa')).toMatch(/^A IA não cria comida, bebida nem produto/);
+    expect(conferirPedidoDaCriacaoNaTela('escreva Feliz Natal')).toMatch(/^A mídia criada não leva texto/);
+    expect(conferirPedidoDaCriacaoNaTela('uma família na mesa de madeira')).toBe('A IA não cria pessoas, mãos nem rostos.');
+    expect(conferirPedidoDaCriacaoNaTela('a'.repeat(201))).toBe('O pedido tem até 200 letras: encurte e mande de novo.');
+  });
+});
+
+describe('a situação da criação', () => {
+  it('as etapas em curso são as do servidor e leem o plano de novo', () => {
+    expect(CRIACAO_EM_CURSO).toEqual(['na_fila', 'fazendo', 'quadros', 'tirando', 'conferir', 'conferindo']);
+    for (const status of CRIACAO_EM_CURSO) expect(situacaoDaCriacao(criacao({ status, media_id: null })).emCurso).toBe(true);
+    for (const status of ['feita', 'usada', 'deixada', 'barrada', 'falhou']) expect(situacaoDaCriacao(criacao({ status })).emCurso).toBe(false);
+  });
+
+  it('na fila com a tentativa de antes; criando o vídeo; o Compliance nos quadros', () => {
+    expect(situacaoDaCriacao(criacao({ status: 'na_fila', reason: 'gerador_fora_do_ar' })).frase).toBe(
+      'O Criativo escreve o pedido, o Google cria a imagem e o Compliance confere antes de chegar aqui. Da última vez, o provedor não respondeu; a IA tenta de novo em alguns minutos.',
+    );
+    expect(situacaoDaCriacao(criacao({ status: 'fazendo', kind: 'video' }))).toMatchObject({ rotulo: 'Criando o vídeo', frase: 'Leva até alguns minutos; o resultado aparece aqui.' });
+    expect(situacaoDaCriacao(criacao({ status: 'tirando', kind: 'video' })).frase).toMatch(/confere os quadros do vídeo antes de ele chegar a você/);
+  });
+
+  it('barrada com o que o Compliance achou; falhou com o motivo; usada e deixada', () => {
+    expect(situacaoDaCriacao(criacao({ status: 'barrada', compliance: ['comida_ou_bebida', 'texto_na_arte'] })).frase).toBe(
+      'O Compliance da mídia criada barrou a imagem: apareceu comida, bebida ou produto e apareceu texto ou preço. Nada entrou no item.',
+    );
+    expect(problemasDaCriada([])).toBe('um problema na mídia');
+    expect(situacaoDaCriacao(criacao({ status: 'falhou', reason: 'criativo_recusou' })).frase).toBe(
+      'A imagem não foi criada: o Criativo viu que o pedido não cabe nas regras da mídia criada. O item segue como estava.',
+    );
+    expect(situacaoDaCriacao(criacao({ status: 'usada' })).frase).toBe('A imagem criada entrou no item e sai marcada como IA no Instagram.');
+    expect(situacaoDaCriacao(criacao({ status: 'deixada', kind: 'video' })).frase).toBe('O item ficou com a mídia de antes, e o vídeo criado saiu.');
+  });
+
+  it('cada motivo que o servidor grava tem a frase (nenhum cai no genérico)', () => {
+    const doServidor = [
+      'item_fora', 'plano_fora', 'com_produto', 'pilar_do_produto', 'formato', 'funcao_desligada', 'criativo_desligado', 'criativo_recusou', 'pedido_recusado',
+      'em_avaliacao', 'provedor_fora_da_rota', 'sem_chave', 'chave_desligada', 'chave_caiu', 'teto', 'acima_do_teto_da_rota', 'ia_desligada', 'travada', 'bloqueada',
+      'gerador_taxa', 'gerador_fora_do_ar', 'gerador_pedido', 'gerador_resposta', 'registro', 'resultado_recusado', 'imagem_repetida', 'video_recusado', 'sem_quadros',
+      'quadros_parados', 'midia_saiu', 'ia_teto', 'ia_limite_usuario', 'ia_travada', 'ia_indisponivel', 'ia_entrada_grande', 'ia_sem_rota', 'ia_parada', 'erro',
+    ];
+    for (const m of doServidor) expect(motivoDaCriacao(m), m).not.toBe('por um motivo do sistema');
+    expect(motivoDaCriacao('outro')).toBe('por um motivo do sistema');
+  });
+});
+
+describe('as recusas do servidor', () => {
+  it('o calendário que mudou lê de novo; o 422 do pedido vai ao campo; o "Em avaliação" e o limite leem as opções de novo', () => {
+    expect(erroDaCriacao(problema({ code: 'plano-mudou' }))).toMatchObject({ noCampo: false, reler: true });
+    expect(erroDaCriacao(problema({ status: 422, code: 'pedido-com-pessoa', errors: [{ path: 'prompt', message: 'A IA não cria pessoas, mãos nem rostos.' }] }))).toEqual({
+      texto: 'A IA não cria pessoas, mãos nem rostos.',
+      noCampo: true,
+      reler: false,
+    });
+    expect(erroDaCriacao(problema({ code: 'em-avaliacao', detail: 'Este provedor ainda está em avaliação no Liame.' }))).toEqual({ texto: 'Este provedor ainda está em avaliação no Liame.', noCampo: false, reler: true });
+    expect(erroDaCriacao(problema({ code: 'limite-de-criacoes', detail: 'x' })).reler).toBe(true);
+    expect(erroDaCriacao(problema({ status: 503, code: 'indisponivel', title: 'Fora do ar', detail: 'Tente de novo.', trace_id: 'abc123' })).texto).toBe('Tente de novo. Código de rastreio: abc123');
+  });
+
+  it('os avisos: o pedido mandado e a escolha', () => {
+    expect(avisoDaCriacao('imagem')).toBe('Pedido mandado: a imagem chega aqui em alguns segundos, já conferida.');
+    expect(avisoDaEscolhaCriada('previous', 'imagem', { changed: false, piece: null, unscheduled: false })).toBe('O item ficou com a mídia de antes, e a imagem criada saiu.');
+    expect(avisoDaEscolhaCriada('new', 'imagem', { changed: true, piece: null, unscheduled: false })).toMatch(/^A imagem criada entrou no item, com o selo "Criado com IA"\. /);
+  });
+});
+
+describe('a parte "Criar do zero com IA" da gaveta', () => {
+  const props = {
+    item: item(),
+    planoId: id(70),
+    podeDecidir: true,
+    podeVerFotos: true,
+    ehDono: true,
+    pro: false,
+    ocupado: null,
+    algumIndo: false,
+    erro: null,
+    aoCriar: async () => true,
+    aoEscolher: nada,
+    idBase: 'g1-criar',
+  };
+  const html = (extra: Partial<Parameters<typeof CriarComIaDoItem>[0]>) => sem(renderToStaticMarkup(createElement(CriarComIaDoItem, { ...props, opcoesIniciais: opcoes(), ...extra })));
+
+  it('a função desligada: nada; o item com produto: só a nota; o formato sem criação: nada', () => {
+    expect(html({ opcoesIniciais: opcoes({ state: 'desligada', reason: 'chave_ia', kind: null, options: [] }) })).toBe('');
+    expect(html({ opcoesIniciais: opcoes({ state: 'item_fora', reason: 'com_produto', kind: 'imagem', options: [] }) })).toContain('vem sempre da foto real da loja');
+    expect(html({ opcoesIniciais: opcoes({ state: 'item_fora', reason: 'formato', kind: null, options: [] }) })).toBe('');
+  });
+
+  it('a imagem: o L1, por onde criar com o preço de cada um, a OpenAI desligada "Em avaliação", o tamanho e o pedido', () => {
+    const h = html({});
+    expect(h).toContain('<h3 id="g1-criar-t">Criar a imagem com IA</h3>');
+    expect(h).toContain('Sem produto. A IA cria fundo, textura, cenário ou a arte da data.');
+    expect(h).toContain('<legend>Por onde criar</legend>');
+    // O React escreve os atributos do <input> na ordem dele (o `checked` e o `value` no fim): a conferência é por atributo.
+    const g = radio(h, 'google');
+    expect(g).toContain('type="radio"');
+    expect(g).toContain('name="g1-criar-via"');
+    expect(g).toContain('value="google"');
+    expect(g).toContain('checked=""');
+    expect(g).not.toContain('disabled');
+    expect(h).toContain('Pela chave da empresa no Google · Nano Banana 3');
+    expect(h).toContain('perto de US$ 0,042 por imagem, pela sua chave no Google, estimado.');
+    const o = radio(h, 'openai');
+    expect(o).toContain('value="openai"');
+    expect(o).toContain('disabled=""');
+    expect(o).not.toContain('checked');
+    expect(h).toContain('Em avaliação: o Liame ainda está testando a imagem criada do zero na OpenAI.');
+    expect(h).toContain('<label for="g1-criar-tam">Tamanho</label>');
+    expect(h).toContain('<label for="g1-criar-pedido">Pedido para a IA nesta mídia (opcional)</label>');
+    expect(h).toContain('Criações com IA: 0 de 3 neste item.');
+    expect(h).toMatch(/data-p52-criar="imagem"[^>]*>.*Criar a imagem<\/button>/);
+    expect(h).not.toMatch(/data-p52-criar="imagem" disabled/);
+  });
+
+  it('tudo "Em avaliação": a faixa, o botão desligado e ligado ao porquê', () => {
+    const h = html({ opcoesIniciais: opcoes({ options: [google({ available: false, reason: 'em_avaliacao' }), openai()] }) });
+    expect(h).toContain('<b>Em avaliação</b>');
+    expect(h).toMatch(/data-p52-criar="imagem" disabled="" aria-describedby="g1-criar-porque"/);
+  });
+
+  it('o vídeo do Reels: só o Google, a duração em 720p e o preço da duração', () => {
+    const h = html({ item: item({ format: 'reels' }), opcoesIniciais: opcoes({ kind: 'video', options: [video()] }) });
+    expect(h).toContain('<h3 id="g1-criar-t">Criar o vídeo com IA</h3>');
+    expect(h).not.toContain('<legend>Por onde criar</legend>');
+    expect(h).toContain('Pela chave da empresa no Google, com o Gemini Omni 1.2 Flash.');
+    expect(h).toContain('<label for="g1-criar-dur">Duração (em 720p)</label>');
+    expect(h).toContain('6 segundos em 720p: perto de US$ 0,440, pela sua chave no Google, estimado.');
+  });
+
+  it('em curso: a situação em role=status, sem o formulário', () => {
+    const h = html({ item: item({ ai_create: criacao({ status: 'na_fila', media_id: null }) }) });
+    expect(h).toContain('role="status"');
+    expect(h).toContain('Na fila da IA');
+    expect(h).not.toContain('data-p52-criar-form');
+  });
+
+  it('a pronta: a prévia, o selo, a marca de IA no Instagram, o custo, "Usar esta imagem", "Criar outra" e "Deixar de lado"', () => {
+    const h = html({
+      item: item({ ai_create: criacao() }),
+      opcoesIniciais: opcoes({ requests_used: 1, preview: { media_id: id(777), kind: 'imagem', url: 'https://armazem.exemplo/criada.jpg?assinatura=x' } }),
+    });
+    expect(h).toContain('<img class="p51-versao-foto p52-criada-midia" src="https://armazem.exemplo/criada.jpg?assinatura=x" alt="A imagem criada com IA"');
+    expect(h).toContain('Criado com IA');
+    expect(h).toContain('Sai marcado como IA no Instagram');
+    expect(h).toContain('Custou US$ 0,052, estimado');
+    expect(h).toMatch(/data-p52-usar[^>]*>Usar esta imagem<\/button>/);
+    expect(h).toMatch(/data-p52-criar-outra[^>]*>Criar outra<\/button>/);
+    expect(h).toMatch(/data-p52-deixar[^>]*>Deixar de lado<\/button>/);
+    expect(h).not.toContain('data-p52-criar-form');
+  });
+
+  it('a pronta sem a prévia: quem não vê as Fotos sabe por quê; a prévia de outra mídia não aparece', () => {
+    expect(html({ item: item({ ai_create: criacao() }), podeVerFotos: false })).toContain('você não vê as Fotos da marca');
+    const h = html({ item: item({ ai_create: criacao() }), opcoesIniciais: opcoes({ preview: { media_id: id(778), kind: 'imagem', url: 'https://x/y.jpg' } }) });
+    expect(h).not.toContain('https://x/y.jpg');
+    expect(h).toContain('A prévia não abriu agora');
+  });
+
+  it('o vídeo pronto aparece com os controles', () => {
+    const h = html({
+      item: item({ format: 'reels', ai_create: criacao({ kind: 'video', size: null, seconds: 6 }) }),
+      opcoesIniciais: opcoes({ kind: 'video', options: [video()], preview: { media_id: id(777), kind: 'video', url: 'https://armazem.exemplo/criado.mp4' } }),
+    });
+    expect(h).toContain('<video class="p51-versao-foto p52-criada-midia" src="https://armazem.exemplo/criado.mp4" controls="" preload="metadata" aria-label="O vídeo criado com IA">');
+    expect(h).toContain('Usar este vídeo');
+    expect(h).toContain('Criar outro');
+  });
+
+  it('o limite do item: o botão desligado com o porquê', () => {
+    const h = html({ item: item({ ai_create: criacao({ status: 'barrada', compliance: ['pessoa'], media_id: null, requests_used: 3 }) }), opcoesIniciais: opcoes({ requests_used: 3 }) });
+    expect(h).toContain('Barrada pelo Compliance');
+    expect(h).toContain('Este item já usou as 3 criações com IA.');
+    expect(h).toMatch(/data-p52-criar="imagem" disabled="" aria-describedby="g1-criar-porque"/);
+  });
+
+  it('quem não decide vê só a situação, sem o formulário', () => {
+    const h = html({ podeDecidir: false });
+    expect(h).not.toContain('data-p52-criar-form');
+    expect(h).toContain('Quem cria post pode criar a imagem deste item com IA.');
+  });
+
+  it('a recusa da parte aparece no alerta; a do campo, ligada ao campo', () => {
+    expect(html({ erro: { texto: 'Este provedor ainda está em avaliação no Liame.', noCampo: false } })).toContain('role="alert" tabindex="-1">Este provedor ainda está em avaliação no Liame.</p>');
+    const h = html({ erro: { texto: 'A IA não cria pessoas, mãos nem rostos.', noCampo: true } });
+    expect(h).toContain('aria-invalid="true" aria-describedby="g1-criar-pedido-n g1-criar-pedido-erro"');
+  });
+});

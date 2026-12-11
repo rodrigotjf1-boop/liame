@@ -190,6 +190,10 @@
     }
   },
   "prompts": {
+    "compliance.criada": {
+      "version": 1,
+      "hash": "3374dda7b71e0c7b92afef278a153a466a244877a1c7f12178c47945d5e075da"
+    },
     "compliance.imagem": {
       "version": 2,
       "hash": "53f8facf7915dfa2c3ca6da21d965721f5457dabecb031de252f79bf8ddf8289"
@@ -205,6 +209,10 @@
     "criativo.bebida": {
       "version": 2,
       "hash": "1233c3f203070e14337b8e60f275ec7273cd7346d198ded7121f2f50a0b86b31"
+    },
+    "criativo.criar": {
+      "version": 1,
+      "hash": "5364abb95b8e29be5ae97438e5d4040d4f477d2772015704bf0dfc7e2b51ddf2"
     },
     "criativo.google": {
       "version": 2,
@@ -281,8 +289,8 @@
       "hash": "c0dd5badc7b8b72166b98eb81b70fd93d399e8da98d5c71b9d7fdc1609bc4b24"
     },
     "criativo": {
-      "version": 4,
-      "hash": "e9b72a838f193896d54b30bf610dad9876f590fc72996d2973897c2f53bbe9bd"
+      "version": 5,
+      "hash": "35099f2a432531b8f548a381fcb296fb1217779fa019ffbf629bfe4d58ecdf9b"
     },
     "crm": {
       "version": 1,

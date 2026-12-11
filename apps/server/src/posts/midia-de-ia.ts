@@ -10,26 +10,41 @@ import { type SQL, sql } from 'drizzle-orm';
 // aprovação não muda e as aprovações pendentes continuam valendo. A marca é `edited_at`, não `edited_from_id`: a original
 // apagada deixa o `edited_from_id` nulo (`on delete set null`), e a foto continua editada.
 
-/** O que a IA fez com a mídia do post: `ajustada` (a foto editada pelo DMS Graph). A imagem criada pela IA (`criada`) entra aqui quando existir. */
+/** O que a IA fez com a mídia do post: `ajustada` (a foto editada pelo DMS Graph). */
 export const MIDIA_AJUSTADA = 'ajustada';
+/** O que a IA fez com a mídia do post: `criada` (a imagem ou o vídeo criado do zero pela chave da empresa, A7 · W15d). */
+export const MIDIA_CRIADA = 'criada';
 
 /**
- * O post (`p`, o apelido de `liame.social_post` na consulta) tem mídia que a IA mexeu: a foto do post ou do Story, a capa
+ * A mídia do post (`p`) que cumpre a `marca` (sobre `ia_f`, a linha de `brand_photo`): a foto do post ou do Story, a capa
  * do Reels, qualquer foto do carrossel (o campo vai só no contêiner dele) ou uma das fotos de dentro do vídeo montado pelo
- * Liame (Z15: `video_montage.media_ids`; hoje a montagem recusa a editada, e a regra vale se um dia aceitar). Cada parte é
- * um `exists` pela chave, sem olhar dois níveis acima (ERR-282).
+ * Liame (Z15: `video_montage.media_ids`). Cada parte é um `exists` pela chave, sem olhar dois níveis acima (ERR-282).
  */
-export function postComMidiaDeIa(p: SQL): SQL<boolean> {
+function midiaDoPostCom(p: SQL, marca: SQL): SQL<boolean> {
   return sql<boolean>`(
     exists (select 1 from liame.brand_photo ia_f
-             where ia_f.id in (${p}.photo_id, ${p}.cover_photo_id) and ia_f.tenant_id = ${p}.tenant_id and ia_f.edited_at is not null)
+             where ia_f.id in (${p}.photo_id, ${p}.cover_photo_id) and ia_f.tenant_id = ${p}.tenant_id and ${marca})
     or exists (select 1 from liame.social_post_item ia_i join liame.brand_photo ia_f on ia_f.id = ia_i.photo_id
-                where ia_i.post_id = ${p}.id and ia_i.tenant_id = ${p}.tenant_id and ia_f.tenant_id = ia_i.tenant_id and ia_f.edited_at is not null)
+                where ia_i.post_id = ${p}.id and ia_i.tenant_id = ${p}.tenant_id and ia_f.tenant_id = ia_i.tenant_id and ${marca})
     or exists (select 1 from liame.brand_photo ia_v
                  join liame.video_montage ia_m on ia_m.id = ia_v.montage_id and ia_m.tenant_id = ia_v.tenant_id
                  join liame.brand_photo ia_f on ia_f.id = any(ia_m.media_ids) and ia_f.tenant_id = ia_m.tenant_id
-                where ia_v.id = ${p}.photo_id and ia_v.tenant_id = ${p}.tenant_id and ia_f.edited_at is not null)
+                where ia_v.id = ${p}.photo_id and ia_v.tenant_id = ${p}.tenant_id and ${marca})
   )`;
+}
+
+/**
+ * O post (`p`, o apelido de `liame.social_post` na consulta) tem mídia que a IA mexeu: a foto editada pelo DMS Graph
+ * (`edited_at`) ou a mídia criada do zero (`ai_created_at`, A7 · W15d) em qualquer parte dele (`midiaDoPostCom`). É o que
+ * a publicação lê para o `is_ai_generated` (L3).
+ */
+export function postComMidiaDeIa(p: SQL): SQL<boolean> {
+  return midiaDoPostCom(p, sql`(ia_f.edited_at is not null or ia_f.ai_created_at is not null)`);
+}
+
+/** O post tem mídia criada do zero pela IA (A7, W15d): o selo diz "Criado com IA" (a criada vence a ajustada). */
+export function postComMidiaCriada(p: SQL): SQL<boolean> {
+  return midiaDoPostCom(p, sql`ia_f.ai_created_at is not null`);
 }
 
 /**

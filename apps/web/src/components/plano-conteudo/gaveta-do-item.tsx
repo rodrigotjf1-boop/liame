@@ -8,6 +8,7 @@ import { useDialogo } from '@/components/ui/use-dialogo';
 import { disparar } from '@/lib/disparar';
 import { ComoVaiSair } from './como-vai-sair';
 import { corpoDaRecusa, MOTIVOS_DA_RECUSA, motivoDaRecusa, NOME_DO_MOTIVO, NOTA_DA_RECUSA_MAX, seloDaDecisao } from './decisao-textos';
+import { CriarComIaDoItem } from './criar-com-ia-do-item';
 import { IaNaMidiaDoItem } from './ia-na-midia-do-item';
 import { ajustadaPeloPlano } from './ia-na-midia-textos';
 import { ParadoNaConferencia } from './parado-na-conferencia';
@@ -35,12 +36,16 @@ import { custoDoItem, fonteDoPorque, fraseDoOriginal, midiaDeIaDoItem, objetivoD
 // A IA no material (PC15, parte 2; só com a função): "A IA nesta foto" (`IaNaMidiaDoItem`), com o nível do item, o que a IA
 // fez, a versão nova ao lado com "Ficar com esta" e "Refazer esta mídia". Na foto que a IA do plano ajustou, "O que foi
 // feito" diz que quem conferiu foi o Compliance da imagem.
+// Criar do zero com IA (A7, W15d; P52; com as funções `criacao_ia` e `chave_ia`): "Criar a imagem com IA" ou "Criar o
+// vídeo com IA" (`CriarComIaDoItem`), no item sem produto, pela chave da empresa, com o preço antes e "Usar esta imagem".
 
 /** A recusa que a tela faz: devolve nulo quando deu certo, ou a frase do erro (fica na parte da recusa). */
 export type Recusar = (id: string, corpo: ReturnType<typeof corpoDaRecusa>) => Promise<string | null>;
 
 /** O que a tela passa para "A IA nesta foto" (o resto vem da gaveta). */
 export type IaNaMidiaDaGaveta = Omit<ComponentProps<typeof IaNaMidiaDoItem>, 'item' | 'podeDecidir' | 'podeVerFotos' | 'algumIndo' | 'idBase'>;
+/** O que a tela passa para "Criar do zero com IA" (A7, W15d; o resto vem da gaveta). */
+export type CriarComIaDaGaveta = Omit<ComponentProps<typeof CriarComIaDoItem>, 'item' | 'podeDecidir' | 'podeVerFotos' | 'algumIndo' | 'idBase'>;
 
 type Props = {
   item: ContentPlanItem;
@@ -85,6 +90,8 @@ type Props = {
   erroDoOriginal?: string | null;
   /** A IA no material (PC15, parte 2): só com a função; sem ela, a gaveta fica como antes. */
   iaNaMidia?: IaNaMidiaDaGaveta | null;
+  /** Criar a imagem ou o vídeo do zero com IA (A7, W15d): só com as funções `criacao_ia` e `chave_ia` (o servidor diz). */
+  criarComIa?: CriarComIaDaGaveta | null;
 };
 
 /** O que o item é agora, na frase do topo da gaveta. */
@@ -126,6 +133,7 @@ export function GavetaDoItem({
   aoUsarOriginal,
   erroDoOriginal = null,
   iaNaMidia = null,
+  criarComIa = null,
 }: Props) {
   const ids = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -290,6 +298,7 @@ export function GavetaDoItem({
             </section>
           )}
           {ver && iaNaMidia && <IaNaMidiaDoItem item={item} podeDecidir={decidir} podeVerFotos={podeVerFotos} algumIndo={algumIndo} idBase={`${ids}-ia`} {...iaNaMidia} />}
+          {ver && criarComIa && <CriarComIaDoItem item={item} podeDecidir={decidir} podeVerFotos={podeVerFotos} algumIndo={algumIndo} idBase={`${ids}-criar`} {...criarComIa} />}
           {item.trial_reel && (
             <p className="p47-nota">
               <Icone nome="flask" pequeno />

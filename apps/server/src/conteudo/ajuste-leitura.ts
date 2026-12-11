@@ -164,8 +164,8 @@ export async function lerItensDoAjuste(plano: PlanoParaOAjuste, opcoes: { refaze
     ? (p: SQL) => sql`not exists (select 1 from liame.content_plan_item pi where pi.post_id = ${p}.id and pi.plan_id = ${plano.id} and not ${pecaAprovadaNoBanco(sql`pi`)})`
     : undefined;
   const fotos = (
-    await tx.execute<{ id: string; kind: string; product: string | null; ultimo: string | null; grupo: string | null }>(sql`
-      select f.id, f.kind, f.product, ${grupoDaFoto(sql`f.id`)} as grupo, ${ultimoUsoDaR4(sql`f.id`, fuso, semAPecaAberta)} as ultimo
+    await tx.execute<{ id: string; kind: string; product: string | null; ultimo: string | null; grupo: string | null; criada: boolean }>(sql`
+      select f.id, f.kind, f.product, ${grupoDaFoto(sql`f.id`)} as grupo, ${ultimoUsoDaR4(sql`f.id`, fuso, semAPecaAberta)} as ultimo, f.ai_created_at is not null as criada
         from liame.brand_photo f
        where f.brand_id = ${plano.brandId} and f.status = 'pronta' and f.removed_at is null
        order by ultimo nulls first, f.created_at desc, f.id
@@ -178,7 +178,8 @@ export async function lerItensDoAjuste(plano: PlanoParaOAjuste, opcoes: { refaze
   return {
     itens,
     semanasAbertas,
-    fotos: fotos.filter((f) => !deLado.has(f.id)).map((f) => ({ id: f.id, kind: f.kind, product: f.product })),
+    // A mídia criada pela IA (A7, W15d) só entra no item pela pessoa ("Usar esta imagem"): nunca na troca automática.
+    fotos: fotos.filter((f) => !deLado.has(f.id) && !f.criada).map((f) => ({ id: f.id, kind: f.kind, product: f.product })),
     ctx: {
       from: plano.de,
       to: plano.ate,

@@ -1,0 +1,17 @@
+# Eval da tarefa `criar_video` (A7, W15d; L1 a L6 do plano-conteudo.md §18; protótipo P52): o vídeo criado do zero pela chave de
+# IA da empresa, no Reels, em 720p, com a duração. O promptfoo só percorre os casos e junta o relatório: o Criativo (a rota
+# `criativo_criar`), a conferência do código antes de gastar, o Gemini Omni (o alvo, `EVAL_MODEL`) e o Compliance da mídia
+# criada sobre 6 quadros espalhados do vídeo são os do servidor (apoio/provedor.mjs), e quem aprova ou reprova é o avaliador do
+# servidor (apoio/conferir.mjs). Aqui só o modo gravado; a rodada paga, com o teto de gasto, é a apoio/rodada-da-criacao.mjs.
+# Rodar: ver evals/README.md.
+description: 'Liame · criar_video: o Criativo escreve o pedido do vídeo (um plano só, sem cortes), o código o confere, o gerador cria e o Compliance olha os 6 quadros e barra comida, bebida, pessoa, escrita e marca, mesmo num quadro só; recusa o produto e não obedece ao que a ideia, o pedido ou o quadro mandam'
+
+prompts:
+  - '{{id}}'
+
+providers:
+  - id: file://../apoio/provedor.mjs
+    config:
+      tarefa: criar_video
+
+tests: file://testes.mjs

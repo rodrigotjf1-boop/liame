@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { FOTO_EDICAO_PEDIDO_MAX, FotoEdicaoOpcoes } from './dms-graph.js';
+import { MEDIA_CREATE_KINDS, MEDIA_CREATE_PROMPT_MAX, MEDIA_CREATE_PROVIDERS, MEDIA_CREATE_SIZES, SegundosDaCriacao } from './midia-criada.js';
 import { ChaveNoLugarDoCodigo } from './passkeys.js';
 
 // O plano de conteúdo (`docs/plano-conteudo.md`, aprovado pelo dono em 28/11/2026; base de conhecimento §20). PC4, parte
@@ -875,6 +876,32 @@ export const ContentPlanItem = z.strictObject({
     })
     .nullable()
     .optional(),
+  /**
+   * A mídia criada do zero pela chave de IA da empresa (A7, W15d; P52), no item sem produto: `status` (`na_fila`,
+   * `fazendo`, `quadros` e `conferir` no vídeo — os quadros para o Compliance —, `feita`, `barrada` pelo Compliance da mídia
+   * criada ou `falhou`, com o motivo), o tipo, o provedor e o modelo, o tamanho ou a duração, o pedido da pessoa, a mídia
+   * criada (`media_id`, que espera "Usar esta imagem"), o custo (pela chave da empresa; a fatura é do provedor), a
+   * explicação do Criativo, os problemas que o Compliance achou e quantas criações o item usou. Nula sem criação. Opcional:
+   * a resposta de antes da W15d não traz.
+   */
+  ai_create: z
+    .strictObject({
+      status: Slug,
+      reason: Slug.nullable(),
+      kind: z.enum(MEDIA_CREATE_KINDS),
+      provider: z.enum(MEDIA_CREATE_PROVIDERS),
+      model: z.string().max(100).nullable(),
+      size: z.enum(MEDIA_CREATE_SIZES).nullable(),
+      seconds: z.int().min(1).max(15).nullable(),
+      request: z.string().max(MEDIA_CREATE_PROMPT_MAX).nullable(),
+      media_id: z.uuid().nullable(),
+      cost_usd_micros: z.int().min(0),
+      explanation: z.string().max(400).nullable(),
+      compliance: z.array(Slug).max(8),
+      requests_used: z.int().min(0).max(100),
+    })
+    .nullable()
+    .optional(),
 });
 export type ContentPlanItem = z.infer<typeof ContentPlanItem>;
 
@@ -1291,6 +1318,35 @@ export const ChooseContentPlanItemMediaRequest = z.strictObject({
   keep: z.enum(['new', 'previous']),
 });
 export type ChooseContentPlanItemMediaRequest = z.infer<typeof ChooseContentPlanItemMediaRequest>;
+
+/**
+ * "Criar a imagem com IA" / "Criar o vídeo com IA" (A7, W15d; P52): no item sem produto, pela chave da empresa no
+ * provedor escolhido. A imagem com o tamanho (`size`); o vídeo com a duração (`seconds`, em 720p). O pedido da pessoa é
+ * opcional (até 200 letras) e passa pela regra da mídia criada (`problemaDoPedidoDaCriacao`). `key` é gerada pela tela a
+ * cada pedido: repetir com a mesma não cria de novo.
+ */
+export const CreateContentPlanItemMediaRequest = z
+  .strictObject({
+    content_hash: ResumoDoPlano,
+    kind: z.enum(MEDIA_CREATE_KINDS),
+    provider: z.enum(MEDIA_CREATE_PROVIDERS),
+    size: z.enum(MEDIA_CREATE_SIZES).nullable(),
+    seconds: SegundosDaCriacao.nullable(),
+    prompt: z.string().trim().max(MEDIA_CREATE_PROMPT_MAX),
+    key: z.uuid(),
+  })
+  .refine((b) => (b.kind === 'imagem' ? b.size !== null && b.seconds === null : b.seconds !== null && b.size === null), {
+    message: 'a imagem leva o tamanho; o vídeo, a duração',
+    path: ['kind'],
+  });
+export type CreateContentPlanItemMediaRequest = z.infer<typeof CreateContentPlanItemMediaRequest>;
+
+/** "Usar esta imagem" (`new`) ou deixar a mídia criada de lado (`previous`): a mesma edição do "Ficar com esta". */
+export const ChooseCreatedContentPlanItemMediaRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  keep: z.enum(['new', 'previous']),
+});
+export type ChooseCreatedContentPlanItemMediaRequest = z.infer<typeof ChooseCreatedContentPlanItemMediaRequest>;
 
 // PC8, parte 1: medir e ajustar (seção 7.5; D-PC-27 e D-PC-28). Cada item publicado é medido pelo código, sem IA, em 48
 // horas e em 7 dias (o Story antes de 24 horas), contra a conta no mesmo formato; toda segunda às 9h, no fuso da loja, o
