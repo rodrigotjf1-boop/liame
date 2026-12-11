@@ -6,9 +6,9 @@ import { fonteDoNicho, linhaDosTemas, linhasDoPadrao, numerosDaConta, situacaoDa
 
 // "O padrão do nicho" no resumo do plano (PC16, partes 1 e 2; P51; D-PC-68): os números escritos (formatos, posts por
 // semana, horários no fuso da loja, medianas e hashtags) e os temas das legendas das contas lidas juntas, a fonte com a data
-// da leitura e o que é verdade hoje (o Estrategista ainda não usa o padrão), e cada conta com a situação, os temas dela (ou
-// por que não há) e o que fazer: a que a Meta não devolve (não profissional), tirar ou trocar; sem permissão, conectar a
-// Meta de novo em Contas conectadas.
+// da leitura e o uso no calendário pela situação que o servidor dá (usado, sem o padrão, esperando), e cada conta com a
+// situação, os temas dela (ou por que não há), "Usada no plano" e o que fazer: a que a Meta não devolve (não profissional),
+// tirar ou trocar; sem permissão, conectar a Meta de novo em Contas conectadas.
 
 const TIPO_DA_SITUACAO = { ok: 'st--concluido', espera: 'st--espera', problema: 'st--perigo' } as const;
 
@@ -48,6 +48,7 @@ export function PadraoDoNicho({ nicho, agora }: { nicho: ContentPlanNiche; agora
                   <ArrobaDaConta conta={c.username} />
                 </b>
                 <span className={`st ${TIPO_DA_SITUACAO[s.tipo]}`}>{s.nome}</span>
+                {c.used_by_strategist && <span className="st st--info">Usada no plano</span>}
               </span>
               {numeros && <span className="p51-nicho-txt">{numeros}</span>}
               {temasDela && <span className="p51-nicho-txt">{temasDela}</span>}

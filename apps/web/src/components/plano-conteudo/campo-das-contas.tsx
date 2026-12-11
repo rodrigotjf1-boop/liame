@@ -10,8 +10,7 @@ import { conferirContaNova, contagemDasContas, CUSTO_DOS_TEMAS, type ErrosDasCon
 // (o vazio, o formato, a repetida), a lista com "Tirar" em cada uma e "N de 5". As recusas do servidor voltam a cada conta
 // pela posição (o 422 `contas-de-referencia`) ou ao campo inteiro (o máximo, a função desligada). A dica diz o que
 // acontece (PC16, parte 2): o Liame lê os números públicos, o Pesquisador tira os temas das legendas com a IA (o custo vai
-// junto, D-PC-29); as legendas não ficam, só os temas, por 90 dias. O Estrategista ainda não usa o padrão no calendário (o
-// portão do eval dele não fechou na parte 2).
+// junto, D-PC-29), e o Estrategista usa o padrão como referência; as legendas não ficam, só os temas, por 90 dias.
 
 type Props = {
   contas: string[];
@@ -75,8 +74,8 @@ export function CampoDasContas({ contas, erros, desligado, aoMudar }: Props) {
       </legend>
       <p className="campo-dica" id={`${ids}-dica`}>
         Até {MAXIMO_DE_CONTAS} contas profissionais do Instagram, concorrentes ou inspirações. O Liame lê os números públicos delas (os formatos, a frequência, os horários, os comentários e as hashtags) pelo Business Discovery da Meta, e o Pesquisador tira dos textos das legendas os assuntos que se
-        repetem, com a IA: {CUSTO_DOS_TEMAS}, somado ao custo do plano. O padrão do nicho aparece no resumo do plano. As imagens, os vídeos e as legendas dessas contas não são guardados nem entram no plano ou na sua biblioteca, porque são de outra pessoa: só os temas ficam, por 90 dias.
-        Por enquanto, o Estrategista ainda não usa esses números no calendário.
+        repetem, com a IA: {CUSTO_DOS_TEMAS}, somado ao custo do plano. O Estrategista usa esse padrão no calendário como referência, depois do raio-x da sua conta, e ele aparece no resumo do plano. As imagens, os vídeos e as legendas dessas contas não são guardados nem entram no plano ou na
+        sua biblioteca, porque são de outra pessoa: só os temas ficam, por 90 dias.
       </p>
       <div className="p51-ref-linha">
         <div className="campo">

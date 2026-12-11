@@ -649,13 +649,15 @@ export const ContentPlanReferenceAccount = z.strictObject({
    * `pesquisador_desligado` ou `falhou`. Nula na conta não lida e na lida antes da parte 2.
    */
   themes_status: Slug.nullable(),
+  /** O padrão desta conta entrou no calendário (marcada quando o Estrategista começou a montar; PC16, parte 2). */
+  used_by_strategist: z.boolean(),
 });
 export type ContentPlanReferenceAccount = z.infer<typeof ContentPlanReferenceAccount>;
 
 /**
  * A análise do nicho do plano (PC16; D-PC-68): as contas de referência com a situação de cada uma, o padrão e os temas das
- * lidas, juntos. O padrão é do código e os temas, do Pesquisador (parte 2); o Estrategista ainda não os lê
- * (`used_by_strategist` falso), e o calendário não espera a leitura.
+ * lidas, juntos, e se o calendário usou o padrão (parte 2). O calendário não espera a leitura: o Estrategista usa as contas
+ * lidas quando começa a montar.
  */
 export const ContentPlanNiche = z.strictObject({
   accounts: z.array(ContentPlanReferenceAccount).max(5),
@@ -670,8 +672,15 @@ export const ContentPlanNiche = z.strictObject({
   source: Slug,
   /** A leitura mais recente das contas lidas; nula sem nenhuma. */
   read_at: z.string().nullable(),
-  /** O calendário usou o padrão? Falso: o Estrategista ainda não lê as contas (o portão do eval dele não fechou na parte 2). */
+  /** O calendário usou o padrão (`strategist_status` `usado`)? */
   used_by_strategist: z.boolean(),
+  /**
+   * O uso do padrão pelo Estrategista (PC16, parte 2): `usado` (o padrão das contas com `used_by_strategist` entrou no
+   * calendário), `sem_padrao` (o calendário começou antes de alguma conta ficar pronta: lida, com post no período),
+   * `esperando` (o plano ainda não começou o calendário) ou `nao_usado` (o plano é de antes da parte 2, ou terminou antes de
+   * o Estrategista começar).
+   */
+  strategist_status: Slug,
 });
 export type ContentPlanNiche = z.infer<typeof ContentPlanNiche>;
 

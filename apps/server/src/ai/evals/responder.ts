@@ -23,6 +23,8 @@ export interface RespostaDoEval {
   saida: string;
   /** `entrada` é o total enviado; com o cache de prompt, parte dela foi lida do cache (0,1×) e parte escrita nele (1,25×). */
   tokens: { entrada: number; saida: number; lidoDoCache?: number; escritoNoCache?: number };
+  /** Quantas chamadas ao modelo o caso fez, quando pode ser mais de uma (o calendário com a correção, PC16 parte 2). */
+  chamadas?: number;
 }
 
 export async function responderExplicacao(modelos: ModelosIa, alvo: AlvoDoEval, caso: CasoDeEval): Promise<RespostaDoEval> {

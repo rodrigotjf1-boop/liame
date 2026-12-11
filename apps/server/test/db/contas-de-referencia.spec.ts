@@ -198,14 +198,16 @@ describe.skipIf(!hasDb)('as contas de referência do plano (PC16, partes 1 e 2)'
     expect(d.plan.reference_accounts).toEqual(['burguer.rei', 'smash_da_vila']);
     expect(d.niche).toEqual({
       accounts: [
-        { username: 'burguer.rei', status: 'na_fila', meta_code: null, followers_count: null, media_count: null, read_at: null, pattern: null, themes: null, themes_status: null },
-        { username: 'smash_da_vila', status: 'na_fila', meta_code: null, followers_count: null, media_count: null, read_at: null, pattern: null, themes: null, themes_status: null },
+        { username: 'burguer.rei', status: 'na_fila', meta_code: null, followers_count: null, media_count: null, read_at: null, pattern: null, themes: null, themes_status: null, used_by_strategist: false },
+        { username: 'smash_da_vila', status: 'na_fila', meta_code: null, followers_count: null, media_count: null, read_at: null, pattern: null, themes: null, themes_status: null, used_by_strategist: false },
       ],
       pattern: null,
       themes: [],
       source: 'business_discovery',
       read_at: null,
       used_by_strategist: false,
+      // O plano ainda montando: o Estrategista não chegou às contas.
+      strategist_status: 'esperando',
     });
     // A lista: a função ligada e as contas do último pedido (o próximo começa delas).
     const lista = ContentPlansResponse.parse((await api.call('GET', `/v1/content/plans?brand_id=${e.brandId}`, { cookie: e.cookie })).body);
@@ -505,8 +507,8 @@ describe.skipIf(!hasDb)('as contas de referência do plano (PC16, partes 1 e 2)'
     expect(await tentar({ status: 'erro', pattern: { versao: 1 } })).toBeNull();
     expect(await tentar({ pattern: [1, 2] })).toBe('content_plan_reference_padrao');
 
-    // A regra da 0200 (parte 2): a situação dos temas só na conta lida, os temas só em `lidos` (de 1 a 8) e em `nenhum` (a
-    // lista vazia).
+    // As regras da 0200 (parte 2): a situação dos temas só na conta lida, os temas só em `lidos` (de 1 a 8) e em `nenhum`
+    // (a lista vazia); e a da 0201, o uso pelo Estrategista só na lida.
     const lida = { status: 'lida', pattern: { versao: 1 }, read_at: new Date().toISOString() };
     const tema = (n: number) => Array.from({ length: n }, (_, i) => ({ tema: `tema ${String.fromCharCode(97 + i)}`, posts: 3 }));
     const temas = (n: number) => ({ versao: 1, temas: tema(n), legendas: 12, descartados: 0 });
@@ -527,6 +529,22 @@ describe.skipIf(!hasDb)('as contas de referência do plano (PC16, partes 1 e 2)'
     expect(await tentar({ ...lida, themes_status: 'lendo' })).toBe('content_plan_reference_temas');
     expect(await tentar({ ...lida, themes: temas(1) })).toBe('content_plan_reference_temas');
     expect(await tentar({ status: 'erro', themes_status: 'falhou' })).toBe('content_plan_reference_temas');
+    expect(await tentar({ ...lida, used_in_plan: true })).toBeNull();
+    expect(await tentar({ status: 'erro', used_in_plan: true })).toBe('content_plan_reference_usada');
+    // As contas usadas pelo Estrategista no plano: nulo, ou de 0 a 5.
+    const noPlano = async (n: number | null): Promise<string | null> => {
+      try {
+        await ownerQuery(`update liame.content_plan set niche_accounts_used = $2 where id = $1`, [plano, n]);
+        return null;
+      } catch (err) {
+        return (err as { constraint?: string }).constraint ?? 'erro';
+      }
+    };
+    expect(await noPlano(0)).toBeNull();
+    expect(await noPlano(5)).toBeNull();
+    expect(await noPlano(6)).toBe('content_plan_contas_do_nicho');
+    expect(await noPlano(-1)).toBe('content_plan_contas_do_nicho');
+    expect(await noPlano(null)).toBeNull();
   });
 
   describe('os temas das legendas pelo Pesquisador (parte 2; migration 0200)', () => {

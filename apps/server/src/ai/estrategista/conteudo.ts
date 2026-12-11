@@ -1,4 +1,4 @@
-import { CONTENT_FORMATS, type ContentInstagramXray } from '@liame/contracts';
+import { CONTENT_FORMATS, type ContentInstagramXray, type ContentPlanNichePattern } from '@liame/contracts';
 import { z } from 'zod';
 import { chavesDoNome, textoComparavel } from '../../conteudo/produtos.js';
 import { FAIXAS_DE_HORA, MINIMO_POR_FORMATO } from '../../conteudo/raio-x.js';
@@ -14,15 +14,17 @@ import {
   type ItemProposto,
   MODELO_DA_MONTAGEM,
 } from '../../conteudo/regras.js';
-import { conferirTexto, nomesPoliticos } from '../../policy/texto.js';
+import { conferirTexto, nomesPoliticos, normalizar } from '../../policy/texto.js';
+import { type TemaDoNicho, temONomeDaConta } from '../pesquisador/legendas.js';
 import { dia } from '../registro/formatos.js';
 import { conferirNumeros } from '../verificador-numeros.js';
 
 // O calendário do plano de conteúdo que o Estrategista monta (PC5, parte 2; seção 7 do `plano-conteudo.md`), sem banco e
-// sem modelo: o que ele lê (o pedido, o raio-x, os produtos, as datas, as Fotos e o que já está agendado, tudo calculado
-// pelo código), o formato da resposta e a conferência. A IA propõe; o código decide o que pode (D-PC-2): o item que não
-// passa nas regras R1 a R7, no Compliance ou na conferência dos números sai do calendário, e o calendário com itens de
-// menos volta para o Estrategista. A geração (worker), o eval e os testes usam as mesmas funções.
+// sem modelo: o que ele lê (o pedido, o raio-x, o padrão do nicho das contas de referência, os produtos, as datas, as Fotos
+// e o que já está agendado, tudo calculado pelo código), o formato da resposta e a conferência. A IA propõe; o código decide
+// o que pode (D-PC-2): o item que não passa nas regras R1 a R7, no Compliance (com a conta de referência citada, PC16 parte
+// 2) ou na conferência dos números sai do calendário, e o calendário com itens de menos volta para o Estrategista. A
+// geração (worker), o eval e os testes usam as mesmas funções.
 
 export const TAREFA_ESTRATEGISTA_CONTEUDO = 'estrategista_conteudo';
 export const WORKFLOW_DO_CONTEUDO = 'estrategista.conteudo';
@@ -41,35 +43,43 @@ export const TAMANHO = { ideia: 300, chamada: 150, porque: 300, produzir: 200, r
 /** O calendário que perdeu mais do que isto na conferência volta para o Estrategista (conta como tentativa). */
 export const PARTE_MINIMA_DO_PEDIDO = 0.75;
 
+/** Um item da resposta do Estrategista: o mesmo no calendário, na troca e na correção (frouxo de propósito). */
+const ItemDaResposta = z.strictObject({
+  /** AAAA-MM-DD, um dos dias do período. */
+  dia: z.string(),
+  /** HH:MM no fuso da loja. */
+  hora: z.string(),
+  formato: z.string(),
+  pilar: z.string(),
+  metrica: z.string(),
+  /** A referência da foto ou do vídeo de Fotos (F1, F2…), ou nula. */
+  foto: z.string().nullable(),
+  /** O que fotografar quando nenhuma foto serve (nulo com foto). */
+  foto_a_produzir: z.string().nullable(),
+  ideia: z.string(),
+  chamada: z.string().nullable(),
+  /** O código do produto da lista (copiado exato), ou nulo. */
+  produto: z.string().nullable(),
+  /** A referência da data da lista (D1, D2…), ou nula. */
+  data: z.string().nullable(),
+  porque: z.string(),
+  reels_de_teste: z.boolean(),
+});
+
 /** A resposta do Estrategista: frouxa de propósito (o código confere cada campo e diz o que falhou). */
 export const RespostaDoCalendario = z.strictObject({
   /** Uma ou duas frases com o que o plano propõe. */
   resumo: z.string(),
-  itens: z.array(
-    z.strictObject({
-      /** AAAA-MM-DD, um dos dias do período. */
-      dia: z.string(),
-      /** HH:MM no fuso da loja. */
-      hora: z.string(),
-      formato: z.string(),
-      pilar: z.string(),
-      metrica: z.string(),
-      /** A referência da foto ou do vídeo de Fotos (F1, F2…), ou nula. */
-      foto: z.string().nullable(),
-      /** O que fotografar quando nenhuma foto serve (nulo com foto). */
-      foto_a_produzir: z.string().nullable(),
-      ideia: z.string(),
-      chamada: z.string().nullable(),
-      /** O código do produto da lista (copiado exato), ou nulo. */
-      produto: z.string().nullable(),
-      /** A referência da data da lista (D1, D2…), ou nula. */
-      data: z.string().nullable(),
-      porque: z.string(),
-      reels_de_teste: z.boolean(),
-    }),
-  ),
+  itens: z.array(ItemDaResposta),
 });
 export type RespostaDoCalendario = z.infer<typeof RespostaDoCalendario>;
+
+/**
+ * A resposta da correção (a saída (b) da PC16, parte 2): só os itens novos, no lugar dos que a conferência tirou. O resumo
+ * fica o da primeira resposta, que já passou.
+ */
+export const RespostaDaCorrecao = z.strictObject({ itens: z.array(ItemDaResposta) });
+export type RespostaDaCorrecao = z.infer<typeof RespostaDaCorrecao>;
 
 export interface FotoDoPedido {
   /** F1, F2…, na ordem em que vão ao modelo. */
@@ -108,6 +118,21 @@ export interface ProdutoDoPedido {
   destaques: string[];
 }
 
+/**
+ * O padrão do nicho que vai ao Estrategista (PC16, parte 2; `plano-conteudo.md` §18.16): o das contas de referência que o
+ * plano marcou como usadas (`content_plan_reference.used_in_plan`), juntas, com os temas das legendas, já sem o que traz o
+ * nome de uma conta ou algarismo (`nichoParaOModelo`). Os @ nunca vão ao modelo: ficam na conferência
+ * (`BaseDaConferencia.contasDeReferencia`).
+ */
+export interface NichoDoPedido {
+  /** De quantas contas é o padrão. */
+  contas: number;
+  /** O dia da leitura mais recente dessas contas (AAAA-MM-DD, no fuso da loja). */
+  lidoEm: string;
+  padrao: ContentPlanNichePattern;
+  temas: TemaDoNicho[];
+}
+
 export interface PedidoDoCalendario {
   marca: string;
   /** O dossiê como o modelo lê (`dossieParaOModelo().texto`), ou nulo sem dossiê. */
@@ -131,6 +156,11 @@ export interface PedidoDoCalendario {
   produtos: ProdutoDoPedido[] | null;
   datas: DataDoPedido[];
   fotos: FotoDoPedido[];
+  /**
+   * O padrão do nicho (PC16, parte 2): referência para as horas e os formatos, depois do raio-x. Nulo ou ausente sem contas
+   * de referência usadas: o plano sem contas, o que começou antes de alguma ser lida e o de antes da migration 0201.
+   */
+  nicho?: NichoDoPedido | null;
 }
 
 const DIAS_DA_SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'] as const;
@@ -193,11 +223,23 @@ function linhaDoReelsDeTeste(p: PedidoDoCalendario): string {
 }
 
 /**
- * As linhas do raio-x para o modelo, com os números como a tela os mostra. Com `semVagaNoFeed` (o dia da semana e os dias
- * do período sem vaga no feed), o melhor horário que cai num dia lotado diz isso: o contexto não oferece horário de post
- * do feed em dia sem vaga (a 5ª e a 6ª rodadas pagas puseram um post do feed no domingo cheio, o melhor horário do raio-x).
+ * O dia de um melhor horário no plano: todos lotados, a frase de antes (só Stories); senão, cada dia com as vagas no feed
+ * dele, contadas pelo código como na lista dos dias. Sem dia no período, nada.
  */
-export function linhasDoRaioX(x: ContentInstagramXray, semVagaNoFeed?: ReadonlyMap<number, readonly string[]>): string[] {
+function noPlano(dias: ReadonlyArray<{ dia: string; feed: number }>): string {
+  if (!dias.length) return '';
+  if (dias.every((d) => d.feed === 0)) return `, mas neste plano ${dias.map((d) => d.dia).join(' e ')} não tem vaga no feed (só Stories)`;
+  return `; neste plano, ${dias.map((d) => (d.feed === 0 ? `${d.dia} não tem vaga no feed (só Stories)` : `${d.dia} tem ${vagas(d.feed, 'no feed')}`)).join(' e ')}`;
+}
+
+/**
+ * As linhas do raio-x para o modelo, com os números como a tela os mostra. Com `vagasNoFeed` (o dia da semana, os dias
+ * dele no período e as vagas no feed de cada um), o melhor horário diz o dia dele no plano e quantos posts do feed cabem
+ * ali: o lotado não é oferecido para post do feed (a 5ª e a 6ª rodadas pagas da PC5 puseram um post do feed no domingo
+ * cheio, o melhor horário do raio-x), e o que tem uma vaga diz que tem uma (na 2ª e na 6ª rodadas pagas da PC16, parte 2,
+ * com o domingo cheio, o modelo pôs a foto e um Reels no sábado de uma vaga, o melhor horário que sobrava).
+ */
+export function linhasDoRaioX(x: ContentInstagramXray, vagasNoFeed?: ReadonlyMap<number, ReadonlyArray<{ dia: string; feed: number }>>): string[] {
   const linhas: string[] = [];
   const formatos = x.formats
     .filter((f) => f.posts > 0)
@@ -216,9 +258,7 @@ export function linhasDoRaioX(x: ContentInstagramXray, semVagaNoFeed?: ReadonlyM
     .map((c) => {
       const faixa = FAIXAS_DE_HORA.find((f) => f.id === c.band);
       const horas = faixa ? ` (${faixa.de}h às ${faixa.ate}h)` : '';
-      const lotados = semVagaNoFeed?.get(c.weekday) ?? [];
-      const lotado = lotados.length ? `, mas neste plano ${lotados.join(' e ')} não tem vaga no feed (só Stories)` : '';
-      return `${DIAS_DA_SEMANA[c.weekday]} ${NOME_DA_FAIXA[c.band] ?? c.band}${horas}: alcance mediano ${inteiro(c.reach_median)} em ${c.posts} posts${lotado}`;
+      return `${DIAS_DA_SEMANA[c.weekday]} ${NOME_DA_FAIXA[c.band] ?? c.band}${horas}: alcance mediano ${inteiro(c.reach_median)} em ${c.posts} posts${noPlano(vagasNoFeed?.get(c.weekday) ?? [])}`;
     });
   if (melhores.length) linhas.push(`- Melhores horários pelo alcance: ${melhores.join('; ')}.`);
   if (x.when.weekdays_without_posts.length) linhas.push(`- Dias da semana sem post: ${x.when.weekdays_without_posts.map((d) => DIAS_DA_SEMANA[d]).join(', ')}.`);
@@ -229,6 +269,57 @@ export function linhasDoRaioX(x: ContentInstagramXray, semVagaNoFeed?: ReadonlyM
     );
   }
   if (x.captions.with_question_pct !== null) linhas.push(`- Legendas com pergunta: ${inteiro(x.captions.with_question_pct)}% dos posts.`);
+  return linhas;
+}
+
+/** Algarismo num tema ou numa hashtag do nicho. */
+const ALGARISMO = /[0-9]/;
+
+/**
+ * O padrão do nicho como pode ir ao modelo (PC16, parte 2): sem a hashtag e o tema que trazem o nome de uma conta de
+ * referência (`temONomeDaConta`, a régua dos temas: o Estrategista não sabe de quem é o padrão e nunca cita a conta) e sem
+ * os que trazem algarismo (um número da legenda de outra marca não é dado desta: no contexto, viraria número autorizado no
+ * porquê). Nulo sem conta ou sem post no período.
+ */
+export function nichoParaOModelo(n: NichoDoPedido, referencias: readonly string[]): NichoDoPedido | null {
+  if (n.contas < 1 || n.padrao.posts < 1) return null;
+  const limpo = (texto: string): boolean => !ALGARISMO.test(texto) && !referencias.some((c) => temONomeDaConta(texto, c));
+  return {
+    contas: n.contas,
+    lidoEm: n.lidoEm,
+    padrao: { ...n.padrao, hashtags: n.padrao.hashtags.filter((h) => limpo(h.tag)) },
+    temas: n.temas.filter((t) => limpo(t.tema)),
+  };
+}
+
+const NOME_DO_FORMATO_DO_NICHO: Record<string, string> = { reels: 'Reels', carrossel: 'carrossel', foto: 'foto', video: 'vídeo do feed' };
+const porcento = (parte: number): string => `${Math.round(parte * 100)}%`;
+
+/**
+ * As linhas do padrão do nicho para o modelo (PC16, parte 2), logo depois do raio-x: a fonte, os formatos com as medianas,
+ * as horas, as hashtags e os temas. O texto fixo não leva algarismo (V139): todo número é do padrão, e vira fonte do porquê
+ * dito como do nicho (regra 15 do prompt). Nenhum @ nem nome de conta.
+ */
+export function linhasDoNicho(n: NichoDoPedido): string[] {
+  const p = n.padrao;
+  const linhas = [
+    `Padrão do nicho (contas de outras marcas que a pessoa indicou como referência, lidas pelo Business Discovery da Meta, a mais recente em ${dia(n.lidoEm)}; vale depois do raio-x da marca, e os números são dessas contas, não desta marca):`,
+    `- Contas: ${n.contas}; posts no período: ${p.posts}, nos últimos ${p.window_days} dias; posts por semana em cada conta, na média: ${decimal(p.per_week)}.`,
+  ];
+  if (p.formats.length) {
+    const formatos = p.formats.map((f) => {
+      const medianas = [
+        f.comments.median === null ? null : `${decimal(f.comments.median)} comentários`,
+        f.views.median === null ? null : `${decimal(f.views.median)} visualizações`,
+        f.likes.median === null ? null : `${decimal(f.likes.median)} curtidas`,
+      ].filter((m): m is string => m !== null);
+      return `${NOME_DO_FORMATO_DO_NICHO[f.format] ?? f.format}: ${f.posts} posts (${porcento(f.share)} dos posts)${medianas.length ? `, mediana por post: ${medianas.join(', ')}` : ''}`;
+    });
+    linhas.push(`- Formatos: ${formatos.join('; ')}.`);
+  }
+  if (p.hours.length) linhas.push(`- Horas com mais posts, no fuso da loja: ${p.hours.map((h) => `das ${h.from}h às ${h.to}h, ${porcento(h.share)} dos posts`).join('; ')}.`);
+  if (p.hashtags.length) linhas.push(`- Hashtags mais usadas, da mais usada para a menos (mostram os assuntos e não entram no calendário): ${p.hashtags.map((h) => h.tag).join(', ')}.`);
+  if (n.temas.length) linhas.push(`- Temas das legendas, do mais comum para o menos (assuntos, nunca texto pronto): ${n.temas.map((t) => t.tema).join('; ')}.`);
   return linhas;
 }
 
@@ -368,12 +459,23 @@ function linhasDasFotos(p: PedidoDoCalendario, total: number): string[] {
   const doGrupo = new Map<string, string[]>();
   for (const f of p.fotos) if (f.grupo) doGrupo.set(f.grupo, [...(doGrupo.get(f.grupo) ?? []), f.ref]);
   const gruposContados = new Set<string>();
+  // Os vídeos livres, contados como as fotos (o grupo uma vez só), para a linha dos Reels.
+  const videosLivres: string[] = [];
+  const gruposDosVideos = new Set<string>();
+  let usosDosVideos = 0;
   for (const f of p.fotos) {
     const livres = diasLivresDaFoto(f, dias);
     const doMesmoGrupo = f.grupo ?? f.id;
     if (!gruposContados.has(doMesmoGrupo)) {
       gruposContados.add(doMesmoGrupo);
       usos += usosDaFoto(livres);
+    }
+    if (f.video && livres.length) {
+      videosLivres.push(f.ref);
+      if (!gruposDosVideos.has(doMesmoGrupo)) {
+        gruposDosVideos.add(doMesmoGrupo);
+        usosDosVideos += usosDaFoto(livres);
+      }
     }
     const partes = [f.ref, f.video ? 'vídeo' : 'foto', f.produto ?? 'sem produto'];
     if (f.descricao) partes.push(`"${f.descricao}"`);
@@ -392,6 +494,11 @@ function linhasDasFotos(p: PedidoDoCalendario, total: number): string[] {
     return linhas;
   }
   linhas.push(`Livres no período, pelo produto da foto: ${[...livresPorProduto].map(([produto, refs]) => `${produto}: ${refs.join(', ')}`).join('; ')}.${presas.length ? ` Presas: ${presas.join(', ')}.` : ''}`);
+  // Os vídeos livres e os Reels do pedido, contados pelo código: o vídeo que vai a um Story deixa um Reels sem vídeo (a 3ª
+  // e a 4ª rodadas pagas da PC16, parte 2, puseram o vídeo dos bastidores num Story e o repetiram no Reels, pela R4).
+  if (p.mix.reels > 0 && videosLivres.length) {
+    linhas.push(`Vídeos livres no período: ${videosLivres.join(', ')}; dão no máximo para ${itens(usosDosVideos)}, e o pedido tem ${p.mix.reels} Reels.`);
+  }
   linhas.push(diasEntre(p.de, p.ate) < DIAS_SEM_REPETIR_FOTO ? 'Cada foto entra no calendário uma vez só.' : `Cada foto entra no calendário no máximo uma vez a cada ${DIAS_SEM_REPETIR_FOTO} dias.`);
   if ([...doGrupo.values()].some((refs) => refs.length > 1)) linhas.push('As fotos quase iguais entre si contam como uma foto só: só uma delas entra no calendário nesse prazo.');
   linhas.push(
@@ -438,15 +545,21 @@ export function contextoDoCalendario(p: PedidoDoCalendario): string {
     ...linhasDoLugar(p),
     '',
   ];
-  // O dia da semana dos melhores horários que, neste plano, não tem vaga no feed.
-  const semVagaNoFeed = new Map<number, string[]>();
+  // Os dias de cada dia da semana no período, com as vagas no feed (as mesmas da lista dos dias), para os melhores horários.
+  const vagasNoFeed = new Map<number, Array<{ dia: string; feed: number }>>();
   for (const l of lugarDosDias(p)) {
-    if (l.feed > 0) continue;
     const semana = new Date(`${l.dia}T12:00:00Z`).getUTCDay();
-    semVagaNoFeed.set(semana, [...(semVagaNoFeed.get(semana) ?? []), l.dia]);
+    vagasNoFeed.set(semana, [...(vagasNoFeed.get(semana) ?? []), { dia: l.dia, feed: l.feed }]);
   }
-  if (p.raioX) linhas.push('Raio-x do Instagram da marca (as publicações lidas, no fuso da loja):', ...linhasDoRaioX(p.raioX, semVagaNoFeed), '');
-  else linhas.push(`Raio-x do Instagram: a conta ainda tem poucos posts com números. Use o padrão do mercado (Reels e carrossel no fim da tarde e à noite, Stories ao longo do dia) e escreva "teste" no porquê de todo item.`, '');
+  if (p.raioX) linhas.push('Raio-x do Instagram da marca (as publicações lidas, no fuso da loja):', ...linhasDoRaioX(p.raioX, vagasNoFeed), '');
+  else if (p.nicho) {
+    linhas.push(
+      'Raio-x do Instagram: a conta ainda tem poucos posts com números. Use as horas e os formatos do padrão do nicho, logo abaixo, e, no que ele não mostra, o padrão do mercado (Reels e carrossel no fim da tarde e à noite, Stories ao longo do dia); escreva "teste" no porquê de todo item.',
+      '',
+    );
+  } else linhas.push(`Raio-x do Instagram: a conta ainda tem poucos posts com números. Use o padrão do mercado (Reels e carrossel no fim da tarde e à noite, Stories ao longo do dia) e escreva "teste" no porquê de todo item.`, '');
+  // O padrão do nicho (PC16, parte 2), logo depois do raio-x: os dados da própria marca vêm primeiro.
+  if (p.nicho) linhas.push(...linhasDoNicho(p.nicho), '');
   if (p.vendasPorHora && p.vendasPorHora.some((n) => n > 0)) {
     const horas = p.vendasPorHora.map((n, h) => (n > 0 ? `${h}h ${n}` : null)).filter(Boolean);
     linhas.push(`Pedidos da loja por hora (as 4 semanas completas até ontem): ${horas.join(', ')}.`, '');
@@ -556,6 +669,26 @@ export interface BaseDaConferencia {
    * contexto não mudam).
    */
   montagemDoReels?: boolean;
+  /**
+   * Os @ das contas de referência do plano (PC16, parte 2): nunca vão ao modelo, e o texto que cita uma delas sai
+   * (`citaContaDeReferencia`). Ausente ou vazio no plano sem contas.
+   */
+  contasDeReferencia?: readonly string[];
+}
+
+/** O motivo do texto que cita uma conta de referência: uma regra do Compliance (o nome entra no registro das recusas). */
+export const REGRA_DA_CONTA_DE_REFERENCIA = 'conta_de_referencia';
+
+/**
+ * Algum texto cita uma conta de referência (PC16, parte 2)? O @ escrito com a arroba, de qualquer conta; e o nome, pela
+ * régua dos temas (`temONomeDaConta`), só no @ de duas palavras ou mais ("smash_da_vila", "casa.do.pao"): o @ de uma palavra
+ * só pode ser uma palavra comum do ramo ("pizzaria"), e tirar todo item que a usa derrubaria o calendário à toa.
+ */
+export function citaContaDeReferencia(textos: readonly string[], contas: readonly string[] | undefined): boolean {
+  return (contas ?? []).some((conta) => {
+    const variasPalavras = conta.split(/[._]+/).filter(Boolean).length >= 2;
+    return textos.some((t) => normalizar(t).includes(`@${conta}`) || (variasPalavras && temONomeDaConta(t, conta)));
+  });
 }
 
 /**
@@ -588,11 +721,26 @@ const incluiEm = <T extends string>(lista: readonly T[], v: string): v is T => (
 export function calendarioDaResposta(bruto: unknown, p: PedidoDoCalendario, base: BaseDaConferencia): ResultadoDoCalendario {
   const lida = RespostaDoCalendario.safeParse(bruto);
   if (!lida.success) return { ok: false, recusa: 'formato', detalhe: lida.error.issues.slice(0, 8).map((i) => `${i.path.join('.') || '(raiz)'}: ${i.message}`) };
-  const r = lida.data;
+  const r = conferirResposta(lida.data, p, base);
+  if (!r.ok) return r;
+  const pedidos = p.mix.reels + p.mix.carrossel + p.mix.foto + p.mix.story;
+  if (r.itens.length < Math.ceil(pedidos * PARTE_MINIMA_DO_PEDIDO)) {
+    const motivos = r.tirados.flatMap((t) => t.motivos);
+    return { ok: false, recusa: 'poucos_itens', detalhe: [`${r.itens.length} de ${pedidos} itens passaram`, ...[...new Set(motivos)].slice(0, 7)] };
+  }
+  return { ...r, tirados: [...r.tirados].sort((a, b) => a.indice - b.indice) };
+}
+
+/**
+ * A conferência da resposta já no formato, sem a conta do "poucos itens": o resumo que falha recusa tudo; cada item que
+ * falha sai, com os motivos, e o índice dele na resposta. A mesma conferência serve ao calendário e à correção dele.
+ */
+function conferirResposta(r: RespostaDoCalendario, p: PedidoDoCalendario, base: BaseDaConferencia): ResultadoDoCalendario {
   const resumo = r.resumo.trim();
   if (resumo.length < 10 || resumo.length > TAMANHO.resumo) return { ok: false, recusa: 'formato', detalhe: [`resumo com ${resumo.length} caracteres`] };
   const achadosDoResumo = conferirTexto(resumo, { ignorar: base.nomes, daMarca: base.daMarca });
   if (achadosDoResumo.length) return { ok: false, recusa: 'compliance', detalhe: achadosDoResumo.map((a) => `resumo: ${a.regra}`) };
+  if (citaContaDeReferencia([resumo], base.contasDeReferencia)) return { ok: false, recusa: 'compliance', detalhe: [`resumo: ${REGRA_DA_CONTA_DE_REFERENCIA}`] };
   const numerosDoResumo = conferirNumeros(resumo, base.fontes);
   if (!numerosDoResumo.ok) return { ok: false, recusa: 'numero', detalhe: numerosDoResumo.fora.map((n) => `resumo: ${n}`) };
 
@@ -631,6 +779,8 @@ export function calendarioDaResposta(bruto: unknown, p: PedidoDoCalendario, base
     if (data && ehDia(x.dia) && x.dia > data.fim) motivos.push(`data depois do dia dela (${data.ref} termina em ${data.fim})`);
     const textos = [ideia, chamada, porque, produzir].filter((t): t is string => !!t);
     for (const a of conferirTexto(textos, { ignorar: base.nomes, daMarca: base.daMarca })) motivos.push(`compliance: ${a.regra}`);
+    // A conta de referência nunca aparece no calendário (PC16, parte 2; regra 15 do prompt).
+    if (citaContaDeReferencia(textos, base.contasDeReferencia)) motivos.push(`compliance: ${REGRA_DA_CONTA_DE_REFERENCIA}`);
     if ([ideia, chamada].some((t) => !!t && (HASHTAG.test(t) || ARROBA.test(t) || LINK.test(t)))) motivos.push('hashtag, link ou @ na ideia ou na chamada');
     if (produzir && IMAGEM_DE_IA.test(produzir)) motivos.push('a foto a produzir pede imagem feita por IA');
     // O porquê e a ideia podem citar o dia e a hora do próprio item, além do contexto.
@@ -703,14 +853,186 @@ export function calendarioDaResposta(bruto: unknown, p: PedidoDoCalendario, base
     }
     itens.push({ ...cand.item, position: itens.length, checks: c.checks });
   });
-
-  const pedidos = p.mix.reels + p.mix.carrossel + p.mix.foto + p.mix.story;
-  if (itens.length < Math.ceil(pedidos * PARTE_MINIMA_DO_PEDIDO)) {
-    const motivos = tirados.flatMap((t) => t.motivos);
-    return { ok: false, recusa: 'poucos_itens', detalhe: [`${itens.length} de ${pedidos} itens passaram`, ...[...new Set(motivos)].slice(0, 7)] };
-  }
-  tirados.sort((a, b) => a.indice - b.indice);
+  // Os tirados na ordem em que saíram (o campo antes das regras): a do detalhe do "poucos itens"; quem chama ordena.
   return { ok: true, resumo, itens, tirados };
+}
+
+// ------------------------------------------------------------ a correção do calendário (PC16, parte 2; a saída (b))
+//
+// Aprovada pelo dono em 11/12/2026 (`plano-conteudo.md` §18.16): quando a conferência tira um item da resposta e falta
+// item para fechar o mix, uma segunda chamada ao Estrategista, com o mesmo prompt, pede só os itens que faltam, com o
+// motivo de cada item tirado. Os itens que passaram ficam como o modelo os escreveu e entram no pedido da correção como já
+// agendados (ocupam as vagas do dia, R2) e com as fotos presas (R4), pelo mesmo caminho das partes (`pedidoDaParte`); o
+// mix do pedido da correção é só o que falta. Os itens novos passam pela mesma conferência contra os que ficaram, e o
+// calendário junto passa de novo pela conferência inteira (`calendarioDaResposta`), a mesma da primeira resposta. Uma
+// correção por resposta, nunca mais: o que ela não repõe fica de fora, como antes. Sem item tirado, ou sem item faltando
+// (o tirado passava do mix), nenhuma chamada a mais. A produção (o worker) e o eval usam as mesmas funções.
+
+/** O nome de um item de cada formato, no singular. */
+const UM_DO_FORMATO: Record<Formato, string> = { reels: 'Reels', carrossel: 'carrossel', foto: 'foto', story: 'Story' };
+
+/** Os problemas da R2 em palavras (a nota da regra traz os números do teto, que não vão ao modelo como texto fixo). */
+const PROBLEMAS_DO_TETO: ReadonlyArray<[RegExp, string]> = [
+  [/post\(s\) do feed neste dia/, 'o dia não tinha mais vaga no feed'],
+  [/outro post do feed a menos de/, 'outro post do feed no mesmo dia, perto demais na hora'],
+  [/Story\(s\) neste dia/, 'o dia não tinha mais vaga de Stories'],
+  [/cota da Meta/, 'a cota de publicações da Meta do dia acabou'],
+  [/hashtags/, 'hashtags demais'],
+];
+
+/**
+ * O motivo de um item tirado, em palavras, para a mensagem da correção: sem o código da regra e sem algarismo no texto
+ * fixo (V139: o algarismo de uma nota vira número que o modelo repete). Só o número que o texto do item trouxe de fora dos
+ * dados vai, como dado, entre parênteses: é o que ele não pode repetir.
+ */
+export function motivoParaOModelo(motivo: string): string {
+  const m = motivo.trim();
+  if (m === `compliance: ${REGRA_DA_CONTA_DE_REFERENCIA}`) return 'o texto cita uma conta de referência';
+  if (m.startsWith('compliance:')) return 'o texto tem o que as regras de texto da marca não deixam dizer';
+  if (m.startsWith('dia fora do período')) return 'o dia fica fora do período';
+  if (m.startsWith('hora fora do formato')) return 'a hora não está no formato HH:MM';
+  if (/^(?:formato|pilar) desconhecido|^métrica desconhecida/.test(m)) return 'o formato, o pilar ou a métrica não é uma das palavras das regras';
+  if (m.startsWith('foto que não está em Fotos')) return 'a foto citada não está em Fotos';
+  if (m.startsWith('foto a produzir longa')) return 'a foto a produzir ficou longa demais';
+  if (m.startsWith('ideia com ')) return 'a ideia ficou vazia ou longa demais';
+  if (m.startsWith('chamada com ')) return 'a chamada ficou longa demais';
+  if (m.startsWith('porquê com ')) return 'o porquê ficou vazio ou longo demais';
+  if (m.startsWith('produto que não está na lista')) return 'o produto não está na lista de produtos pelo código copiado exatamente';
+  if (m.startsWith('data depois do dia dela')) return 'a data citada já terminou no dia do item';
+  if (m.startsWith('hashtag, link ou @')) return 'hashtag, link ou @ na ideia ou na chamada';
+  if (m.startsWith('a foto a produzir pede imagem feita por IA')) return 'a foto a produzir pede imagem feita por inteligência artificial';
+  if (m.startsWith('número fora dos dados')) {
+    const fora = m.slice(m.indexOf(':') + 1).trim();
+    return `um número do texto não está no contexto${fora ? ` (${fora})` : ''}`;
+  }
+  if (m.startsWith('R1:')) return 'a hora fica fora da janela do dia';
+  if (m.startsWith('R2:')) {
+    const problemas = PROBLEMAS_DO_TETO.filter(([re]) => re.test(m)).map(([, texto]) => texto);
+    return problemas.length ? problemas.join('; ') : 'passou do teto do dia';
+  }
+  if (m.startsWith('R3:')) return 'passou da quantidade pedida desse formato';
+  if (m.startsWith('R4:')) return 'a foto já está em outro item do calendário ou saiu há pouco tempo: está presa nesse dia';
+  if (m.startsWith('R5:')) return 'o item ficou sem mídia (nem foto de Fotos, nem foto a produzir)';
+  if (m.startsWith('R6:')) return 'a data citada não está na lista de datas';
+  if (m.startsWith('R7:')) return 'o produto não está à venda';
+  return 'não passou numa regra do calendário';
+}
+
+/**
+ * A linha de um item tirado na mensagem da correção: o dia, a hora, o formato e a foto (só o que está no formato dos dados;
+ * o resto do que o modelo escreveu não volta a ele) e os motivos em palavras, sem repetir.
+ */
+function linhaDoTirado(x: RespostaDoCalendario['itens'][number], motivos: readonly string[]): string {
+  // O dia como a lista das vagas do contexto o escreve (AAAA-MM-DD e o dia da semana), para o modelo achar a linha dele.
+  const quando = ehDia(x.dia) ? `${x.dia} (${diaDaSemana(x.dia)})` : 'um dia fora do período';
+  const hora = ehHora(x.hora) ? ` às ${x.hora}` : '';
+  const formato = incluiEm(CONTENT_FORMATS, x.formato) ? `, ${UM_DO_FORMATO[x.formato]}` : '';
+  // A regex é ancorada, de uma classe só e com repetição limitada (de 1 a 3 algarismos): tempo linear, sem retrocesso; o
+  // Semgrep do CI (`regex_dos`) barra qualquer regex sobre o que veio do modelo (V48, ERR-049).
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos
+  const foto = x.foto && /^F\d{1,3}$/i.test(x.foto.trim()) ? `, foto ${x.foto.trim().toUpperCase()}` : '';
+  return `- ${quando}${hora}${formato}${foto}: ${[...new Set(motivos.map(motivoParaOModelo))].join('; ')}.`;
+}
+
+/** A mensagem da correção, em palavras do código: os itens tirados, com o motivo, e o que se pede. */
+export function mensagemDaCorrecao(linhas: readonly string[]): string {
+  return [
+    'A conferência do Liame tirou estes itens do calendário que você montou, com o motivo de cada um:',
+    ...linhas,
+    'Os itens que passaram ficam como estão: o contexto já os mostra como agendados (ocupam as vagas de cada dia e prendem as fotos deles). Não os repita.',
+    'Devolva em itens só os itens novos que faltam, exatamente quantos de cada formato o contexto pede agora, nos dias e nas horas que ainda têm vaga, sem repetir o motivo que tirou cada um. Todas as regras valem para cada item novo.',
+  ].join('\n');
+}
+
+/** O que a segunda chamada leva e de onde o calendário junto parte. */
+export interface CorrecaoDoCalendario {
+  /** O pedido da correção: o mix só do que falta, os itens que ficaram como agendados (R2) e as fotos deles presas (R4). */
+  pedido: PedidoDoCalendario;
+  mensagem: string;
+  /** A primeira resposta sem os itens tirados, como o modelo a escreveu: a base do calendário junto. */
+  ficam: RespostaDoCalendario;
+  /** Quantos itens a conferência tirou da primeira resposta. */
+  tirados: number;
+  /** Quantos itens a correção pede (o mix do que falta). */
+  faltam: number;
+}
+
+/**
+ * A correção da primeira resposta, ou nula quando não cabe: a resposta fora do formato ou com o resumo recusado (não é
+ * item tirado), nenhum item tirado, ou nada faltando para o mix (o item tirado passava dele). Vale também quando a
+ * conferência tirou tanto que o calendário voltaria ("poucos itens").
+ */
+export function correcaoDoCalendario(bruto: unknown, p: PedidoDoCalendario, base: BaseDaConferencia): CorrecaoDoCalendario | null {
+  const lida = RespostaDoCalendario.safeParse(bruto);
+  if (!lida.success) return null;
+  const r = conferirResposta(lida.data, p, base);
+  if (!r.ok || !r.tirados.length) return null;
+  const faltam: Record<Formato, number> = { reels: 0, carrossel: 0, foto: 0, story: 0 };
+  for (const f of CONTENT_FORMATS) faltam[f] = Math.max(0, p.mix[f] - r.itens.filter((i) => i.format === f).length);
+  if (totalDoMix(faltam) === 0) return null;
+  const tirados = [...r.tirados].sort((a, b) => a.indice - b.indice);
+  const saiu = new Set(tirados.map((t) => t.indice));
+  return {
+    pedido: pedidoDaParte(p, { de: p.de, ate: p.ate, mix: faltam }, r.itens),
+    mensagem: mensagemDaCorrecao(tirados.map((t) => linhaDoTirado(lida.data.itens[t.indice]!, t.motivos))),
+    ficam: { resumo: lida.data.resumo, itens: lida.data.itens.filter((_, i) => !saiu.has(i)) },
+    tirados: tirados.length,
+    faltam: totalDoMix(faltam),
+  };
+}
+
+/**
+ * O teto de saída da correção no eval (a produção usa o da rota, migration 0182): perto de 500 tokens por item que falta
+ * (as rodadas pagas mediram 258 na mediana e 563 no maior), com a folga do começo, e nunca acima do da primeira chamada.
+ */
+export const tetoDeSaidaDaCorrecao = (faltam: number): number => Math.min(6000, 400 + 500 * Math.max(1, faltam));
+
+/** O calendário que fica depois da correção. */
+export interface CalendarioCorrigido {
+  /** O que vale: o calendário junto, quando ele passa com mais itens que a primeira resposta; senão, a primeira. */
+  resultado: ResultadoDoCalendario;
+  /** A resposta junta (os que ficaram e os novos, em ordem de dia e hora), quando ela vale; nula quando fica a primeira. */
+  resposta: RespostaDoCalendario | null;
+  /** Quantos itens novos passaram na conferência da correção. */
+  novos: number;
+  /** Quantos itens o calendário que vale perdeu na conferência (os tirados que não voltaram). */
+  tirados: number;
+  /** Os motivos dos itens novos que a conferência da correção tirou (para o registro). */
+  motivosDosNovos: string[];
+}
+
+/**
+ * Junta a correção à primeira resposta: os itens que ficaram e os novos que passaram na conferência da correção (contra os
+ * que ficaram, como agendados), em ordem de dia e hora, e confere o calendário junto inteiro de novo, contra o pedido de
+ * antes. O Reels de teste novo numa semana que já tem um vai sem a marca: no contexto da correção, os que ficaram são só
+ * agendados, e o modelo não vê a marca deles. A correção fora do formato (ou que não veio: `bruto` nulo) não junta nada,
+ * e fica a primeira resposta.
+ */
+export function calendarioCorrigido(primeira: ResultadoDoCalendario, c: CorrecaoDoCalendario, bruto: unknown, p: PedidoDoCalendario, base: BaseDaConferencia): CalendarioCorrigido {
+  const daPrimeira = { resultado: primeira, resposta: null, tirados: primeira.ok ? primeira.tirados.length : c.tirados };
+  const lida = RespostaDaCorrecao.safeParse(bruto);
+  if (!lida.success) return { ...daPrimeira, novos: 0, motivosDosNovos: bruto === null || bruto === undefined ? [] : ['a correção veio fora do formato'] };
+  const r = conferirResposta({ resumo: c.ficam.resumo, itens: lida.data.itens }, c.pedido, base);
+  if (!r.ok) return { ...daPrimeira, novos: 0, motivosDosNovos: r.detalhe };
+  const fora = new Set(r.tirados.map((t) => t.indice));
+  const semanas = new Set(c.ficam.itens.filter((x) => x.reels_de_teste && x.formato === 'reels').map((x) => segundaDe(x.dia)));
+  const novos = lida.data.itens
+    .filter((_, i) => !fora.has(i))
+    .map((x) => {
+      if (!x.reels_de_teste || x.formato !== 'reels') return x;
+      if (semanas.has(segundaDe(x.dia))) return { ...x, reels_de_teste: false };
+      semanas.add(segundaDe(x.dia));
+      return x;
+    });
+  const motivosDosNovos = [...new Set(r.tirados.flatMap((t) => t.motivos))];
+  const resposta: RespostaDoCalendario = {
+    resumo: c.ficam.resumo,
+    itens: [...c.ficam.itens, ...novos].sort((a, b) => (a.dia === b.dia ? a.hora.localeCompare(b.hora) : a.dia.localeCompare(b.dia))),
+  };
+  const junto = calendarioDaResposta(resposta, p, base);
+  const antes = primeira.ok ? primeira.itens.length : 0;
+  if (!junto.ok || junto.itens.length <= antes) return { ...daPrimeira, novos: novos.length, motivosDosNovos };
+  return { resultado: junto, resposta, novos: novos.length, tirados: Math.max(0, c.tirados - novos.length) + junto.tirados.length, motivosDosNovos };
 }
 
 // ------------------------------------------------------------ a troca de um item (PC5, parte 3b; D-PC-23)
@@ -1026,6 +1348,7 @@ export function calendarioDasPartes(partes: readonly ParteMontada[], p: PedidoDo
   if (resumo.length < 10 || resumo.length > RESUMO_DO_PLANO) return { ok: false, recusa: 'formato', detalhe: [`resumo com ${resumo.length} caracteres`] };
   const achadosDoResumo = conferirTexto(resumo, { ignorar: base.nomes, daMarca: base.daMarca });
   if (achadosDoResumo.length) return { ok: false, recusa: 'compliance', detalhe: achadosDoResumo.map((a) => `resumo: ${a.regra}`) };
+  if (citaContaDeReferencia([resumo], base.contasDeReferencia)) return { ok: false, recusa: 'compliance', detalhe: [`resumo: ${REGRA_DA_CONTA_DE_REFERENCIA}`] };
 
   const fotos = new Map(p.fotos.map((f) => [f.id, f]));
   // A R8 de novo, com a função de agora: a parte gravada antes dela (sem a marca) ou com a função mudada no meio.
@@ -1040,6 +1363,7 @@ export function calendarioDasPartes(partes: readonly ParteMontada[], p: PedidoDo
     if (item.photoId && !fotos.has(item.photoId)) motivos.push('foto que não está mais em Fotos');
     const textos = [item.idea, item.cta, item.why, item.photoToProduce?.what ?? null].filter((t): t is string => !!t);
     for (const a of conferirTexto(textos, { ignorar: base.nomes, daMarca: base.daMarca })) motivos.push(`compliance: ${a.regra}`);
+    if (citaContaDeReferencia(textos, base.contasDeReferencia)) motivos.push(`compliance: ${REGRA_DA_CONTA_DE_REFERENCIA}`);
     if (motivos.length) {
       tirados.push({ indice, motivos });
       return;

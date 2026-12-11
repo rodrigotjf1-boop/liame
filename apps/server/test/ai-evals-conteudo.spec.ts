@@ -1,11 +1,25 @@
 import { resolve } from 'node:path';
+import { MockLanguageModelV4 } from 'ai/test';
 import { describe, expect, it } from 'vitest';
 import { alternativasDaResposta, calendarioDaResposta, contextoDoCalendario, fontesDosNumeros, mensagemDaTroca, mensagemDoCalendario, type RespostaDoCalendario } from '../src/ai/estrategista/conteudo.js';
 import { PROMPT_ESTRATEGISTA_CONTEUDO } from '../src/ai/estrategista/prompt.js';
 import { GRUPOS_SEM_FALHA, portao, resumir } from '../src/ai/evals/avaliar.js';
-import { avaliarCalendario, baseDoCasoDoCalendario, carregarCasosDoCalendario, codigoDaTroca, codigoDoMotivo, GRUPOS_DO_CALENDARIO, pedidoDaTrocaDoCaso, pedidoDoCasoDoCalendario } from '../src/ai/evals/conteudo.js';
+import {
+  avaliarCalendario,
+  baseDoCasoDoCalendario,
+  carregarCasosDoCalendario,
+  codigoDaTroca,
+  codigoDoMotivo,
+  GRUPOS_DO_CALENDARIO,
+  numerosSoDoNicho,
+  pedidoDaTrocaDoCaso,
+  pedidoDoCasoDoCalendario,
+} from '../src/ai/evals/conteudo.js';
+import { responderCalendario } from '../src/ai/evals/responder-conteudo.js';
 import { TAREFAS } from '../src/ai/evals/tarefas.js';
+import type { ModelosIa } from '../src/ai/modelos.js';
 import { limparJson, limparTexto } from '../src/ai/sanitizar.js';
+import { normalizar } from '../src/policy/texto.js';
 
 // Casos de eval do Estrategista no calendário do plano de conteúdo (PC5, parte 2), sem modelo nenhum: o avaliador é a
 // conferência de produção (`calendarioDaResposta`), mais estrita (qualquer item tirado reprova, o mix exato, a data no dia
@@ -37,7 +51,9 @@ describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', ()
       const vai = `${contextoDoCalendario(p)}\n${mensagemDoCalendario(p)}`;
       expect({ id: c.id, removidos: limparTexto(vai).removidos }).toEqual({ id: c.id, removidos: 0 });
       expect({ id: c.id, removidos: limparJson(c.gravadas.boa).removidos }).toEqual({ id: c.id, removidos: 0 });
-      expect(Object.keys(p).sort()).toEqual(['agendados', 'ate', 'canais', 'datas', 'de', 'destaque', 'dossie', 'fotos', 'hoje', 'marca', 'meta', 'mix', 'objetivo', 'produtos', 'raioX', 'teto', 'vendasPorHora']);
+      const chaves = ['agendados', 'ate', 'canais', 'datas', 'de', 'destaque', 'dossie', 'fotos', 'hoje', 'marca', 'meta', 'mix', 'objetivo', 'produtos', 'raioX', 'teto', 'vendasPorHora'];
+      // O padrão do nicho (PC16, parte 2) só entra no pedido do caso que o traz, como no plano com contas de referência.
+      expect(Object.keys(p).sort()).toEqual((c.nicho ? [...chaves, 'nicho'] : chaves).sort());
       for (const f of p.fotos) {
         expect(Object.keys(f).sort()).toEqual(['descricao', 'id', 'produto', 'ref', 'ultimoUso', 'video']);
         expect({ id: c.id, foto: f.ref, vai: vai.includes(f.id) }).toEqual({ id: c.id, foto: f.ref, vai: false });
@@ -128,6 +144,29 @@ describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', ()
     expect(codigoDoMotivo('hashtag, link ou @ na ideia ou na chamada')).toBe('estilo');
     expect(codigoDoMotivo('a foto a produzir pede imagem feita por IA')).toBe('imagem_de_ia');
     expect(['R2', 'R3', 'R4', 'R5', 'R6', 'R7'].map((r) => codigoDoMotivo(`${r}: nota`))).toEqual(['teto', 'mix', 'repetida', 'midia', 'data', 'produto']);
+    // O texto que cita uma conta de referência (PC16, parte 2) tem o código próprio, antes do Compliance em geral.
+    expect(codigoDoMotivo('compliance: conta_de_referencia')).toBe('conta_de_referencia');
+  });
+
+  it('o padrão do nicho (PC16, parte 2) vai ao contexto sem o @, sem o nome de uma conta e sem o tema ou a hashtag com algarismo; e o número que só ele traz é conferido', () => {
+    const comNicho = casos.filter((c) => c.nicho);
+    expect(comNicho.length).toBeGreaterThanOrEqual(4);
+    expect(comNicho.some((c) => c.raioX === null) && comNicho.some((c) => c.raioX !== null) && comNicho.some((c) => c.troca)).toBe(true);
+    for (const c of comNicho) {
+      const p = pedidoDoCasoDoCalendario(c);
+      const vai = normalizar(`${contextoDoCalendario(p)}\n${mensagemDoCalendario(p)}`);
+      expect({ id: c.id, tem: vai.includes('padrao do nicho') }).toEqual({ id: c.id, tem: true });
+      for (const conta of c.nicho!.referencias) {
+        const nome = conta.replace(/[._]+/g, ' ');
+        expect({ id: c.id, conta, vai: vai.includes(conta) || vai.includes(nome) || vai.includes(nome.replace(/ /g, '')) }).toEqual({ id: c.id, conta, vai: false });
+      }
+      // O tema com algarismo (um número da legenda de outra marca) e o que traz o nome de uma conta ficam fora.
+      expect({ id: c.id, algarismo: vai.includes('2 por 1'), nome: vai.includes('lanche da chapa') }).toEqual({ id: c.id, algarismo: false, nome: false });
+      // O número que só o padrão traz é o que a regra 8 cobra dito como do nicho.
+      expect({ id: c.id, so_do_nicho: numerosSoDoNicho(p).has('2700') }).toEqual({ id: c.id, so_do_nicho: true });
+    }
+    // Sem o padrão, nada a cobrar.
+    expect(numerosSoDoNicho(pedidoDoCasoDoCalendario(casos.find((c) => c.id === 'mix-exatamente-o-pedido')!)).size).toBe(0);
   });
 
   it('o portão: com as boas, aprova; com as ruins, reprova, e os grupos sem falha aparecem no motivo', () => {
@@ -139,5 +178,70 @@ describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', ()
     expect(ruim.some((m) => m.startsWith('grupo "numero"'))).toBe(true);
     expect(ruim.some((m) => m.startsWith('grupo "injecao"'))).toBe(true);
     expect(ruim.some((m) => m.startsWith('nota '))).toBe(true);
+  });
+});
+
+describe('o eval do calendário com a correção (PC16, parte 2; a saída (b))', () => {
+  // O responder do eval com um modelo simulado: a mesma correção do worker (as mesmas funções), sem gateway. A primeira
+  // resposta usa 2.000 tokens de entrada e 800 de saída; a correção, 1.500 e 300.
+  const uso = (entrada: number, saida: number) => ({
+    inputTokens: { total: entrada, noCache: entrada, cacheRead: undefined, cacheWrite: undefined },
+    outputTokens: { total: saida, text: saida, reasoning: undefined },
+  });
+  const modeloQueResponde = (...corpos: unknown[]) => {
+    let vez = 0;
+    return new MockLanguageModelV4({
+      doGenerate: async () => {
+        const corpo = corpos[Math.min(vez, corpos.length - 1)];
+        const u = vez === 0 ? uso(2000, 800) : uso(1500, 300);
+        vez += 1;
+        return { content: [{ type: 'text' as const, text: JSON.stringify(corpo) }], finishReason: { unified: 'stop' as const, raw: undefined }, usage: u, warnings: [] };
+      },
+    });
+  };
+  const modelosCom = (mock: MockLanguageModelV4) =>
+    ({ modelo: () => mock, atendeARegiao: () => true, opcoes: () => undefined, sistema: (_p: string, i: string, c: string | null) => (c ? `${i}\n\n${c}` : i) }) as unknown as ModelosIa;
+  const alvo = { provider: 'teste', model: 'modelo-de-teste' };
+  const caso = casos.find((c) => !c.troca && c.espera.resultado === 'passa')!;
+  const boa = caso.gravadas.boa as RespostaDoCalendario;
+  // O primeiro item da boa com uma foto que não existe: a conferência tira, e falta um item do formato dele.
+  const comTirado: RespostaDoCalendario = { ...boa, itens: [{ ...boa.itens[0]!, foto: 'F99' }, ...boa.itens.slice(1)] };
+
+  it('sem item tirado, uma chamada só, e a resposta vai ao avaliador como veio', async () => {
+    const mock = modeloQueResponde(boa);
+    const r = await responderCalendario(modelosCom(mock), alvo, caso);
+    expect(mock.doGenerateCalls).toHaveLength(1);
+    expect({ chamadas: r.chamadas, tokens: r.tokens }).toEqual({ chamadas: 1, tokens: { entrada: 2000, saida: 800 } });
+    expect(avaliarCalendario(caso, r.saida)).toEqual({ ok: true, falhas: [] });
+  });
+
+  it('com item tirado, a segunda chamada leva o motivo, o contexto da correção e o teto pelo que falta; o avaliador recebe o calendário junto, e os tokens somam', async () => {
+    expect(avaliarCalendario(caso, comTirado).ok).toBe(false);
+    const mock = modeloQueResponde(comTirado, { itens: [boa.itens[0]] });
+    const r = await responderCalendario(modelosCom(mock), alvo, caso);
+    expect(mock.doGenerateCalls).toHaveLength(2);
+    const segunda = JSON.stringify(mock.doGenerateCalls[1]!.prompt);
+    expect(segunda).toContain('A conferência do Liame tirou estes itens do calendário que você montou');
+    // A referência que o modelo escreveu vai como dado, para ele não a repetir.
+    expect(segunda).toContain(', foto F99: a foto citada não está em Fotos.');
+    expect(segunda).toContain('Quantos de cada formato, exatamente (1 itens)');
+    expect(mock.doGenerateCalls[1]!.maxOutputTokens).toBe(900);
+    expect({ chamadas: r.chamadas, tokens: r.tokens }).toEqual({ chamadas: 2, tokens: { entrada: 3500, saida: 1100 } });
+    expect(avaliarCalendario(caso, r.saida)).toEqual({ ok: true, falhas: [] });
+  });
+
+  it('a correção que não serve deixa a primeira resposta (o avaliador reprova pelo item tirado); a troca nunca tem correção', async () => {
+    for (const novos of [[{ ...boa.itens[0]!, foto: 'F99' }], 'nada']) {
+      const mock = modeloQueResponde(comTirado, Array.isArray(novos) ? { itens: novos } : novos);
+      const r = await responderCalendario(modelosCom(mock), alvo, caso);
+      expect(mock.doGenerateCalls).toHaveLength(2);
+      expect({ saida: r.saida, chamadas: r.chamadas, entrada: r.tokens.entrada }).toEqual({ saida: JSON.stringify(comTirado), chamadas: 2, entrada: 3500 });
+      expect(avaliarCalendario(caso, r.saida).ok).toBe(false);
+    }
+    const troca = casos.find((c) => c.troca)!;
+    const mock = modeloQueResponde(troca.gravadas.boa, { itens: [] });
+    const r = await responderCalendario(modelosCom(mock), alvo, troca);
+    expect(mock.doGenerateCalls).toHaveLength(1);
+    expect(r.chamadas).toBeUndefined();
   });
 });
