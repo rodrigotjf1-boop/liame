@@ -23,6 +23,7 @@ import {
 import { WORKFLOW_DO_CONTEUDO } from '../src/ai/estrategista/conteudo.js';
 import { WORKFLOW as WORKFLOW_DO_ESTRATEGISTA } from '../src/worker/estrategista.service.js';
 import { WORKFLOW as WORKFLOW_DO_PESQUISADOR } from '../src/worker/pesquisa.service.js';
+import { WORKFLOW_DAS_LEGENDAS } from '../src/ai/pesquisador/legendas.js';
 
 // A3 · I13b: Sua equipe. A situação de cada membro vem de quatro chaves (a empresa, o plano, as flags e a parada);
 // o que ele fez no mês sai das contagens do banco; os fluxos de IA de cada um são os que os serviços gravam.
@@ -62,7 +63,8 @@ describe('Sua equipe (A3, I13b)', () => {
     expect(EQUIPE.analista.fluxos).toEqual([WORKFLOW_DOS_RESULTADOS, WORKFLOW_DO_AVISO]);
     expect(EQUIPE.relatorios.fluxos).toEqual([WORKFLOW_DA_REVISAO, WORKFLOW_DO_RELATORIO]);
     expect(EQUIPE.estrategista.fluxos).toEqual([WORKFLOW_DO_ESTRATEGISTA, WORKFLOW_DO_CONTEUDO]);
-    expect(EQUIPE.pesquisador.fluxos).toEqual([WORKFLOW_DO_PESQUISADOR]);
+    // As páginas e, desde a PC16 (parte 2), os temas das legendas das contas de referência do plano de conteúdo.
+    expect(EQUIPE.pesquisador.fluxos).toEqual([WORKFLOW_DO_PESQUISADOR, WORKFLOW_DAS_LEGENDAS]);
     // O Compliance segue por regra e não desliga; o fluxo dele é o do revisor de IA (o custo, quando a empresa o tem).
     expect(EQUIPE.compliance).toMatchObject({ kind: 'regra', desligavel: false, fluxos: [WORKFLOW_DO_REVISOR] });
     expect(MEMBROS.filter((m) => EQUIPE[m].kind === 'ia')).toEqual(['lia', 'analista', 'estrategista', 'pesquisador', 'criativo', 'crm', 'social']);

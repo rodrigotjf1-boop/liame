@@ -18,7 +18,7 @@ import { CartaoCampanhasDoPlano } from './campanhas-do-plano';
 import { linhaDoPlano } from './campanhas-do-plano-textos';
 import { aceitaveis, contaDaDecisao, foraPelaDecisao, itensDecididos, linhaDoQueLeva, podeAceitar, podeDesfazerAceite } from './decisao-textos';
 import { ArrobaDaConta } from './arroba-da-conta';
-import { andamentoDasContas } from './contas-de-referencia-textos';
+import { andamentoDasContas, oQueOCustoSoma } from './contas-de-referencia-textos';
 import { ItemDoCalendario } from './item-do-calendario';
 import { type CargaDasPecas, LotesDoPlano } from './lotes-do-plano';
 import { escolhaEmPalavras, linhaDoMixAjustado } from './material-textos';
@@ -750,7 +750,8 @@ function ResumoDoPlano({
           <li className="p47-num">
             <span className="p47-num-o">Custo de IA até aqui</span>
             <span className="p47-num-v">{custo ?? '—'}</span>
-            <span className="p47-num-o">{custo ? 'o calendário e as trocas' : 'o Estrategista ainda não foi chamado'}</span>
+            {/* Com contas de referência, a leitura dos temas soma no custo do plano (PC16, parte 2). */}
+            <span className="p47-num-o">{custo ? oQueOCustoSoma(p.reference_accounts) : 'o Estrategista ainda não foi chamado'}</span>
           </li>
           {linhaDasCampanhas && (
             <li className="p47-num">
@@ -777,7 +778,7 @@ function ResumoDoPlano({
           </span>
         </p>
       )}
-      {/* O padrão do nicho (PC16, parte 1): só no plano pedido com contas de referência. */}
+      {/* O padrão do nicho (PC16): só no plano pedido com contas de referência. */}
       {d.niche && <PadraoDoNicho nicho={d.niche} agora={agora} />}
       <div id="p47-pedido" hidden={!mostraPro}>
         <h3 className="p47-sub-t">O pedido</h3>

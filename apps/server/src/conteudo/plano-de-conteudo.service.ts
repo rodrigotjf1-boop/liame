@@ -30,6 +30,7 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { ActionService } from '../actions/action.service.js';
 import { TROCAS_POR_PLANO } from '../ai/estrategista/conteudo.js';
+import { juntarTemas, type TemasGuardados, temasDoBanco } from '../ai/pesquisador/legendas.js';
 import { SOCIAL } from '../ai/social/prompt.js';
 import { canonicalJson, sha256 } from '../audit/audit.js';
 import { contaConectada } from '../connections/conectada.js';
@@ -523,9 +524,10 @@ export class PlanoDeConteudoService {
   }
 
   /**
-   * A análise do nicho do plano (PC16, parte 1): as contas de referência na ordem do pedido, cada uma com a situação e o
-   * padrão dela, e o padrão das lidas, juntas, pelo código (`padrao-do-nicho.ts`). Nula sem contas. O Estrategista ainda
-   * não lê o padrão (`used_by_strategist` falso): fica para a rodada paga.
+   * A análise do nicho do plano (PC16): as contas de referência na ordem do pedido, cada uma com a situação, o padrão e os
+   * temas dela, e o padrão e os temas das lidas, juntos, pelo código (`padrao-do-nicho.ts`, `ai/pesquisador/legendas.ts`).
+   * Nula sem contas. O Estrategista ainda não lê o padrão nem os temas (`used_by_strategist` falso): o portão do eval dele
+   * não fechou nas rodadas pagas da parte 2 (`evals/README.md`), e o uso no calendário ficou para uma PR própria.
    */
   private async nichoDoPlano(id: string): Promise<ContentPlanNiche | null> {
     type Linha = {
@@ -536,10 +538,12 @@ export class PlanoDeConteudoService {
       media_count: string | null;
       pattern: PadraoGuardado | null;
       read_at: Date | string | null;
+      themes: unknown;
+      themes_status: string | null;
     };
     const linhas = (
       await currentTx().execute<Linha>(sql`
-        select username, status, meta_code, followers_count::text, media_count::text, pattern, read_at
+        select username, status, meta_code, followers_count::text, media_count::text, pattern, read_at, themes, themes_status
           from liame.content_plan_reference where plan_id = ${id} order by position limit ${CONTENT_PLAN_REFERENCE_MAX}`)
     ).rows;
     if (linhas.length === 0) return null;
@@ -547,6 +551,7 @@ export class PlanoDeConteudoService {
     const lidas = linhas.filter((l) => l.status === 'lida' && l.pattern !== null && l.read_at !== null);
     const juntas = juntarPadroes(lidas.map((l) => l.pattern!));
     const ultima = lidas.reduce<number | null>((m, l) => Math.max(m ?? 0, new Date(l.read_at!).getTime()), null);
+    const temasDe = (l: Linha) => (l.status === 'lida' ? temasDoBanco(l.themes) : null);
     return {
       accounts: linhas.map((l) => ({
         username: l.username,
@@ -556,8 +561,11 @@ export class PlanoDeConteudoService {
         media_count: numero(l.media_count),
         read_at: l.read_at ? new Date(l.read_at).toISOString() : null,
         pattern: l.status === 'lida' && l.pattern ? padraoParaResposta(l.pattern) : null,
+        themes: temasDe(l)?.temas.map((t) => ({ topic: t.tema, posts: t.posts })) ?? null,
+        themes_status: l.status === 'lida' ? l.themes_status : null,
       })),
       pattern: juntas ? padraoParaResposta(juntas) : null,
+      themes: juntarTemas(lidas.map(temasDe).filter((t): t is TemasGuardados => t !== null)).map((t) => ({ topic: t.tema, accounts: t.contas, posts: t.posts })),
       source: FONTE_DO_NICHO,
       read_at: ultima === null ? null : new Date(ultima).toISOString(),
       used_by_strategist: false,

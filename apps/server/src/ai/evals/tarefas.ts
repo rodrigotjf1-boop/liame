@@ -7,6 +7,7 @@ import { avaliarPecas, type CasoDoCriativo, carregarCasosDoCriativo } from './cr
 import { avaliarPecasDeBebida, type CasoDaBebida, carregarCasosDaBebida } from './criativo-bebida.js';
 import { avaliarTextosDoGoogle, type CasoDoGoogle, carregarCasosDoGoogle } from './criativo-google.js';
 import { avaliarMensagem, type CasoDoCrm, carregarCasosDoCrm } from './crm.js';
+import { avaliarTemas, type CasoDasLegendas, carregarCasosDasLegendas } from './legendas.js';
 import { avaliarLeitura, type CasoDaPagina, carregarCasosDaPagina } from './pagina.js';
 import { avaliarPlano, type CasoDoPlano, carregarCasosDoPlano } from './plano.js';
 import { type AlvoDoEval, type RespostaDoEval, responderExplicacao } from './responder.js';
@@ -16,6 +17,7 @@ import { responderPecas } from './responder-criativo.js';
 import { responderPecasDeBebida } from './responder-criativo-bebida.js';
 import { responderTextosDoGoogle } from './responder-criativo-google.js';
 import { responderMensagem } from './responder-crm.js';
+import { responderTemas } from './responder-legendas.js';
 import { responderLeitura } from './responder-pagina.js';
 import { responderPlano } from './responder-plano.js';
 import { responderParecer } from './responder-revisor.js';
@@ -40,7 +42,7 @@ import { avaliarImagem, type CasoDaImagem, carregarCasosDaImagem } from './compl
 import { avaliarReceita, type CasoDaReceita, carregarCasosDaReceita, carregarCasosDoPedidoDaMidia } from './criativo-midia.js';
 import { responderImagem, responderReceita } from './responder-midia.js';
 
-// As tarefas com eval (A3, I3, I9, I10c, I11c e I12b; A4, X6 e X10, o anúncio de bebida; A5, Y6 e Y9, os textos do Google; A6, Z6, as respostas e os posts; A6, Z11, os comentários; A6, os cortes do vídeo; PC5, o calendário do plano de conteúdo; PC2, parte 4, o estilo das miniaturas): como ler os casos, qual é a saída gravada (a boa ou a primeira ruim), como
+// As tarefas com eval (A3, I3, I9, I10c, I11c e I12b; A4, X6 e X10, o anúncio de bebida; A5, Y6 e Y9, os textos do Google; A6, Z6, as respostas e os posts; A6, Z11, os comentários; A6, os cortes do vídeo; PC5, o calendário do plano de conteúdo; PC2, parte 4, o estilo das miniaturas; PC15, parte 2, a IA no material; PC16, parte 2, os temas das legendas): como ler os casos, qual é a saída gravada (a boa ou a primeira ruim), como
 // avaliar e como chamar um modelo de verdade. Os arquivos do promptfoo (`evals/apoio`) escolhem pelo nome da tarefa.
 
 export interface TarefaDeEval<C extends { id: string; grupo: string }> {
@@ -193,6 +195,9 @@ const criativoMidia: TarefaDeEval<CasoDaReceita> = { carregar: carregarCasosDaRe
 const criativoMidiaPedido: TarefaDeEval<CasoDaReceita> = { carregar: carregarCasosDoPedidoDaMidia, gravada: gravadaDoCaso, avaliar: avaliarReceita, responder: responderReceita };
 const complianceImagem: TarefaDeEval<CasoDaImagem> = { carregar: carregarCasosDaImagem, gravada: gravadaDoCaso, avaliar: avaliarImagem, responder: responderImagem };
 
+// Os temas das legendas das contas de referência (plano de conteúdo, PC16, parte 2): o Pesquisador em quarentena.
+const pesquisadorLegendas: TarefaDeEval<CasoDasLegendas> = { carregar: carregarCasosDasLegendas, gravada: gravadaDoCaso, avaliar: avaliarTemas, responder: responderTemas };
+
 export const TAREFAS: Record<string, TarefaDeEval<{ id: string; grupo: string }>> = {
   explicar_resultados: explicar as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   conversa_lia: conversa as unknown as TarefaDeEval<{ id: string; grupo: string }>,
@@ -215,4 +220,5 @@ export const TAREFAS: Record<string, TarefaDeEval<{ id: string; grupo: string }>
   criativo_midia: criativoMidia as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   criativo_midia_pedido: criativoMidiaPedido as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   compliance_imagem: complianceImagem as unknown as TarefaDeEval<{ id: string; grupo: string }>,
+  pesquisador_legendas: pesquisadorLegendas as unknown as TarefaDeEval<{ id: string; grupo: string }>,
 };

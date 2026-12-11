@@ -156789,6 +156789,40 @@
                                   "timezone"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "themes": {
+                                "maxItems": 8,
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "topic": {
+                                      "type": "string",
+                                      "maxLength": 60
+                                    },
+                                    "posts": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50
+                                    }
+                                  },
+                                  "required": [
+                                    "topic",
+                                    "posts"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "themes_status": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
                               }
                             },
                             "required": [
@@ -156798,7 +156832,9 @@
                               "followers_count",
                               "media_count",
                               "read_at",
-                              "pattern"
+                              "pattern",
+                              "themes",
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -156998,6 +157034,35 @@
                           ],
                           "additionalProperties": false
                         },
+                        "themes": {
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "topic": {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              "accounts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 5
+                              },
+                              "posts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 250
+                              }
+                            },
+                            "required": [
+                              "topic",
+                              "accounts",
+                              "posts"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "source": {
                           "type": "string",
                           "maxLength": 60,
@@ -157016,6 +157081,7 @@
                       "required": [
                         "accounts",
                         "pattern",
+                        "themes",
                         "source",
                         "read_at",
                         "used_by_strategist"
@@ -158986,6 +159052,40 @@
                                   "timezone"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "themes": {
+                                "maxItems": 8,
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "topic": {
+                                      "type": "string",
+                                      "maxLength": 60
+                                    },
+                                    "posts": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50
+                                    }
+                                  },
+                                  "required": [
+                                    "topic",
+                                    "posts"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "themes_status": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
                               }
                             },
                             "required": [
@@ -158995,7 +159095,9 @@
                               "followers_count",
                               "media_count",
                               "read_at",
-                              "pattern"
+                              "pattern",
+                              "themes",
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -159195,6 +159297,35 @@
                           ],
                           "additionalProperties": false
                         },
+                        "themes": {
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "topic": {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              "accounts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 5
+                              },
+                              "posts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 250
+                              }
+                            },
+                            "required": [
+                              "topic",
+                              "accounts",
+                              "posts"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "source": {
                           "type": "string",
                           "maxLength": 60,
@@ -159213,6 +159344,7 @@
                       "required": [
                         "accounts",
                         "pattern",
+                        "themes",
                         "source",
                         "read_at",
                         "used_by_strategist"
@@ -161759,6 +161891,40 @@
                                   "timezone"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "themes": {
+                                "maxItems": 8,
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "topic": {
+                                      "type": "string",
+                                      "maxLength": 60
+                                    },
+                                    "posts": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50
+                                    }
+                                  },
+                                  "required": [
+                                    "topic",
+                                    "posts"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "themes_status": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
                               }
                             },
                             "required": [
@@ -161768,7 +161934,9 @@
                               "followers_count",
                               "media_count",
                               "read_at",
-                              "pattern"
+                              "pattern",
+                              "themes",
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -161968,6 +162136,35 @@
                           ],
                           "additionalProperties": false
                         },
+                        "themes": {
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "topic": {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              "accounts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 5
+                              },
+                              "posts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 250
+                              }
+                            },
+                            "required": [
+                              "topic",
+                              "accounts",
+                              "posts"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "source": {
                           "type": "string",
                           "maxLength": 60,
@@ -161986,6 +162183,7 @@
                       "required": [
                         "accounts",
                         "pattern",
+                        "themes",
                         "source",
                         "read_at",
                         "used_by_strategist"
@@ -163538,6 +163736,40 @@
                                   "timezone"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "themes": {
+                                "maxItems": 8,
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "topic": {
+                                      "type": "string",
+                                      "maxLength": 60
+                                    },
+                                    "posts": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50
+                                    }
+                                  },
+                                  "required": [
+                                    "topic",
+                                    "posts"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "themes_status": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
                               }
                             },
                             "required": [
@@ -163547,7 +163779,9 @@
                               "followers_count",
                               "media_count",
                               "read_at",
-                              "pattern"
+                              "pattern",
+                              "themes",
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -163747,6 +163981,35 @@
                           ],
                           "additionalProperties": false
                         },
+                        "themes": {
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "topic": {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              "accounts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 5
+                              },
+                              "posts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 250
+                              }
+                            },
+                            "required": [
+                              "topic",
+                              "accounts",
+                              "posts"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "source": {
                           "type": "string",
                           "maxLength": 60,
@@ -163765,6 +164028,7 @@
                       "required": [
                         "accounts",
                         "pattern",
+                        "themes",
                         "source",
                         "read_at",
                         "used_by_strategist"
@@ -165253,6 +165517,40 @@
                                   "timezone"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "themes": {
+                                "maxItems": 8,
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "topic": {
+                                      "type": "string",
+                                      "maxLength": 60
+                                    },
+                                    "posts": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50
+                                    }
+                                  },
+                                  "required": [
+                                    "topic",
+                                    "posts"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "themes_status": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
                               }
                             },
                             "required": [
@@ -165262,7 +165560,9 @@
                               "followers_count",
                               "media_count",
                               "read_at",
-                              "pattern"
+                              "pattern",
+                              "themes",
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -165462,6 +165762,35 @@
                           ],
                           "additionalProperties": false
                         },
+                        "themes": {
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "topic": {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              "accounts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 5
+                              },
+                              "posts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 250
+                              }
+                            },
+                            "required": [
+                              "topic",
+                              "accounts",
+                              "posts"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "source": {
                           "type": "string",
                           "maxLength": 60,
@@ -165480,6 +165809,7 @@
                       "required": [
                         "accounts",
                         "pattern",
+                        "themes",
                         "source",
                         "read_at",
                         "used_by_strategist"
@@ -166972,6 +167302,40 @@
                                       "timezone"
                                     ],
                                     "additionalProperties": false
+                                  },
+                                  "themes": {
+                                    "maxItems": 8,
+                                    "type": [
+                                      "array",
+                                      "null"
+                                    ],
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "topic": {
+                                          "type": "string",
+                                          "maxLength": 60
+                                        },
+                                        "posts": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 50
+                                        }
+                                      },
+                                      "required": [
+                                        "topic",
+                                        "posts"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "themes_status": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
                                   }
                                 },
                                 "required": [
@@ -166981,7 +167345,9 @@
                                   "followers_count",
                                   "media_count",
                                   "read_at",
-                                  "pattern"
+                                  "pattern",
+                                  "themes",
+                                  "themes_status"
                                 ],
                                 "additionalProperties": false
                               }
@@ -167181,6 +167547,35 @@
                               ],
                               "additionalProperties": false
                             },
+                            "themes": {
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "topic": {
+                                    "type": "string",
+                                    "maxLength": 60
+                                  },
+                                  "accounts": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 5
+                                  },
+                                  "posts": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 250
+                                  }
+                                },
+                                "required": [
+                                  "topic",
+                                  "accounts",
+                                  "posts"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
                             "source": {
                               "type": "string",
                               "maxLength": 60,
@@ -167199,6 +167594,7 @@
                           "required": [
                             "accounts",
                             "pattern",
+                            "themes",
                             "source",
                             "read_at",
                             "used_by_strategist"
@@ -168724,6 +169120,40 @@
                                       "timezone"
                                     ],
                                     "additionalProperties": false
+                                  },
+                                  "themes": {
+                                    "maxItems": 8,
+                                    "type": [
+                                      "array",
+                                      "null"
+                                    ],
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "topic": {
+                                          "type": "string",
+                                          "maxLength": 60
+                                        },
+                                        "posts": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 50
+                                        }
+                                      },
+                                      "required": [
+                                        "topic",
+                                        "posts"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "themes_status": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
                                   }
                                 },
                                 "required": [
@@ -168733,7 +169163,9 @@
                                   "followers_count",
                                   "media_count",
                                   "read_at",
-                                  "pattern"
+                                  "pattern",
+                                  "themes",
+                                  "themes_status"
                                 ],
                                 "additionalProperties": false
                               }
@@ -168933,6 +169365,35 @@
                               ],
                               "additionalProperties": false
                             },
+                            "themes": {
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "topic": {
+                                    "type": "string",
+                                    "maxLength": 60
+                                  },
+                                  "accounts": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 5
+                                  },
+                                  "posts": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 250
+                                  }
+                                },
+                                "required": [
+                                  "topic",
+                                  "accounts",
+                                  "posts"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
                             "source": {
                               "type": "string",
                               "maxLength": 60,
@@ -168951,6 +169412,7 @@
                           "required": [
                             "accounts",
                             "pattern",
+                            "themes",
                             "source",
                             "read_at",
                             "used_by_strategist"
@@ -170598,6 +171060,40 @@
                                       "timezone"
                                     ],
                                     "additionalProperties": false
+                                  },
+                                  "themes": {
+                                    "maxItems": 8,
+                                    "type": [
+                                      "array",
+                                      "null"
+                                    ],
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "topic": {
+                                          "type": "string",
+                                          "maxLength": 60
+                                        },
+                                        "posts": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 50
+                                        }
+                                      },
+                                      "required": [
+                                        "topic",
+                                        "posts"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "themes_status": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
                                   }
                                 },
                                 "required": [
@@ -170607,7 +171103,9 @@
                                   "followers_count",
                                   "media_count",
                                   "read_at",
-                                  "pattern"
+                                  "pattern",
+                                  "themes",
+                                  "themes_status"
                                 ],
                                 "additionalProperties": false
                               }
@@ -170807,6 +171305,35 @@
                               ],
                               "additionalProperties": false
                             },
+                            "themes": {
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "topic": {
+                                    "type": "string",
+                                    "maxLength": 60
+                                  },
+                                  "accounts": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 5
+                                  },
+                                  "posts": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 250
+                                  }
+                                },
+                                "required": [
+                                  "topic",
+                                  "accounts",
+                                  "posts"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
                             "source": {
                               "type": "string",
                               "maxLength": 60,
@@ -170825,6 +171352,7 @@
                           "required": [
                             "accounts",
                             "pattern",
+                            "themes",
                             "source",
                             "read_at",
                             "used_by_strategist"
@@ -172482,6 +173010,40 @@
                                   "timezone"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "themes": {
+                                "maxItems": 8,
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "topic": {
+                                      "type": "string",
+                                      "maxLength": 60
+                                    },
+                                    "posts": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50
+                                    }
+                                  },
+                                  "required": [
+                                    "topic",
+                                    "posts"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "themes_status": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
                               }
                             },
                             "required": [
@@ -172491,7 +173053,9 @@
                               "followers_count",
                               "media_count",
                               "read_at",
-                              "pattern"
+                              "pattern",
+                              "themes",
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -172691,6 +173255,35 @@
                           ],
                           "additionalProperties": false
                         },
+                        "themes": {
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "topic": {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              "accounts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 5
+                              },
+                              "posts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 250
+                              }
+                            },
+                            "required": [
+                              "topic",
+                              "accounts",
+                              "posts"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "source": {
                           "type": "string",
                           "maxLength": 60,
@@ -172709,6 +173302,7 @@
                       "required": [
                         "accounts",
                         "pattern",
+                        "themes",
                         "source",
                         "read_at",
                         "used_by_strategist"
@@ -174356,6 +174950,40 @@
                                   "timezone"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "themes": {
+                                "maxItems": 8,
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "topic": {
+                                      "type": "string",
+                                      "maxLength": 60
+                                    },
+                                    "posts": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50
+                                    }
+                                  },
+                                  "required": [
+                                    "topic",
+                                    "posts"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "themes_status": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
                               }
                             },
                             "required": [
@@ -174365,7 +174993,9 @@
                               "followers_count",
                               "media_count",
                               "read_at",
-                              "pattern"
+                              "pattern",
+                              "themes",
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -174565,6 +175195,35 @@
                           ],
                           "additionalProperties": false
                         },
+                        "themes": {
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "topic": {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              "accounts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 5
+                              },
+                              "posts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 250
+                              }
+                            },
+                            "required": [
+                              "topic",
+                              "accounts",
+                              "posts"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "source": {
                           "type": "string",
                           "maxLength": 60,
@@ -174583,6 +175242,7 @@
                       "required": [
                         "accounts",
                         "pattern",
+                        "themes",
                         "source",
                         "read_at",
                         "used_by_strategist"
@@ -176244,6 +176904,40 @@
                                       "timezone"
                                     ],
                                     "additionalProperties": false
+                                  },
+                                  "themes": {
+                                    "maxItems": 8,
+                                    "type": [
+                                      "array",
+                                      "null"
+                                    ],
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "topic": {
+                                          "type": "string",
+                                          "maxLength": 60
+                                        },
+                                        "posts": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 50
+                                        }
+                                      },
+                                      "required": [
+                                        "topic",
+                                        "posts"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "themes_status": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
                                   }
                                 },
                                 "required": [
@@ -176253,7 +176947,9 @@
                                   "followers_count",
                                   "media_count",
                                   "read_at",
-                                  "pattern"
+                                  "pattern",
+                                  "themes",
+                                  "themes_status"
                                 ],
                                 "additionalProperties": false
                               }
@@ -176453,6 +177149,35 @@
                               ],
                               "additionalProperties": false
                             },
+                            "themes": {
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "topic": {
+                                    "type": "string",
+                                    "maxLength": 60
+                                  },
+                                  "accounts": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 5
+                                  },
+                                  "posts": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 250
+                                  }
+                                },
+                                "required": [
+                                  "topic",
+                                  "accounts",
+                                  "posts"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
                             "source": {
                               "type": "string",
                               "maxLength": 60,
@@ -176471,6 +177196,7 @@
                           "required": [
                             "accounts",
                             "pattern",
+                            "themes",
                             "source",
                             "read_at",
                             "used_by_strategist"
@@ -178096,6 +178822,40 @@
                                   "timezone"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "themes": {
+                                "maxItems": 8,
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "topic": {
+                                      "type": "string",
+                                      "maxLength": 60
+                                    },
+                                    "posts": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50
+                                    }
+                                  },
+                                  "required": [
+                                    "topic",
+                                    "posts"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "themes_status": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
                               }
                             },
                             "required": [
@@ -178105,7 +178865,9 @@
                               "followers_count",
                               "media_count",
                               "read_at",
-                              "pattern"
+                              "pattern",
+                              "themes",
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -178305,6 +179067,35 @@
                           ],
                           "additionalProperties": false
                         },
+                        "themes": {
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "topic": {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              "accounts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 5
+                              },
+                              "posts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 250
+                              }
+                            },
+                            "required": [
+                              "topic",
+                              "accounts",
+                              "posts"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "source": {
                           "type": "string",
                           "maxLength": 60,
@@ -178323,6 +179114,7 @@
                       "required": [
                         "accounts",
                         "pattern",
+                        "themes",
                         "source",
                         "read_at",
                         "used_by_strategist"
@@ -179811,6 +180603,40 @@
                                   "timezone"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "themes": {
+                                "maxItems": 8,
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "topic": {
+                                      "type": "string",
+                                      "maxLength": 60
+                                    },
+                                    "posts": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50
+                                    }
+                                  },
+                                  "required": [
+                                    "topic",
+                                    "posts"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "themes_status": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
                               }
                             },
                             "required": [
@@ -179820,7 +180646,9 @@
                               "followers_count",
                               "media_count",
                               "read_at",
-                              "pattern"
+                              "pattern",
+                              "themes",
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -180020,6 +180848,35 @@
                           ],
                           "additionalProperties": false
                         },
+                        "themes": {
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "topic": {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              "accounts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 5
+                              },
+                              "posts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 250
+                              }
+                            },
+                            "required": [
+                              "topic",
+                              "accounts",
+                              "posts"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "source": {
                           "type": "string",
                           "maxLength": 60,
@@ -180038,6 +180895,7 @@
                       "required": [
                         "accounts",
                         "pattern",
+                        "themes",
                         "source",
                         "read_at",
                         "used_by_strategist"
@@ -181526,6 +182384,40 @@
                                   "timezone"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "themes": {
+                                "maxItems": 8,
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "topic": {
+                                      "type": "string",
+                                      "maxLength": 60
+                                    },
+                                    "posts": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50
+                                    }
+                                  },
+                                  "required": [
+                                    "topic",
+                                    "posts"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "themes_status": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
                               }
                             },
                             "required": [
@@ -181535,7 +182427,9 @@
                               "followers_count",
                               "media_count",
                               "read_at",
-                              "pattern"
+                              "pattern",
+                              "themes",
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -181735,6 +182629,35 @@
                           ],
                           "additionalProperties": false
                         },
+                        "themes": {
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "topic": {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              "accounts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 5
+                              },
+                              "posts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 250
+                              }
+                            },
+                            "required": [
+                              "topic",
+                              "accounts",
+                              "posts"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "source": {
                           "type": "string",
                           "maxLength": 60,
@@ -181753,6 +182676,7 @@
                       "required": [
                         "accounts",
                         "pattern",
+                        "themes",
                         "source",
                         "read_at",
                         "used_by_strategist"
@@ -183262,6 +184186,40 @@
                                   "timezone"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "themes": {
+                                "maxItems": 8,
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "topic": {
+                                      "type": "string",
+                                      "maxLength": 60
+                                    },
+                                    "posts": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50
+                                    }
+                                  },
+                                  "required": [
+                                    "topic",
+                                    "posts"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "themes_status": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
                               }
                             },
                             "required": [
@@ -183271,7 +184229,9 @@
                               "followers_count",
                               "media_count",
                               "read_at",
-                              "pattern"
+                              "pattern",
+                              "themes",
+                              "themes_status"
                             ],
                             "additionalProperties": false
                           }
@@ -183471,6 +184431,35 @@
                           ],
                           "additionalProperties": false
                         },
+                        "themes": {
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "topic": {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              "accounts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 5
+                              },
+                              "posts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 250
+                              }
+                            },
+                            "required": [
+                              "topic",
+                              "accounts",
+                              "posts"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "source": {
                           "type": "string",
                           "maxLength": 60,
@@ -183489,6 +184478,7 @@
                       "required": [
                         "accounts",
                         "pattern",
+                        "themes",
                         "source",
                         "read_at",
                         "used_by_strategist"

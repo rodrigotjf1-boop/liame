@@ -12,7 +12,7 @@ import { PROMPT_CRIATIVO_BEBIDA } from '../criativo/prompt-bebida.js';
 import { CRM, PROMPT_CRM_MENSAGEM } from '../crm/prompt.js';
 import { ESTRATEGISTA, PROMPT_ESTRATEGISTA, PROMPT_ESTRATEGISTA_CONTEUDO } from '../estrategista/prompt.js';
 import { ANALISTA, PROMPT_EXPLICAR_RESULTADOS } from '../explicar/prompt.js';
-import { PESQUISADOR, PROMPT_PESQUISADOR } from '../pesquisador/prompt.js';
+import { PESQUISADOR, PROMPT_PESQUISADOR, PROMPT_PESQUISADOR_LEGENDAS } from '../pesquisador/prompt.js';
 import { PROMPT_REVISOR } from '../revisor/prompt.js';
 import { PROMPT_COMPLIANCE_IMAGEM } from '../revisor/imagem.js';
 import { PROMPT_SOCIAL_CORTES } from '../social/cortes.js';
@@ -83,6 +83,9 @@ export interface FuncionarioDef {
  * O anúncio de bebida alcoólica (`criativo.bebida`, A4, X10) é um prompt à parte do `criativo.texto` (D-A4-58), com o eval
  * `criativo_bebida` e a rota própria, que só fica ativa com duas rodadas pagas aprovadas; a função `anuncio_bebida` e a
  * declaração da marca abrem o caminho, e a cláusula de advertência é posta pelo código, nunca pela IA.
+ * Os temas das legendas das contas de referência (`pesquisador.legendas`, plano de conteúdo, PC16, parte 2) do mesmo jeito:
+ * o prompt, a rotina e o eval antes; a rota da tarefa `pesquisador_legendas` entra pela migration 0200, ativa só depois de
+ * duas rodadas pagas aprovadas seguidas com o mesmo prompt, e sem ela a conta fica só com os números (`sem_rota`).
  */
 export const PROMPTS: PromptDef[] = [
   PROMPT_EXPLICAR_RESULTADOS,
@@ -90,6 +93,7 @@ export const PROMPTS: PromptDef[] = [
   PROMPT_ESTRATEGISTA,
   PROMPT_ESTRATEGISTA_CONTEUDO,
   PROMPT_PESQUISADOR,
+  PROMPT_PESQUISADOR_LEGENDAS,
   PROMPT_REVISOR,
   PROMPT_CRIATIVO_TEXTO,
   PROMPT_CRIATIVO_GOOGLE,
