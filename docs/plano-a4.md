@@ -99,7 +99,7 @@ A D-A4-34 (aprovada em 07/10/2026) deixou esse anúncio para o fim do roteiro, "
   - as mutações, 36 de 36 mortas;
   - as medições das telas, 644 execuções em 27 cenários, nenhuma falha;
   - as rodadas pagas do eval;
-  - **falta** juntar a `main` (a W15) no ramo: a classificação das tabelas (`lifecycle.spec`) só passa com as duas tabelas da W15 classificadas.
+  - a `main` (a W15) juntada no ramo em 10/12/2026, com as listas com banco em 38 de 38 e os testes de banco da área verdes de novo; **falta** a PR, com a 0199 na nuvem antes do merge.
   - **Parte a, o servidor:**
     - as regras de anúncio na versão 2 (`policy/anuncio.ts`): a lista revista (rum, saquê, sidra, quentão, batida de fruta e pinga, cada palavra com o teste dos falsos positivos), as palavras de imperativo, de excesso e de associação, e a advertência escrita pela IA; a oferta com mais de uma unidade barra já no pedido (`oferta_de_unidades`);
     - a cláusula posta pelo código: uma das 6 frases, em caixa alta, no fim do texto, separada por uma linha; o texto do Criativo fica com 125 menos a frase (de 104 a 87 caracteres);

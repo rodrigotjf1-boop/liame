@@ -648,7 +648,17 @@ Plano **aprovado pelo dono em 03/10/2026**, com as decisões como recomendadas: 
     - As duas tabelas da W15, `ai_credential` e `ai_credential_notice` (da 0197), estão no banco. A classe delas está na `main`, que ainda não foi juntada ao ramo.
     - Com as 4 linhas da `main` numa cópia de trabalho do `data-classes.ts`, o teste passa;
   - o `deps-check` (9 de 9) e o `trace-check` (7 de 7), com o build novo do servidor.
-- **Falta:** juntar a `origin/main` (a W15) no ramo, rodar de novo a classificação das tabelas e, depois, abrir a PR.
+- **Feito em 10/12/2026: a junção da `main` (a W15, #658) no ramo.**
+  - Os cinco conflitos foram resolvidos com os dois lados:
+    - `app.module.ts`: os controladores e os serviços da chave de IA e os da bebida;
+    - a tela de Sua equipe (`equipe-conteudo.tsx` e `equipe-tela.tsx`): a chave de IA e a linha da bebida;
+    - as decisões de design e o README jurídico: as linhas das duas frentes, na ordem das datas.
+  - Depois da junção:
+    - os tipos do servidor e da tela, o build, o contrato gerado igual ao juntado (335 caminhos) e o SDK;
+    - os testes da tela de Sua equipe, da chave de IA e da bebida: 133;
+    - as listas fechadas com banco, 38 de 38 (a classificação das tabelas passa);
+    - os testes de banco da área com os da chave de IA e dos papéis: 16 arquivos, 117 testes.
+- **Falta:** a conferência antes do envio, a PR, a 0199 na nuvem e o merge.
 
 ## Fase A5 · Google e mensageria
 
