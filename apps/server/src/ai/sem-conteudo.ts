@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { TAREFA_PESQUISADOR_LEGENDAS } from './pesquisador/prompt.js';
 
-// As tarefas cujo conteúdo não fica guardado (PC16, parte 2; Política 7.3 e 7.21). O registro de 30 dias de cada chamada
+// As tarefas cujo conteúdo não fica guardado (PC16, parte 2; Política 7.3 e 7.22). O registro de 30 dias de cada chamada
 // (`ai_exchange`, para investigar erro e abuso) guarda o pedido e a resposta, já sem dado pessoal. Nestas tarefas o que vai
 // ao modelo é conteúdo de outra pessoa, lido só para tirar um resumo (as legendas públicas das contas de referência do plano
 // de conteúdo): o registro fica só com o tamanho e o sha256 do pedido e da resposta, no molde das imagens (`paraGuardar`,

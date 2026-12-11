@@ -22,7 +22,7 @@ import { recusaDaMeta } from './meta-anuncios.js';
 export const PROVEDOR_DA_META = 'meta_ads';
 
 /** Quanto o endereço assinado da mídia vale para a Meta buscar (a validação e a criação buscam de novo). */
-const VALIDADE_DA_MIDIA_S = 60 * 60;
+export const VALIDADE_DA_MIDIA_S = 60 * 60;
 /** Quanto a Meta pode levar preparando o vídeo antes de a criação desistir. */
 const PREPARO_DO_VIDEO_MS = 15 * 60_000;
 /** A espera entre as conferências do vídeo (a Meta recomenda conferir uma vez por minuto). */
@@ -35,7 +35,8 @@ export type DependenciasDaCriacaoNaMeta = {
   graphUrl: string;
   appSecret: string | null;
   versao: (capacidade: 'anuncio_criar' | 'anuncio_video' | 'entity_state' | 'entity_update') => Promise<string>;
-  armazem: Pick<ArmazemDeImagens, 'enderecoDeLeitura'>;
+  /** O endereço assinado da mídia; ler e gravar, para a cópia da foto com a faixa da cláusula (a campanha de bebida, X10). */
+  armazem: Pick<ArmazemDeImagens, 'enderecoDeLeitura' | 'ler' | 'gravar'>;
 };
 
 /** A conta de anúncios (`act_<id>`), o token dela e a versão da Graph API da chamada. */

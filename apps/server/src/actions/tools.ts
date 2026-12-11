@@ -479,10 +479,11 @@ export const TOOLS: Record<string, ToolDefinition> = {
   campanha_criar: {
     name: 'campanha_criar',
     // 2 (PC9, parte 3): a descrição diz o post do Instagram e o cupom exclusivo da campanha do destaque.
-    version: 2,
+    // 3 (X10, parte c): a descrição diz a campanha da peça de bebida alcoólica.
+    version: 3,
     owner: 'midia',
     description:
-      'Cria na Meta uma campanha nova com a peça aprovada em Criativos e a foto ou o vídeo da loja, ou com um post já publicado no Instagram ligado à Página (o Reels, a foto ou o carrossel, como está): a campanha, o conjunto (o raio em volta da loja ou os bairros, e a verba diária) e o anúncio nascem pausados e não gastam. Na campanha do destaque de uma oferta, cria antes o cupom só da campanha na loja do Regem, com o mesmo desconto do cupom da oferta, e o desativa se a campanha não nascer. Ativar é outro pedido, com outra aprovação.',
+      'Cria na Meta uma campanha nova com a peça aprovada em Criativos e a foto ou o vídeo da loja, ou com um post já publicado no Instagram ligado à Página (o Reels, a foto ou o carrossel, como está): a campanha, o conjunto (o raio em volta da loja ou os bairros, e a verba diária) e o anúncio nascem pausados e não gastam. Na campanha do destaque de uma oferta, cria antes o cupom só da campanha na loja do Regem, com o mesmo desconto do cupom da oferta, e o desativa se a campanha não nascer. Na peça de bebida alcoólica, só com o anúncio de bebida ligado para a marca: a foto vai numa cópia com a faixa da cláusula de advertência, o anúncio só para maiores de 18, só nos Feeds do Facebook e do Instagram, para o cardápio com o botão "Saiba mais", e o texto termina na cláusula; tudo conferido antes de criar. Ativar é outro pedido, com outra aprovação.',
     risk: 'R1',
     providers: ['meta_ads'],
     compensation: 'fica_pausada_na_meta',
@@ -509,10 +510,11 @@ export const TOOLS: Record<string, ToolDefinition> = {
   // em retomar. Só pela rota da campanha nova (`POST /v1/new-campaigns/{id}/activate`); a volta é pausar.
   campanha_nova_ativar: {
     name: 'campanha_nova_ativar',
-    version: 1,
+    // 2 (X10, parte c): a descrição diz a conferência da campanha de bebida antes de ativar.
+    version: 2,
     owner: 'midia',
     description:
-      'Ativa na Meta a campanha nova que o Liame criou pausada: o anúncio, o conjunto e a campanha passam a rodar e a gastar a verba diária, depois da revisão da Meta. A volta é pausar.',
+      'Ativa na Meta a campanha nova que o Liame criou pausada: o anúncio, o conjunto e a campanha passam a rodar e a gastar a verba diária, depois da revisão da Meta. Na campanha de bebida alcoólica, confere antes que o anúncio de bebida continua ligado para a marca e que o público, o texto, o botão e as melhorias são os de quando foi criada; senão, ela continua pausada. A volta é pausar.',
     risk: 'R2',
     providers: ['meta_ads'],
     compensation: 'pausar_se_inalterado',

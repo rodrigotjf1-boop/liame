@@ -200,8 +200,8 @@ export class TestesDeCriativoService {
       const letra = LETRAS[i]!;
       const caminho = `arms.${i}`;
       const peca = (
-        await tx.execute<{ status: string; version: number; title: string | null; body: string | null; button: string | null; offer: string; instruction: string | null }>(sql`
-          select p.status, p.version, v.title, v.body, v.button, q.offer, q.instruction
+        await tx.execute<{ status: string; version: number; title: string | null; body: string | null; button: string | null; offer: string; instruction: string | null; warning: string | null }>(sql`
+          select p.status, p.version, v.title, v.body, v.button, q.offer, q.instruction, v.warning
             from liame.ad_piece p
             join liame.ad_piece_request q on q.id = p.request_id
             left join liame.ad_piece_version v on v.piece_id = p.id and v.version = p.version and v.tenant_id = p.tenant_id
@@ -209,6 +209,15 @@ export class TestesDeCriativoService {
       ).rows[0];
       if (!peca || peca.title === null || peca.body === null) throw recusa('peca-nao-encontrada', 'Peça não encontrada', `A peça do criativo ${letra} não está em Criativos desta marca.`, `${caminho}.piece_id`);
       if (peca.status !== 'aprovada') throw recusa('peca-nao-aprovada', 'A peça não foi aprovada', `Só a peça aprovada em Criativos entra no teste. Aprove a peça do criativo ${letra} antes.`, `${caminho}.piece_id`);
+      // A peça de bebida (X10; D-A4-54) não entra no teste nesta fase: o teste muda os criativos e o público.
+      if (peca.warning !== null) {
+        throw recusa(
+          'peca-de-bebida',
+          'A peça é de bebida alcoólica',
+          `A peça do criativo ${letra} é de bebida alcoólica, e o teste de criativo não aceita a peça de bebida nesta fase. Anuncie a bebida pela campanha nova, que vai só para maiores de 18, com a cláusula.`,
+          `${caminho}.piece_id`,
+        );
+      }
       if (peca.button !== 'pedir_agora' && peca.button !== 'ver_cardapio') {
         throw recusa('peca-de-outro-destino', 'A peça não leva ao cardápio', `O teste é de pedidos pelo cardápio, e a peça do criativo ${letra} leva a uma conversa. Escolha uma peça com o botão do cardápio.`, `${caminho}.piece_id`);
       }

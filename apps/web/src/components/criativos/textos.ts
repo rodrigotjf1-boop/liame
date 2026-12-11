@@ -4,6 +4,7 @@ import type { Frase, Trecho } from '@/components/resultados/textos';
 import { Fontes, type LinhaDeFonte, type Texto } from '@/components/resumo/textos';
 import type { NomeIcone } from '@/components/ui/icone';
 import { inteiro, quandoComHora } from '@/lib/formato';
+import { bloqueioDaOfertaDeBebida, itemDaBebida, marcaDaOferta, ofertaDeBebida, type TomDaBebida } from './bebida-textos';
 
 // Criativos (A4 · X8, parte 6; mockups/prototipo-criativos.html, P10 aprovado em 05/10/2026): as peças de anúncio que
 // o Criativo escreve a pedido de quem opera campanhas. Esta entrega é a do TEXTO (título, texto principal e botão); a
@@ -118,6 +119,9 @@ export function itensDaConferencia(r: AdPieceReview, oferta: string, marca: stri
         ];
         return { chave: i.item, situacao, titulo: 'Passa do tamanho que a Meta recomenda', texto: `${maiuscula(partes.join('; ')) || 'O texto passa do tamanho recomendado'}. É recomendação, não regra: dá para aprovar assim, editar ou pedir outra.` };
       }
+      case 'bebida_alcoolica':
+        // O item da peça de bebida (X10): as regras dos Anexos "A", "P" e "T" do CONAR e a cláusula no que o Feed mostra.
+        return { chave: i.item, situacao, ...itemDaBebida(situacao, achados) };
       default:
         return { chave: i.item, situacao, titulo: maiuscula(i.item.replaceAll('_', ' ')), texto: achados.map(trecho).join(', ') };
     }
@@ -363,15 +367,44 @@ export function avisosDaTela(o: Opcoes, pode: boolean): AvisoDaTela[] {
 const PROBLEMA_DA_OFERTA: Record<string, string> = {
   politico_eleitoral: 'conteúdo político ou eleitoral',
   categoria_proibida: 'categoria que as plataformas proíbem',
-  bebida_alcoolica: 'bebida alcoólica (o Criativo não escreve anúncio de bebida alcoólica nesta fase)',
+  bebida_alcoolica: 'bebida alcoólica (o anúncio de bebida depende de “Anúncios com bebida alcoólica”, em Minha marca)',
+  oferta_de_unidades: 'mais de uma unidade de bebida (o anúncio de bebida mostra uma unidade só)',
   dado_pessoal: 'dado pessoal',
   promessa_de_resultado: 'promessa de resultado',
 };
+/** Os motivos da bebida, que o bloqueio próprio explica melhor (X10). */
+const DA_BEBIDA = new Set(['bebida_alcoolica', 'oferta_de_unidades']);
 
-/** A oferta no seletor do pedido: o texto e, quando ela não pode ir ao Criativo, o porquê. */
-export function ofertaNoPedido(o: Opcoes['offers'][number]): { texto: string; impedida: string | null; semPreco: boolean } {
-  const motivos = o.problems.map((p) => PROBLEMA_DA_OFERTA[p.reason] ?? p.reason.replaceAll('_', ' '));
-  return { texto: o.text, impedida: motivos.length ? `Esta oferta não vai ao Criativo: ${emLista(motivos)}.` : null, semPreco: !o.has_value };
+export interface OfertaNoPedido {
+  texto: string;
+  /** Por que a oferta não vai ao Criativo, com o que fazer; nulo quando vai. */
+  impedida: string | null;
+  semPreco: boolean;
+  /** A marca da oferta que cita bebida (X10), no seletor; nula na que não cita. */
+  marca: { rotulo: string; tom: TomDaBebida } | null;
+  /** A oferta vai pelo caminho da bebida: a cláusula, 18+, só foto, só o cardápio. */
+  deBebida: boolean;
+  /** A bebida barra e o que se faz em Minha marca resolve (ligar o ajuste, mudar a oferta). */
+  irParaMinhaMarca: boolean;
+}
+
+/**
+ * A oferta no seletor do pedido: o texto e, quando ela não pode ir ao Criativo, o porquê. `bebida`: o anúncio de bebida
+ * desta marca (`alcohol` das opções, X10); a oferta que cita bebida diz o que falta, e a que vai pelo caminho da bebida
+ * é marcada.
+ */
+export function ofertaNoPedido(o: Opcoes['offers'][number], bebida?: Opcoes['alcohol']): OfertaNoPedido {
+  const bloqueio = bloqueioDaOfertaDeBebida(o, bebida);
+  const motivos = o.problems.filter((p) => !(bloqueio && DA_BEBIDA.has(p.reason))).map((p) => PROBLEMA_DA_OFERTA[p.reason] ?? p.reason.replaceAll('_', ' '));
+  const partes = [...(bloqueio ? [`${bloqueio.forte} ${bloqueio.texto}`] : []), ...(motivos.length ? [`Esta oferta não vai ao Criativo: ${emLista(motivos)}.`] : [])];
+  return {
+    texto: o.text,
+    impedida: partes.length ? partes.join(' ') : null,
+    semPreco: !o.has_value,
+    marca: marcaDaOferta(o, bebida),
+    deBebida: ofertaDeBebida(o, bebida),
+    irParaMinhaMarca: bloqueio?.irParaMinhaMarca ?? false,
+  };
 }
 
 /** O anúncio de referência no seletor: "Combo sexta · carrossel · 27 pedidos em 7 dias". */
@@ -410,7 +443,8 @@ export function pedidoEmAndamento(r: AdPieceRequestResponse, agora: Date): Pedid
 
 const MOTIVO_DO_PEDIDO: Record<string, string> = {
   politica: 'o pedido bate numa regra de anúncio',
-  bebida_alcoolica: 'a oferta ou a instrução cita bebida alcoólica, e o Criativo não escreve anúncio de bebida alcoólica nesta fase',
+  bebida_alcoolica: 'a oferta ou a instrução cita bebida alcoólica, e o Criativo só escreve esse anúncio pelo caminho da bebida, com “Anúncios com bebida alcoólica” ligado em Minha marca',
+  bebida_desligada: 'o anúncio de bebida foi desligado em Minha marca antes de o Criativo escrever',
   categoria_proibida: 'a oferta é de uma categoria que as plataformas proíbem',
   sem_peca: 'nenhum texto passou na conferência',
   formato: 'o texto veio fora do formato esperado',

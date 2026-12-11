@@ -505,7 +505,7 @@ describe.skipIf(!hasDb)('as contas de referência do plano (PC16, partes 1 e 2)'
     expect(await tentar({ pattern: [1, 2] })).toBe('content_plan_reference_padrao');
 
     // As regras da 0200 (parte 2): a situação dos temas só na conta lida, os temas só em `lidos` (de 1 a 8) e em `nenhum`
-    // (a lista vazia), e o uso pelo Estrategista só na lida.
+    // (a lista vazia); e a da 0201, o uso pelo Estrategista só na lida.
     const lida = { status: 'lida', pattern: { versao: 1 }, read_at: new Date().toISOString() };
     const tema = (n: number) => Array.from({ length: n }, (_, i) => ({ tema: `tema ${String.fromCharCode(97 + i)}`, posts: 3 }));
     const temas = (n: number) => ({ versao: 1, temas: tema(n), legendas: 12, descartados: 0 });
@@ -639,6 +639,11 @@ describe.skipIf(!hasDb)('as contas de referência do plano (PC16, partes 1 e 2)'
 
       const [linha] = await linhas(plano);
       expect(linha).toMatchObject({ status: 'lida', themes_status: 'lidos', themes: { versao: 1, temas: [{ tema: 'bastidores da cozinha', posts: 3 }], legendas: 4, descartados: 2 } });
+      // O detalhe do plano (o que o resumo da tela lê): os temas da conta lida e os do nicho, juntos; o Estrategista não usa.
+      const d = await detalhe(comIa, plano);
+      expect(d.niche!.accounts.map((a) => [a.username, a.themes_status, a.themes])).toEqual([['casa.temas', 'lidos', [{ topic: 'bastidores da cozinha', posts: 3 }]]]);
+      expect(d.niche!.themes).toEqual([{ topic: 'bastidores da cozinha', accounts: 1, posts: 3 }]);
+      expect(d.niche!.used_by_strategist).toBe(false);
       // O uso: em nome de quem pediu o plano, pelo fluxo das legendas; o registro de 30 dias só com o tamanho e o sha256.
       const usos = await usosDosTemas();
       expect(usos).toHaveLength(1);
@@ -666,6 +671,10 @@ describe.skipIf(!hasDb)('as contas de referência do plano (PC16, partes 1 e 2)'
       const [linha] = await linhas(plano);
       expect(linha).toMatchObject({ status: 'lida', themes_status: 'falhou', themes: null });
       expect(linha!.pattern).not.toBeNull();
+      // No detalhe, a conta lida com a situação e sem temas; o nicho, sem temas.
+      const d = await detalhe(comIa, plano);
+      expect(d.niche!.accounts.map((a) => [a.status, a.themes_status, a.themes])).toEqual([['lida', 'falhou', null]]);
+      expect(d.niche!.themes).toEqual([]);
       const falha = (await usosDosTemas()).at(-1)!;
       expect(falha).toMatchObject({ outcome: 'erro', response: null });
       expect(falha.request).toEqual({ guardado: false, tamanho: expect.any(Number), sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });

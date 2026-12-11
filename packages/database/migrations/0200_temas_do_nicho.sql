@@ -1,5 +1,7 @@
--- 0200 · Os temas do nicho e o padrão no Estrategista (plano de conteúdo, PC16, parte 2; `docs/plano-conteudo.md` §18.3 "A
--- análise do nicho" e §18.16; D-PC-68; protótipo P51). Continua a 0194.
+-- 0200 · Os temas do nicho (plano de conteúdo, PC16, parte 2; `docs/plano-conteudo.md` §18.3 "A análise do nicho" e
+-- §18.16; D-PC-68; protótipo P51). Continua a 0194. O uso do padrão pelo Estrategista no calendário não entra aqui: o portão
+-- do eval dele não fechou nas rodadas pagas desta parte (`evals/README.md`), e o trabalho ficou guardado para uma PR própria
+-- (o ramo `feat/pc16-nicho-no-estrategista`), com as colunas de que ele precisa.
 -- (1) `content_plan_reference.themes`: os temas que o Pesquisador tirou das legendas da conta e passaram na conferência do
 --     código (`ai/pesquisador/legendas.ts`): `{versao: 1, temas: [{tema, posts}], legendas, descartados}`, até 8 temas de
 --     até 60 letras, cada um com de quantas legendas saiu (pelo menos 3). Só o assunto: sem nome, @, link, hashtag, dado
@@ -8,22 +10,14 @@
 -- (2) `content_plan_reference.themes_status`: a situação dos temas da conta lida: `lidos`, `nenhum` (leu e nenhum tema
 --     passou), `sem_legendas`, `instrucao` (legenda com ordens: nada é usado), `ia_desligada`, `ia_pausada`, `sem_rota`,
 --     `teto`, `limite`, `pesquisador_desligado` ou `falhou`. Nula na conta não lida e na lida antes desta migration.
--- (3) `content_plan_reference.used_in_plan`: o Estrategista usou o padrão desta conta no plano (marcado quando ele começa a
---     montar o calendário, com as contas já lidas naquele instante e com pelo menos um post no período; todas as partes e a
---     troca de um item usam as mesmas).
--- (4) `content_plan.niche_accounts_used`: de quantas contas o Estrategista usou o padrão (0 = montou sem ele, porque nenhuma
---     estava lida com post no período quando começou); nula no plano de antes desta migration e no que ainda não começou. É
---     o que fica do uso depois que as contas saem, em 90 dias: o número, nunca o @.
--- Por fim, a rota de modelo da tarefa nova `pesquisador_legendas`, com a nota das duas rodadas pagas do eval (o bloco 5).
+-- Por fim, a rota de modelo da tarefa nova `pesquisador_legendas`, com a nota das duas rodadas pagas do eval (o bloco 3).
 -- Classe: os temas descrevem o que uma conta identificada publica, e ela pode ser de um criador (pessoa): a classe da linha
 -- continua PERSONAL (`data-classes.ts`), com o mesmo prazo (90 dias desde a leitura, pelo expurgo `conta_referencia`) e com
--- o plano. As colunas vivem em tabelas com RLS forçada (0172 e 0194); nenhuma tabela nova. Idempotente; uma transação por
+-- o plano. As colunas vivem numa tabela com RLS forçada (0194); nenhuma tabela nova. Idempotente; uma transação por
 -- arquivo (ADR-018). Sem `drop`.
 
 alter table liame.content_plan_reference add column if not exists themes jsonb;
 alter table liame.content_plan_reference add column if not exists themes_status text;
-alter table liame.content_plan_reference add column if not exists used_in_plan boolean not null default false;
-alter table liame.content_plan add column if not exists niche_accounts_used smallint;
 
 do $$ begin
   -- A situação dos temas só na conta lida; os temas só em `lidos` (de 1 a 8) e em `nenhum` (a lista vazia). Os `case`
@@ -43,15 +37,9 @@ do $$ begin
       end
     );
   end if;
-  if not exists (select 1 from pg_constraint where conrelid = 'liame.content_plan_reference'::regclass and conname = 'content_plan_reference_usada') then
-    alter table liame.content_plan_reference add constraint content_plan_reference_usada check (not used_in_plan or status = 'lida');
-  end if;
-  if not exists (select 1 from pg_constraint where conrelid = 'liame.content_plan'::regclass and conname = 'content_plan_contas_do_nicho') then
-    alter table liame.content_plan add constraint content_plan_contas_do_nicho check (niche_accounts_used is null or niche_accounts_used between 0 and 5);
-  end if;
 end $$;
 
--- (5) A rota de modelo da tarefa nova (ADR-006 item 8; `evals/README.md`), no molde da 0196. Regra do produto: modelo só
+-- (3) A rota de modelo da tarefa nova (ADR-006 item 8; `evals/README.md`), no molde da 0196. Regra do produto: modelo só
 -- entra numa tarefa depois de passar no eval dela, com duas rodadas aprovadas seguidas e o mesmo prompt.
 -- As rodadas de 08/12/2026, autorizadas pelo dono (teto de US$ 8 na PR), na chave do workspace de testes: Sonnet 5.5,
 -- esforço baixo, só nos Estados Unidos (D-A3-13).
@@ -84,14 +72,11 @@ on conflict do nothing;
 
 do $$ begin
   if (select count(*) from information_schema.columns where table_schema = 'liame' and table_name = 'content_plan_reference'
-       and column_name in ('themes', 'themes_status', 'used_in_plan')) <> 3 then
-    raise exception '0200: as colunas dos temas e do uso das contas de referência não entraram';
+       and column_name in ('themes', 'themes_status')) <> 2 then
+    raise exception '0200: as colunas dos temas das contas de referência não entraram';
   end if;
-  if not exists (select 1 from information_schema.columns where table_schema = 'liame' and table_name = 'content_plan' and column_name = 'niche_accounts_used') then
-    raise exception '0200: a coluna das contas usadas pelo Estrategista não entrou';
-  end if;
-  if (select count(*) from pg_constraint where conname in ('content_plan_reference_temas', 'content_plan_reference_usada', 'content_plan_contas_do_nicho')) <> 3 then
-    raise exception '0200: as regras dos temas e do uso não entraram';
+  if not exists (select 1 from pg_constraint where conname = 'content_plan_reference_temas') then
+    raise exception '0200: a regra dos temas não entrou';
   end if;
   -- A legenda continua fora: nenhuma coluna dela nem dos endereços das mídias de outra pessoa.
   if exists (select 1 from information_schema.columns where table_schema = 'liame' and table_name = 'content_plan_reference' and column_name in ('caption', 'captions', 'media_url', 'thumbnail_url', 'permalink')) then
@@ -101,10 +86,10 @@ do $$ begin
        and created_by = 'distribuição: evals de 08/12/2026 (migration 0200)') <> 1 then
     raise exception '0200: a rota do Pesquisador nas legendas não entrou';
   end if;
-  -- As colunas novas vivem em tabelas com a segurança por linha forçada: a conferência garante que continua assim.
+  -- As colunas novas e a rota vivem em tabelas com a segurança por linha forçada: a conferência garante que continua assim.
   if (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
-       where n.nspname = 'liame' and c.relname in ('content_plan', 'content_plan_reference', 'ai_model_route')
-         and c.relrowsecurity and c.relforcerowsecurity) <> 3 then
-    raise exception '0200: a segurança por linha forçada falta numa das tabelas do plano ou das rotas';
+       where n.nspname = 'liame' and c.relname in ('content_plan_reference', 'ai_model_route')
+         and c.relrowsecurity and c.relforcerowsecurity) <> 2 then
+    raise exception '0200: a segurança por linha forçada falta na tabela das contas de referência ou na das rotas';
   end if;
 end $$;

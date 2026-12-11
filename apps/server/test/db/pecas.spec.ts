@@ -122,7 +122,7 @@ describe.skipIf(!hasDb)('Peças do Criativo: pedido, fila, conferência e leitur
     flags = api.app.get(FlagService);
     modelos = new ModelosDeTeste(config);
     api.app.get(ModelosIa).modelo = (provider, model) => modelos.modelo(provider, model);
-    loop = new CriativoLoop(database, flags, new CriativoService(database, api.app.get(AiGateway), api.app.get(ResultsService)));
+    loop = new CriativoLoop(database, flags, new CriativoService(database, api.app.get(AiGateway), api.app.get(ResultsService), flags));
     // A rota desta tarefa é dividida com `pecas-decisoes.spec.ts`: nome fixo, ninguém apaga (V76).
     alvo = await rotaCompartilhada(modelos, TAREFA_CRIATIVO_TEXTO, new MockLanguageModelV4({ doGenerate: [] }));
   }, 120_000);
@@ -139,8 +139,9 @@ describe.skipIf(!hasDb)('Peças do Criativo: pedido, fila, conferência e leitur
     const o = await opcoes(d);
     expect(o).toMatchObject({ available: true, reason: null, dossier_version: 1, in_progress: null, limits: { variations_min: 1, variations_max: 4, instruction_max: 300 } });
     expect(o.offers).toEqual([
-      { text: OFERTA, has_value: true, problems: [] },
-      { text: OFERTA_COM_BEBIDA, has_value: true, problems: [{ reason: 'bebida_alcoolica', excerpt: 'chope' }] },
+      // `alcohol_words`: as palavras de bebida alcoólica da oferta (X10, a tela do pedido da peça de bebida).
+      { text: OFERTA, has_value: true, problems: [], alcohol_words: [] },
+      { text: OFERTA_COM_BEBIDA, has_value: true, problems: [{ reason: 'bebida_alcoolica', excerpt: 'chope' }], alcohol_words: ['chope'] },
     ]);
     expect(o.reference_ads.map((a) => [a.name, a.campaign, a.orders])).toEqual([
       ['Combo sexta · carrossel', 'Combo sexta', 3],

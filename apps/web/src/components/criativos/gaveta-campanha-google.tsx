@@ -12,7 +12,9 @@ import { reaisDeMicros } from '@/lib/formato';
 import {
   type CampoDoGoogle,
   type CamposDoGoogle,
+  CONFIRMACAO_NO_GOOGLE,
   conferirCampanhaGoogle,
+  DICA_DA_CONFIRMACAO_NO_GOOGLE,
   erroDoPedidoGoogle,
   type ErrosDoGoogle,
   fonteDosTemas,
@@ -28,7 +30,8 @@ import { dicaDoRaio, efeitoDaCampanha, raiosDaLoja } from './campanha-nova-texto
 // D-A5-32): a peça aprovada em Criativos vira uma Performance Max, com os textos nos tamanhos do Google (os da peça, que a
 // pessoa ajusta, ou a proposta do Criativo), uma foto de Fotos com os recortes que o Liame faz, o nome e a logo de Minha
 // marca, a loja e o raio, a verba e o fim, e a prévia ao lado. "Pedir a criação" grava o pedido, que espera o código do
-// app em Aprovações.
+// app em Aprovações. Desde a X10, a mesma confirmação da foto das gavetas da Meta (D-A4-59): a pessoa confirma que a foto
+// não mostra bebida alcoólica, porque a campanha do Google não leva a cláusula de advertência.
 
 interface Props {
   brandId: string;
@@ -90,6 +93,8 @@ export function GavetaCampanhaGoogle({ brandId, peca, midias, opcoes, hoje, rese
   const [campos, setCampos] = useState<CamposDoGoogle>(() => ({
     ...textosDaPeca(peca.current),
     foto: null,
+    // A confirmação de que a foto não mostra bebida nasce desmarcada (D-A4-59; P53), como nas gavetas da Meta.
+    confirmou: false,
     loja: lojaInicial?.id ?? null,
     nome: `${peca.current.title} · Google · ${new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' }).format(new Date(`${hoje}T12:00:00Z`))}`.slice(0, 80),
     raio: 5,
@@ -181,7 +186,7 @@ export function GavetaCampanhaGoogle({ brandId, peca, midias, opcoes, hoje, rese
   }
 
   function focar(e: ErrosDoGoogle) {
-    const ordem: CampoDoGoogle[] = ['titulos', 'longo', 'descricoes', 'foto', 'loja', 'nome', 'temas', 'verba', 'fim'];
+    const ordem: CampoDoGoogle[] = ['titulos', 'longo', 'descricoes', 'foto', 'confirmacao', 'loja', 'nome', 'temas', 'verba', 'fim'];
     const primeiro = ordem.find((c) => e[c]);
     if (primeiro) setFocoEm(primeiro);
   }
@@ -210,6 +215,8 @@ export function GavetaCampanhaGoogle({ brandId, peca, midias, opcoes, hoje, rese
           daily_budget_micros: Number(microsDeReais(campos.verba)),
           ...(campos.fim ? { end_date: campos.fim } : {}),
           search_themes: campos.temas.map((t) => t.replace(/\s+/g, ' ').trim()),
+          // A conferência acima garante a caixa marcada (D-A4-59); sem ela, o servidor recusa (`midia-sem-confirmacao`).
+          ...(campos.confirmou ? { media_confirmation: 'sem_bebida' as const } : {}),
         },
       }),
     );
@@ -551,6 +558,29 @@ export function GavetaCampanhaGoogle({ brandId, peca, midias, opcoes, hoje, rese
                     </ul>
                   )}
                   {erroDe('foto')}
+                </div>
+
+                {/* A confirmação do que a foto mostra (D-A4-59, no Google desde a X10; P53): o Liame não vê o que a foto mostra. */}
+                <div className="campo cn-confirma">
+                  <label className="check" htmlFor={`${ids}-conf`}>
+                    <input
+                      type="checkbox"
+                      id={`${ids}-conf`}
+                      data-campo="confirmacao"
+                      checked={campos.confirmou}
+                      aria-invalid={erros.confirmacao ? true : undefined}
+                      aria-describedby={descrito('confirmacao', `${ids}-conf-d`)}
+                      onChange={(e) => mudar({ confirmou: e.target.checked }, 'confirmacao')}
+                      disabled={enviando}
+                    />
+                    <span>
+                      <b>{CONFIRMACAO_NO_GOOGLE}</b>
+                    </span>
+                  </label>
+                  <span className="campo-dica" id={`${ids}-conf-d`}>
+                    {DICA_DA_CONFIRMACAO_NO_GOOGLE}
+                  </span>
+                  {erroDe('confirmacao')}
                 </div>
 
                 <div className="pd-bloco">

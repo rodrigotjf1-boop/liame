@@ -9,12 +9,13 @@ import {
   type CamposDaCampanha,
   comoVaiNaMeta,
   conferirCampanha,
-  DETECTOR_DA_LEGENDA,
   deOndeVemOBairro,
+  detectorDaLegenda,
   dicaDaConfirmacao,
   dicaDosBairros,
   diaDoReels,
   efeitoDaCampanha,
+  enderecoDoPedirPeca,
   erroDoPedido,
   falaDoLinkDaBio,
   idDaCampanhaNova,
@@ -25,17 +26,19 @@ import {
   notaDaElegibilidade,
   notaDoLinkDaBio,
   palavrasDoPost,
+  paraAnunciarABebida,
   partesDaLegenda,
   passosDaCriacao,
   pessoasEscritas,
   postViraCampanha,
   raiosDaLoja,
   recusaDaLegenda,
-  SEM_ANUNCIO_DE_BEBIDA,
   SEM_INSTAGRAM_NA_PAGINA,
   semConfirmacao,
   situacaoDaCampanha,
   textoDaConfirmacao,
+  unidadesDaLegenda,
+  VALE_PARA_TODO_POST,
 } from '../src/components/criativos/campanha-nova-textos';
 import { EstimativaDoRaio } from '../src/components/criativos/estimativa-do-raio';
 import { GavetaCampanhaNova, type SugestaoNaGaveta } from '../src/components/criativos/gaveta-campanha-nova';
@@ -489,15 +492,33 @@ describe('a bebida alcoólica na campanha nova (D-A4-59, a parte 0; P53)', () =>
     const { titulo, porque } = recusaDaLegenda('reels');
     expect(titulo).toBe('Este Reels não vira anúncio: a legenda cita bebida alcoólica.');
     expect(porque).toBe('O anúncio a partir de um post usa a legenda como está, sem lugar para a cláusula de advertência.');
-    for (const t of [titulo, porque, 'Reels de 18/09', 'A legenda, como foi publicada', 'Vale para toda campanha a partir de um post ou Reels.', SEM_ANUNCIO_DE_BEBIDA, 'Escolher outro post']) {
+    expect(VALE_PARA_TODO_POST).toBe('Vale para toda campanha a partir de um post ou Reels, com os anúncios de bebida ligados ou não.');
+    // O que fazer (a sobra da parte 0, com a X10): anunciar a bebida pela peça do Criativo, pelo "Pedir uma peça".
+    const fazer = paraAnunciarABebida(['chopp', 'caipirinha']);
+    expect(fazer).toBe('Para anunciar a bebida (chopp), use “Pedir uma peça”: a peça do Criativo leva a cláusula, vai só para maiores de 18 e mostra uma unidade só.');
+    for (const t of [titulo, porque, 'Reels de 18/09', 'A legenda, como foi publicada', VALE_PARA_TODO_POST, fazer, 'Escolher outro post', 'Pedir uma peça']) {
       expect(texto, t).toContain(t);
     }
+    expect(lite).toContain(`href="${enderecoDoPedirPeca('b').replace('&', '&amp;')}"`);
+    expect(enderecoDoPedirPeca('b 1')).toBe('/criativos?pedir=1&marca=b%201');
     expect(lite).toContain('<mark>CHOPP</mark>');
     expect(lite).toContain('role="alert"');
     expect(lite).not.toContain('<form');
     expect(lite).not.toContain('type="checkbox"');
-    expect(texto).not.toContain(DETECTOR_DA_LEGENDA);
-    expect(semMarcas(gaveta(post(), 'pro'))).toContain(DETECTOR_DA_LEGENDA);
+    // O detector "versão 2" (a sobra da parte 0): só no Pro, com a versão que o servidor usou; sem ela, sem o número.
+    expect(texto).not.toContain('mesmo detector das regras de anúncio');
+    expect(semMarcas(gaveta(post(), 'pro'))).toContain(detectorDaLegenda());
+    expect(semMarcas(gaveta(post({ ad_block: { reason: 'legenda_com_bebida', words: ['chopp'], rules_version: 2 } }), 'pro'))).toContain(
+      'A legenda passa pelo mesmo detector das regras de anúncio (versão 2) antes de virar pedido.',
+    );
+    // O "em dobro" (a sobra da parte 0): as unidades vão na recusa e ficam marcadas na legenda.
+    expect(unidadesDaLegenda(['em dobro'])).toBe('E “em dobro” é oferta de mais de uma unidade.');
+    expect(unidadesDaLegenda(['em dobro', '2 por 1', 'em dobro'])).toBe('E “em dobro” e “2 por 1” são ofertas de mais de uma unidade.');
+    expect(unidadesDaLegenda(undefined)).toBeNull();
+    const dobro = gaveta(post({ caption: 'Chopp gelado em dobro hoje.', ad_block: { reason: 'legenda_com_bebida', words: ['chopp'], units: ['em dobro'], rules_version: 2 } }));
+    expect(semMarcas(dobro)).toContain('E “em dobro” é oferta de mais de uma unidade.');
+    expect(dobro).toContain('<mark>Chopp</mark>');
+    expect(dobro).toContain('<mark>em dobro</mark>');
     // A foto e o carrossel com o gênero de cada um; aberta pela sugestão, "Fechar".
     expect(semMarcas(gaveta(post({ kind: 'foto' })))).toContain('Esta foto não vira anúncio: a legenda cita bebida alcoólica.');
     expect(semMarcas(gaveta(post({ kind: 'carrossel' })))).toContain('Este carrossel não vira anúncio: a legenda cita bebida alcoólica.');

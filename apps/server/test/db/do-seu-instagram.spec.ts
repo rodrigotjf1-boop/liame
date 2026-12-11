@@ -172,7 +172,8 @@ describe.skipIf(!hasDb)('"Do seu Instagram": a leitura e a rota (A6 · Z10, part
     const semBebida = ig.publicadoForaDoLiame(conta, { caption: 'Smash duplo e suco natural', horas: 8, like_count: 30, comments_count: 1 });
     expect(await ler(e)).toMatchObject([{ conta: e.instagram!.id, status: 'ok', publicacoes: 2 }]);
     const r = await rota(e);
-    expect(r.items.find((x) => x.id === comChopp)!.ad_block).toEqual({ reason: 'legenda_com_bebida', words: ['chopp', 'caipirinha'] });
+    // Desde a X10 (P53): o "em dobro" da mesma legenda e a versão das regras que a leu.
+    expect(r.items.find((x) => x.id === comChopp)!.ad_block).toEqual({ reason: 'legenda_com_bebida', words: ['chopp', 'caipirinha'], units: ['em dobro'], rules_version: 2 });
     expect(r.items.find((x) => x.id === semBebida)!.ad_block).toBeNull();
   }, 120_000);
 

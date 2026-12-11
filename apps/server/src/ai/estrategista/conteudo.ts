@@ -150,7 +150,7 @@ export interface PedidoDoCalendario {
   fotos: FotoDoPedido[];
   /**
    * O padrão do nicho (PC16, parte 2): referência para as horas e os formatos, depois do raio-x. Nulo ou ausente sem contas
-   * de referência usadas: o plano sem contas, o que começou antes de alguma ser lida e o de antes da migration 0200.
+   * de referência usadas: o plano sem contas, o que começou antes de alguma ser lida e o de antes da migration 0201.
    */
   nicho?: NichoDoPedido | null;
 }

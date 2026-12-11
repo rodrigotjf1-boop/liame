@@ -143,6 +143,11 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   region_order_district: { class: 'CONFIDENTIAL', retention: 'com a conta conectada (as 4 semanas mais novas de cada loja do Regem)' },
   ai_usage: { class: 'PERSONAL', retention: 'com a empresa (registro técnico, sem conteúdo)' },
   ai_exchange: { class: 'CONFIDENTIAL', retention: '30 dias (o que foi enviado ao modelo e o que voltou)', purge: { job: 'conteudo_ia', days: 30 } },
+  // A chave de IA da empresa (A7, W15a, migration 0197): o provedor, os 4 últimos caracteres, a situação e as datas; a
+  // chave mora no cofre (`secret`, propósito `ia_chave_provedor`), que a revoga quando o Dono apaga ou troca.
+  ai_credential: { class: 'CONFIDENTIAL', retention: 'com a empresa (a apagada fica como histórico, sem o segredo)' },
+  // Os e-mails da chave de IA ao Dono (A7, W15e, migration 0197): cada entrega, sem o endereço nem a chave.
+  ai_credential_notice: { class: 'PERSONAL', retention: 'com a empresa e com a pessoa (some com qualquer uma das duas)' },
   // O que a conferência recusou (A3, D-A3-15): o funcionário, o fluxo, o porquê e a regra; sem o texto e sem quem pediu.
   ai_refusal: { class: 'INTERNAL', retention: 'com a empresa e a marca (a contagem do que foi recusado, sem conteúdo)' },
   // Retorno da pessoa sobre uma explicação (A3, I4): quem avaliou, o veredito e o motivo. Fica no Liame,
@@ -178,6 +183,9 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   // versões não se apagam enquanto a marca existir. A base da agência é do produto.
   brand_dossier_version: { class: 'CONFIDENTIAL', retention: 'com a marca (as versões não se apagam enquanto ela existir)' },
   brand_dossier_suggestion: { class: 'CONFIDENTIAL', retention: 'com a marca' },
+  // O ajuste "Anúncios com bebida alcoólica" de Minha marca (A4, X10, migration 0199; D-A4-50): a declaração, a frase da
+  // cláusula e quem ligou e desligou; com a marca.
+  brand_alcohol_ads: { class: 'PERSONAL', retention: 'com a marca (quem ligou e quem desligou ficam ligados ao ajuste)' },
   knowledge_item: { class: 'INTERNAL', retention: 'do produto (histórico das versões)' },
   // Conversa com a LIA (A3, I10): o que a pessoa escreveu (já sem dado pessoal de cliente) e o que a LIA respondeu
   // (D-A3-4: 30 dias). A demanda é o pedido registrado para a equipe: fica com a marca, com quem pediu.
@@ -238,7 +246,7 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   // formatos e hashtags). A legenda, as imagens e os vídeos não ficam. A conta profissional pode ser de uma pessoa (a
   // conta de criador): PERSONAL. Sai em 90 dias desde a leitura, e com o plano. Desde a parte 2 (migration 0200): os temas
   // que o Pesquisador tirou das legendas e passaram na conferência (só o assunto, até 8 de até 60 letras, sem nome, @,
-  // link nem número de fora), a situação deles e se o Estrategista usou a conta no plano. Os temas descrevem o que uma
+  // link nem número de fora) e a situação deles; desde a 0201, se o Estrategista usou a conta no plano. Os temas descrevem o que uma
   // conta identificada publica, e ela pode ser de um criador: a mesma classe PERSONAL da linha, o mesmo prazo e o mesmo
   // expurgo (a linha inteira sai).
   content_plan_reference: { class: 'PERSONAL', retention: '90 dias desde a leitura (ou desde o pedido, se não foi lida); antes, com o plano', purge: { job: 'conta_referencia', days: 90 } },

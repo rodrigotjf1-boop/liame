@@ -91,8 +91,9 @@ export const CreateCreativeTestRequest = z
     daily_budget_micros: z.int().min(CREATIVE_TEST_MIN_DAILY_BUDGET_MICROS).max(100_000_000_000),
     /**
      * A pessoa confirma que as fotos ou os vídeos dos dois criativos não mostram bebida alcoólica (`sem_bebida`; D-A4-59).
-     * Opcional no schema, para não apertar o pedido de antes (V97); sem ela, o pedido é recusado (422
-     * `midia-sem-confirmacao`). Fica na auditoria do pedido.
+     * Opcional no schema, para não apertar o pedido de antes (V97); sem ela (ou com `so_a_bebida_da_oferta`, que é só da
+     * campanha nova com a peça de bebida, X10), o pedido é recusado (422 `midia-sem-confirmacao`). Fica na auditoria do
+     * pedido.
      */
     media_confirmation: MediaConfirmation.optional(),
   })

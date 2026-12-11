@@ -302,7 +302,7 @@ export class PlanoDeConteudoEstrategista {
    * partes são repartidas pelo pedido de agora (`partesDoPeriodo`) e gravadas, e as contas lidas naquele instante ficam
    * marcadas (`marcarAsContasUsadas`), com o plano travado: as voltas seguintes, o recomeço das partes e a troca usam as
    * mesmas, mesmo que o agendado mude ou outra conta seja lida depois. O plano com partes e sem a marca (começado antes da
-   * migration 0200) segue sem o padrão. Nulo se o plano não está mais montando.
+   * migration 0201) segue sem o padrão. Nulo se o plano não está mais montando.
    */
   private async partes(item: ItemDoPlanoDeConteudo, pedido: PedidoDoCalendario): Promise<{ partes: ParteGravada[]; usadas: ContaDoNicho[] } | null> {
     const tx = currentTx();

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NewCampaignBlock, NewCampaignStatus, NewCampaignUnitOption } from './campanhas-novas.js';
+import { MediaConfirmation, NewCampaignBlock, NewCampaignStatus, NewCampaignUnitOption } from './campanhas-novas.js';
 
 // A campanha nova no Google, criada pausada (A5, Y9, parte 2; P45 pré-aprovado em 12/11/2026; D-A5-21 a D-A5-26): a
 // peça aprovada em Criativos, com os textos nos tamanhos do Google e uma foto da loja recortada, vira um pedido de criar
@@ -51,6 +51,13 @@ export const CreateGoogleCampaignRequest = z.strictObject({
    * palavras da tela (422 `tema-de-busca`, no campo `search_themes[i]`). Ausente ou vazio, a campanha vai sem temas.
    */
   search_themes: z.array(z.string().max(200)).max(SEARCH_THEMES_MAX * 2).optional(),
+  /**
+   * A pessoa confirma que a foto não mostra bebida alcoólica (`sem_bebida`; D-A4-59, levada ao Google na X10): a campanha
+   * do Google não leva a cláusula de advertência, e a peça de bebida nem entra nela (422 `peca-de-bebida`). Opcional no
+   * schema, para não apertar o pedido de antes (V97); sem ela (ou com `so_a_bebida_da_oferta`, que é só da campanha nova
+   * na Meta com a peça de bebida), o pedido é recusado (422 `midia-sem-confirmacao`). Fica na auditoria do pedido.
+   */
+  media_confirmation: MediaConfirmation.optional(),
 });
 export type CreateGoogleCampaignRequest = z.infer<typeof CreateGoogleCampaignRequest>;
 

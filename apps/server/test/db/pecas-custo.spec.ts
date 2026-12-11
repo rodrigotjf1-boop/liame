@@ -104,7 +104,7 @@ describe.skipIf(!hasDb)('Peças do Criativo: o custo à vista (A4, X6; D-A4-32)'
     flags = api.app.get(FlagService);
     modelos = new ModelosDeTeste(api.app.get(APP_CONFIG));
     api.app.get(ModelosIa).modelo = (provider, model) => modelos.modelo(provider, model);
-    loop = new CriativoLoop(database, flags, new CriativoService(database, api.app.get(AiGateway), api.app.get(ResultsService)));
+    loop = new CriativoLoop(database, flags, new CriativoService(database, api.app.get(AiGateway), api.app.get(ResultsService), flags));
     // A rota desta tarefa é dividida com `pecas.spec.ts` e `pecas-decisoes.spec.ts`: nome e teto fixos, ninguém apaga (V76).
     alvo = await rotaCompartilhada(modelos, TAREFA_CRIATIVO_TEXTO, new MockLanguageModelV4({ doGenerate: [] }));
   }, 120_000);

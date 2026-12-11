@@ -2,10 +2,22 @@ import { type AdPieceResponse, type BrandPhoto, type GoogleCampaignOptionsRespon
 import { microsDeReais } from '@/components/links/cupons-textos';
 import type { Problema } from '@/lib/api';
 import { reaisDeMicros } from '@/lib/formato';
+import { semConfirmacao, textoDaConfirmacao } from './campanha-nova-textos';
 
 // A campanha nova no Google (A5, Y9, parte 5b; P45 pré-aprovado em 12/11/2026, D-A5-21 a D-A5-32): o que a gaveta confere
 // antes de mandar (as mesmas regras do servidor, para a pessoa ver o erro no campo certo sem esperar a volta), os
 // recortes da foto (os mesmos números do servidor e do P45) e os textos que a gaveta traz da peça. Funções puras.
+
+/**
+ * A caixa da confirmação da foto (D-A4-59, levada ao Google na X10; as palavras do P53, as mesmas da foto na campanha
+ * nova da Meta): o que a pessoa confirma, a dica embaixo e o erro sem ela, o mesmo da rota (`midia-sem-confirmacao`). A
+ * peça de bebida não entra na campanha do Google (D-A4-54), e o Liame não põe a cláusula de advertência nela: a foto que
+ * mostra bebida também não pode ir.
+ */
+export const CONFIRMACAO_NO_GOOGLE = textoDaConfirmacao(null, false);
+export const DICA_DA_CONFIRMACAO_NO_GOOGLE =
+  'Se a foto mostra bebida, o anúncio pede a cláusula de advertência, e no Google o Liame não a põe: escolha outra foto. O Liame não vê o que a foto mostra; a sua confirmação fica na auditoria do pedido.';
+export const SEM_CONFIRMACAO_NO_GOOGLE = semConfirmacao(null, false);
 
 /** Os limites do grupo de recursos da Performance Max (os mesmos de `campanha-google-plano.ts`). */
 export const LIMITES_DO_GOOGLE = {
@@ -82,7 +94,7 @@ export function textosDaPeca(peca: Pick<AdPieceResponse['current'], 'title' | 'b
   return { titulos, longo, descricoes: descricao ? [descricao, convite] : [convite, ''] };
 }
 
-export type CampoDoGoogle = 'titulos' | 'longo' | 'descricoes' | 'foto' | 'loja' | 'nome' | 'temas' | 'verba' | 'fim';
+export type CampoDoGoogle = 'titulos' | 'longo' | 'descricoes' | 'foto' | 'confirmacao' | 'loja' | 'nome' | 'temas' | 'verba' | 'fim';
 
 /** Os limites dos temas de busca (R9): as constantes do contrato, as mesmas da rota e do banco. */
 export const LIMITES_DOS_TEMAS = { temas: SEARCH_THEMES_MAX, tema: SEARCH_THEME_MAX_LENGTH } as const;
@@ -157,7 +169,17 @@ export function motivoDosTextos(t: TextosDaGaveta): { campo: 'titulos' | 'longo'
   return null;
 }
 
-export type CamposDoGoogle = TextosDaGaveta & { foto: string | null; loja: string | null; nome: string; raio: number; verba: string; fim: string; temas: string[] };
+export type CamposDoGoogle = TextosDaGaveta & {
+  foto: string | null;
+  /** A pessoa confirmou que a foto não mostra bebida alcoólica (D-A4-59; no Google desde a X10): nasce desmarcada. */
+  confirmou: boolean;
+  loja: string | null;
+  nome: string;
+  raio: number;
+  verba: string;
+  fim: string;
+  temas: string[];
+};
 
 /** Tudo o que o servidor confere e a gaveta já sabe, no campo de cada um (o que depende do banco fica com o servidor). */
 export function conferirCampanhaGoogle(c: CamposDoGoogle, opcoes: GoogleCampaignOptionsResponse, fotos: BrandPhoto[], hoje: string): ErrosDoGoogle {
@@ -170,6 +192,7 @@ export function conferirCampanhaGoogle(c: CamposDoGoogle, opcoes: GoogleCampaign
     const pequena = motivoDaFotoPequena(f.width, f.height);
     if (pequena) e.foto = pequena;
   }
+  if (!c.confirmou) e.confirmacao = SEM_CONFIRMACAO_NO_GOOGLE;
   const loja = opcoes.units.find((u) => u.id === c.loja);
   if (!loja) e.loja = 'Escolha a loja.';
   else if (!loja.has_address) e.loja = 'A campanha mostra o anúncio em volta da loja, e o ponto dela ainda não está no endereço. Ajuste o endereço da loja em Minha marca antes.';
@@ -199,6 +222,7 @@ export function erroDoPedidoGoogle(p: Problema): { campo: CampoDoGoogle | null; 
     'midia-fora-das-fotos': 'foto',
     'nao-e-foto': 'foto',
     'foto-pequena': 'foto',
+    'midia-sem-confirmacao': 'confirmacao',
     'loja-nao-encontrada': 'loja',
     'loja-sem-endereco': 'loja',
     'sem-cardapio': 'loja',

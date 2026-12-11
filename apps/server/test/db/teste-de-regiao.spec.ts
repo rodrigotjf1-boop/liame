@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Database } from '@liame/database';
@@ -16,7 +16,7 @@ import { VaultService } from '../../src/vault/vault.service.js';
 import { ActionExecutor } from '../../src/worker/action-executor.js';
 import { ownerQuery, resetIpRateLimits, startApi, type TestApi } from '../helpers/api.js';
 import { type EmpresaComMeta, empresaComMeta, ligarFlagDaEmpresa, MetaDeMentira, SEGREDO_DO_APP_DA_META } from '../helpers/meta-de-mentira.js';
-import { lojaComCardapio } from '../helpers/posts-semeados.js';
+import { fotoGuardada, lojaComCardapio } from '../helpers/posts-semeados.js';
 import { hasDb } from './env.js';
 
 // Plano da região, R8: o pedido do teste de região (D-RG-81 e D-RG-82; migration 0159), contra Postgres e uma Graph de
@@ -164,6 +164,39 @@ describe.skipIf(!hasDb)('o pedido do teste de região (plano da região, R8)', (
     );
   }
 
+  /** Uma campanha nova de bebida alcoólica que o Liame criou nesta conta (X10): a peça com a cláusula, no ar na Meta. */
+  async function campanhaDeBebida(e: Cenario, metaCampaignId: string): Promise<void> {
+    const [pagina, pedidoDePeca, peca] = [randomUUID(), randomUUID(), randomUUID()];
+    await ownerQuery(`insert into liame.connected_account (id, tenant_id, brand_id, provider, external_id, name, provider_attributes) values ($1, $2, $3, 'facebook_page', $4, 'Página', '{}'::jsonb)`, [
+      pagina,
+      e.tenantId,
+      e.brandId,
+      `10${randomInt(100_000_000, 999_999_999)}`,
+    ]);
+    await ownerQuery(
+      `insert into liame.ad_piece_request (id, tenant_id, brand_id, offer, dossier_version, destination, variations, status, alcohol)
+       values ($1, $2, $3, 'Chope Brahma 300 ml por R$ 9,90', 1, 'cardapio', 1, 'concluido', true)`,
+      [pedidoDePeca, e.tenantId, e.brandId],
+    );
+    await ownerQuery(
+      `insert into liame.ad_piece (id, tenant_id, brand_id, request_id, status, version, review_status, decided_by, decided_at) values ($1, $2, $3, $4, 'aprovada', 1, 'passou', $5, now())`,
+      [peca, e.tenantId, e.brandId, pedidoDePeca, e.userId],
+    );
+    await ownerQuery(
+      `insert into liame.ad_piece_version (id, tenant_id, piece_id, version, title, body, button, review, review_status, rules_version, content_hash, author, warning)
+       values ($1, $2, $3, 1, 'Chope Brahma gelado', 'Chope Brahma de 300 ml por R$ 9,90 no happy hour da casa.', 'ver_cardapio', '{}'::jsonb, 'passou', '{}'::jsonb, $4, 'criativo', 'moderacao')`,
+      [randomUUID(), e.tenantId, peca, randomBytes(32).toString('hex')],
+    );
+    // A foto não é lida no pedido do teste: o armazém não guarda nada.
+    const foto = await fotoGuardada(e, { gravar: async () => undefined }, { largura: 1080, altura: 1350 });
+    await ownerQuery(
+      `insert into liame.ad_campaign_new (id, tenant_id, brand_id, ad_account_id, page_account_id, piece_id, piece_version, media_id, unit_id, name, objective, radius_km,
+                                          daily_budget_micros, link, status, meta_campaign_id, media_confirmation)
+       values ($1, $2, $3, $4, $5, $6, 1, $7, $8, 'Chope no happy hour', 'cardapio', 3, 20000000, $9, 'criada', $10, 'so_a_bebida_da_oferta')`,
+      [randomUUID(), e.tenantId, e.brandId, e.conta, pagina, peca, foto.id, e.unitId, CARDAPIO, metaCampaignId],
+    );
+  }
+
   const pedir = (e: Cenario, bairro: string) => api.call('POST', '/v1/region-tests', { cookie: e.cookie, body: { brand_id: e.brandId, unit_id: e.unitId, district_code: e.codigos[bairro] } });
   const pedidoDe = async (id: string) => (await ownerQuery<{ status: string; plan_hash: string; tool: string; mode: string }>(`select status, plan_hash, tool, mode from liame.action_request where id = $1`, [id]))[0]!;
 
@@ -185,10 +218,20 @@ describe.skipIf(!hasDb)('o pedido do teste de região (plano da região, R8)', (
     const deFora = await pedir(e, 'Lapa Teste');
     expect([deFora.status, deFora.body.code]).toEqual([409, 'campanha-de-fora-no-bairro']);
     expect(deFora.body.detail).toContain('“Promo da semana”');
+    graph.conjuntos = graph.conjuntos.filter((c) => c.name !== 'Promo da semana');
+
+    // A campanha de bebida alcoólica do Liame no bairro (X10; D-A4-54): o teste não mexe no público dela nesta fase.
+    await campanhaDeBebida(e, '120210000000000002');
+    graph.conjuntos.push({ id: '120210000000000201', name: 'Chope no happy hour', campaign_id: '120210000000000002', effective_status: 'ACTIVE', targeting: circulo(LAPA, 1) });
+    const deBebida = await pedir(e, 'Lapa Teste');
+    expect([deBebida.status, deBebida.body.code]).toEqual([409, 'campanha-de-bebida-no-bairro']);
+    expect(deBebida.body.detail).toBe(
+      'O conjunto “Chope no happy hour” é de uma campanha de bebida alcoólica e mostra anúncio no bairro. O teste de região não mexe no público da campanha de bebida nesta fase: pause essa campanha durante o teste, ou escolha um bairro que ela não alcança.',
+    );
+    graph.conjuntos = graph.conjuntos.filter((c) => c.name !== 'Chope no happy hour');
 
     // Uma campanha do Google ativa que o Liame não criou com um raio: o Liame não lê os lugares dela, então ela conta como
     // "alcança" (o lado seguro), com o nome dela. Pausada, deixa de contar.
-    graph.conjuntos = graph.conjuntos.filter((c) => c.name !== 'Promo da semana');
     const contaDoGoogle = randomUUID();
     await ownerQuery(`insert into liame.connected_account (id, tenant_id, brand_id, provider, external_id, name) values ($1, $2, $3, 'google_ads', $4, 'Google Ads da marca')`, [
       contaDoGoogle,

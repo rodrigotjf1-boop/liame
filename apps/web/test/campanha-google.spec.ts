@@ -1,8 +1,12 @@
-import type { BrandPhoto, GoogleCampaignOptionsResponse } from '@liame/contracts';
+import type { AdPieceResponse, BrandPhoto, GoogleCampaignOptionsResponse } from '@liame/contracts';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
   type CamposDoGoogle,
+  CONFIRMACAO_NO_GOOGLE,
   conferirCampanhaGoogle,
+  DICA_DA_CONFIRMACAO_NO_GOOGLE,
   erroDoPedidoGoogle,
   fonteDosTemas,
   idDaCampanhaGoogle,
@@ -10,10 +14,12 @@ import {
   motivoDosTemas,
   motivoDosTextos,
   recortesDaFoto,
+  SEM_CONFIRMACAO_NO_GOOGLE,
   situacaoDaCampanhaGoogle,
   temasDaLoja,
   textosDaPeca,
 } from '../src/components/criativos/campanha-google-textos';
+import { GavetaCampanhaGoogle } from '../src/components/criativos/gaveta-campanha-google';
 
 // A campanha nova no Google (A5, Y9, parte 5b; P45): a gaveta confere o mesmo que o servidor antes de mandar (os textos
 // nos tamanhos do Google, a foto grande o bastante para os recortes, a loja com o cardápio, a verba e o fim), a recusa do
@@ -42,6 +48,7 @@ const campos = (o: Partial<CamposDoGoogle> = {}): CamposDoGoogle => ({
   longo: 'Sexta é dia de combo: smash, batata e refri por R$ 34,90',
   descricoes: ['Peça o combo de sexta pelo cardápio online.', 'Smash, batata e refrigerante por R$ 34,90.'],
   foto: 'f1',
+  confirmou: true,
   loja: LOJA,
   nome: 'Combo sexta · Google · novembro',
   raio: 5,
@@ -122,6 +129,44 @@ describe('campanha nova no Google: a gaveta', () => {
     expect(erroDoPedidoGoogle({ status: 422, code: 'foto-pequena', title: 'x', detail: 'A foto é pequena.' })).toEqual({ campo: 'foto', texto: 'A foto é pequena.' });
     expect(erroDoPedidoGoogle({ status: 422, code: 'sem-cardapio', title: 'x', detail: 'd' }).campo).toBe('loja');
     expect(erroDoPedidoGoogle({ status: 409, code: 'ja-pedida', title: 'Já pedida', detail: 'A peça já tem um pedido em aberto.' })).toEqual({ campo: null, texto: 'A peça já tem um pedido em aberto.' });
+  });
+
+  // A confirmação da foto (D-A4-59; no Google desde a X10, como nas gavetas da Meta): a campanha do Google não leva a
+  // cláusula de advertência, e o Liame não vê o que a foto mostra.
+  it('a confirmação da foto: as palavras do P53 e do servidor; sem ela, a gaveta pede antes de mandar; a recusa do servidor vai para a caixa', () => {
+    expect(CONFIRMACAO_NO_GOOGLE).toBe('Confirmo que a foto não mostra bebida alcoólica: nem copo, garrafa ou lata de bebida, nem alguém bebendo.');
+    expect(DICA_DA_CONFIRMACAO_NO_GOOGLE).toBe(
+      'Se a foto mostra bebida, o anúncio pede a cláusula de advertência, e no Google o Liame não a põe: escolha outra foto. O Liame não vê o que a foto mostra; a sua confirmação fica na auditoria do pedido.',
+    );
+    // A mesma frase da rota (`semConfirmacaoDaMidia('foto')`, 422 `midia-sem-confirmacao`).
+    expect(SEM_CONFIRMACAO_NO_GOOGLE).toBe('Confirme o que a foto mostra. Se ela mostra bebida, escolha outra foto.');
+    expect(conferirCampanhaGoogle(campos({ confirmou: false }), opcoes(), [foto()], HOJE)).toEqual({ confirmacao: SEM_CONFIRMACAO_NO_GOOGLE });
+    // Sem a foto, os dois erros: a foto e a confirmação.
+    expect(conferirCampanhaGoogle(campos({ foto: null, confirmou: false }), opcoes(), [foto()], HOJE)).toEqual({ foto: 'Escolha uma foto de Fotos.', confirmacao: SEM_CONFIRMACAO_NO_GOOGLE });
+    expect(erroDoPedidoGoogle({ status: 422, code: 'midia-sem-confirmacao', title: 'Confirme o que a foto mostra', detail: SEM_CONFIRMACAO_NO_GOOGLE, errors: [{ path: 'media_confirmation', message: 'x' }] })).toEqual({
+      campo: 'confirmacao',
+      texto: SEM_CONFIRMACAO_NO_GOOGLE,
+    });
+  });
+
+  it('a caixa da confirmação na gaveta: nasce desmarcada, logo depois da foto, com o rótulo e a dica ligados', () => {
+    const peca = { id: '0190a000-0000-7000-8000-0000000000aa', current: { title: 'Combo sexta', body: 'Peça o combo de sexta pelo cardápio online.' } } as unknown as AdPieceResponse;
+    const html = renderToStaticMarkup(
+      createElement(GavetaCampanhaGoogle, { brandId: 'b', peca, midias: [foto()], opcoes: opcoes(), hoje: HOJE, aoFechar: () => undefined, aoCriado: () => undefined }),
+    );
+    // O rótulo ligado à caixa (`htmlFor`), a caixa desmarcada e a dica no `aria-describedby`.
+    const caixa = /<label class="check" for="([^"]+)"><input type="checkbox" id="\1"([^>]*)\/><span><b>([^<]+)<\/b><\/span><\/label><span class="campo-dica" id="([^"]+)">([^<]+)<\/span>/.exec(html);
+    expect(caixa).not.toBeNull();
+    const [, id, atributos, rotulo, dica, textoDaDica] = caixa!;
+    expect(atributos).toContain('data-campo="confirmacao"');
+    expect(atributos).not.toContain('checked');
+    expect(atributos).toContain(`aria-describedby="${dica}"`);
+    expect(dica).toBe(`${id}-d`);
+    expect([rotulo, textoDaDica]).toEqual([CONFIRMACAO_NO_GOOGLE, DICA_DA_CONFIRMACAO_NO_GOOGLE]);
+    // Logo depois do bloco da foto e antes do nome e da logo da loja.
+    const ordem = ['A foto e os recortes', CONFIRMACAO_NO_GOOGLE, 'O nome e a logo da loja'].map((t) => html.indexOf(t));
+    expect(ordem.every((i) => i >= 0)).toBe(true);
+    expect([...ordem].sort((a, b) => a - b)).toEqual(ordem);
   });
 
   it('as buscas (R9): a lista sugerida por loja, de onde ela veio, a conferência com as palavras do servidor e a recusa no campo', () => {

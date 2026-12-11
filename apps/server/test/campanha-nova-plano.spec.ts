@@ -309,8 +309,13 @@ describe('a bebida alcoólica na campanha a partir de um post (D-A4-59, a parte 
       expect(bloqueioDaLegenda(legenda)).toBeNull();
     }
     const legenda = 'Smash + CHOPP  gelado 🍺 e Caipirinha de limão. Long   Neck no balde!';
-    expect(bloqueioDaLegenda(legenda)).toEqual({ reason: 'legenda_com_bebida', words: bebidasAlcoolicas(legenda) });
+    // Desde a X10 (P53): as palavras de mais de uma unidade da mesma legenda ("balde") e a versão das regras que a leu.
+    expect(bloqueioDaLegenda(legenda)).toEqual({ reason: 'legenda_com_bebida', words: bebidasAlcoolicas(legenda), units: ['balde'], rules_version: 2 });
     expect(bloqueioDaLegenda(legenda)!.words).toEqual(['chopp', 'caipirinha', 'long neck']);
+    expect(bloqueioDaLegenda('Sexta é dia de chope em DOBRO, e 2 latas por R$ 10!')!.units).toEqual(['em dobro', '2 latas']);
+    expect(bloqueioDaLegenda('Chope gelado no balcão.')!.units).toEqual([]);
+    // A palavra de unidade sem bebida não barra: o "em dobro" do lanche é oferta comum.
+    expect(bloqueioDaLegenda('Smash em dobro na sexta.')).toBeNull();
     // Até 20 palavras (o limite do contrato), sem repetir.
     const muitas = 'cerveja chope vinho espumante champanhe prosecco caipirinha caipiroska drink whisky vodka gin cachaça tequila licor conhaque sangria mojito margarita negroni aperol heineken';
     expect(bloqueioDaLegenda(muitas)!.words).toHaveLength(20);

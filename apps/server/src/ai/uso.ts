@@ -35,7 +35,10 @@ export function restoDoTeto(g: Gasto): { resta: bigint; aperta: 'dia' | 'mes' } 
   return doMes < doDia ? { resta: doMes, aperta: 'mes' } : { resta: doDia, aperta: 'dia' };
 }
 
-/** O gasto e o teto de IA da empresa agora (todas as marcas e todos os funcionários), na transação de quem chama. */
+/**
+ * O gasto e o teto de IA da empresa agora (todas as marcas e todos os funcionários), na transação de quem chama. Conta só o
+ * que foi pela chave do Liame: o que foi pela chave da empresa fica fora da franquia, com o teto próprio (W15b; D-A7-115).
+ */
 export async function usoDeIaDaEmpresa(tx: Tx, tenantId: string, padrao: LimitesPadraoDeIa, agora: Date): Promise<UsoDeIa> {
   const instante = agora.toISOString();
   const l = (
@@ -43,9 +46,11 @@ export async function usoDeIaDaEmpresa(tx: Tx, tenantId: string, padrao: Limites
       select ${tetoDoDia(padrao.dailyLimitUsdMicros)} as teto_dia,
              ${tetoDoMes(padrao.monthlyLimitUsdMicros)} as teto_mes,
              (select coalesce(sum(u.cost_usd_micros), 0)::text from liame.ai_usage u
-               where u.tenant_id = o.id and u.occurred_at >= date_trunc('day', ${instante}::timestamptz at time zone o.timezone) at time zone o.timezone) as gasto_dia,
+               where u.tenant_id = o.id and u.credential = 'liame'
+                 and u.occurred_at >= date_trunc('day', ${instante}::timestamptz at time zone o.timezone) at time zone o.timezone) as gasto_dia,
              (select coalesce(sum(u.cost_usd_micros), 0)::text from liame.ai_usage u
-               where u.tenant_id = o.id and u.occurred_at >= date_trunc('month', ${instante}::timestamptz at time zone o.timezone) at time zone o.timezone) as gasto_mes,
+               where u.tenant_id = o.id and u.credential = 'liame'
+                 and u.occurred_at >= date_trunc('month', ${instante}::timestamptz at time zone o.timezone) at time zone o.timezone) as gasto_mes,
              (date_trunc('day', ${instante}::timestamptz at time zone o.timezone) at time zone o.timezone) as inicio_do_dia
         from liame.organization o left join liame.ai_budget b on b.tenant_id = o.id
        where o.id = ${tenantId}`)

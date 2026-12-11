@@ -47,6 +47,15 @@ export class ModelosIa {
   }
 
   /**
+   * O mesmo modelo da rota pela chave de IA da empresa (A7, W15b; D-A7-113): o mesmo endereço fixo, a chave que o gateway
+   * leu do cofre. Só a Anthropic gera texto pela chave da empresa; o Google e a OpenAI ficam para a W15d (imagem e vídeo).
+   */
+  modeloDaEmpresa(provider: string, model: string, chave: string): LanguageModel | null {
+    if (provider === 'anthropic') return createAnthropic({ apiKey: chave, baseURL: 'https://api.anthropic.com/v1' })(model);
+    return null;
+  }
+
+  /**
    * Falso quando a regra do ambiente é rodar só nos Estados Unidos (`AI_INFERENCE_GEO=us`, D-A3-13) e o modelo não
    * aceita a opção: ele rodaria em qualquer região, então não é chamado (o gateway registra `fora_da_regiao`).
    */

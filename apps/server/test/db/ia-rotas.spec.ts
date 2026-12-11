@@ -6,6 +6,7 @@ import { TAREFA_CONVERSA } from '../../src/ai/conversa/prompt.js';
 import { TAREFA_CRIATIVO_GOOGLE } from '../../src/ai/criativo/google.js';
 import { TAREFA_CRIATIVO_MIDIA } from '../../src/ai/criativo/midia.js';
 import { TAREFA_CRIATIVO_TEXTO } from '../../src/ai/criativo/prompt.js';
+import { TAREFA_CRIATIVO_BEBIDA } from '../../src/ai/criativo/prompt-bebida.js';
 import { TAREFA_CRM_MENSAGEM } from '../../src/ai/crm/prompt.js';
 import { TAREFA_ESTRATEGISTA_CONTEUDO } from '../../src/ai/estrategista/conteudo.js';
 import { TAREFA_ESTRATEGISTA } from '../../src/ai/estrategista/prompt.js';
@@ -27,7 +28,8 @@ import { hasDb, OWNER_URL } from './env.js';
 // media nas respostas aos comentários; 0127, o tipo do comentário, com o Haiku 5.5 como modelo da rota; 0153, os textos
 // da campanha nova no Google e os do vídeo montado; 0158, a sugestão do Social media no Direct e no Messenger; 0166, os
 // cortes dos melhores momentos; 0182, o Estrategista no calendário do plano de conteúdo; 0196, a receita do Criativo da
-// mídia e o Compliance da imagem; 0200, o Pesquisador nas legendas das contas de referência): uma
+// mídia e o Compliance da imagem; 0199, o Criativo no anúncio de bebida alcoólica; 0200, o Pesquisador nas legendas das
+// contas de referência): uma
 // por tarefa de IA do código, com o modelo que passou no eval da tarefa. No banco de teste a linha da distribuição pode
 // estar em três situações: ativa (banco novo), aposentada (outro arquivo a tirou do caminho para usar o modelo simulado)
 // ou rascunho (a migration achou uma rota de teste ativa na tarefa e não a derrubou). Em produção não há rota de teste:
@@ -38,13 +40,15 @@ const DA_DISTRIBUICAO = `created_by like 'distribuição:%'`;
 
 /**
  * As migrations de rota que também mexem em tabela (a 0196 cria as colunas da IA no material em `content_plan` e
- * `content_plan_item`): reaplicá-las inteiras travaria essas tabelas (`alter table` pega a trava exclusiva mesmo com
- * `if not exists`) no meio das outras suítes, que dividem o banco e usam o plano. Este teste confere só as rotas: reaplica
- * o bloco delas, entre as duas marcas do arquivo, e recusa o recorte que ainda mexe em tabela.
+ * `content_plan_item`; a 0199, a tabela do ajuste da bebida e as colunas da bebida no pedido e na versão da peça e na
+ * campanha nova; a 0200, as colunas dos temas em `content_plan_reference`): reaplicá-las inteiras travaria essas tabelas (`alter table` pega a trava exclusiva mesmo com
+ * `if not exists`) no meio das outras suítes, que dividem o banco e usam o plano e as peças. Este teste confere só as
+ * rotas: reaplica o bloco delas, entre as duas marcas do arquivo, e recusa o recorte que ainda mexe em tabela.
  */
 const BLOCO_DAS_ROTAS: Readonly<Record<string, readonly [string, string]>> = {
   '0196_ia_no_material.sql': ['-- (5) As rotas de modelo', '-- ------------------------------------------------------------ conferência'],
-  '0200_temas_do_nicho.sql': ['-- (5) A rota de modelo', '-- ------------------------------------------------------------ conferência'],
+  '0199_anuncio_bebida.sql': ['-- (6) A rota de modelo', '-- ------------------------------------------------------------ conferência'],
+  '0200_temas_do_nicho.sql': ['-- (3) A rota de modelo', '-- ------------------------------------------------------------ conferência'],
 };
 function soAsRotas(arquivo: string, texto: string): string {
   const marcas = BLOCO_DAS_ROTAS[arquivo];
@@ -83,7 +87,7 @@ const MODELO_DA_TAREFA = (task: string): string => (task === TAREFA_SOCIAL_COMEN
 // A saída da rodada do eval de cada tarefa (os `responder-*` de `ai/evals/`): 1.500 na maioria; 1.200 nos textos do Google;
 // 600 nos do vídeo (título, preço e chamada, curtos); 300 no tipo do comentário (uma palavra); 6.000 no calendário do plano
 // de conteúdo (até 31 dias de itens); 600 na receita do Criativo da mídia e no Compliance da imagem (a resposta fica perto de
-// 130).
+// 130); 2.000 no Criativo da bebida (até quatro peças, como o de texto).
 const SAIDA_DA_RODADA: Record<string, number> = {
   [TAREFA_SOCIAL_COMENTARIO_TIPO]: 300,
   [TAREFA_SOCIAL_VIDEO]: 600,
@@ -91,10 +95,11 @@ const SAIDA_DA_RODADA: Record<string, number> = {
   [TAREFA_ESTRATEGISTA_CONTEUDO]: 6000,
   [TAREFA_CRIATIVO_MIDIA]: 600,
   [TAREFA_COMPLIANCE_IMAGEM]: 600,
+  [TAREFA_CRIATIVO_BEBIDA]: 2000,
 };
 const SAIDA_MINIMA = (task: string): number => SAIDA_DA_RODADA[task] ?? 1500;
 
-describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6; A5, Y6 e Y9; A6, Z6, Z11, Z15 e Z16; PC16; migrations 0046, 0051, 0061, 0084, 0113, 0116, 0126, 0127, 0153, 0158, 0166, 0182, 0196 e 0200) e o preço novo do Sonnet (0083)', () => {
+describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10; A5, Y6 e Y9; A6, Z6, Z11, Z15 e Z16; PC16; migrations 0046, 0051, 0061, 0084, 0113, 0116, 0126, 0127, 0153, 0158, 0166, 0182, 0196, 0199 e 0200) e o preço novo do Sonnet (0083)', () => {
   /** A versão mais nova da distribuição em cada tarefa (a 0113 aposenta a 1 e põe a 2 nas tarefas com o econômico). */
   const rotas = () =>
     ownerQuery<Rota>(
@@ -115,6 +120,7 @@ describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6; A5, 
         TAREFA_REVISAO,
         TAREFA_COMPLIANCE_IMAGEM,
         TAREFA_CONVERSA,
+        TAREFA_CRIATIVO_BEBIDA,
         TAREFA_CRIATIVO_GOOGLE,
         TAREFA_CRIATIVO_MIDIA,
         TAREFA_CRIATIVO_TEXTO,
@@ -156,6 +162,9 @@ describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6; A5, 
       [TAREFA_CONVERSA]: 'conversa',
       // O Criativo escreve: a finalidade dele é texto criativo (ADR-016).
       [TAREFA_CRIATIVO_TEXTO]: 'texto',
+      // E no anúncio de bebida alcoólica, com o prompt próprio e a cláusula posta pelo código (migration 0199, sem modelo
+      // econômico: o Haiku 5.5 não foi medido nesta tarefa).
+      [TAREFA_CRIATIVO_BEBIDA]: 'texto',
       // O funcionário de CRM também escreve: a mensagem de WhatsApp é texto criativo.
       [TAREFA_CRM_MENSAGEM]: 'texto',
       // E o Social media: a resposta pública a uma avaliação, na voz da marca.
@@ -204,14 +213,14 @@ describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6; A5, 
 
   it('a migration é idempotente: rodar de novo não duplica a rota nem reativa a que saiu do caminho', async () => {
     const antes = await ownerQuery<{ task: string; status: string }>(`select task, status from liame.ai_model_route where ${DA_DISTRIBUICAO} order by task`);
-    for (const arquivo of ['0046_rotas_de_modelo.sql', '0051_rota_do_criativo.sql', '0061_rota_do_crm.sql', '0084_rota_do_social.sql', '0113_haiku_economico.sql', '0116_rota_dos_posts.sql', '0126_rota_dos_comentarios.sql', '0127_rota_do_tipo_do_comentario.sql', '0153_rotas_dos_textos_do_google_e_do_video.sql', '0158_rota_da_sugestao_no_direct.sql', '0166_rota_dos_cortes.sql', '0182_rota_do_estrategista_do_calendario.sql', '0196_ia_no_material.sql', '0200_temas_do_nicho.sql']) {
+    for (const arquivo of ['0046_rotas_de_modelo.sql', '0051_rota_do_criativo.sql', '0061_rota_do_crm.sql', '0084_rota_do_social.sql', '0113_haiku_economico.sql', '0116_rota_dos_posts.sql', '0126_rota_dos_comentarios.sql', '0127_rota_do_tipo_do_comentario.sql', '0153_rotas_dos_textos_do_google_e_do_video.sql', '0158_rota_da_sugestao_no_direct.sql', '0166_rota_dos_cortes.sql', '0182_rota_do_estrategista_do_calendario.sql', '0196_ia_no_material.sql', '0199_anuncio_bebida.sql', '0200_temas_do_nicho.sql']) {
       const sql = soAsRotas(arquivo, readFileSync(resolve(MIGRATIONS, arquivo), 'utf8'));
       await ownerQuery(sql);
       await ownerQuery(sql);
     }
     const depois = await ownerQuery<{ task: string; status: string }>(`select task, status from liame.ai_model_route where ${DA_DISTRIBUICAO} order by task`);
     expect(depois.map((x) => x.task)).toEqual(antes.map((x) => x.task));
-    expect(new Set(depois.map((x) => x.task)).size).toBe(19);
+    expect(new Set(depois.map((x) => x.task)).size).toBe(20);
     // Nunca duas ativas na mesma tarefa (o índice único garante; aqui fica dito).
     const ativas = await ownerQuery<{ task: string; n: number }>(`select task, count(*)::int as n from liame.ai_model_route where status = 'ativa' group by task having count(*) > 1`);
     expect(ativas).toEqual([]);

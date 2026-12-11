@@ -25,6 +25,7 @@ import { destaqueDoPlano, linkComOCupom, regraDoCupomExclusivo } from '../conteu
 import { cupomDaCampanhaDoDestaque, lerPlanoDoDestaque, postsQueEsperamODestaque } from '../conteudo/campanha-do-destaque-leitura.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
 import { contaDoInstagram, encherVagas, fusoDaMarca, lerRegua, travarAVez } from '../conteudo/sugestoes-leitura.js';
+import { bebidaDesligada, caminhoDaBebida } from '../criativo/bebida.js';
 import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
 import { PolicyService } from '../policy/policy.service.js';
@@ -45,6 +46,7 @@ import {
 } from './bairros-da-campanha.js';
 import {
   bloqueioDaLegenda,
+  BOTAO_DA_BEBIDA,
   CupomDaCampanhaNova,
   legendaComBebida,
   levaAoCardapio,
@@ -53,8 +55,10 @@ import {
   OrigemDaCampanha,
   PALAVRAS_DO_POST,
   PARTE_DO_TOPO_NO_MES,
+  posicionamentosDaBebida,
   PUBLICO_MINIMO_NO_RAIO,
   recursoDaCampanhaNova,
+  SEM_CONFIRMACAO_DA_BEBIDA,
   semConfirmacaoDaMidia,
   type TipoDoPost,
   tipoQueViraAnuncio,
@@ -68,6 +72,13 @@ import { type PublicoEstimado, publicoNoRaio, publicoSuficiente } from './public
 // do app; nada vai à Meta antes disso.
 
 export const FLAG_DA_CAMPANHA_NOVA = 'campanha_nova';
+
+/** A peça de bebida vai só com foto (X10; D-A4-53; as palavras do P53). */
+const BEBIDA_SO_FOTO =
+  'Na peça de bebida, só foto, com a faixa da cláusula que o Liame põe no pé dela. O vídeo na internet segue a regra da TV (a cláusula no fim, com 1/10 da duração), e o post vai como está, sem lugar para a cláusula.';
+/** A peça de bebida leva só ao cardápio (X10; D-A4-54; as palavras do P53). */
+const BEBIDA_SO_CARDAPIO =
+  'O anúncio de bebida leva só ao cardápio da loja, com o botão "Saiba mais". O WhatsApp fica fora: ele só aceita bebida pela Plataforma, com licença e nunca a menores de 18, e a conversa cai no número da loja.';
 
 /** As situações do pedido que encerram sem criar: recusado (cancelado), expirado ou que falhou. */
 const ENCERRADOS = sql`('cancelada', 'expirada', 'falhou')`;
@@ -361,14 +372,21 @@ export class CampanhasNovasService {
     let versaoDaPeca: number | null = null;
     let tipoDoPost: TipoDoPost | null = null;
     let tipoDaMidia: 'foto' | 'video' = 'foto';
+    // A frase da cláusula da peça de bebida (X10), na versão atual (o banco só aceita uma das 6); nula na peça de sempre e
+    // no post. Com ela, o pedido vai pelo caminho de bebida.
+    let clausula: string | null = null;
     if (post === null) {
       const peca = (
-        await tx.execute<{ status: string; version: number }>(sql`
-          select status, version from liame.ad_piece where id = ${body.piece_id!} and tenant_id = ${quem.tenantId} and brand_id = ${body.brand_id}`)
+        await tx.execute<{ status: string; version: number; warning: string | null }>(sql`
+          select p.status, p.version, v.warning
+            from liame.ad_piece p
+            left join liame.ad_piece_version v on v.piece_id = p.id and v.version = p.version and v.tenant_id = p.tenant_id
+           where p.id = ${body.piece_id!} and p.tenant_id = ${quem.tenantId} and p.brand_id = ${body.brand_id}`)
       ).rows[0];
       if (!peca) throw recusa('peca-nao-encontrada', 'Peça não encontrada', 'A peça não está em Criativos desta marca.', 'piece_id');
       if (peca.status !== 'aprovada') throw recusa('peca-nao-aprovada', 'A peça não foi aprovada', 'Só a peça aprovada em Criativos vira campanha. Aprove a peça antes.', 'piece_id');
       versaoDaPeca = peca.version;
+      clausula = peca.warning;
 
       // O vídeo só com a capa guardada: o anúncio de vídeo leva a capa.
       const midia = (
@@ -381,6 +399,14 @@ export class CampanhasNovasService {
         throw recusa('video-sem-capa', 'O vídeo não tem capa', 'O anúncio de vídeo leva a capa: escolha a capa do vídeo em Fotos, ou use outro vídeo.', 'media_id');
       }
       if (midia.kind === 'video') tipoDaMidia = 'video';
+
+      // A peça de bebida (X10; D-A4-50, D-A4-53 e D-A4-54): o caminho aberto agora (a função e o ajuste da marca), só a foto
+      // (o Liame põe a faixa da cláusula numa cópia, antes de criar) e só o cardápio, com o botão "Saiba mais".
+      if (clausula !== null) {
+        if (!(await caminhoDaBebida(tx, this.flags, { tenantId: quem.tenantId, userId: quem.userId, brandId: body.brand_id }))) throw bebidaDesligada();
+        if (tipoDaMidia !== 'foto') throw recusa('bebida-so-foto', 'Na peça de bebida, só foto', BEBIDA_SO_FOTO, 'media_id');
+        if (body.objective !== 'cardapio') throw recusa('bebida-so-cardapio', 'Na peça de bebida, só o cardápio', BEBIDA_SO_CARDAPIO, 'objective');
+      }
     }
 
     // A conta de anúncios da Meta e a Página da marca (D-A4-35): uma de cada.
@@ -441,9 +467,12 @@ export class CampanhasNovasService {
         );
       }
     }
-    // A pessoa confirma que a mídia não mostra bebida alcoólica (D-A4-59): o Liame não vê o que a foto mostra. A
-    // confirmação vai para a auditoria do pedido.
-    if (body.media_confirmation !== 'sem_bebida') {
+    // A pessoa confirma que a mídia não mostra bebida alcoólica (D-A4-59) ou, na peça de bebida, que a foto mostra só a
+    // bebida da oferta, sem ninguém bebendo e sem pessoa que pareça ter menos de 25 anos (D-A4-53): o Liame não vê o que a
+    // foto mostra. A confirmação fica na campanha (o conector confere antes de criar) e na auditoria do pedido.
+    if (clausula !== null) {
+      if (body.media_confirmation !== 'so_a_bebida_da_oferta') throw recusa('midia-sem-confirmacao', 'Confirme o que a foto mostra', SEM_CONFIRMACAO_DA_BEBIDA, 'media_confirmation');
+    } else if (body.media_confirmation !== 'sem_bebida') {
       throw recusa('midia-sem-confirmacao', 'Confirme o que a mídia mostra', semConfirmacaoDaMidia(tipoDaMidia, tipoDoPost), 'media_confirmation');
     }
     // A sugestão do plano de onde o pedido saiu ("Usar a sugestão", PC9, parte 2): a aberta, do mesmo post, conferida de
@@ -574,10 +603,10 @@ export class CampanhasNovasService {
     const nova = await tx.execute(sql`
       insert into liame.ad_campaign_new (id, tenant_id, brand_id, ad_account_id, page_account_id, piece_id, piece_version, media_id, instagram_media_id, instagram_media_kind, unit_id,
                                          name, objective, radius_km, districts, daily_budget_micros, end_date, link, audience_lower, audience_upper, created_by,
-                                         suggestion_id, origin, coupon)
+                                         suggestion_id, origin, coupon, media_confirmation)
       values (${id}, ${quem.tenantId}, ${body.brand_id}, ${contaDeAnuncios.id}, ${paginas[0]!.id}, ${body.piece_id ?? null}, ${versaoDaPeca}, ${body.media_id ?? null}, ${post}, ${tipoDoPost}, ${body.unit_id},
               ${body.name}, ${body.objective}, ${body.radius_km ?? null}, ${bairros ? JSON.stringify(bairros) : null}::jsonb, ${body.daily_budget_micros}, ${body.end_date ?? null}, ${link}, ${publico?.de ?? null}, ${publico?.ate ?? null}, ${quem.userId},
-              ${origem?.suggestion_id ?? null}, ${origem ? JSON.stringify(origem) : null}::jsonb, ${cupom ? JSON.stringify(cupom) : null}::jsonb)
+              ${origem?.suggestion_id ?? null}, ${origem ? JSON.stringify(origem) : null}::jsonb, ${cupom ? JSON.stringify(cupom) : null}::jsonb, ${body.media_confirmation ?? null})
       on conflict do nothing
       returning id`);
     if (!nova.rows[0]) {
@@ -601,6 +630,18 @@ export class CampanhasNovasService {
       params: {},
     });
     await tx.execute(sql`update liame.ad_campaign_new set action_id = ${pedido}, updated_at = now() where id = ${id}`);
+    // A campanha de bebida (X10; D-A4-53 e D-A4-54), na auditoria: a frase, a idade, o público ampliado desligado, onde
+    // aparece (o Instagram só quando está ligado à Página) e o botão. O conector confere de novo antes de criar.
+    const bebida =
+      clausula === null
+        ? null
+        : {
+            warning: clausula,
+            age_min: 18,
+            advantage_audience: 0,
+            placements: posicionamentosDaBebida((await this.instagramDaPagina(tx, quem.tenantId, body.brand_id, paginas[0]!.instagram_id)) !== null),
+            button: BOTAO_DA_BEBIDA,
+          };
     auditDetail({
       resourceId: id,
       before: null,
@@ -623,6 +664,7 @@ export class CampanhasNovasService {
         action_id: pedido,
         ...(origem ? { suggestion_id: origem.suggestion_id } : {}),
         ...(cupom ? { coupon: { code: cupom.code, source: cupom.source.code } } : {}),
+        ...(bebida ? { alcohol: bebida } : {}),
       },
     });
     return this.obter(auth, id);
@@ -720,16 +762,20 @@ export class CampanhasNovasService {
     const tx = currentTx();
     const quem = this.quem(auth);
     const c = (
-      await tx.execute<{ brand_id: string; ad_account_id: string; status: string; active: boolean; daily_budget_micros: string; objective: ObjetivoDaCampanhaNova }>(sql`
-        select brand_id, ad_account_id, status, active, daily_budget_micros::text, objective from liame.ad_campaign_new
-         where id = ${id} and tenant_id = ${quem.tenantId}
-           for update`)
+      await tx.execute<{ brand_id: string; ad_account_id: string; status: string; active: boolean; daily_budget_micros: string; objective: ObjetivoDaCampanhaNova; warning: string | null }>(sql`
+        select c.brand_id, c.ad_account_id, c.status, c.active, c.daily_budget_micros::text, c.objective, v.warning
+          from liame.ad_campaign_new c
+          left join liame.ad_piece_version v on v.piece_id = c.piece_id and v.version = c.piece_version and v.tenant_id = c.tenant_id
+         where c.id = ${id} and c.tenant_id = ${quem.tenantId}
+           for update of c`)
     ).rows[0];
     if (!c) throw new AppProblem(404, 'nao-encontrado', 'Não encontramos', 'Esta campanha nova não está aqui.');
     const ligada = await this.flags.isEnabled(FLAG_DA_CAMPANHA_NOVA, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId, brandId: c.brand_id }));
     if (!ligada) throw conflito('funcao-desligada', 'Função desligada', 'A campanha nova não está ligada para esta empresa.');
     if (c.status !== 'criada') throw conflito('ainda-nao-criada', 'Ainda não foi criada', 'A campanha nova ainda não existe na Meta: ative depois que ela for criada, pausada.');
     if (c.active) throw conflito('ja-ativa', 'Já está ativa', 'Esta campanha nova já está ativa. Para parar, desfaça a ativação em Aprovações.');
+    // A campanha de bebida (X10; D-A4-54) só volta a gastar com o caminho aberto agora; o conector confere de novo.
+    if (c.warning !== null && !(await caminhoDaBebida(tx, this.flags, { tenantId: quem.tenantId, userId: quem.userId, brandId: c.brand_id }))) throw bebidaDesligada();
     const aberto = await tx.execute(sql`
       select 1 from liame.action_request
        where tenant_id = ${quem.tenantId} and resource_id = ${recursoDaCampanhaNova(id)} and tool in ('campanha_nova_ativar', 'campanha_nova_pausar')

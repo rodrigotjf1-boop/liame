@@ -13,6 +13,7 @@ import { api, chamar, mensagemDe, type Problema } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import { quandoComHora } from '@/lib/formato';
 import { useSessao } from '@/lib/sessao';
+import { CartaoBebida } from './cartao-bebida';
 import { CartaoIdentidadeVisual } from './cartao-identidade-visual';
 import { CartaoLogo } from './cartao-logo';
 import { CartaoPaginas } from './cartao-paginas';
@@ -22,6 +23,7 @@ import { GavetaSecao } from './gaveta-secao';
 import { GavetaSugestao } from './gaveta-sugestao';
 import { GavetaVersoes } from './gaveta-versoes';
 import { Guia } from './guia';
+import { OfertasComBebida } from './ofertas-com-bebida';
 import { emAndamento, limiteDoDia, quandoRecomeca, type TipoDePagina } from './pesquisador';
 import { andamentoDo, aplicarSugestao, juntar, linhaDoAndamento, quemConfirmou, SECOES } from './textos';
 
@@ -81,6 +83,10 @@ export function MarcaTela() {
   // As páginas lidas (P25). Ligar o Pesquisador de novo é de quem gerencia a equipe, na tela da equipe (as permissões
   // da rota de ligar).
   const podeLigar = pode('agentes.gerenciar') && pode('campanhas.ver') && pode('vendas.ver');
+  // As marcas das ofertas que citam bebida (X10, P53) vêm do que o pedido da peça lê (`campanhas.ver`); a leitura
+  // recomeça quando o ajuste da bebida muda.
+  const podeVerOfertasDeBebida = pode('campanhas.ver');
+  const [rodadaDaBebida, setRodadaDaBebida] = useState(0);
   const tituloPaginas = useRef<HTMLHeadingElement>(null);
   const [paginas, setPaginas] = useState<Paginas | null>(null);
   const [erroPaginas, setErroPaginas] = useState<{ marca: string; problema: Problema } | null>(null);
@@ -447,6 +453,14 @@ export function MarcaTela() {
         </article>
         <CartaoLogo brandId={dossie.brand_id} nomeDaMarca={nomeDaMarca} podeEditar={podeEditar} aoAvisar={(texto, tipo = 'ok') => avisar(texto, { tipo })} />
         <CartaoDoRaioX brandId={dossie.brand_id} />
+        <CartaoBebida
+          key={dossie.brand_id}
+          brandId={dossie.brand_id}
+          nomeDaMarca={nomeDaMarca}
+          agora={agora}
+          aoAvisar={(texto, tipo = 'ok') => avisar(texto, { tipo })}
+          aoMudar={() => setRodadaDaBebida((n) => n + 1)}
+        />
         <div className="mk-grade">
           {SECOES.map((s) => {
             const sugestao = dados.sugestoes.find((x) => x.section === s.id) ?? null;
@@ -479,7 +493,13 @@ export function MarcaTela() {
                 situacao={situacao}
                 nomeDaMarca={nomeDaMarca}
                 acoes={acoes}
-                extra={s.id === 'regiao' ? <LinhaDaRegiao brandId={dossie.brand_id} /> : undefined}
+                extra={
+                  s.id === 'regiao' ? (
+                    <LinhaDaRegiao brandId={dossie.brand_id} />
+                  ) : s.id === 'ofertas' && podeVerOfertasDeBebida ? (
+                    <OfertasComBebida brandId={dossie.brand_id} rodada={`${versao?.version ?? 0}-${rodadaDaBebida}`} />
+                  ) : undefined
+                }
                 tituloRef={(el) => {
                   titulosDasPartes.current[s.id] = el;
                 }}
