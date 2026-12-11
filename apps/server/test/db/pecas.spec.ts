@@ -139,8 +139,9 @@ describe.skipIf(!hasDb)('Peças do Criativo: pedido, fila, conferência e leitur
     const o = await opcoes(d);
     expect(o).toMatchObject({ available: true, reason: null, dossier_version: 1, in_progress: null, limits: { variations_min: 1, variations_max: 4, instruction_max: 300 } });
     expect(o.offers).toEqual([
-      { text: OFERTA, has_value: true, problems: [] },
-      { text: OFERTA_COM_BEBIDA, has_value: true, problems: [{ reason: 'bebida_alcoolica', excerpt: 'chope' }] },
+      // `alcohol_words`: as palavras de bebida alcoólica da oferta (X10, a tela do pedido da peça de bebida).
+      { text: OFERTA, has_value: true, problems: [], alcohol_words: [] },
+      { text: OFERTA_COM_BEBIDA, has_value: true, problems: [{ reason: 'bebida_alcoolica', excerpt: 'chope' }], alcohol_words: ['chope'] },
     ]);
     expect(o.reference_ads.map((a) => [a.name, a.campaign, a.orders])).toEqual([
       ['Combo sexta · carrossel', 'Combo sexta', 3],
