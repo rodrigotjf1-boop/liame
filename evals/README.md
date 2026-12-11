@@ -534,7 +534,7 @@ Em 11/12/2026 o dono subiu o teto da PC16 para **US$ 9** (somando todas as rodad
 
 **Os números para a rota:** cada caso leu de 6,3 mil a 7,4 mil tokens e escreveu de 0,4 mil a 2,5 mil; o custo ficou em US$ 0,030 por caso na média e US$ 0,043 no máximo, abaixo do teto da rota (US$ 0,15 por chamada), e o mais longo levou 19 s. A correção, quando vier, pede só os itens que faltam (até perto de 500 tokens de saída por item) e soma o custo dela ao da parte.
 
-**O que vai ao ar com o merge:** o `estrategista.conteudo` v7 (o registro no lock), o padrão do nicho no contexto e a correção. A rota de `estrategista_conteudo` segue a da migration 0182, já ativa: o prompt novo vale assim que o merge entra. A migration do ramo é a 0201 (o uso das contas no plano), sem mudança na rota.
+**O que vai ao ar com o merge:** o `estrategista.conteudo` v7 (o registro no lock), o padrão do nicho no contexto e a correção. A rota de `estrategista_conteudo` segue a da migration 0182, já ativa: o prompt novo vale assim que o merge entra. A migration do ramo é a 0201 (o uso das contas no plano), sem mudança na rota. Depois das duas rodadas, só um comentário entrou em `ai/estrategista/conteudo.ts`: o `nosemgrep` do achado `regex_dos` do Semgrep na regex da referência da foto, que é ancorada e de repetição limitada; nenhuma linha de código mudou, e o hash desse arquivo é o único que difere do das rodadas.
 
 **No CI:** o modo gravado do Estrategista (`apps/server/test/ai-evals-conteudo.spec.ts`, 12 testes) passa a conferir também o padrão do nicho no contexto e a correção com o modelo simulado.
 

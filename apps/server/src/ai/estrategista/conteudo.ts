@@ -927,6 +927,9 @@ function linhaDoTirado(x: RespostaDoCalendario['itens'][number], motivos: readon
   const quando = ehDia(x.dia) ? `${x.dia} (${diaDaSemana(x.dia)})` : 'um dia fora do período';
   const hora = ehHora(x.hora) ? ` às ${x.hora}` : '';
   const formato = incluiEm(CONTENT_FORMATS, x.formato) ? `, ${UM_DO_FORMATO[x.formato]}` : '';
+  // A regex é ancorada, de uma classe só e com repetição limitada (de 1 a 3 algarismos): tempo linear, sem retrocesso; o
+  // Semgrep do CI (`regex_dos`) barra qualquer regex sobre o que veio do modelo (V48, ERR-049).
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos
   const foto = x.foto && /^F\d{1,3}$/i.test(x.foto.trim()) ? `, foto ${x.foto.trim().toUpperCase()}` : '';
   return `- ${quando}${hora}${formato}${foto}: ${[...new Set(motivos.map(motivoParaOModelo))].join('; ')}.`;
 }
