@@ -103,8 +103,9 @@ export const MAIOR_LEITURA_BYTES = 20 * 1024 * 1024;
 // (`{post}-instagram-{n}.jpg`, `n` de 1 a 10, PC7); o logo da agência (`t/{agência}/agencia/logo/{id}.jpg`, A7 · W7, parte 3);
 // os quadros do pedido dos cortes (`t/{empresa}/b/{marca}/cortes/{pedido}-{n}.jpg`, de 0 a 15, A6 · Z16, parte 3), que
 // ficam só até o Social media ler; a miniatura de cada trecho do vídeo (`{id}-trecho-{n}.jpg`, `n` de 1 a 100, ao lado do
-// vídeo; PC3, parte 4), que sai com ele. Conferidas parte por parte antes de qualquer gravação, leitura ou apagamento: nada
-// fora do desenho chega ao disco ou ao bucket.
+// vídeo; PC3, parte 4), que sai com ele; os quadros do vídeo criado pela IA (`t/{empresa}/b/{marca}/criada/{item}-{n}.jpg`,
+// de 0 a 15, A7 · W15d), que ficam só até o Compliance da mídia criada ler. Conferidas parte por parte antes de qualquer
+// gravação, leitura ou apagamento: nada fora do desenho chega ao disco ou ao bucket.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function ehUuid(s: string): boolean {
@@ -163,6 +164,17 @@ export function chaveDoQuadroDosCortes(tenantId: string, brandId: string, pedido
 }
 
 /**
+ * A chave do quadro `n` (de 0 a 15) do vídeo criado pela IA no item `itemId` do plano (A7 · W15d): o serviço de montagem
+ * grava, o worker lê no Compliance da mídia criada e apaga.
+ */
+export function chaveDoQuadroDaCriada(tenantId: string, brandId: string, itemId: string, n: number): string {
+  if (!Number.isInteger(n) || n < 0 || n >= QUADROS_DOS_CORTES_MAXIMOS) throw new Error('armazenamento de imagens: quadro fora do desenho');
+  const chave = `t/${tenantId}/b/${brandId}/criada/${itemId}-${n}.jpg`;
+  exigirChave(chave);
+  return chave;
+}
+
+/**
  * A chave da miniatura do trecho `n` (de 1 a 100) do vídeo de Fotos (PC3, parte 4): `{id}-trecho-{n}.jpg`, ao lado do
  * vídeo. O serviço de montagem grava; a rotina `fotos` apaga todas as possíveis junto com o vídeo.
  */
@@ -197,7 +209,7 @@ function chaveValida(chave: string): boolean {
           : // A logo do restaurante em Minha marca (A6 · Z15, parte 1) e a cópia da miniatura do anúncio (A3 · I14).
             p[4] === 'logo' || p[4] === 'anuncio'
             ? semFinal(arquivo, ['.jpg'])
-            : p[4] === 'cortes'
+            : p[4] === 'cortes' || p[4] === 'criada'
               ? pedidoDoQuadro(arquivo)
               : '';
   return ehUuid(p[1] ?? '') && ehUuid(p[3] ?? '') && ehUuid(id);

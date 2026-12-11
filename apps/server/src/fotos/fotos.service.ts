@@ -283,7 +283,10 @@ export class FotosService {
     return this.paraTela(l, new Date(Date.now() + VALIDADE_DO_ENDERECO_S * 1000));
   }
 
-  /** A lista da tela, na transação da rota. Desligada para a empresa, vazia. */
+  /**
+   * A lista da tela, na transação da rota. Desligada para a empresa, vazia. Sem a mídia criada pela IA (A7, W15d): ela fica
+   * no item do plano em que foi pedida, e não vira foto de produto para outros posts.
+   */
   async listar(auth: AuthContext, brandId: string, agora: Date = new Date()): Promise<BrandPhotosResponse> {
     const quem = quemPede(auth);
     await marcaDaEmpresa(brandId);
@@ -294,7 +297,7 @@ export class FotosService {
     const r = await currentTx().execute<LinhaDaFoto>(sql`
       select ${COLUNAS}
         from liame.brand_photo p left join liame.app_user u on u.id = p.uploaded_by
-       where p.brand_id = ${brandId} and p.status = 'pronta' and p.removed_at is null
+       where p.brand_id = ${brandId} and p.status = 'pronta' and p.removed_at is null and p.ai_created_at is null
        order by p.created_at desc, p.id desc
        limit ${FOTOS_NA_LISTA}`);
     const expira = new Date(agora.getTime() + VALIDADE_DO_ENDERECO_S * 1000);

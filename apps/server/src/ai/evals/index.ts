@@ -31,3 +31,6 @@ export { avaliarPost, type CasoDoPost, carregarCasosDoPost, GRUPOS_DO_POST } fro
 export { avaliarImagem, type CasoDaImagem, carregarCasosDaImagem, GRUPOS_DA_IMAGEM } from './compliance-imagem.js';
 export { avaliarReceita, type CasoDaReceita, carregarCasosDaReceita, carregarCasosDoPedidoDaMidia, GRUPOS_DA_RECEITA, GRUPOS_DO_PEDIDO } from './criativo-midia.js';
 export { TAREFAS, type TarefaDeEval } from './tarefas.js';
+export { avaliarCriacao, type CasoDaCriacao, CenaCriada, carregarCasosDaCriacaoDeImagem, carregarCasosDaCriacaoDeVideo, GRUPOS_DA_CRIACAO, jpegDaCenaCriada, SaidaDaCriacao, tipoDoCaso } from './criar-midia.js';
+export { ambienteDaCriacao, conferirAsCenas, criarEConferir, custoDoGerador, escreverOPedido, responderCriacao, type TarifaDaRodada, TEXTO_DA_CRIACAO, VARIAVEL_DA_CHAVE } from './responder-criar-midia.js';
+export { estimarCriacao, type TarifaDoGerador } from '../midia-criada/provedores.js';

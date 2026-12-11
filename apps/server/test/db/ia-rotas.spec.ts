@@ -4,6 +4,7 @@ import { runMigrations } from '@liame/database';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { TAREFA_CONVERSA } from '../../src/ai/conversa/prompt.js';
 import { TAREFA_CRIATIVO_GOOGLE } from '../../src/ai/criativo/google.js';
+import { TAREFA_CRIATIVO_CRIAR } from '../../src/ai/criativo/criar.js';
 import { TAREFA_CRIATIVO_MIDIA } from '../../src/ai/criativo/midia.js';
 import { TAREFA_CRIATIVO_TEXTO } from '../../src/ai/criativo/prompt.js';
 import { TAREFA_CRIATIVO_BEBIDA } from '../../src/ai/criativo/prompt-bebida.js';
@@ -11,8 +12,10 @@ import { TAREFA_CRM_MENSAGEM } from '../../src/ai/crm/prompt.js';
 import { TAREFA_ESTRATEGISTA_CONTEUDO } from '../../src/ai/estrategista/conteudo.js';
 import { TAREFA_ESTRATEGISTA } from '../../src/ai/estrategista/prompt.js';
 import { TAREFA_EXPLICAR_RESULTADOS } from '../../src/ai/explicar/prompt.js';
+import { TAREFA_CRIAR_IMAGEM, TAREFA_CRIAR_VIDEO } from '../../src/ai/midia-criada/gerador.js';
 import { aceitaGeo } from '../../src/ai/modelos.js';
 import { TAREFA_PESQUISADOR, TAREFA_PESQUISADOR_LEGENDAS } from '../../src/ai/pesquisador/prompt.js';
+import { TAREFA_COMPLIANCE_CRIADA } from '../../src/ai/revisor/criada.js';
 import { TAREFA_COMPLIANCE_IMAGEM } from '../../src/ai/revisor/imagem.js';
 import { TAREFA_REVISAO } from '../../src/ai/revisor/prompt.js';
 import { TAREFA_SOCIAL_COMENTARIO, TAREFA_SOCIAL_COMENTARIO_TIPO, TAREFA_SOCIAL_POST, TAREFA_SOCIAL_RESPOSTA } from '../../src/ai/social/prompt.js';
@@ -29,7 +32,7 @@ import { hasDb, OWNER_URL } from './env.js';
 // da campanha nova no Google e os do vídeo montado; 0158, a sugestão do Social media no Direct e no Messenger; 0166, os
 // cortes dos melhores momentos; 0182, o Estrategista no calendário do plano de conteúdo; 0196, a receita do Criativo da
 // mídia e o Compliance da imagem; 0199, o Criativo no anúncio de bebida alcoólica; 0200, o Pesquisador nas legendas das
-// contas de referência): uma
+// contas de referência; 0202, a mídia criada do zero, em rascunho até os evals): uma
 // por tarefa de IA do código, com o modelo que passou no eval da tarefa. No banco de teste a linha da distribuição pode
 // estar em três situações: ativa (banco novo), aposentada (outro arquivo a tirou do caminho para usar o modelo simulado)
 // ou rascunho (a migration achou uma rota de teste ativa na tarefa e não a derrubou). Em produção não há rota de teste:
@@ -49,6 +52,20 @@ const BLOCO_DAS_ROTAS: Readonly<Record<string, readonly [string, string]>> = {
   '0196_ia_no_material.sql': ['-- (5) As rotas de modelo', '-- ------------------------------------------------------------ conferência'],
   '0199_anuncio_bebida.sql': ['-- (6) A rota de modelo', '-- ------------------------------------------------------------ conferência'],
   '0200_temas_do_nicho.sql': ['-- (3) A rota de modelo', '-- ------------------------------------------------------------ conferência'],
+  // Na 0202, o bloco das rotas termina onde começam os preços (5), que acrescentam a coluna da tarifa da mídia.
+  '0202_criar_do_zero.sql': ['-- (4) As rotas de modelo das quatro tarefas, em rascunho', '-- (5) Os preços, por milhão de tokens'],
+};
+
+/**
+ * As quatro tarefas da mídia criada do zero (A7, W15d; migration 0202): em RASCUNHO até os evals da imagem e do vídeo
+ * passarem nas duas rodadas pagas (sem a nota, sem a data de publicação). Até lá o gateway não as chama e a tela diz "Em
+ * avaliação". O Criativo e o Compliance na Anthropic; os geradores no Google, com a OpenAI como a outra opção da imagem.
+ */
+const EM_AVALIACAO: Readonly<Record<string, Partial<Rota>>> = {
+  [TAREFA_CRIATIVO_CRIAR]: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'low', purpose: 'analise', fallback: [] },
+  [TAREFA_COMPLIANCE_CRIADA]: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'low', purpose: 'analise', fallback: [] },
+  [TAREFA_CRIAR_IMAGEM]: { provider: 'google', model: 'gemini-nano-banana-3', effort: 'medium', purpose: 'imagem', fallback: [{ provider: 'openai', model: 'gpt-image-2.6-sunburst' }] },
+  [TAREFA_CRIAR_VIDEO]: { provider: 'google', model: 'gemini-omni-1.2-flash', effort: null, purpose: 'video', fallback: [] },
 };
 function soAsRotas(arquivo: string, texto: string): string {
   const marcas = BLOCO_DAS_ROTAS[arquivo];
@@ -99,7 +116,7 @@ const SAIDA_DA_RODADA: Record<string, number> = {
 };
 const SAIDA_MINIMA = (task: string): number => SAIDA_DA_RODADA[task] ?? 1500;
 
-describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10; A5, Y6 e Y9; A6, Z6, Z11, Z15 e Z16; PC16; migrations 0046, 0051, 0061, 0084, 0113, 0116, 0126, 0127, 0153, 0158, 0166, 0182, 0196, 0199 e 0200) e o preço novo do Sonnet (0083)', () => {
+describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10; A5, Y6 e Y9; A6, Z6, Z11, Z15 e Z16; PC16; migrations 0046, 0051, 0061, 0084, 0113, 0116, 0126, 0127, 0153, 0158, 0166, 0182, 0196, 0199, 0200 e 0202) e o preço novo do Sonnet (0083)', () => {
   /** A versão mais nova da distribuição em cada tarefa (a 0113 aposenta a 1 e põe a 2 nas tarefas com o econômico). */
   const rotas = () =>
     ownerQuery<Rota>(
@@ -137,9 +154,16 @@ describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10
         TAREFA_SOCIAL_POST,
         TAREFA_SOCIAL_RESPOSTA,
         TAREFA_SOCIAL_VIDEO,
+        ...Object.keys(EM_AVALIACAO),
       ].sort(),
     );
     for (const x of r) {
+      const avaliando = EM_AVALIACAO[x.task];
+      if (avaliando) {
+        expect(x, x.task).toMatchObject({ ...avaliando, status: 'rascunho', version: 1, publicada: false, eval_threshold: 0.95, eval_score: null, economy_model: null });
+        expect(x.max_cost, x.task).toBeGreaterThan(0);
+        continue;
+      }
       expect(x).toMatchObject({ task: x.task, provider: 'anthropic', model: MODELO_DA_TAREFA(x.task), effort: 'low', fallback: [], eval_threshold: 0.95 });
       if (COM_ECONOMICO.has(x.task) && x.version === 2) expect(x.economy_model).toBe('claude-haiku-5-5');
       else expect(x).toMatchObject({ version: 1, economy_model: null });
@@ -200,12 +224,20 @@ describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10
       // modelo econômico: o Haiku 5.5 não foi medido nestas tarefas).
       [TAREFA_CRIATIVO_MIDIA]: 'analise',
       [TAREFA_COMPLIANCE_IMAGEM]: 'analise',
+      // A mídia criada do zero (migration 0202, em rascunho): o Criativo e o Compliance decidem; os geradores criam.
+      [TAREFA_CRIATIVO_CRIAR]: 'analise',
+      [TAREFA_COMPLIANCE_CRIADA]: 'analise',
+      [TAREFA_CRIAR_IMAGEM]: 'imagem',
+      [TAREFA_CRIAR_VIDEO]: 'video',
     });
-    // Sem preço cadastrado o gateway não chama o modelo (custo que não se mede não se gasta): cada modelo de rota tem o dele.
-    for (const modelo of new Set(r.map((x) => x.model))) {
+    // Sem preço cadastrado o gateway não chama o modelo (custo que não se mede não se gasta): cada modelo de rota tem o
+    // dele, e os geradores também (o principal e a outra opção).
+    const modelos = new Set(r.flatMap((x) => [`${x.provider}/${x.model}`, ...(x.fallback as Array<{ provider: string; model: string }>).map((f) => `${f.provider}/${f.model}`)]));
+    for (const modelo of modelos) {
+      const [provider, model] = modelo.split('/');
       const [preco] = await ownerQuery<{ n: number }>(
-        `select count(*)::int as n from liame.ai_model_price where provider = 'anthropic' and model = $1 and valid_from <= (now() at time zone 'UTC')::date`,
-        [modelo],
+        `select count(*)::int as n from liame.ai_model_price where provider = $1 and model = $2 and valid_from <= (now() at time zone 'UTC')::date`,
+        [provider, model],
       );
       expect({ modelo, n: preco!.n > 0 }).toEqual({ modelo, n: true });
     }
@@ -213,14 +245,14 @@ describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10
 
   it('a migration é idempotente: rodar de novo não duplica a rota nem reativa a que saiu do caminho', async () => {
     const antes = await ownerQuery<{ task: string; status: string }>(`select task, status from liame.ai_model_route where ${DA_DISTRIBUICAO} order by task`);
-    for (const arquivo of ['0046_rotas_de_modelo.sql', '0051_rota_do_criativo.sql', '0061_rota_do_crm.sql', '0084_rota_do_social.sql', '0113_haiku_economico.sql', '0116_rota_dos_posts.sql', '0126_rota_dos_comentarios.sql', '0127_rota_do_tipo_do_comentario.sql', '0153_rotas_dos_textos_do_google_e_do_video.sql', '0158_rota_da_sugestao_no_direct.sql', '0166_rota_dos_cortes.sql', '0182_rota_do_estrategista_do_calendario.sql', '0196_ia_no_material.sql', '0199_anuncio_bebida.sql', '0200_temas_do_nicho.sql']) {
+    for (const arquivo of ['0046_rotas_de_modelo.sql', '0051_rota_do_criativo.sql', '0061_rota_do_crm.sql', '0084_rota_do_social.sql', '0113_haiku_economico.sql', '0116_rota_dos_posts.sql', '0126_rota_dos_comentarios.sql', '0127_rota_do_tipo_do_comentario.sql', '0153_rotas_dos_textos_do_google_e_do_video.sql', '0158_rota_da_sugestao_no_direct.sql', '0166_rota_dos_cortes.sql', '0182_rota_do_estrategista_do_calendario.sql', '0196_ia_no_material.sql', '0199_anuncio_bebida.sql', '0200_temas_do_nicho.sql', '0202_criar_do_zero.sql']) {
       const sql = soAsRotas(arquivo, readFileSync(resolve(MIGRATIONS, arquivo), 'utf8'));
       await ownerQuery(sql);
       await ownerQuery(sql);
     }
     const depois = await ownerQuery<{ task: string; status: string }>(`select task, status from liame.ai_model_route where ${DA_DISTRIBUICAO} order by task`);
     expect(depois.map((x) => x.task)).toEqual(antes.map((x) => x.task));
-    expect(new Set(depois.map((x) => x.task)).size).toBe(20);
+    expect(new Set(depois.map((x) => x.task)).size).toBe(24);
     // Nunca duas ativas na mesma tarefa (o índice único garante; aqui fica dito).
     const ativas = await ownerQuery<{ task: string; n: number }>(`select task, count(*)::int as n from liame.ai_model_route where status = 'ativa' group by task having count(*) > 1`);
     expect(ativas).toEqual([]);

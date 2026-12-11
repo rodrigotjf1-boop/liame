@@ -517,3 +517,12 @@
 .p51-mp .campo-erro, .p51-mp .p47-nota span { overflow-wrap: anywhere; }
 .p51-contador { display: block; margin-top: 4px; font-size: var(--text-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .p51-contador--perto { color: var(--warning); font-weight: 600; }
+/* Criar do zero com IA (A7, W15d; P52): a mídia criada que espera "Usar esta imagem", com o selo e o custo; o formulário
+   usa as peças do pedido acima (.p51-mp). O vídeo vertical do Reels cabe sem rolar: a altura tem teto. */
+.p52-criada { display: grid; gap: var(--sp-2); min-width: 0; }
+.p52-criada-midia { max-width: min(100%, 360px); max-height: 420px; aspect-ratio: auto; object-fit: contain; border-color: var(--ai); }
+.p52-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 0; }
+.p52-custo { margin: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.p51-mp textarea.input { resize: vertical; min-height: 64px; }
+.p51-mp fieldset.campo { min-width: 0; margin: 0; padding: 0; border: 0; }
+.p51-mp .faixa { margin-bottom: 0; }

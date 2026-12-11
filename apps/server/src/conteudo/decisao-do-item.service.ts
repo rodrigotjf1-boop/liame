@@ -43,7 +43,7 @@ import { conferirItens, type ItemProposto } from './regras.js';
 // Nada aqui publica nem chama modelo de IA: a peça refeita é a rotina das peças (a mesma da troca).
 
 /** As situações do item no calendário, por situação do plano: o proposto (proposto ou trocado) e o aprovado. */
-const NO_CALENDARIO: Record<string, readonly string[]> = { proposto: ['proposto', 'trocado'], aprovado: ['aprovado'] };
+export const NO_CALENDARIO: Record<string, readonly string[]> = { proposto: ['proposto', 'trocado'], aprovado: ['aprovado'] };
 
 /** O que a peça vira depois da edição (`EditContentPlanItemResponse.piece`). */
 type DestinoDaPeca = 'refeita' | 'com_o_seu_texto' | 'sem_peca';

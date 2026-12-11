@@ -54,6 +54,8 @@ import { CortesDoSocialLoop } from './cortes-do-social.js';
 import { SincronizacaoLoop } from './sincronizacao-loop.js';
 import { ExplicarService } from '../ai/explicar/explicar.service.js';
 import { ChavesDaEmpresa } from '../ai/chave-da-empresa.js';
+import { GeradorDeMidia } from '../ai/midia-criada/gerador.js';
+import { CriarDoZeroService } from './criar-do-zero.service.js';
 import { AiGateway } from '../ai/gateway.js';
 import { ModelosIa } from '../ai/modelos.js';
 import { RevisorService } from '../ai/revisor/revisor.service.js';
@@ -341,6 +343,11 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
     FotosService,
     DmsGraphService,
     MidiaComIaService,
+    // Criar a imagem e o vídeo do zero pela chave de IA da empresa (A7, W15d): no item sem produto, o Criativo escreve o
+    // pedido, o Google ou a OpenAI criam pela chave da empresa (só com a rota da tarefa ativa, depois dos evals) e o
+    // Compliance da mídia criada confere. Só com as funções `criacao_ia` e `chave_ia` e o Criativo ativo na marca.
+    GeradorDeMidia,
+    CriarDoZeroService,
     // Medir e ajustar o plano de conteúdo (PC8, parte 1; D-PC-27 e D-PC-28): a medida de cada item publicado em 48 horas
     // e em 7 dias (o Story antes de 24 horas), pelos números que a rotina dos posts lê, e o ajuste da semana, toda segunda
     // às 9h no fuso da loja, que espera a aprovação de uma pessoa. Só com a função `plano_conteudo`; sem IA, sem a Meta.

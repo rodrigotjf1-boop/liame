@@ -14,6 +14,7 @@ import {
   TAMANHO_MAXIMO,
   TAMANHO_RECOMENDADO,
 } from '../src/ai/criativo/peca.js';
+import { PROMPT_CRIATIVO_CRIAR, TAREFA_CRIATIVO_CRIAR } from '../src/ai/criativo/criar.js';
 import { CRIATIVO, PROMPT_CRIATIVO_TEXTO, TAREFA_CRIATIVO_TEXTO } from '../src/ai/criativo/prompt.js';
 import { conferirRegistro, registroAtual } from '../src/ai/registro/definicoes.js';
 import { limparTexto, temDadoPessoal, temMarcaDeRemocao } from '../src/ai/sanitizar.js';
@@ -384,13 +385,15 @@ describe('o Criativo no registro', () => {
     expect(CRIATIVO.ferramentas).toEqual([]);
     // Desde a v2 (A5, Y9, parte 4), também os textos da campanha nova no Google; desde a v3 (plano de conteúdo, PC15,
     // parte 2), também a receita da foto do item do plano no nível "Ajustes com IA"; desde a v4 (A4, X10), também o
-    // anúncio de bebida alcoólica, por um prompt à parte (`criativo-bebida.spec.ts`).
-    expect(CRIATIVO.version).toBe(4);
+    // anúncio de bebida alcoólica, por um prompt à parte (`criativo-bebida.spec.ts`); desde a v5 (A7, W15d), também o pedido
+    // ao gerador da imagem e do vídeo criados do zero (`criar-do-zero.spec.ts`).
+    expect(CRIATIVO.version).toBe(5);
     expect(CRIATIVO.tarefas).toEqual([
       { task: TAREFA_CRIATIVO_TEXTO, prompt: PROMPT_CRIATIVO_TEXTO.key },
       { task: 'criativo_google', prompt: 'criativo.google' },
       { task: 'criativo_midia', prompt: 'criativo.midia' },
       { task: 'criativo_bebida', prompt: 'criativo.bebida' },
+      { task: TAREFA_CRIATIVO_CRIAR, prompt: PROMPT_CRIATIVO_CRIAR.key },
     ]);
     expect(PROMPT_CRIATIVO_TEXTO).toMatchObject({ key: 'criativo.texto', task: 'criativo_texto' });
   });

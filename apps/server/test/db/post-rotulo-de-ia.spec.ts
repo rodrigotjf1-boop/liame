@@ -185,6 +185,26 @@ describe.skipIf(!hasDb)('a marca de IA na publicação (PC15, parte 1)', () => {
     expect(ig.defeitos).toEqual([]);
   }, 120_000);
 
+  it('a mídia criada do zero pela IA (A7, W15d): o post sai com is_ai_generated e a Agenda diz "criada"', async () => {
+    const e = await empresa('Brasa Rotulo Criada');
+    const f = await fotoGuardada(e, armazem, { largura: 1080, altura: 1080 });
+    // Como o worker a guarda depois da conferência do Compliance (`brand_photo_criada_conferida_check`, migration 0202).
+    await ownerQuery(
+      `update liame.brand_photo set ai_created_at = now(), ai_created_provider = 'google', ai_created_model = 'gemini-nano-banana-3',
+              ai_created_prompt = 'Mesa de madeira com luzes douradas ao fundo, foto realista.', ai_created_cost_usd_micros = 36030,
+              ai_created_confirmed_at = now() where id = $1`,
+      [f.id],
+    );
+    const p = await aprovado(e, { photo_id: f.id, channels: [{ channel: 'instagram', text: LEGENDA }] });
+    expect((await lido(e, p.post)).ai_media).toBe('criada');
+    await executar(e);
+    expect((await pedidoDe(p.pedido)).status).toBe('executada');
+    const [doIg] = criar(e);
+    expect(doIg!.corpo).toMatchObject({ caption: LEGENDA, is_ai_generated: 'true' });
+    expect(Object.keys(doIg!.corpo ?? {}).sort()).toEqual(['caption', 'image_url', 'is_ai_generated']);
+    expect(ig.defeitos).toEqual([]);
+  }, 120_000);
+
   it('o carrossel com uma foto ajustada: is_ai_generated só no contêiner do carrossel, nunca nos itens', async () => {
     const e = await empresa('Brasa Rotulo Carrossel');
     const a = await fotoGuardada(e, armazem, { largura: 1080, altura: 1080 });

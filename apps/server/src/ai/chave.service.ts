@@ -28,7 +28,7 @@ import {
   modelosDasRotas,
   NOME_DO_PROVEDOR,
   PROPOSITO_DA_CHAVE,
-  PROVEDORES_LIBERADOS,
+  provedoresLiberados,
 } from './chave-da-empresa.js';
 import { naTransacaoDaEmpresa } from './na-empresa.js';
 import { faixaDoTeto } from './teto.js';
@@ -115,12 +115,13 @@ export class ChaveDeIaService {
          where c.tenant_id = ${q.tenantId} and c.status <> 'apagada'`)
     ).rows;
     const porProvedor = new Map(linhas.map((l) => [l.provider, l]));
+    const liberados = await provedoresLiberados(tx);
     return {
       enabled: true,
       ...base,
       providers: AI_KEY_PROVIDERS.map((provider) => {
         const l = porProvedor.get(provider);
-        return { provider, available: PROVEDORES_LIBERADOS.has(provider), credential: l ? this.paraTela(l, podeCuidar) : null };
+        return { provider, available: liberados.has(provider), credential: l ? this.paraTela(l, podeCuidar) : null };
       }),
     };
   }
@@ -182,7 +183,9 @@ export class ChaveDeIaService {
     if (!(await this.chaves.ligada(q.tenantId))) throw desligada();
     const provider = body.provider;
     const nome = NOME_DO_PROVEDOR[provider];
-    if (!PROVEDORES_LIBERADOS.has(provider)) {
+    // Liberado pela rota ativa de criação (W15d): lido antes da confirmação, que não se gasta com o provedor em avaliação.
+    const liberados = await naTransacaoDaEmpresa(this.banco(), q, () => provedoresLiberados(currentTx()));
+    if (!liberados.has(provider)) {
       throw new AppProblem(422, 'provedor-em-avaliacao', `A ${nome} está em avaliação`, `A chave da ${nome} libera depois da avaliação dos modelos de imagem e vídeo. Nada foi guardado.`);
     }
     if (provider === 'google' && body.paid_tier_accepted !== true) {

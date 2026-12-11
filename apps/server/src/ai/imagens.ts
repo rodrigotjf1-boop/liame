@@ -27,6 +27,8 @@ export const LIMITES_DAS_IMAGENS: Readonly<Record<string, { imagens: number; lad
   estilo_das_miniaturas: { imagens: 30, lado: 512 },
   criativo_midia: { imagens: 1, lado: LADO_MAIOR_DA_IMAGEM },
   compliance_imagem: { imagens: 2, lado: LADO_MAIOR_DA_IMAGEM },
+  // O Compliance da mídia criada (W15d): a imagem criada, ou 6 quadros do vídeo criado.
+  compliance_criada: { imagens: 6, lado: LADO_MAIOR_DA_IMAGEM },
 };
 
 /** As tarefas que podem mandar imagem ao modelo. Tarefa fora da lista com imagem é recusada antes de qualquer chamada. */

@@ -1159,7 +1159,7 @@ Os endereços antigos `platform.openai.com/docs/...` redirecionam para esses.
 
 **A imagem e o vídeo.**
 - **A API do Sora foi descontinuada em 24/09/2026**: pela OpenAI, o Liame fica só com a imagem.
-- A imagem (gpt-image-2.5, com as variantes `gpt-image-2.5-sunburst` e `gpt-image-2.5-flare`) está na §17.4, lida em 04 e 05/10/2026. **O preço e os ids não foram reconferidos hoje: reconferir antes da W15d.**
+- A imagem (gpt-image-2.5, com as variantes `gpt-image-2.5-sunburst` e `gpt-image-2.5-flare`) está na §17.4, lida em 04 e 05/10/2026. **Reconferidos em 11/12/2026, na releitura da W15d (abaixo): o modelo de hoje é o `gpt-image-2.6`.**
 
 #### Brasil: quem é quem quando a empresa escolhe o provedor
 
@@ -1179,9 +1179,9 @@ Os endereços antigos `platform.openai.com/docs/...` redirecionam para esses.
 - Se `GET /v1/models` (Anthropic e OpenAI) e `models.list` (Google) custam ou contam na cota.
 - O saldo ou o crédito por API, nos três.
 - O nível (gratuito ou pago) do projeto no Google, por API.
-- Quantos dias o Google guarda os registros no nível pago.
-- A SynthID e a restrição a pessoas no vídeo do Gemini Omni.
-- O preço de hoje da imagem da OpenAI.
+- Quantos dias o Google guarda os registros no nível pago. (Respondido em 11/12/2026: 55 dias no monitoramento de abuso; os registros do desenvolvedor, de 7 a 55 dias. Ver a releitura da W15d.)
+- A SynthID e a restrição a pessoas no vídeo do Gemini Omni. (Em 11/12/2026: a restrição a pessoas no Espaço Econômico Europeu, na Suíça e no Reino Unido está na página; a SynthID no vídeo, só no resumo.)
+- O preço de hoje da imagem da OpenAI. (Em 11/12/2026: a página dá o preço por milhão de tokens do `gpt-image-2.6`, não por imagem.)
 
 #### Consequências para o Liame (W15)
 
@@ -1198,6 +1198,39 @@ Os endereços antigos `platform.openai.com/docs/...` redirecionam para esses.
   - a imagem pelo Nano Banana 2 ou Pro, ou pela OpenAI;
   - a OpenAI não tem mais vídeo pela API.
 - **Nenhum dos três treina com os dados mandados pela API paga**, pelo que as páginas dizem. O nível gratuito do Google treina, e fica de fora.
+
+#### A releitura para a W15d: a imagem e o vídeo (11/12/2026) **[O]**
+
+*Relido em 11/12/2026 nas páginas oficiais, antes do código da W15d (criar do zero a imagem e o vídeo do item sem produto, pela chave da empresa). Só a documentação: nenhuma API foi chamada.*
+
+Fontes:
+- Google: `aistudio.google.com/api-reference/interactions-api` (a Interactions API), `aistudio.google.com/docs/image-generation`, `aistudio.google.com/docs/models/gemini-nano-banana-3`, `aistudio.google.com/docs/omni`, `aistudio.google.com/docs/video`, `aistudio.google.com/docs/models/gemini-omni-flash`, `aistudio.google.com/docs/pricing`, `aistudio.google.com/docs/changelog`, `aistudio.google.com/docs/deprecations`, `aistudio.google.com/docs/api-errors`, `aistudio.google.com/docs/troubleshooting`, `aistudio.google.com/docs/logs-policy`, `aistudio.google.com/docs/usage-policies` e `aistudio.google.com/docs/terms`;
+- OpenAI: `developers.openai.com/api/reference/resources/images`, `developers.openai.com/api/docs/guides/image-generation`, `developers.openai.com/api/docs/models` (e a página do `gpt-image-2.6`), `developers.openai.com/api/docs/pricing`, `developers.openai.com/api/docs/guides/your-data`, `developers.openai.com/api/docs/guides/error-codes`, `developers.openai.com/api/docs/guides/content-provenance`, `developers.openai.com/api/docs/guides/safety-best-practices`, `developers.openai.com/api/docs/guides/rate-limits`, `developers.openai.com/api/docs/guides/video-generation` e `developers.openai.com/api/docs/deprecations`.
+
+**Google, a imagem e o vídeo pela Interactions API.**
+- O pedido é `POST /v1beta/interactions`, com a chave no cabeçalho `x-goog-api-key`. A resposta traz `status`, os passos (`steps`), os erros (`errors`) e o uso (`usage`: a entrada, a saída por modalidade e o raciocínio). A mídia volta em base64 dentro da resposta.
+- O `store` é verdadeiro por padrão (a visão geral). Os registros do desenvolvedor ligam por padrão nas chamadas da Interactions API e ficam 7, 14, 28 ou 55 dias ("Retention can be set to 7, 14, 28 or 55 days", `logs-policy`). O monitoramento de abuso guarda 55 dias (as políticas de uso). **O Liame manda `store: false`.** Isso responde ao [NC] "quantos dias o Google guarda os registros no nível pago".
+- Os erros vêm em `error.code`, em minúsculas com sublinhado: `invalid_request`, `failed_precondition`, `parameter_unknown`, `authentication`, `payment_required`, `permission_denied`, `not_found`, `model_not_found`, `rate_limit_exceeded`, `quota_exceeded`, `too_many_requests`, `api_error`, `service_unavailable` e `deadline_exceeded`. O Liame classifica como na W15 (D-A7-114): primeiro o HTTP, depois o código.
+- O bloqueio de conteúdo da imagem tem os códigos `IMAGE_SAFETY`, `IMAGE_PROHIBITED_CONTENT`, `IMAGE_RECITATION`, `IMAGE_OTHER` e `NO_IMAGE`. Onde eles aparecem na resposta (o HTTP, o `failed` ou a lista de erros), a página não diz [NC]. O Liame procura nos erros e no motivo de parada dos passos, e o bloqueio é definitivo: o mesmo pedido seria barrado de novo.
+- O cabeçalho `Api-Revision` aparece nos exemplos (`2026-05-20`); para que serve e se é obrigatório, a página não diz [NC].
+- **Nano Banana 3** (`gemini-nano-banana-3`): estável desde 08/12/2026 (o changelog). Entrada de texto a US$ 1,50 por milhão de tokens; saída de texto e raciocínio a US$ 7,50 ("text and thinking"); imagem a US$ 30. A imagem de 1K são 1.120 tokens (US$ 0,0336) e a de 2K, 1.680 (US$ 0,0504). O raciocínio é cobrado e não se desliga; os níveis são `minimal`, `medium` e `high`. A lista de proporções traz o 1:1; o 4:5 não aparece, e o 9:16 não aparece por inteiro [NC: a rodada paga confere]. Toda imagem leva a SynthID.
+- **Nano Banana 2** (`gemini-3.1-flash-image`): obsoleto desde 06/10/2026, com o Nano Banana 3 como substituto (o changelog). Por isso a W15d usa o 3, não o 2 que o plano citava.
+- **Nano Banana Pro** (`gemini-3-pro-image`), só para comparar no eval: US$ 0,134 por imagem em 1K e 2K.
+- **Gemini Omni 1.2 Flash** (`gemini-omni-1.2-flash`): estável desde 05/11/2026; o `gemini-omni-1.1-flash` vai para a 1.2 desde 10/12/2026. Entrada a US$ 1,50 por milhão; saída de texto a US$ 9 e de vídeo a US$ 12 ("including thinking tokens"; qual das duas vale para o raciocínio, a página não diz [NC], e o Liame conta pela de texto). Em 720p, 5.792 tokens por segundo: perto de US$ 0,07 por segundo. Sem lote. O vídeo volta dentro da resposta até 4 MB; a entrega por endereço pede `store: true` e fica de fora [NC: a rodada paga confere que 8 s em 720p cabem]. Menores e pessoas reconhecíveis não podem ser enviados nem editados no Espaço Econômico Europeu, na Suíça e no Reino Unido. A SynthID no vídeo aparece só no resumo da página [NC].
+
+**OpenAI, a imagem.**
+- O pedido é `POST /v1/images/generations` (`Authorization: Bearer`), com `n`, `size`, `quality` e `output_format`; a imagem volta em `data[0].b64_json`, com o uso.
+- Os modelos: o `gpt-image-2.6-sunburst` e o `gpt-image-2.6-flare` são os mais novos, recomendados para integração nova; o 2.5 continua; o `gpt-image-2` sai em 10/02/2027.
+- **`gpt-image-2.6`** (a variante `gpt-image-2.6-sunburst`): `quality` de `low` a `max`, `output_format` `png`, `webp` ou `jpeg`; o tamanho em múltiplos de 16, entre 655.360 e 8.294.400 pixels (o Story de 1K em 576 × 1024 fica abaixo do mínimo; o Liame pede 720 × 1280). Entrada de texto a US$ 5 por milhão de tokens e saída de imagem a US$ 30. **A página não dá o preço por imagem nem os tokens de uma imagem do 2.6** [NC]: a tabela por imagem é só do GPT-Image-2 (US$ 0,006 a 0,211, conforme a qualidade e o tamanho). A estimativa do Liame usa o teto da rota.
+- A moderação recusa com `error.code` = `moderation_blocked` (`error.type` `image_generation_user_error`, com `moderation_details`), pela referência da imagem; o HTTP não está escrito (400, pelo exemplo) [NC], e a página dos erros não a cita. O Liame a trata como bloqueio definitivo, como o Google.
+- A C2PA na imagem: o guia da imagem não diz; a página de proveniência não ficou conferida nesta leitura [NC].
+- **O uso dos dados** (`your-data`, a linha de `/v1/images/generations`): "Data used for training: No"; monitoramento de abuso por 30 dias; nenhum estado da aplicação guardado; aceita a retenção zero (ZDR), com a aprovação da OpenAI.
+- **O vídeo pela OpenAI não existe mais:** a API do Sora acabou em 24/09/2026 (confirmado de novo).
+
+**Consequências para a W15d.**
+- A imagem pelo Nano Banana 3 (a rota) ou pela OpenAI (a outra opção); o vídeo só pelo Omni 1.2 Flash, em 720p, de 4, 6 ou 8 segundos.
+- O custo sai do uso que o provedor devolve, pela tarifa de `ai_model_price` (migration 0202); sem o uso, a estimativa, marcada. O raciocínio que a estimativa reserva é um número do Liame [NC] até a rodada paga medir.
+- A mídia criada leva o selo "Criado com IA" e sai com `is_ai_generated=true` no Instagram (L3), além da SynthID do Google.
 
 ---
 
@@ -1913,6 +1946,7 @@ Os endereços antigos `platform.openai.com/docs/...` redirecionam para esses.
   - **Adobe Firefly Services** [S, pela busca; termos de 23/04/2026]: não treina com o conteúdo do cliente, oferece indenização de propriedade intelectual a empresas no plano que a inclui e grava Content Credentials; **Ideogram** [S, pela busca]: os termos da API dizem que não usa entrada nem saída para treinar, salvo conteúdo sinalizado; de US$ 0,03 a US$ 0,10 por imagem. Conferir os dois na página oficial antes de entrarem no eval;
   - **Regra do Liame (D-A4-9 e proposta D-A4-28):** a imagem parte de uma foto de verdade do produto, enviada pela empresa (edição: fundo, luz e enquadramento), e sai **sem texto na arte**; vão ao fornecedor a foto e o pedido da peça, nunca dado de cliente.
 - **Regra do Liame:** catálogo curado por finalidade, com eval, contrato de dados e custo conhecidos; Lite automático, Pro escolhe (ADR-016).
+- **Criar do zero, reconferido em 11/12/2026 (A7 · W15d):** os ids e os preços de hoje estão na §10.3 ("A releitura para a W15d"): a imagem pelo Nano Banana 3 (`gemini-nano-banana-3`, estável desde 08/12/2026) ou pelo `gpt-image-2.6-sunburst`; o vídeo só pelo Gemini Omni 1.2 Flash (o Veo 3.1 Preview foi desligado em 22/10/2026 e a API do Sora acabou em 24/09/2026). Só o item sem produto (L1), sem texto na arte e sem pessoa, conferido pelo Compliance antes de ir ao ar.
 
 ### 17.5 Acesso delegado no mercado
 

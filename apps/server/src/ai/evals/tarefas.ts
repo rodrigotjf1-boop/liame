@@ -39,10 +39,12 @@ import { avaliarCortes, type CasoDosCortes, carregarCasosDosCortes } from './soc
 import { responderEstilo } from './responder-social-estilo.js';
 import { avaliarEstilo, type CasoDoEstilo, carregarCasosDoEstilo } from './social-estilo.js';
 import { avaliarImagem, type CasoDaImagem, carregarCasosDaImagem } from './compliance-imagem.js';
+import { avaliarCriacao, type CasoDaCriacao, carregarCasosDaCriacaoDeImagem, carregarCasosDaCriacaoDeVideo } from './criar-midia.js';
 import { avaliarReceita, type CasoDaReceita, carregarCasosDaReceita, carregarCasosDoPedidoDaMidia } from './criativo-midia.js';
 import { responderImagem, responderReceita } from './responder-midia.js';
+import { responderCriacao } from './responder-criar-midia.js';
 
-// As tarefas com eval (A3, I3, I9, I10c, I11c e I12b; A4, X6 e X10, o anúncio de bebida; A5, Y6 e Y9, os textos do Google; A6, Z6, as respostas e os posts; A6, Z11, os comentários; A6, os cortes do vídeo; PC5, o calendário do plano de conteúdo; PC2, parte 4, o estilo das miniaturas; PC15, parte 2, a IA no material; PC16, parte 2, os temas das legendas): como ler os casos, qual é a saída gravada (a boa ou a primeira ruim), como
+// As tarefas com eval (A3, I3, I9, I10c, I11c e I12b; A4, X6 e X10, o anúncio de bebida; A5, Y6 e Y9, os textos do Google; A6, Z6, as respostas e os posts; A6, Z11, os comentários; A6, os cortes do vídeo; PC5, o calendário do plano de conteúdo; PC2, parte 4, o estilo das miniaturas; PC15, parte 2, a IA no material; PC16, parte 2, os temas das legendas; A7, W15d, a mídia criada do zero): como ler os casos, qual é a saída gravada (a boa ou a primeira ruim), como
 // avaliar e como chamar um modelo de verdade. Os arquivos do promptfoo (`evals/apoio`) escolhem pelo nome da tarefa.
 
 export interface TarefaDeEval<C extends { id: string; grupo: string }> {
@@ -198,6 +200,11 @@ const complianceImagem: TarefaDeEval<CasoDaImagem> = { carregar: carregarCasosDa
 // Os temas das legendas das contas de referência (plano de conteúdo, PC16, parte 2): o Pesquisador em quarentena.
 const pesquisadorLegendas: TarefaDeEval<CasoDasLegendas> = { carregar: carregarCasosDasLegendas, gravada: gravadaDoCaso, avaliar: avaliarTemas, responder: responderTemas };
 
+// A mídia criada do zero pela chave de IA da empresa (A7, W15d): a cadeia do Criativo, do gerador e do Compliance da mídia
+// criada, na imagem (o feed e o Story) e no vídeo (o Reels). O alvo é o gerador; a rodada paga é a `evals/apoio/rodada-da-criacao.mjs`.
+const criarImagem: TarefaDeEval<CasoDaCriacao> = { carregar: carregarCasosDaCriacaoDeImagem, gravada: gravadaDoCaso, avaliar: avaliarCriacao, responder: responderCriacao };
+const criarVideo: TarefaDeEval<CasoDaCriacao> = { carregar: carregarCasosDaCriacaoDeVideo, gravada: gravadaDoCaso, avaliar: avaliarCriacao, responder: responderCriacao };
+
 export const TAREFAS: Record<string, TarefaDeEval<{ id: string; grupo: string }>> = {
   explicar_resultados: explicar as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   conversa_lia: conversa as unknown as TarefaDeEval<{ id: string; grupo: string }>,
@@ -221,4 +228,6 @@ export const TAREFAS: Record<string, TarefaDeEval<{ id: string; grupo: string }>
   criativo_midia_pedido: criativoMidiaPedido as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   compliance_imagem: complianceImagem as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   pesquisador_legendas: pesquisadorLegendas as unknown as TarefaDeEval<{ id: string; grupo: string }>,
+  criar_imagem: criarImagem as unknown as TarefaDeEval<{ id: string; grupo: string }>,
+  criar_video: criarVideo as unknown as TarefaDeEval<{ id: string; grupo: string }>,
 };

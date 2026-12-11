@@ -17,10 +17,26 @@ export const FLAG_CHAVE_IA = 'chave_ia';
 /** O propósito da chave no cofre (D-A7-117): a cifra fica amarrada à empresa e a ele. */
 export const PROPOSITO_DA_CHAVE = 'ia_chave_provedor';
 /**
- * Os provedores em que a chave já pode ser gravada. O Google e a OpenAI ficam "Em avaliação" até os evals da W15d
- * (D-A7-123, D-A7-124): a conferência deles existe e é testada, mas a rota recusa gravar.
+ * Os provedores em que a chave sempre pode ser gravada (a Anthropic, o texto). O Google e a OpenAI ficam "Em avaliação"
+ * até os evals da W15d (D-A7-123, D-A7-124): saem dela quando uma rota ATIVA de imagem ou de vídeo os usa
+ * (`provedoresLiberados`); a migration 0202 os põe só em rascunho.
  */
 export const PROVEDORES_LIBERADOS: ReadonlySet<AiKeyProvider> = new Set<AiKeyProvider>(['anthropic']);
+
+const ehProvedor = (p: string): p is AiKeyProvider => p === 'anthropic' || p === 'google' || p === 'openai';
+
+/**
+ * Os provedores liberados agora: os de sempre e os que uma rota ativa de criação de imagem ou de vídeo usa (a principal
+ * ou a outra opção). A rota só fica ativa depois que o modelo passa no eval da tarefa (W15d): é ela que tira o Google e a
+ * OpenAI de "Em avaliação", na tela e na gravação da chave, sem regra à parte.
+ */
+export async function provedoresLiberados(tx: Tx): Promise<Set<AiKeyProvider>> {
+  const r = await tx.execute<{ provider: string }>(sql`
+    select distinct p.provider from liame.ai_model_route r
+      cross join lateral (select r.provider union select f->>'provider' from jsonb_array_elements(r.fallback) f) p(provider)
+     where r.status = 'ativa' and r.purpose in ('imagem', 'video') and p.provider is not null`);
+  return new Set<AiKeyProvider>([...PROVEDORES_LIBERADOS, ...r.rows.map((l) => l.provider).filter(ehProvedor)]);
+}
 
 /** O nome do provedor na tela, no e-mail e no motivo da recusa. */
 export const NOME_DO_PROVEDOR: Record<AiKeyProvider, string> = { anthropic: 'Anthropic', google: 'Google', openai: 'OpenAI' };
@@ -43,8 +59,32 @@ export const DERRUBA_A_CHAVE: ReadonlySet<TipoDaFalha> = new Set<TipoDaFalha>(['
 /** Os códigos do corpo que o Liame conhece, por provedor (base §10.3). Código fora da lista não sai: fica o `http_<status>`. */
 const CODIGOS: Record<AiKeyProvider, ReadonlySet<string>> = {
   anthropic: new Set(['invalid_request_error', 'authentication_error', 'billing_error', 'permission_error', 'not_found_error', 'rate_limit_error', 'api_error', 'timeout_error', 'overloaded_error', 'enforced_spend_limit_reached']),
-  google: new Set(['invalid_argument', 'failed_precondition', 'permission_denied', 'resource_exhausted', 'unavailable', 'unauthenticated', 'api_key_invalid', 'authentication', 'payment_required', 'rate_limit_exceeded', 'quota_exceeded', 'too_many_requests', 'free_tier_verification_required', 'chave_vazada']),
-  openai: new Set(['invalid_api_key', 'insufficient_quota', 'credit_balance_exhausted', 'organization_spend_limit_exceeded', 'project_spend_limit_exceeded', 'api_key_spend_limit_exceeded', 'organization_usage_limit_exceeded', 'rate_limit_exceeded', 'slow_down', 'server_is_overloaded', 'unsupported_country_region_territory']),
+  // Os da Interactions API (a imagem e o vídeo, W15d; `error.code` em snake_case, relidos em 11/12/2026) vêm depois dos de
+  // sempre (`error.details[].reason` e `error.status`).
+  google: new Set([
+    'invalid_argument',
+    'failed_precondition',
+    'permission_denied',
+    'resource_exhausted',
+    'unavailable',
+    'unauthenticated',
+    'api_key_invalid',
+    'authentication',
+    'payment_required',
+    'rate_limit_exceeded',
+    'quota_exceeded',
+    'too_many_requests',
+    'free_tier_verification_required',
+    'chave_vazada',
+    'invalid_request',
+    'parameter_unknown',
+    'not_found',
+    'model_not_found',
+    'api_error',
+    'service_unavailable',
+    'deadline_exceeded',
+  ]),
+  openai: new Set(['invalid_api_key', 'insufficient_quota', 'credit_balance_exhausted', 'organization_spend_limit_exceeded', 'project_spend_limit_exceeded', 'api_key_spend_limit_exceeded', 'organization_usage_limit_exceeded', 'rate_limit_exceeded', 'slow_down', 'server_is_overloaded', 'unsupported_country_region_territory', 'moderation_blocked']),
 };
 const COBRANCA_DA_OPENAI = new Set(['insufficient_quota', 'credit_balance_exhausted', 'organization_spend_limit_exceeded', 'project_spend_limit_exceeded', 'api_key_spend_limit_exceeded', 'organization_usage_limit_exceeded']);
 
@@ -76,6 +116,8 @@ function lerCorpo(provider: AiKeyProvider, corpo: string | null): { codigos: str
   } else if (provider === 'google') {
     for (const d of Array.isArray(erro?.details) ? erro.details : []) pegar(objeto(d)?.reason);
     pegar(erro?.status);
+    // A Interactions API manda o código em texto (`permission_denied`); a API de antes, o número do HTTP (fica de fora).
+    pegar(erro?.code);
   } else {
     pegar(erro?.code);
     pegar(erro?.type);

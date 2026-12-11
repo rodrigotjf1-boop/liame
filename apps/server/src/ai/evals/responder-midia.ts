@@ -18,7 +18,7 @@ import type { AlvoDoEval, RespostaDoEval } from './responder.js';
 // mesma limpeza de dado pessoal, a imagem como parte `file` em JPEG, depois da mesma conferência das imagens. Não passa pelo
 // gateway, como os outros evals: eval não é uso de empresa nenhuma; o custo sai no relatório do eval.
 
-async function chamar(modelos: ModelosIa, alvo: AlvoDoEval, tarefa: string, prompt: PromptDef, contexto: string, partes: AiPart[], schema: z.ZodType): Promise<RespostaDoEval> {
+export async function chamar(modelos: ModelosIa, alvo: AlvoDoEval, tarefa: string, prompt: PromptDef, contexto: string, partes: AiPart[], schema: z.ZodType): Promise<RespostaDoEval> {
   const model = modelos.modelo(alvo.provider, alvo.model);
   if (!model) throw new Error(`eval: sem credencial para ${alvo.provider}`);
   if (!modelos.atendeARegiao(alvo.provider, alvo.model)) throw new Error(`eval: ${alvo.model} não aceita rodar só nos Estados Unidos (AI_INFERENCE_GEO=us)`);

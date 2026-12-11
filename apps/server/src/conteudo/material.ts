@@ -291,7 +291,8 @@ export type LinhaDaMidia = VideoComCopia & {
  * As Fotos do calendário (a lista que o Estrategista recebe; `fotosDoCalendario` do worker): as prontas, as que nunca
  * saíram primeiro, com o último dia em que cada uma saiu (R4, `ultimoUsoDaR4`) e o grupo, sem as que a escolha automática
  * deixa de lado (o filtro no `where`, antes do teto), até `FOTOS_NO_PEDIDO`. Com o que a conferência do material lê a mais
- * (a edição e a versão do vídeo para o Instagram).
+ * (a edição e a versão do vídeo para o Instagram). A mídia criada pela IA (A7, W15d) não entra: ela vai só ao item em que
+ * a pessoa a pediu e usou ("Usar esta imagem").
  */
 export async function midiasDoCalendario(tx: Tx, brandId: string, fuso: string): Promise<LinhaDaMidia[]> {
   const deLado = [...(await fotosDeLadoNaEscolha(tx, brandId)).keys()];
@@ -301,7 +302,7 @@ export async function midiasDoCalendario(tx: Tx, brandId: string, fuso: string):
              f.edited_at is not null as editada, f.object_key, f.width, f.height, f.bytes, f.duration_ms,
              f.instagram_status, f.instagram_bytes, f.instagram_width, f.instagram_height
         from liame.brand_photo f
-       where f.brand_id = ${brandId} and f.status = 'pronta' and f.removed_at is null
+       where f.brand_id = ${brandId} and f.status = 'pronta' and f.removed_at is null and f.ai_created_at is null
          ${deLado.length ? sql`and f.id not in ${deLado}` : sql``}
        order by ultimo nulls first, f.created_at desc, f.id
        limit ${FOTOS_NO_PEDIDO}`)
