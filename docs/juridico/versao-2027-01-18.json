@@ -1,0 +1,153 @@
+{
+  "versao": "2027-01-18",
+  "tipo": "relevante",
+  "vale_em": "2027-01-18",
+  "documentos": [
+    { "documento": "termos", "url": "https://agencialiame.com/termos/2027-01-18/" },
+    { "documento": "privacidade", "url": "https://agencialiame.com/privacidade/2027-01-18/" },
+    { "documento": "operador", "url": "https://agencialiame.com/operador/2027-01-18/" }
+  ],
+  "mudancas": [
+    {
+      "documento": "termos",
+      "secao": "2.3",
+      "titulo": "O teto do mês dividido por plataforma",
+      "hoje": "O teto do mês é o máximo que as contas de anúncio conectadas podem gastar no mês, somando as plataformas.",
+      "fica": "A empresa pode dividir o teto do mês entre as plataformas de anúncio, e ele passa a ser a soma das partes. Com o teto dividido, o Liame recusa também o pedido que faria a previsão de gasto de uma plataforma passar da parte dela, mesmo que o total caiba no teto. Reduzir a verba e pausar passam sempre. A divisão vale já no mês em que é feita, e só o Dono e os Administradores a fazem ou mudam."
+    },
+    {
+      "documento": "termos",
+      "secao": "2.6",
+      "titulo": "Criar campanhas e testes de criativo na Meta",
+      "hoje": "Nesta fase, o Liame não cria nem apaga campanha, conjunto ou anúncio.",
+      "fica": "O Liame continua sem apagar, mas, com cada função ligada, cria campanha na Meta, sempre pausada e depois da aprovação com o código: a nova, com uma peça aprovada e uma foto ou um vídeo, ou com um post do Instagram; e o teste de criativo, com duas peças e um cupom do Regem para cada. Ativar é outro pedido, dentro dos tetos; encerrar o teste pausa sem o código. Com o plano de conteúdo ligado, o Liame sugere campanhas, sem IA. Se a ligação com o Regem cria cupom, a campanha do destaque de uma oferta leva um cupom só dela, criado depois da aprovação e desativado se a campanha não nascer."
+    },
+    {
+      "documento": "termos",
+      "secao": "2.6 e 7 (item 8)",
+      "titulo": "Anúncio de bebida alcoólica",
+      "hoje": "Os Termos não falam de anúncio de bebida alcoólica.",
+      "fica": "Com a função ligada, o Dono pode liberar na marca o anúncio de bebida, com a chave de acesso ou o código, declarando que a empresa tem as licenças, não vende, não serve nem entrega bebida a menores de 18 anos e responde pelo anúncio. O texto segue as regras do CONAR, e o Liame põe a advertência no texto e na foto. A campanha usa só uma foto, leva ao cardápio e aparece só para maiores de 18 anos, no raio ou nos bairros da loja; não vai ao teste de criativo nem ao Google. Sem as licenças, anunciar bebida é uso proibido (item 7). O Dono ou um Administrador desliga sem o código."
+    },
+    {
+      "documento": "termos",
+      "secao": "2.6",
+      "titulo": "Aprovar no RegemCast os envios de WhatsApp",
+      "hoje": "O envio de mensagens pelo RegemCast é aprovado no Liame, com o código do aplicativo autenticador.",
+      "fica": "Na empresa em que a aprovação no RegemCast for ligada, o envio passa a ser aprovado lá, pelo dono da conta do RegemCast ou por quem ele autorizou, com o código do aplicativo e um teto de gasto, vendo o texto, quantas pessoas recebem, o custo e o cupom. Nada sai antes. Se o pedido for recusado, vencer ou for encerrado lá, nada é enviado e o cupom da mensagem é desativado. O Liame só cria rascunhos e pede o envio quando o dono da conta do RegemCast liberou essas permissões."
+    },
+    {
+      "documento": "termos",
+      "secao": "2.6",
+      "titulo": "Posts com vídeo, no Google e preparados pela IA",
+      "hoje": "Os posts da marca saem com uma foto, no Instagram e na Página do Facebook, e o Social media sugere posts para os dois dias seguintes.",
+      "fica": "Com a leitura do Perfil da Empresa também ligada, o post com foto pode sair no perfil da loja no Google, que pode recusá-lo. Com os vídeos ligados, o post pode levar um vídeo, que sai como Reels no Instagram. Com a criação com a IA do plano de conteúdo ligada, o Social media prepara os posts de todas as semanas do calendário, que podem ser aprovados junto com ele, com um código só. Antes de publicar, o Liame confere de novo o produto, a foto ou o vídeo e a conta, e, se algo mudou, o post não sai."
+    },
+    {
+      "documento": "termos",
+      "secao": "2.6",
+      "titulo": "Comentários, Direct e Messenger",
+      "hoje": "Os Termos não falam dos comentários dos posts nem das conversas do Direct e do Messenger.",
+      "fica": "Com cada função ligada e a autorização dada na Meta, o Liame lê os comentários dos posts e as conversas do Direct e do Messenger. Responder ou ocultar comentário é um pedido aprovado com o código; no Direct, quem pode aprovar abre o atendimento com o código, por até 8 horas. No atendimento automático, que só o Dono ou um Administrador liga, o Liame responde sozinho ao elogio e à marcação ou menção e, nos comentários, à pergunta que sabe responder com certeza, sempre avisando que é automático. A reclamação espera uma pessoa. A empresa responde pelo que sai, inclusive o automático."
+    },
+    {
+      "documento": "termos",
+      "secao": "6.3, 6.5 e 9.4",
+      "titulo": "Fotos, vídeos e os ajustes com IA",
+      "hoje": "Os Termos falam só das fotos dos produtos, e o Liame não gera imagem nova a partir delas.",
+      "fica": "Os vídeos entram nas mesmas regras: quem envia declara que eles não mostram pessoa que dê para reconhecer, nem a voz dela, sem autorização. Com a edição pelo DMS Graph ligada, a IA pode ajustar a luz, o fundo e o enquadramento de uma foto, em Fotos ou com \"Ajustes com IA\" no plano, sem mexer no produto nem criar ou alterar pessoa; a ajustada entra como foto nova, conferida antes, e o post sai marcado como IA no Instagram. Com cada função ligada, o vídeo montado junta fotos ou trechos sem mudar o que mostram, e a marca pode trazer para Fotos os próprios posts do Instagram."
+    },
+    {
+      "documento": "termos",
+      "secao": "6.6 e 10.2",
+      "titulo": "A chave de IA da sua empresa",
+      "hoje": "Os Termos não falam de a empresa usar a própria conta num fornecedor de IA.",
+      "fica": "Com a função ligada, o Dono pode informar a chave da conta da empresa num fornecedor de IA da lista do Liame (por enquanto, só a Anthropic), que não treina com os dados. A fatura vem do fornecedor e não conta na franquia do plano, que custa o mesmo. O Dono define um teto mensal: com 70%, aviso; com 80%, modelo mais econômico; com 100%, para. Se o fornecedor recusar a chave ou faltar crédito, o uso por ela para e o Dono é avisado. Só o Dono informa, troca e apaga a chave. Apagar no Liame não apaga no fornecedor."
+    },
+    {
+      "documento": "termos",
+      "secao": "10.4 e 11.2",
+      "titulo": "Sem assinatura paga e o apagamento por marca",
+      "hoje": "Os Termos falam só do atraso no pagamento, e os dados da conta são apagados 30 dias depois do cancelamento ou da suspensão.",
+      "fica": "Sem uma assinatura paga, antes do primeiro pagamento ou depois do fim dela, as ações dos funcionários de IA da marca ficam pausadas; o acesso e a leitura dos dados continuam, e tudo volta ao normal com o primeiro pagamento confirmado. Quando a assinatura de uma marca termina e outra marca da empresa segue com assinatura, só os dados daquela marca são apagados; quando é a última, a conta inteira é apagada. Quem cuida da cobrança recebe um e-mail 7 dias antes e na véspera do apagamento."
+    },
+    {
+      "documento": "privacidade",
+      "secao": "4, 6.1, 8 e 9",
+      "titulo": "Fotos, vídeos e o Instagram da marca",
+      "hoje": "A Política trata só das fotos dos produtos, e o post da marca sai com uma foto, no Instagram e na Página do Facebook.",
+      "fica": "Com a função ligada, entram os vídeos que a empresa envia: o Liame não os assiste nem transcreve e faz uma cópia reduzida só para o Instagram. Com cada função ligada, o post pode sair com vídeo e no perfil da loja no Google, sem permissão nova, e o Liame lê as publicações do Instagram da marca, com os números, sem saber quem viu ou curtiu. Com o plano de conteúdo ligado, um programa, sem IA e sem reconhecer pessoas, analisa as fotos, os vídeos e as miniaturas, e a empresa pode trazer para Fotos os próprios posts do Instagram. A seção 9 traz os prazos."
+    },
+    {
+      "documento": "privacidade",
+      "secao": "4, 8 e 8.1",
+      "titulo": "Onde fica a loja",
+      "hoje": "A Política não fala do endereço de cada loja nem dos serviços de mapa e de dados da região.",
+      "fica": "Com a função da região ligada, o Liame guarda o endereço de cada loja, o ponto no mapa, o raio e os bairros de entrega, que nunca vão à IA; se a loja fica na casa de alguém, o endereço é dado pessoal. Para conferir o endereço, o ViaCEP recebe o CEP e o OpenStreetMap, no Reino Unido, o endereço. O IBGE e o Banco Central recebem só o código do município, e a BrasilAPI, o nome dele, para a previsão do tempo. Do cadastro aberto da Receita Federal, o Liame guarda só quantos restaurantes há em volta. Com o plano de conteúdo ligado, o Pulso, da DMS, recebe só o código do município."
+    },
+    {
+      "documento": "privacidade",
+      "secao": "6.1, 7.3, 7.22 e 9",
+      "titulo": "As contas de referência do plano",
+      "hoje": "A Política não fala de contas de outras marcas.",
+      "fica": "Com a criação com a IA do plano ligada, quem pede o plano pode indicar até 5 contas profissionais do Instagram como referência. O Liame lê só o que a Meta mostra de qualquer conta profissional (o @, os seguidores e as contagens das publicações), sem as imagens e os vídeos. Com a IA ligada, o Pesquisador tira das legendas os temas que se repetem; as legendas não são guardadas, nem no registro da IA. O @, o padrão e os temas ficam 90 dias. Por enquanto, o calendário não os usa."
+    },
+    {
+      "documento": "privacidade",
+      "secao": "6.1, 7.15, 7.16 e 9",
+      "titulo": "Comentários, Direct e Messenger",
+      "hoje": "A Política não fala dos comentários dos posts nem das conversas do Direct e do Messenger.",
+      "fica": "Com cada função ligada, o Liame lê os comentários dos posts e as conversas do Direct e do Messenger, sem a foto do perfil, e os guarda por 90 dias. Se a central de atendimento do Regem já atende a conta, o Liame não lê as conversas dela. Com as respostas ligadas, o comentário vai à IA para sugerir a resposta; no Direct, a IA lê as dez últimas mensagens só quando quem atende pede uma sugestão. Nos dois, vai sem o nome de quem escreveu e sem telefone, e-mail, CPF, CNPJ e CEP. A sugestão do Direct não fica guardada."
+    },
+    {
+      "documento": "privacidade",
+      "secao": "6.5",
+      "titulo": "O resumo do marketing para o Mister do Regem",
+      "hoje": "Fora a autorização, o Liame envia ao Regem só a regra do cupom de campanha, sem dado pessoal.",
+      "fica": "A autorização do Regem ganha uma permissão que nasce desligada. Com a função ligada e essa permissão dada pelo presidente da loja, o Liame manda ao Regem o resumo da semana, uma atualização diária e os avisos do marketing, para o Mister responder ao presidente. Vão só números somados, as datas, as sugestões e os links do Liame, sem IA e sem dado de cliente, texto de comentário ou de Direct, senha ou chave. O Regem guarda até 13 meses e apaga 30 dias depois de a permissão sair; o Liame guarda o registro por 90 dias."
+    },
+    {
+      "documento": "privacidade",
+      "secao": "4, 7.14 e 9",
+      "titulo": "As decisões sobre o calendário do plano",
+      "hoje": "O Social media sugere um post para cada um dos dois dias seguintes da pauta aprovada.",
+      "fica": "Com a criação com a IA do plano ligada, o Social media prepara os posts de todas as semanas quando o calendário fica pronto, e a pessoa aceita, edita ou tira cada item antes de aprovar. O texto que ela escreve passa pela conferência e não vai a modelo de IA. Em qualquer plano, ao tirar um item, a pessoa pode dizer por quê: o motivo fica com o item, não vai à IA e é apagado se o item voltar. As decisões ficam com o plano enquanto durar o contrato."
+    },
+    {
+      "documento": "privacidade",
+      "secao": "4, 7.17 a 7.20, 8 e 9",
+      "titulo": "A IA nas fotos e nos vídeos",
+      "hoje": "A Política não fala de edição de foto nem de análise de fotos e vídeos por IA.",
+      "fica": "Com cada função ligada: o DMS Graph edita a luz, o fundo e o enquadramento de uma foto, pelo Google, nos Estados Unidos, sem dado de cliente; nos \"Ajustes com IA\" do plano, o Criativo sugere o ajuste e o Compliance da imagem compara o antes e o depois; nos melhores momentos, quadros dos vídeos vão ao modelo para indicar os cortes; e o Social media descreve o estilo dos posts da marca, só se o dono ou um administrador ligar. O pedido escrito para a IA numa foto fica com o item. O post com mídia ajustada sai marcado como IA no Instagram."
+    },
+    {
+      "documento": "privacidade",
+      "secao": "7.2, 7.21, 8, 8.1 e 9",
+      "titulo": "A chave de IA da empresa",
+      "hoje": "A Política fala só dos fornecedores de IA que o Liame contrata.",
+      "fica": "Com a função ligada, o dono da empresa pode informar a chave da conta dela num fornecedor de IA (por enquanto, só a Anthropic). O que vai por ela segue as regras do Liame: sem os dados pessoais que o modelo não precisa e com fornecedor que não treina com os dados. Esse fornecedor não é do Liame: a empresa o contrata, e o uso, a guarda e a transferência dos dados seguem o contrato entre eles. A chave fica cifrada no cofre e nunca aparece, só os 4 últimos caracteres. Apagar no Liame não apaga no fornecedor."
+    },
+    {
+      "documento": "operador",
+      "secao": "2.3",
+      "titulo": "O resumo do marketing para o Mister do Regem",
+      "hoje": "O Liame envia ao Regem só a regra do cupom de campanha, que não tem dado pessoal.",
+      "fica": "Com a função ligada e a permissão liberada pelo presidente da loja no Regem, o Liame envia ao Regem, pela ligação da loja, o resumo da semana, uma atualização diária e os avisos do marketing, para o Mister responder ao Cliente. Vão só números somados, as sugestões com o número de cada uma e os links do Liame, sem nenhum dado pessoal de titular: nem nome, telefone ou e-mail de cliente, nem texto de comentário ou de mensagem."
+    },
+    {
+      "documento": "operador",
+      "secao": "6.4, 9.3 e Anexo III",
+      "titulo": "O fornecedor de IA que o Cliente contrata",
+      "hoje": "O contrato trata só dos suboperadores que o Liame contrata.",
+      "fica": "O fornecedor de IA que o Cliente contrata com a própria conta, cuja chave o Dono informa no Liame, não é suboperador nem entra na lista. O Liame envia a ele, por instrução do Cliente, só o que cada função precisa, sem os dados pessoais que o modelo não precisa. O uso, a guarda e a transferência internacional seguem o contrato do Cliente com o fornecedor. O Liame responde pelo que faz até o envio: tirar os dados pessoais, guardar a chave no cofre e registrar cada uso."
+    },
+    {
+      "documento": "operador",
+      "secao": "Anexo I e Anexo III",
+      "titulo": "Contas de referência e ajuste de fotos com IA",
+      "hoje": "O Anexo I não fala de contas de referência nem de ajuste de fotos, e o DMS Graph não está entre os suboperadores.",
+      "fica": "Quando o Cliente liga a criação com a IA do plano, entram como titulares os criadores das contas do Instagram que ele indica como referência: o Liame trata o @, os números públicos e, com a IA ligada, os temas das legendas, por 90 dias, sem guardar as legendas, as imagens e os vídeos. Entram como finalidades a análise do nicho e o ajuste com IA da luz, do fundo e do enquadramento das fotos do plano, quando o Cliente escolhe \"Ajustes com IA\", com a aprovação dele antes de publicar. O Google, pelo DMS Graph, entra entre os suboperadores previstos, nos Estados Unidos."
+    }
+  ],
+  "motivo": null
+}
