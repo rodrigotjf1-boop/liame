@@ -579,7 +579,7 @@ Plano **aprovado pelo dono em 03/10/2026**, com as decisões como recomendadas: 
 - **os textos jurídicos** não mudam (`docs/juridico/README.md` fica como está).
 - **as provas:** cada regra com teste (o detector e a frase, a régua, o destaque, o pedido, o conector, a auditoria, a lista de Do seu Instagram e a das sugestões, e nas telas a conferência, a recusa na caixa, o post barrado, as palavras marcadas, o corpo do teste e o veredito em palavras), e 22 mutações por cópia de arquivo, uma por regra, todas reprovadas por asserção; as telas medidas pelo navegador nas 16 larguras de 320 a 1920 px, Lite e Pro, claro e escuro (a gaveta por Fotos, a da sugestão e a do teste de criativo, com o pedido e a recusa do servidor simulados): 476 medições, nenhuma barra horizontal nem outra falha, o menor contraste 4,85.
 
-**X10, partes a a d: o anúncio de bebida alcoólica (08/12/2026; em curso; ramo `feat/x10-anuncio-bebida`, sem PR; a migration `0199_anuncio_bebida.sql`, com o número provisório, ainda não aplicada; a função `anuncio_bebida` nasce desligada).** As partes da seção 3.1 do `plano-a4.md`, pelo P53 e pelas D-A4-49 a D-A4-58, numa PR só (a regra do dono para a frente com várias fases). A situação parte por parte, com os desvios do P53, está no `plano-a4.md`, logo depois da tabela das partes.
+**X10, partes a a d: o anúncio de bebida alcoólica (08/12/2026; em curso; ramo `feat/x10-anuncio-bebida`, sem PR; a migration `0199_anuncio_bebida.sql`, com o número final, aplicada no banco local em 10/12/2026 e ainda não na nuvem; a função `anuncio_bebida` nasce desligada).** As partes da seção 3.1 do `plano-a4.md`, pelo P53 e pelas D-A4-49 a D-A4-58, numa PR só (a regra do dono para a frente com várias fases). A situação parte por parte, com os desvios do P53, está no `plano-a4.md`, logo depois da tabela das partes.
 
 - **O plano de execução**, na ordem:
   1. **parte a, o servidor:**
@@ -631,7 +631,24 @@ Plano **aprovado pelo dono em 03/10/2026**, com as decisões como recomendadas: 
   - as mutações por cópia de arquivo: 24 de 24 mortas (17 no servidor sem banco, com as duas do prompt v2, e 7 na tela);
   - as listas fechadas sem banco: 20 arquivos do servidor, com o `docs-testes.spec` (235 testes), e o web inteiro (99 arquivos, 1.680 testes), todos verdes;
   - o ERR-299 (o tamanho pedido à IA em palavras, com os caracteres conferidos pelo código; V210).
-- **Falta, depois do "banco liberado":** o número final da migration, os testes de banco da área, as listas fechadas que leem o banco e as 11 mutações de banco.
+- **Feito em 10/12/2026, com o banco liberado** (a W15 ficou com a 0197 e a 0198, e a 0199 é o número final):
+  - a 0199 aplicada por cima das 198 migrations do banco de testes local, sem refazer o banco, e a conferência que vem dentro dela passou;
+  - os testes de banco da área, todos verdes:
+    - `anuncio-de-bebida` (3) e `campanha-nova` (13);
+    - Google: `campanha-google` e `google-textos`;
+    - testes: o de criativo e o de região, com a medida;
+    - as peças: `pecas`, `pecas-custo`, `pecas-da-semana` e `pecas-decisoes`;
+    - `do-seu-instagram`, `sugestoes-de-campanha`, `equipe` e `ia-rotas`;
+  - os dois erros que esses testes acharam, corrigidos no ramo:
+    - o ERR-300: a chave da cópia da foto com a faixa estava fora do formato que o armazém aceita, e a campanha de bebida nunca nascia (V211);
+    - o ERR-301: o `pecas.spec` não conhecia o `alcohol_words`, o campo novo das ofertas (V212);
+  - as 11 mutações de banco, todas mortas pela asserção certa. Com as do servidor sem banco e as da tela, são 36 de 36: 18 + 7 + 11, contando a da chave do ERR-300;
+  - as listas fechadas que leem o banco: 37 de 38 testes.
+    - O que falta é o `lifecycle.spec`, "toda tabela tem classe de dado e prazo".
+    - As duas tabelas da W15, `ai_credential` e `ai_credential_notice` (da 0197), estão no banco. A classe delas está na `main`, que ainda não foi juntada ao ramo.
+    - Com as 4 linhas da `main` numa cópia de trabalho do `data-classes.ts`, o teste passa;
+  - o `deps-check` (9 de 9) e o `trace-check` (7 de 7), com o build novo do servidor.
+- **Falta:** juntar a `origin/main` (a W15) no ramo, rodar de novo a classificação das tabelas e, depois, abrir a PR.
 
 ## Fase A5 · Google e mensageria
 
