@@ -215,11 +215,23 @@ function linhaDoReelsDeTeste(p: PedidoDoCalendario): string {
 }
 
 /**
- * As linhas do raio-x para o modelo, com os números como a tela os mostra. Com `semVagaNoFeed` (o dia da semana e os dias
- * do período sem vaga no feed), o melhor horário que cai num dia lotado diz isso: o contexto não oferece horário de post
- * do feed em dia sem vaga (a 5ª e a 6ª rodadas pagas puseram um post do feed no domingo cheio, o melhor horário do raio-x).
+ * O dia de um melhor horário no plano: todos lotados, a frase de antes (só Stories); senão, cada dia com as vagas no feed
+ * dele, contadas pelo código como na lista dos dias. Sem dia no período, nada.
  */
-export function linhasDoRaioX(x: ContentInstagramXray, semVagaNoFeed?: ReadonlyMap<number, readonly string[]>): string[] {
+function noPlano(dias: ReadonlyArray<{ dia: string; feed: number }>): string {
+  if (!dias.length) return '';
+  if (dias.every((d) => d.feed === 0)) return `, mas neste plano ${dias.map((d) => d.dia).join(' e ')} não tem vaga no feed (só Stories)`;
+  return `; neste plano, ${dias.map((d) => (d.feed === 0 ? `${d.dia} não tem vaga no feed (só Stories)` : `${d.dia} tem ${vagas(d.feed, 'no feed')}`)).join(' e ')}`;
+}
+
+/**
+ * As linhas do raio-x para o modelo, com os números como a tela os mostra. Com `vagasNoFeed` (o dia da semana, os dias
+ * dele no período e as vagas no feed de cada um), o melhor horário diz o dia dele no plano e quantos posts do feed cabem
+ * ali: o lotado não é oferecido para post do feed (a 5ª e a 6ª rodadas pagas da PC5 puseram um post do feed no domingo
+ * cheio, o melhor horário do raio-x), e o que tem uma vaga diz que tem uma (na 2ª e na 6ª rodadas pagas da PC16, parte 2,
+ * com o domingo cheio, o modelo pôs a foto e um Reels no sábado de uma vaga, o melhor horário que sobrava).
+ */
+export function linhasDoRaioX(x: ContentInstagramXray, vagasNoFeed?: ReadonlyMap<number, ReadonlyArray<{ dia: string; feed: number }>>): string[] {
   const linhas: string[] = [];
   const formatos = x.formats
     .filter((f) => f.posts > 0)
@@ -238,9 +250,7 @@ export function linhasDoRaioX(x: ContentInstagramXray, semVagaNoFeed?: ReadonlyM
     .map((c) => {
       const faixa = FAIXAS_DE_HORA.find((f) => f.id === c.band);
       const horas = faixa ? ` (${faixa.de}h às ${faixa.ate}h)` : '';
-      const lotados = semVagaNoFeed?.get(c.weekday) ?? [];
-      const lotado = lotados.length ? `, mas neste plano ${lotados.join(' e ')} não tem vaga no feed (só Stories)` : '';
-      return `${DIAS_DA_SEMANA[c.weekday]} ${NOME_DA_FAIXA[c.band] ?? c.band}${horas}: alcance mediano ${inteiro(c.reach_median)} em ${c.posts} posts${lotado}`;
+      return `${DIAS_DA_SEMANA[c.weekday]} ${NOME_DA_FAIXA[c.band] ?? c.band}${horas}: alcance mediano ${inteiro(c.reach_median)} em ${c.posts} posts${noPlano(vagasNoFeed?.get(c.weekday) ?? [])}`;
     });
   if (melhores.length) linhas.push(`- Melhores horários pelo alcance: ${melhores.join('; ')}.`);
   if (x.when.weekdays_without_posts.length) linhas.push(`- Dias da semana sem post: ${x.when.weekdays_without_posts.map((d) => DIAS_DA_SEMANA[d]).join(', ')}.`);
@@ -527,14 +537,13 @@ export function contextoDoCalendario(p: PedidoDoCalendario): string {
     ...linhasDoLugar(p),
     '',
   ];
-  // O dia da semana dos melhores horários que, neste plano, não tem vaga no feed.
-  const semVagaNoFeed = new Map<number, string[]>();
+  // Os dias de cada dia da semana no período, com as vagas no feed (as mesmas da lista dos dias), para os melhores horários.
+  const vagasNoFeed = new Map<number, Array<{ dia: string; feed: number }>>();
   for (const l of lugarDosDias(p)) {
-    if (l.feed > 0) continue;
     const semana = new Date(`${l.dia}T12:00:00Z`).getUTCDay();
-    semVagaNoFeed.set(semana, [...(semVagaNoFeed.get(semana) ?? []), l.dia]);
+    vagasNoFeed.set(semana, [...(vagasNoFeed.get(semana) ?? []), { dia: l.dia, feed: l.feed }]);
   }
-  if (p.raioX) linhas.push('Raio-x do Instagram da marca (as publicações lidas, no fuso da loja):', ...linhasDoRaioX(p.raioX, semVagaNoFeed), '');
+  if (p.raioX) linhas.push('Raio-x do Instagram da marca (as publicações lidas, no fuso da loja):', ...linhasDoRaioX(p.raioX, vagasNoFeed), '');
   else if (p.nicho) {
     linhas.push(
       'Raio-x do Instagram: a conta ainda tem poucos posts com números. Use as horas e os formatos do padrão do nicho, logo abaixo, e, no que ele não mostra, o padrão do mercado (Reels e carrossel no fim da tarde e à noite, Stories ao longo do dia); escreva "teste" no porquê de todo item.',

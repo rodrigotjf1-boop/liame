@@ -256,13 +256,28 @@ describe('O contexto e a mensagem do calendário (PC5, parte 2)', () => {
     expect(r.tirados.map((t) => t.motivos.join(' | '))).toEqual(['R6: A data citada não está no calendário']);
   });
 
-  it('o melhor horário do raio-x que cai num dia sem vaga no feed diz isso', () => {
-    // A sexta (o melhor horário) com o post do feed já agendado: o raio-x avisa que, neste plano, ela só tem Stories.
+  it('o melhor horário do raio-x diz o dia dele no plano e as vagas no feed desse dia (a 2ª e a 6ª rodadas pagas da PC16, parte 2, puseram dois posts do feed no sábado de uma vaga)', () => {
+    // A sexta (o melhor horário) com o post do feed já agendado: o raio-x avisa que, neste plano, ela só tem Stories; a
+    // quarta, o melhor que sobra, diz que tem uma vaga.
     const c = contextoDoCalendario(pedido({ agendados: [{ day: '2026-12-11', time: '19:00', format: 'feed' }] }));
-    expect(c).toContain('sexta noite (20h às 23h): alcance mediano 1.900 em 6 posts, mas neste plano 2026-12-11 não tem vaga no feed (só Stories)');
-    expect(c).toContain('quarta fim da tarde (17h às 19h): alcance mediano 1.300 em 4 posts.');
-    // Sem dia lotado, nada muda.
-    expect(contextoDoCalendario(pedido({ agendados: [] }))).not.toContain('não tem vaga no feed');
+    expect(c).toContain(
+      '- Melhores horários pelo alcance: sexta noite (20h às 23h): alcance mediano 1.900 em 6 posts, mas neste plano 2026-12-11 não tem vaga no feed (só Stories); quarta fim da tarde (17h às 19h): alcance mediano 1.300 em 4 posts; neste plano, 2026-12-09 tem 1 vaga no feed.',
+    );
+    // Sem dia lotado, cada um com a vaga dele.
+    const livre = contextoDoCalendario(pedido({ agendados: [] }));
+    expect(livre).not.toContain('não tem vaga no feed');
+    expect(livre).toContain('sexta noite (20h às 23h): alcance mediano 1.900 em 6 posts; neste plano, 2026-12-11 tem 1 vaga no feed;');
+    // As mesmas vagas da lista dos dias: o teto de dois com um já agendado deixa uma; sem agendado, duas.
+    const dois = contextoDoCalendario(pedido({ teto: { feed: 2, stories: 3, feedGapMin: 180 }, agendados: [{ day: '2026-12-11', time: '12:00', format: 'feed' }] }));
+    expect(dois).toContain('em 6 posts; neste plano, 2026-12-11 tem 1 vaga no feed;');
+    expect(dois).toContain('em 4 posts; neste plano, 2026-12-09 tem 2 vagas no feed.');
+    // Duas semanas: a sexta cheia e a livre, cada uma com o que tem.
+    const duas = contextoDoCalendario(pedido({ ate: '2026-12-20', agendados: [{ day: '2026-12-11', time: '19:00', format: 'feed' }] }));
+    expect(duas).toContain('em 6 posts; neste plano, 2026-12-11 não tem vaga no feed (só Stories) e 2026-12-18 tem 1 vaga no feed;');
+    expect(duas).toContain('em 4 posts; neste plano, 2026-12-09 tem 1 vaga no feed e 2026-12-16 tem 1 vaga no feed.');
+    // O dia da semana que não está no período não ganha nada.
+    const curto = contextoDoCalendario(pedido({ de: '2026-12-07', ate: '2026-12-08', agendados: [] }));
+    expect(curto).toContain('sexta noite (20h às 23h): alcance mediano 1.900 em 6 posts; quarta fim da tarde (17h às 19h): alcance mediano 1.300 em 4 posts.');
   });
 
   it('o que cabe em cada dia é a conta da R2: o teto, o espaço entre posts do feed e o que já está agendado', () => {
