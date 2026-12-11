@@ -62,6 +62,8 @@ O Liame se compromete a:
 
 6.3. O Liame impõe aos suboperadores obrigações de proteção de dados equivalentes às deste Contrato e responde perante o Cliente pelo que eles fizerem.
 
+6.4. **O fornecedor de IA que o Cliente contrata com a própria conta**, e cuja chave o Dono informa no Liame (Termos, item 6.6), **não é suboperador do Liame**: quem o escolhe e o contrata é o Cliente. O Liame envia os dados a esse fornecedor por instrução do Cliente (art. 39 da LGPD), só o que cada função precisa e sem os dados pessoais que o modelo não precisa. O uso e a guarda dos dados por ele, e a transferência internacional (art. 33 da LGPD), seguem o contrato do Cliente com o fornecedor. As cláusulas 6.1 a 6.3 não se aplicam a ele. O Liame responde pelo que faz até o envio: a retirada dos dados pessoais, a guarda da chave no cofre e o registro de cada uso.
+
 ## 7. Direitos dos titulares
 
 7.1. Se um titular pedir ao Liame algo sobre dados que o Liame trata em nome do Cliente, o Liame encaminha o pedido ao Cliente em até **2 (dois) dias úteis** e não responde diretamente, salvo se o Cliente pedir.
@@ -84,6 +86,8 @@ O Liame se compromete a:
 - para os demais países, pelas **cláusulas-padrão contratuais da ANPD** (Resolução CD/ANPD nº 19/2024, Anexo II, na modalidade operador → operador), **adotadas integralmente e sem alteração**, ou por outro mecanismo do art. 33.
 
 9.2. O Liame fornece ao Cliente as informações de que ele precisa para a transparência exigida do controlador (art. 17 da Resolução CD/ANPD nº 19/2024) e, a pedido, a íntegra das cláusulas usadas.
+
+9.3. A transferência ao fornecedor de IA que o Cliente contrata com a própria conta (cláusula 6.4) não usa as cláusulas desta seção: ela segue o contrato do Cliente com esse fornecedor.
 
 ## 10. Auditoria
 
@@ -157,3 +161,5 @@ Previstos, com o aviso da cláusula 6.2 antes de cada um ser ligado:
 | Langfuse | Qualidade dos funcionários de IA, sem dados pessoais | União Europeia |
 
 O **Regem** e o **RegemCast**, quando o Cliente os conecta, são serviços da mesma empresa (SISTER TECNOLOGIA LTDA) e seguem as mesmas obrigações deste Contrato; não são suboperadores.
+
+O **fornecedor de IA que o Cliente contrata com a própria conta** (cláusula 6.4) também não está nesta lista: quem o contrata é o Cliente, e o que vai pela chave dele segue o contrato entre os dois.

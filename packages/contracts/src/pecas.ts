@@ -282,7 +282,11 @@ export const AdPieceAiUsage = z.strictObject({
    * pedido deve custar). Nula quando a tarefa não tem modelo publicado.
    */
   request_estimate: z.strictObject({ usd_micros: MicrosDeDolar, basis: Slug, sample: z.number().int().min(0) }).nullable(),
-  /** O pedido cabe no que resta do limite? Sem caber, pedir peça e pedir outra são negados na hora. */
+  /**
+   * O pedido cabe no que resta do limite? Sem caber, pedir peça e pedir outra são negados na hora. Quando o pedido vai
+   * pela chave de IA da empresa (A7, W15c), vale o que resta do teto do mês dela, e a chave caída sem a reserva não deixa
+   * pedir; os números acima continuam os da franquia (o que foi pela chave do Liame).
+   */
   fits: z.boolean(),
 });
 export type AdPieceAiUsage = z.infer<typeof AdPieceAiUsage>;

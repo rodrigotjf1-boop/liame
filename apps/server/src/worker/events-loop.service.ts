@@ -4,6 +4,7 @@ import { ActionExecutor } from './action-executor.js';
 import { AssinaturasLoop } from './assinaturas-loop.js';
 import { AvisoNoAsaasLoop } from './aviso-no-asaas-loop.js';
 import { AvisosDeAtrasoService } from './avisos-de-atraso.service.js';
+import { AvisosDaChaveDeIaService } from './avisos-da-chave-de-ia.service.js';
 import { AvisosDoApagamentoService } from './avisos-do-apagamento.service.js';
 import { ParadasSemAssinaturaService } from './paradas-sem-assinatura.service.js';
 import { AvisosDosTermosService } from './avisos-dos-termos.service.js';
@@ -12,6 +13,7 @@ import { MidiaComIaService } from './midia-com-ia.service.js';
 import { CobrancasPixLoop } from './cobrancas-pix-loop.js';
 import { CobrancasReleituraLoop } from './cobrancas-releitura-loop.js';
 import { FimDaAssinaturaService } from './fim-da-assinatura.service.js';
+import { ReconferenciaDaChaveDeIaService } from './reconferencia-da-chave-de-ia.service.js';
 import { ResumoDasPessoasService } from './resumo-das-pessoas.service.js';
 import { ComparacaoDmsIdLoop } from './comparacao-dms-id.js';
 import { ConexaoProcessor } from './conexao-processor.js';
@@ -148,6 +150,8 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
     private readonly assinaturas: AssinaturasLoop,
     private readonly avisosDeAtraso: AvisosDeAtrasoService,
     private readonly avisosDoApagamento: AvisosDoApagamentoService,
+    private readonly avisosDaChaveDeIa: AvisosDaChaveDeIaService,
+    private readonly reconferenciaDaChaveDeIa: ReconferenciaDaChaveDeIaService,
     private readonly paradasSemAssinatura: ParadasSemAssinaturaService,
     private readonly avisosDosTermos: AvisosDosTermosService,
     private readonly cobrancasDoMes: CobrancasDoMesService,
@@ -369,6 +373,12 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
       // O aviso do apagamento por e-mail (A7, W3, parte 4b; D-A7-107): 7 dias antes e na véspera do dia em que os dados
       // saem, a quem paga, uma vez por assinatura, dia, aviso e pessoa; olhado de 30 em 30 minutos, em páginas.
       this.loop('avisos-do-apagamento', 100, 1_800_000, async (n) => (await this.avisosDoApagamento.executarLote(n)).length),
+      // Os e-mails da chave de IA ao Dono (A7, W15e; D-A7-120): informada, trocada, apagada, caiu, voltou e o teto próprio;
+      // a entrega nasce com o evento e sai aqui, de minuto em minuto (a queda é avisada na hora).
+      this.loop('avisos-da-chave-de-ia', 50, 60_000, async (n) => (await this.avisosDaChaveDeIa.executarLote(n)).length),
+      // A reconferência da chave de IA parada há 30 dias (A7, W15e): a conferência barata, sem gerar conteúdo; olhada de hora
+      // em hora (o relógio recomeça a cada deploy), e cada chave volta só depois de mais 30 dias parada.
+      this.loop('reconferencia-da-chave-de-ia', 20, 3_600_000, async (n) => (await this.reconferenciaDaChaveDeIa.executarLote(n)).length),
       // A equipe parada sem assinatura paga (A7, W3, parte 4c; D-A7-108): a marca da empresa com a cobrança ligada que não
       // tem assinatura paga para; a que passou a ter (ou teve a cobrança desligada) volta; de 5 em 5 minutos, em páginas.
       this.loop('paradas-sem-assinatura', 200, 300_000, async (n) => (await this.paradasSemAssinatura.executarLote(n)).length),
