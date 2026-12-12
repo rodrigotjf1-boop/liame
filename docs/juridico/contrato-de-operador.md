@@ -155,6 +155,7 @@ Previstos, com o aviso da cláusula 6.2 antes de cada um ser ligado:
 | --- | --- | --- |
 | OpenAI, Google | Modelos de inteligência artificial (com dados minimizados) | Estados Unidos |
 | Google, pelo DMS Graph | Edição de luz, fundo e enquadramento de uma foto enviada pelo Cliente, quando a função for ligada, inclusive nas fotos do plano de conteúdo com "Ajustes com IA" | Estados Unidos |
+| Google, pelo DMS Graph (**PROPOSTA** da W15g, para a versão depois de 18/01/2027; ainda não aprovada) | Criação da imagem e do vídeo do zero, sem dado pessoal, quando a função for ligada e o Cliente não tiver a chave de IA no Google ou na OpenAI (Política, item 7.23, proposto) | Estados Unidos |
 | Amazon Web Services | Cópia da auditoria em armazenamento que não permite alteração | Brasil (São Paulo) |
 | Grafana Cloud | Monitoramento técnico | Brasil |
 | Sentry | Erros técnicos, sem conteúdo de clientes | União Europeia |
