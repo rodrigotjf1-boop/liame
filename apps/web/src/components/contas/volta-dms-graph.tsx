@@ -1,13 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Icone } from '@/components/ui/icone';
 import { api, chamar, mensagemDe } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
+import { type CorpoDaVolta, criarVoltaUmaVez } from './volta-uma-vez';
 
 // A volta do "Conectar ao DMS Graph": repassa ao servidor o que veio (é ele que confere e troca o código pela ligação) e
-// tira o código da barra de endereço.
+// tira o código da barra de endereço. Uma volta por chegada, mesmo com a tela montada de novo (ERR-311).
+
+const mandarAVolta = (body: CorpoDaVolta) => chamar(() => api.POST('/v1/dms-graph/callback', { body }));
+const voltaUmaVez = criarVoltaUmaVez<Awaited<ReturnType<typeof mandarAVolta>>>();
 
 type Estado = { fase: 'concluindo' } | { fase: 'conectado'; conta: string | null } | { fase: 'recusado' } | { fase: 'erro'; mensagem: string };
 
@@ -20,18 +24,14 @@ const TITULOS: Record<Estado['fase'], string> = {
 
 export function VoltaDmsGraph() {
   const [estado, setEstado] = useState<Estado>({ fase: 'concluindo' });
-  const feito = useRef(false);
 
   useEffect(() => {
-    // Uma vez só: o código vale uma vez (o modo estrito do React roda o efeito duas vezes em desenvolvimento).
-    if (feito.current) return;
-    feito.current = true;
-    const q = new URLSearchParams(window.location.search);
-    const campo = (nome: string) => q.get(nome) ?? undefined;
-    const body = { code: campo('code'), state: campo('state'), iss: campo('iss'), error: campo('error') };
+    // O código vale uma vez: a tela montada de novo (o modo estrito do React, o shell) espera a mesma volta, sem mandar
+    // outra pelo endereço que a primeira já limpou.
+    const busca = window.location.search;
     window.history.replaceState(null, '', window.location.pathname);
     disparar(
-      chamar(() => api.POST('/v1/dms-graph/callback', { body })).then((r) => {
+      voltaUmaVez(busca, mandarAVolta).then((r) => {
         if (!r.ok) setEstado({ fase: 'erro', mensagem: mensagemDe(r.problema) });
         else setEstado(r.data.connected ? { fase: 'conectado', conta: r.data.account_name } : { fase: 'recusado' });
       }),

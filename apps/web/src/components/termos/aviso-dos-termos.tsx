@@ -3,6 +3,7 @@
 import type { MyTermsResponse } from '@liame/contracts';
 import { usePathname } from 'next/navigation';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { EmVolta } from '@/components/shell/em-volta';
 import { useAvisar } from '@/components/ui/avisos';
 import { Faixa } from '@/components/ui/faixa';
 import { Icone } from '@/components/ui/icone';
@@ -81,8 +82,10 @@ export function AvisoDosTermos({ children }: { children: ReactNode }) {
     setErro('');
     setGaveta(true);
   };
-  function conteudo(): ReactNode {
-    if (!ligada || !versao) return children;
+  // A faixa, a tela (ou a do aceite, no dia) e a gaveta, sempre nos mesmos lugares: a faixa que chega com a leitura não
+  // monta a tela de novo (ERR-311).
+  function partes(): { antes: ReactNode; tela: ReactNode; depois: ReactNode } {
+    if (!ligada || !versao) return { antes: null, tela: children, depois: null };
     const gavetaNaTela = gaveta && (
       <GavetaOQueMuda
         versao={versao}
@@ -106,16 +109,15 @@ export function AvisoDosTermos({ children }: { children: ReactNode }) {
     if (noDia) {
       if (dono && caminho.startsWith(CAMINHO_DA_COBRANCA)) {
         const f = faixaDoDiaNaCobranca(versao);
-        return (
-          <>
-            <Faixa tipo="atencao" icone={<Icone nome="file" />} titulo={f.titulo} texto={f.texto} acao={verOQueMuda} />
-            {children}
-            {gavetaNaTela}
-          </>
-        );
+        return {
+          antes: <Faixa tipo="atencao" icone={<Icone nome="file" />} titulo={f.titulo} texto={f.texto} acao={verOQueMuda} />,
+          tela: children,
+          depois: gavetaNaTela,
+        };
       }
-      return (
-        <>
+      return {
+        antes: null,
+        tela: (
           <TelaDoAceite
             versao={versao}
             dono={dono}
@@ -125,22 +127,27 @@ export function AvisoDosTermos({ children }: { children: ReactNode }) {
             aoVer={abrir}
             aoSair={() => disparar(sair())}
           />
-          {gavetaNaTela}
-        </>
-      );
+        ),
+        depois: gavetaNaTela,
+      };
     }
 
     // Durante o aviso: a faixa no alto, até a pessoa aceitar.
     const f = faixaDosTermos(versao, hojeEmBrasilia());
-    return (
-      <>
-        <Faixa tipo={f.tipo} icone={<Icone nome={f.tipo === 'atencao' ? 'clock' : 'file'} />} titulo={f.titulo} texto={f.texto} acao={verOQueMuda} />
-        {children}
-        {gavetaNaTela}
-      </>
-    );
+    return {
+      antes: <Faixa tipo={f.tipo} icone={<Icone nome={f.tipo === 'atencao' ? 'clock' : 'file'} />} titulo={f.titulo} texto={f.texto} acao={verOQueMuda} />,
+      tela: children,
+      depois: gavetaNaTela,
+    };
   }
 
   const valor: TermosNovos = { estado: ligada, verOQueMuda: versao && !noDia ? abrir : null };
-  return <Contexto.Provider value={valor}>{conteudo()}</Contexto.Provider>;
+  const { antes, tela, depois } = partes();
+  return (
+    <Contexto.Provider value={valor}>
+      <EmVolta antes={antes} depois={depois}>
+        {tela}
+      </EmVolta>
+    </Contexto.Provider>
+  );
 }
