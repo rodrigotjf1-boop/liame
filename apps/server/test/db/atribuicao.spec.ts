@@ -49,7 +49,14 @@ type Caso = {
 };
 
 const CASOS = (JSON.parse(readFileSync(resolve(import.meta.dirname, '../fixtures/atribuicao/casos-ultimo-toque-v1.json'), 'utf8')) as { casos: Caso[] }).casos;
-const T0 = new Date('2026-09-20T20:00:00Z');
+// O instante dos casos (o pedido confirmado): 2 dias antes de hoje, às 20:00 UTC (17:00 em São Paulo, a hora de antes).
+// As horas dos casos contam dele, e o expurgo de 90 dias (pelo relógio do banco) nunca alcança os toques. Com a data
+// fixa (20/09/2026), os toques de 169 horas antes passaram dos 90 dias em 12/12/2026 e o expurgo contou 3 (ERR-312).
+const T0 = (() => {
+  const d = new Date(Date.now() - 2 * 86_400_000);
+  d.setUTCHours(20, 0, 0, 0);
+  return d;
+})();
 const horasAntes = (h: number) => new Date(T0.getTime() - h * 3_600_000).toISOString();
 const indice = (texto: string) => createHash('sha256').update(texto).digest('hex');
 

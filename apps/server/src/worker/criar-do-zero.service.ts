@@ -27,6 +27,7 @@ import { chaveDaFoto, chaveDaMiniatura, chaveDoSimbolo, chaveDoVideo, conferirVi
 import { carregarSharp, processarFoto, RecusaDaFoto } from '../fotos/processar.js';
 import { copiaAoEntrar } from '../fotos/versao-do-instagram.js';
 import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens, chaveDoQuadroDaCriada } from '../imagens/armazem.js';
+import { naOrdemDaFila, vezNaFila } from './ordem-da-fila.js';
 import { type JobScope, tenantFilter } from './outbox-publisher.js';
 
 // Criar a imagem e o vídeo do zero pela chave de IA da empresa (A7, W15d; os limites L1 a L6 do `plano-conteudo.md` §18;
@@ -118,15 +119,19 @@ export class CriarDoZeroService {
     @Optional() private readonly graph?: DmsGraphService,
   ) {}
 
-  /** Reserva os itens cuja vez chegou (SKIP LOCKED, a tentativa contada na reserva) e trata cada um, na ordem. */
+  /**
+   * Reserva os itens cuja vez chegou (SKIP LOCKED, a tentativa contada na reserva) e trata cada um, na ordem da fila. A
+   * ordem decide (um vídeo do Graph por empresa de cada vez: quem acha o Graph livre depende de quem foi tratado antes na
+   * mesma volta), e o `returning` não volta na ordem da reserva: a vez de cada item volta junto e ordena o lote (V127).
+   */
   async executarLote(limite = 2, scope: JobScope = {}, agora = new Date()): Promise<Array<{ id: string; feito: VezDaCriacao }>> {
     if (!this.database) return [];
     const quando = agora.toISOString();
     const reservados = await withSystem(this.database.db, async (tx) =>
       (
-        await tx.execute<{ id: string; tenant_id: string; etapa: Etapa }>(sql`
+        await tx.execute<{ id: string; tenant_id: string; etapa: Etapa; vez: string }>(sql`
           with devidos as materialized (
-            select i.id from liame.content_plan_item i
+            select i.id, ${vezNaFila(sql`i.ai_create_next_at`)} as vez from liame.content_plan_item i
              where i.ai_create_status in ${[...CRIACAO_NO_WORKER]} and i.ai_create_next_at <= ${quando}::timestamptz
                ${tenantFilter(scope, sql`i.tenant_id`)}
              order by i.ai_create_next_at, i.id
@@ -139,11 +144,11 @@ export class CriarDoZeroService {
                  ai_create_attempts = least(i.ai_create_attempts + 1, 10)
             from devidos d
            where i.id = d.id
-          returning i.id, i.tenant_id, i.ai_create_status as etapa`)
+          returning i.id, i.tenant_id, i.ai_create_status as etapa, d.vez`)
       ).rows,
     );
     const feitos: Array<{ id: string; feito: VezDaCriacao }> = [];
-    for (const r of reservados) {
+    for (const r of naOrdemDaFila(reservados)) {
       let feito: VezDaCriacao;
       try {
         feito = await this.tratar(r.tenant_id, r.id, r.etapa, agora);
