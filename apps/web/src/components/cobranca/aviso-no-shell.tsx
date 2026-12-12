@@ -4,6 +4,7 @@ import type { BillingContactsResponse, BillingInvoice } from '@liame/contracts';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { EmVolta } from '@/components/shell/em-volta';
 import { Faixa } from '@/components/ui/faixa';
 import { Icone } from '@/components/ui/icone';
 import { api, chamar } from '@/lib/api';
@@ -19,6 +20,7 @@ import { diaMesDe, faixaDoAtraso, faturaDaFaixa, quemResolve } from './textos';
 // empresa; enquanto há atraso, de novo a cada tela (pagou, a faixa sai na tela seguinte).
 
 type Situacao = BillingContactsResponse | null;
+type MarcaSuspensa = BillingContactsResponse['suspended'][number];
 
 export function AvisoDaCobranca({ children }: { children: ReactNode }) {
   const { empresa, pode } = useSessao();
@@ -53,44 +55,24 @@ export function AvisoDaCobranca({ children }: { children: ReactNode }) {
     if (comAtraso && empresaId) disparar(ler());
   }, [caminho, comAtraso, empresaId, ler]);
 
-  if (!empresa || !situacao?.enabled) return <>{children}</>;
-  const souDono = empresa.role === 'dono';
-  const resolve = quemResolve(situacao.items);
+  // A faixa, a tela (ou a da conta suspensa) e o diálogo do PIX, sempre nos mesmos lugares: a situação que chega com a
+  // leitura não monta a tela de novo (ERR-311).
+  function partes(): { antes: ReactNode; tela: ReactNode; depois: ReactNode } {
+    if (!empresa || !situacao?.enabled) return { antes: null, tela: children, depois: null };
+    const souDono = empresa.role === 'dono';
+    const resolve = quemResolve(situacao.items);
 
-  // A conta inteira suspensa: quem não é o Dono não entra em nada da empresa (D-A7-40); a tela diz desde quando e quem
-  // resolve (P26). Nada foi apagado: o que acontece com os dados depois é a W3, parte 4.
-  if (todaSuspensa && !souDono) {
-    const marca = situacao.suspended?.[0];
-    return (
-      <section aria-labelledby="h-conta-suspensa">
-        <div className="card">
-          <div className="vazio">
-            <span className="vazio-ic vazio-ic--perigo" aria-hidden="true">
-              <Icone nome="lock" />
-            </span>
-            <h2 id="h-conta-suspensa" tabIndex={-1}>
-              {marca ? `A conta da ${marca.brand_name} está suspensa` : 'A conta está suspensa'}
-            </h2>
-            <p>
-              {marca ? `Desde ${diaMesDe(marca.since)}, por uma mensalidade em aberto.` : 'Por uma mensalidade em aberto.'} Só o Dono entra, para pagar ou exportar os dados. Quem resolve:{' '}
-              {resolve}.
-            </p>
-            <p>Nada foi apagado. Pagou, a equipe entra de novo na hora.</p>
-          </div>
-        </div>
-      </section>
-    );
-  }
+    // A conta inteira suspensa: quem não é o Dono não entra em nada da empresa (D-A7-40); a tela diz desde quando e quem
+    // resolve (P26). Nada foi apagado: o que acontece com os dados depois é a W3, parte 4.
+    if (todaSuspensa && !souDono) return { antes: null, tela: <ContaSuspensa marca={situacao.suspended?.[0]} resolve={resolve} />, depois: null };
 
-  const naCobranca = caminho === '/cobranca' || caminho.startsWith('/cobranca/');
-  const primeira = atrasos[0];
-  const paga = pode('cobranca.pagar');
-  const faixa = primeira && !naCobranca ? faixaDoAtraso(primeira, { paga, souDono, resolve }) : null;
-  const fatura = primeira && faixa?.pagar ? faturaDaFaixa(primeira) : null;
-
-  return (
-    <>
-      {faixa && primeira && (
+    const naCobranca = caminho === '/cobranca' || caminho.startsWith('/cobranca/');
+    const primeira = atrasos[0];
+    const paga = pode('cobranca.pagar');
+    const faixa = primeira && !naCobranca ? faixaDoAtraso(primeira, { paga, souDono, resolve }) : null;
+    const fatura = primeira && faixa?.pagar ? faturaDaFaixa(primeira) : null;
+    return {
+      antes: faixa && primeira && (
         <div className="cob-faixa" ref={reserva} tabIndex={-1}>
           <Faixa
             tipo={faixa.tipo}
@@ -115,9 +97,9 @@ export function AvisoDaCobranca({ children }: { children: ReactNode }) {
             }
           />
         </div>
-      )}
-      {children}
-      {pix && (
+      ),
+      tela: children,
+      depois: pix && (
         <DialogoPix
           brandId={pix.brandId}
           marca={pix.marca}
@@ -130,7 +112,37 @@ export function AvisoDaCobranca({ children }: { children: ReactNode }) {
           }}
           aoAtualizar={() => undefined}
         />
-      )}
-    </>
+      ),
+    };
+  }
+
+  const { antes, tela, depois } = partes();
+  return (
+    <EmVolta antes={antes} depois={depois}>
+      {tela}
+    </EmVolta>
+  );
+}
+
+/** A tela da conta suspensa, no lugar da tela da empresa, para quem não é o Dono. */
+function ContaSuspensa({ marca, resolve }: { marca: MarcaSuspensa | undefined; resolve: string }) {
+  return (
+    <section aria-labelledby="h-conta-suspensa">
+      <div className="card">
+        <div className="vazio">
+          <span className="vazio-ic vazio-ic--perigo" aria-hidden="true">
+            <Icone nome="lock" />
+          </span>
+          <h2 id="h-conta-suspensa" tabIndex={-1}>
+            {marca ? `A conta da ${marca.brand_name} está suspensa` : 'A conta está suspensa'}
+          </h2>
+          <p>
+            {marca ? `Desde ${diaMesDe(marca.since)}, por uma mensalidade em aberto.` : 'Por uma mensalidade em aberto.'} Só o Dono entra, para pagar ou exportar os dados. Quem resolve:{' '}
+            {resolve}.
+          </p>
+          <p>Nada foi apagado. Pagou, a equipe entra de novo na hora.</p>
+        </div>
+      </div>
+    </section>
   );
 }
