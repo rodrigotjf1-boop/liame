@@ -17,7 +17,7 @@ import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
 import { activeTraceId, writeAudit } from '../audit/audit.js';
 import { APP_CONFIG, type AppConfig } from '../config.js';
 import { clienteDoDmsIdDoProcesso } from '../connectors/dms/dms-id.js';
-import { ClienteMcp, montarChaveIdempotencia } from '../connectors/dms/integracao-dms.js';
+import { ClienteMcp, montarChaveIdempotencia, permissoesQueFaltam } from '../connectors/dms/integracao-dms.js';
 import { type AuthContext, currentTx } from '../context/request-context.js';
 import { actorLabel, actorTypeOf } from '../context/unit-of-work.interceptor.js';
 import { DATABASE } from '../database/database.module.js';
@@ -54,6 +54,7 @@ import {
   ligacaoDaTroca,
   PERMISSAO_EDITAR,
   PERMISSOES_DO_LIAME,
+  permissoesDoPedido,
   PERMISSAO_CRIAR_IMAGEM,
   PERMISSAO_CRIAR_VIDEO,
   tarefaDoPedido,
@@ -171,10 +172,14 @@ export class DmsGraphService {
     });
   }
 
-  private async chamarOClique(caminho: string, corpo: unknown, cabecalhos: Record<string, string> = {}, metodo = 'POST') {
+  /**
+   * Uma chamada ao clique do Graph com o token do DMS ID. O token leva as `permissoes` do pedido: o Graph recusa o pedido
+   * (403 `insufficient_scope`) quando o token não traz todas as que ele pede, e a criação (D-A7-130) pede mais que a edição.
+   */
+  private async chamarOClique(caminho: string, corpo: unknown, cabecalhos: Record<string, string> = {}, metodo = 'POST', permissoes: readonly string[] = PERMISSOES_DO_LIAME) {
     let token: string;
     try {
-      token = await clienteDoDmsIdDoProcesso(this.dmsId()).token(this.porta, PERMISSOES_DO_LIAME);
+      token = await clienteDoDmsIdDoProcesso(this.dmsId()).token(this.porta, permissoes);
     } catch (e) {
       this.logger.warn(`o DMS ID não entregou o token do Liame (${e instanceof Error ? e.message : 'erro'})`);
       throw new AppProblem(503, 'graph-indisponivel', 'DMS ID indisponível', 'O DMS ID não respondeu agora. Tente de novo em instantes.');
@@ -191,7 +196,12 @@ export class DmsGraphService {
       this.logger.warn(`sem resposta do DMS Graph em ${caminho} (${e instanceof Error ? e.name : 'erro'})`);
       throw new AppProblem(503, 'graph-indisponivel', 'DMS Graph indisponível', 'O DMS Graph não respondeu agora. Tente de novo em instantes.');
     }
-    return { status: r.status, corpo: (await r.json().catch(() => null)) as Record<string, unknown> | null };
+    return {
+      status: r.status,
+      corpo: (await r.json().catch(() => null)) as Record<string, unknown> | null,
+      /** No 403 por permissão, as que faltam no token (todas de uma vez, Padrão §6): vão ao log. */
+      faltam: permissoesQueFaltam(r.headers.get('www-authenticate')),
+    };
   }
 
   private async ligacaoViva(quem: Quem): Promise<(LinhaDaLigacao & { segredo: string | null }) | null> {
@@ -453,6 +463,10 @@ export class DmsGraphService {
       throw new AppProblem(422, 'cnpj-faltando', 'Falta o CNPJ', 'Informe o CNPJ da empresa antes de conectar: a conta dela no DMS Graph nasce pelo CNPJ.');
     }
     const p = gerarPedido();
+    // Com a criação ligada, o clique pede também criar (D-A7-130). Na empresa já conectada, é o "pedir mais" do Graph
+    // ("Liberar criar imagem e vídeo"): a mesma ligação fica com o conjunto novo. Lida UMA vez: o `scope` do pedido e o
+    // token do DMS ID levam o mesmo conjunto (o Graph confere que o token tem tudo o que o pedido pede).
+    const comCriacao = await this.criacaoNaEmpresa(quem);
     const r = await this.chamarOClique(
       '/v1/dms-id/autorizacao/pedido',
       corpoDoPedido({
@@ -464,14 +478,16 @@ export class DmsGraphService {
         empresaNome: org.name,
         cnpj: org.cnpj!,
         email: auth.email,
-        // Com a criação ligada, o clique pede também criar (D-A7-130). Na empresa já conectada, é o "pedir mais" do Graph
-        // ("Liberar criar imagem e vídeo"): a mesma ligação fica com o conjunto novo.
-        comCriacao: await this.criacaoNaEmpresa(quem),
+        comCriacao,
       }),
+      {},
+      'POST',
+      permissoesDoPedido(comCriacao),
     );
     const numero = r.corpo?.request_uri;
     if (r.status < 200 || r.status >= 300 || !formatoDoNumero(numero)) {
-      this.logger.error(`o DMS Graph recusou o pedido da empresa ${quem.tenantId} (${r.status}): ${String(r.corpo?.type ?? r.corpo?.title ?? '').slice(0, 120)}`);
+      const faltam = r.faltam.length ? ` — faltam no token do DMS ID: ${r.faltam.join(' ').slice(0, 120)}` : '';
+      this.logger.error(`o DMS Graph recusou o pedido da empresa ${quem.tenantId} (${r.status}): ${String(r.corpo?.type ?? r.corpo?.title ?? '').slice(0, 120)}${faltam}`);
       if (r.status === 503) throw new AppProblem(503, 'graph-indisponivel', 'Ligações pausadas', 'O DMS Graph pausou novas ligações por enquanto. Tente de novo mais tarde.');
       throw new AppProblem(503, 'graph-indisponivel', 'Conexão indisponível', 'O DMS Graph não aceitou abrir a conexão agora. Fale com o suporte.');
     }

@@ -75,8 +75,21 @@ describe.skipIf(!hasDb)('DMS Graph: conectar e editar a foto real (F4)', () => {
             res.end(JSON.stringify(corpo));
           };
           const url = req.url ?? '';
-          if (url === '/dmsid/oidc/token') return json(200, { access_token: 'token-do-dms-id', expires_in: 3600 });
+          // O DMS ID de mentira emite o token com o `scope` pedido, e o Graph confere no pedido que o token traz todas as
+          // permissões pedidas (403 `insufficient_scope` com as que faltam), como os de verdade (W15g, ERR-310).
+          if (url === '/dmsid/oidc/token') {
+            const escopo = new URLSearchParams(Buffer.concat(partes).toString('utf8')).get('scope') ?? '';
+            return json(200, { access_token: `token-do-dms-id.${escopo.split(' ').filter(Boolean).join(',')}`, expires_in: 3600 });
+          }
           if (url === '/v1/dms-id/autorizacao/pedido') {
+            const noToken = (req.headers.authorization ?? '').replace(/^Bearer token-do-dms-id\./, '').split(',');
+            const faltam = String((JSON.parse(Buffer.concat(partes).toString('utf8')) as { scope?: unknown }).scope ?? '')
+              .split(' ')
+              .filter((p) => p !== '' && !noToken.includes(p));
+            if (faltam.length) {
+              res.writeHead(403, { 'content-type': 'application/problem+json', 'www-authenticate': `Bearer error="insufficient_scope", scope="${faltam.join(' ')}"` });
+              return res.end(JSON.stringify({ type: 'permissao-faltando', title: 'Permissão faltando', status: 403 }));
+            }
             return json(201, { request_uri: `urn:ietf:params:oauth:request_uri:gph_${'n'.repeat(43)}`, expires_in: 600, authorization_endpoint: `${base}/autorizar` });
           }
           if (url === '/v1/dms-id/autorizacao/token') {

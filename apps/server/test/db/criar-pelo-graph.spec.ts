@@ -151,9 +151,25 @@ describe.skipIf(!hasDb)('criar pela franquia do DMS Graph e o símbolo de IA (A7
         };
         const url = req.url ?? '';
         const responder = async () => {
-          if (url === '/dmsid/oidc/token') return json(200, { access_token: 'token-do-dms-id', expires_in: 3600 });
+          // O DMS ID de mentira emite o token com o `scope` pedido (como o de verdade: só o que se pede vai no token).
+          if (url === '/dmsid/oidc/token') {
+            const escopo = new URLSearchParams(Buffer.concat(partes).toString('utf8')).get('scope') ?? '';
+            return json(200, { access_token: `token-do-dms-id.${escopo.split(' ').filter(Boolean).join(',')}`, expires_in: 3600 });
+          }
           if (url === '/v1/dms-id/autorizacao/pedido') {
-            pedidosDoClique.push(Buffer.concat(partes).toString('utf8'));
+            const corpo = Buffer.concat(partes).toString('utf8');
+            pedidosDoClique.push(corpo);
+            // Como o Graph de verdade (`clique.mjs`, `pedir`): o token tem de trazer TODAS as permissões do pedido; o que
+            // falta volta em 403 `insufficient_scope`, todas de uma vez.
+            const noToken = (req.headers.authorization ?? '').replace(/^Bearer token-do-dms-id\./, '').split(',');
+            const faltam = String((JSON.parse(corpo) as { scope?: unknown }).scope ?? '')
+              .split(' ')
+              .filter((p) => p !== '' && !noToken.includes(p));
+            if (faltam.length) {
+              res.writeHead(403, { 'content-type': 'application/problem+json', 'www-authenticate': `Bearer error="insufficient_scope", scope="${faltam.join(' ')}"` });
+              res.end(JSON.stringify({ type: 'permissao-faltando', title: 'Permissão faltando', status: 403 }));
+              return;
+            }
             return json(201, { request_uri: `urn:ietf:params:oauth:request_uri:gph_${'n'.repeat(43)}`, expires_in: 600, authorization_endpoint: `${base}/autorizar` });
           }
           if (url === '/v1/dms-id/autorizacao/token') {
