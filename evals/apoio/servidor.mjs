@@ -27,11 +27,14 @@ export async function tarefaDe(nome) {
 }
 
 const casosPorTarefa = new Map();
-/** Os casos de uma tarefa (`evals/<tarefa>/casos.jsonl`), lidos uma vez, pelo formato daquela tarefa. */
+/**
+ * Os casos de uma tarefa (`evals/<tarefa>/casos.jsonl`), lidos uma vez, pelo formato daquela tarefa. A tarefa que usa os
+ * casos de outra diz a pasta (`casosDe`: o caminho do DMS Graph usa os da criação pela chave, A7 · W15g4).
+ */
 export async function casosDa(tarefa) {
   if (!casosPorTarefa.has(tarefa)) {
     const t = await tarefaDe(tarefa);
-    casosPorTarefa.set(tarefa, t.carregar(fileURLToPath(new URL(`evals/${tarefa}/casos.jsonl`, raiz))));
+    casosPorTarefa.set(tarefa, t.carregar(fileURLToPath(new URL(`evals/${t.casosDe ?? tarefa}/casos.jsonl`, raiz))));
   }
   return casosPorTarefa.get(tarefa);
 }

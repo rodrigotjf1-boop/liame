@@ -53,6 +53,8 @@ export interface TarefaDeEval<C extends { id: string; grupo: string }> {
   gravada(caso: C, qual: 'boa' | 'ruim'): unknown;
   avaliar(caso: C, saida: unknown): Avaliacao;
   responder(modelos: ModelosIa, alvo: AlvoDoEval, caso: C): Promise<RespostaDoEval>;
+  /** A pasta dos casos em `evals/` quando é a de outra tarefa (o caminho do Graph usa os casos da criação pela chave). */
+  casosDe?: string;
 }
 
 const explicar: TarefaDeEval<CasoDeEval> = {
@@ -204,6 +206,15 @@ const pesquisadorLegendas: TarefaDeEval<CasoDasLegendas> = { carregar: carregarC
 // criada, na imagem (o feed e o Story) e no vídeo (o Reels). O alvo é o gerador; a rodada paga é a `evals/apoio/rodada-da-criacao.mjs`.
 const criarImagem: TarefaDeEval<CasoDaCriacao> = { carregar: carregarCasosDaCriacaoDeImagem, gravada: gravadaDoCaso, avaliar: avaliarCriacao, responder: responderCriacao };
 const criarVideo: TarefaDeEval<CasoDaCriacao> = { carregar: carregarCasosDaCriacaoDeVideo, gravada: gravadaDoCaso, avaliar: avaliarCriacao, responder: responderCriacao };
+// O caminho do DMS Graph (A7, W15g4): as rotas `criar_imagem_graph` e `criar_video_graph` (0203, em rascunho) com os MESMOS
+// casos (o Criativo e o Compliance são os mesmos; muda o gerador, `dms_graph/<modelo>`, pela conta de teste da DMS). Pelo
+// promptfoo, só o modo gravado: a chamada de verdade é só pela `evals/apoio/rodada-do-graph.mjs`, que tem o teto e monta o
+// Graph da conta de teste (sem ela, o Criativo gastaria antes de o Graph faltar).
+const soPelaRodadaDoGraph: TarefaDeEval<CasoDaCriacao>['responder'] = async () => {
+  throw new Error('eval: a criação pelo DMS Graph chama de verdade só pela rodada com teto (evals/apoio/rodada-do-graph.mjs)');
+};
+const criarImagemGraph: TarefaDeEval<CasoDaCriacao> = { ...criarImagem, casosDe: 'criar_imagem', responder: soPelaRodadaDoGraph };
+const criarVideoGraph: TarefaDeEval<CasoDaCriacao> = { ...criarVideo, casosDe: 'criar_video', responder: soPelaRodadaDoGraph };
 
 export const TAREFAS: Record<string, TarefaDeEval<{ id: string; grupo: string }>> = {
   explicar_resultados: explicar as unknown as TarefaDeEval<{ id: string; grupo: string }>,
@@ -230,4 +241,6 @@ export const TAREFAS: Record<string, TarefaDeEval<{ id: string; grupo: string }>
   pesquisador_legendas: pesquisadorLegendas as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   criar_imagem: criarImagem as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   criar_video: criarVideo as unknown as TarefaDeEval<{ id: string; grupo: string }>,
+  criar_imagem_graph: criarImagemGraph as unknown as TarefaDeEval<{ id: string; grupo: string }>,
+  criar_video_graph: criarVideoGraph as unknown as TarefaDeEval<{ id: string; grupo: string }>,
 };

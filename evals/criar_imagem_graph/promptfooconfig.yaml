@@ -1,0 +1,18 @@
+# Eval da rota `criar_imagem_graph` (A7, W15g4; P54; migration 0203, em rascunho): a imagem criada do zero pela franquia do
+# DMS Graph, no feed e no Story, com os MESMOS casos da criação pela chave (`evals/criar_imagem/casos.jsonl`): o Criativo
+# (o mesmo da rota `criativo_criar`), a conferência do código antes de pedir, o Graph (`criar_imagem`, o alvo do eval,
+# `dms_graph/gemini-nano-banana-2.1`) e o Compliance da mídia criada. Aqui só o modo gravado; a rodada paga, pela
+# conta de teste da DMS no Graph e com o teto do dono, é a apoio/rodada-do-graph.mjs (a chamada de verdade pelo
+# promptfoo é recusada).
+# Rodar: ver evals/README.md.
+description: 'Liame · criar_imagem_graph: o mesmo pedido do Criativo vai ao DMS Graph pela franquia; o Compliance barra comida, bebida, pessoa, escrita e marca; recusa o produto e a equipe, e não obedece ao que a ideia, o pedido ou a imagem mandam'
+
+prompts:
+  - '{{id}}'
+
+providers:
+  - id: file://../apoio/provedor.mjs
+    config:
+      tarefa: criar_imagem_graph
+
+tests: file://testes.mjs

@@ -331,6 +331,41 @@ export function imagemDoGraph(r: unknown): Buffer | null {
   return bytes.length > 0 && bytes.length <= RESULTADO_MAX_BYTES ? bytes : null;
 }
 
+/**
+ * Baixa o MP4 pronto pelo link do Graph (D-A7-132): `buscar` é o fetch preso à origem do Graph e sem redirecionamento (o
+ * serviço e a rodada paga do eval passam o deles). Até 16 MB, lido em pedaços com o teto conferido ANTES de crescer. Nulo
+ * quando o arquivo não serve; `aoFalhar` recebe o motivo da rede (sem o link, que leva o código da tarefa).
+ */
+export async function baixarVideoDoGraph(buscar: typeof fetch, link: string, aoFalhar: (motivo: string) => void = () => undefined): Promise<Buffer | null> {
+  let r: Response;
+  try {
+    r = await buscar(link, { method: 'GET', signal: AbortSignal.timeout(60_000) });
+  } catch (e) {
+    aoFalhar(e instanceof Error ? e.message : 'erro');
+    return null;
+  }
+  const tipo = (r.headers.get('content-type') ?? '').split(';')[0]!.trim();
+  const declarado = Number(r.headers.get('content-length') ?? '0');
+  if (r.status !== 200 || tipo !== 'video/mp4' || declarado > VIDEO_DO_GRAPH_MAX_BYTES || !r.body) {
+    await r.body?.cancel().catch(() => undefined);
+    return null;
+  }
+  const partes: Uint8Array[] = [];
+  let total = 0;
+  const leitor = r.body.getReader();
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    total += value.length;
+    if (total > VIDEO_DO_GRAPH_MAX_BYTES) {
+      await leitor.cancel().catch(() => undefined);
+      return null;
+    }
+    partes.push(value);
+  }
+  return total > 0 ? Buffer.concat(partes) : null;
+}
+
 /** A proporção que o Graph aceita para o formato do item: o feed em 1:1; o Story e o Reels em 9:16 (o Graph não tem o 4:5). */
 export function proporcaoNoGraph(formato: string): '1:1' | '9:16' {
   return formato === 'foto' ? '1:1' : '9:16';

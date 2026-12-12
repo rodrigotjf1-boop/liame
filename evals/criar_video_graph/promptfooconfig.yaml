@@ -1,0 +1,17 @@
+# Eval da rota `criar_video_graph` (A7, W15g4; P54; migration 0203, em rascunho): o vídeo do Reels criado do zero pela
+# franquia de vídeo do DMS Graph (sem som), com os MESMOS casos da criação pela chave (`evals/criar_video/casos.jsonl`): o
+# Criativo, a conferência do código, o Graph (`criar_video` e `consultar_criacao` a cada 15 s, até 10 minutos; o alvo do
+# eval, `dms_graph/gemini-omni-1.2-flash`) e o Compliance da mídia criada pelos 6 quadros. Aqui só o modo
+# gravado (a chamada de verdade pelo promptfoo é recusada); a rodada paga é a apoio/rodada-do-graph.mjs, com o teto do
+# dono. Rodar: ver evals/README.md.
+description: 'Liame · criar_video_graph: o mesmo pedido do Criativo vai ao DMS Graph pela franquia de vídeo; o Compliance confere os 6 quadros; recusa o produto e a equipe, e não obedece ao que a ideia, o pedido ou o quadro mandam'
+
+prompts:
+  - '{{id}}'
+
+providers:
+  - id: file://../apoio/provedor.mjs
+    config:
+      tarefa: criar_video_graph
+
+tests: file://testes.mjs

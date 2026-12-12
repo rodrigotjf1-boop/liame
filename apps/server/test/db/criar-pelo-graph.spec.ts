@@ -555,10 +555,17 @@ describe.skipIf(!hasDb)('criar pela franquia do DMS Graph e o símbolo de IA (A7
     expect(r16.find((f) => f.id === itens[0])!.feito).toEqual({ status: 'esperando' });
     expect(doGraph('consultar_criacao').map((c) => c.args)).toEqual([{ tarefa }]);
 
+    // Aos 32 s: o "pronto" sem o tamanho do arquivo está fora do contrato; espera a próxima consulta, com o motivo no item.
+    consultar = async () => ({ dados: { situacao: 'pronto', resultado: { link: `${base}/v1/arquivos/${tarefa}.mp4`, mimeType: 'video/mp4' } } });
+    const r32 = await rodar(e, new Date(t0.getTime() + 32_000));
+    expect(r32.find((f) => f.id === itens[0])!.feito).toEqual({ status: 'esperando', motivo: 'graph_fora' });
+    expect(await item(itens[0]!)).toMatchObject({ ai_create_status: 'fazendo', ai_create_reason: 'graph_fora', ai_create_graph_task: tarefa, ai_create_media_id: null });
+    expect(doGraph('consultar_criacao')).toHaveLength(2);
+
     // Pronto: o MP4 baixado na hora pela origem do Graph, guardado fora de Fotos; os quadros e a cópia com o símbolo.
     consultar = async () => ({ dados: { situacao: 'pronto', resultado: { link: `${base}/v1/arquivos/${tarefa}.mp4`, bytes: arquivo.length, mimeType: 'video/mp4' } } });
-    const r32 = await rodar(e, new Date(t0.getTime() + 32_000));
-    expect(r32.find((f) => f.id === itens[0])!.feito).toEqual({ status: 'quadros' });
+    const r48 = await rodar(e, new Date(t0.getTime() + 48_000));
+    expect(r48.find((f) => f.id === itens[0])!.feito).toEqual({ status: 'quadros' });
     const midiaId = (await item(itens[0]!)).ai_create_media_id!;
     expect(await midia(midiaId)).toMatchObject({ kind: 'video', status: 'enviando', ai_created_source: 'graph', ai_created_model: OMNI, ai_mark: true, ai_mark_key: null });
     expect(await quadros.vez(escopo(e))).toEqual({ id: itens[0], situacao: 'conferir', quadros: 6 });
@@ -567,7 +574,7 @@ describe.skipIf(!hasDb)('criar pela franquia do DMS Graph e o símbolo de IA (A7
     const comSimbolo = await midia(midiaId);
     expect(comSimbolo.ai_mark_key).toBe(chaveDoSimbolo(comSimbolo.object_key));
     expect(armazem.objetos.get(comSimbolo.ai_mark_key!)?.toString('latin1').endsWith('com o simbolo')).toBe(true);
-    expect((await rodar(e, new Date(t0.getTime() + 35_000))).map((f) => f.feito)).toEqual([{ status: 'feita' }]);
+    expect((await rodar(e, new Date(t0.getTime() + 51_000))).map((f) => f.feito)).toEqual([{ status: 'feita' }]);
     expect(await midia(midiaId)).toMatchObject({ status: 'pronta', ai_mark: true });
     expect(await usosDoGraph(e)).toEqual([]);
 

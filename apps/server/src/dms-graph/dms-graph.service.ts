@@ -57,7 +57,7 @@ import {
   PERMISSAO_CRIAR_IMAGEM,
   PERMISSAO_CRIAR_VIDEO,
   tarefaDoPedido,
-  VIDEO_DO_GRAPH_MAX_BYTES,
+  baixarVideoDoGraph,
   pedidoLimpo,
   RESULTADO_MAX_BYTES,
   temPedidoDeEdicao,
@@ -397,34 +397,8 @@ export class DmsGraphService {
    * Baixa o MP4 pronto pelo link do Graph (D-A7-132): só da origem do Graph, sem redirecionamento, até 16 MB, lido em
    * pedaços com o teto conferido ANTES de crescer. Nulo quando o arquivo não serve (a pessoa vê o motivo no item).
    */
-  async baixarVideo(link: string): Promise<Buffer | null> {
-    let r: Response;
-    try {
-      r = await this.buscarNoGraph(link, { method: 'GET', signal: AbortSignal.timeout(60_000) });
-    } catch (e) {
-      this.logger.warn(`o vídeo do DMS Graph não baixou (${e instanceof Error ? e.message : 'erro'})`);
-      return null;
-    }
-    const tipo = (r.headers.get('content-type') ?? '').split(';')[0]!.trim();
-    const declarado = Number(r.headers.get('content-length') ?? '0');
-    if (r.status !== 200 || tipo !== 'video/mp4' || declarado > VIDEO_DO_GRAPH_MAX_BYTES || !r.body) {
-      await r.body?.cancel().catch(() => undefined);
-      return null;
-    }
-    const partes: Uint8Array[] = [];
-    let total = 0;
-    const leitor = r.body.getReader();
-    for (;;) {
-      const { done, value } = await leitor.read();
-      if (done) break;
-      total += value.length;
-      if (total > VIDEO_DO_GRAPH_MAX_BYTES) {
-        await leitor.cancel().catch(() => undefined);
-        return null;
-      }
-      partes.push(value);
-    }
-    return total > 0 ? Buffer.concat(partes) : null;
+  baixarVideo(link: string): Promise<Buffer | null> {
+    return baixarVideoDoGraph(this.buscarNoGraph, link, (motivo) => this.logger.warn(`o vídeo do DMS Graph não baixou (${motivo})`));
   }
 
   private async marcarDesfeita(quem: Quem, ligacaoId: string): Promise<void> {

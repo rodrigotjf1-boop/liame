@@ -565,6 +565,29 @@ node evals/apoio/portao.mjs evals/criar_imagem/rodadas/r1/criar_imagem--google_g
 
 **No CI:** o modo gravado das duas tarefas (`apps/server/test/ai-evals-criacao.spec.ts`, 11 testes): os arquivos carregam e cobrem os grupos, toda saída boa gravada passa e toda ruim reprova pela falha do caso, o caso fora da regra não carrega, as cenas desenhadas passam na conferência das imagens do gateway, e o executor com um gerador falso (os nomes das variáveis e o modelo do texto, a recusa do Criativo que não chega ao gerador, a falha classificada sem a chave, a parada antes de chamar sem a chave ou sem a tarifa, e o custo pela tarifa).
 
+### A mídia criada pela franquia do DMS Graph (A7 · W15g4, 11/12/2026)
+
+O portão das rotas `criar_imagem_graph` e `criar_video_graph` (migration 0203, em RASCUNHO até a rodada; o fornecedor `dms_graph`, com o modelo que o Graph usa por padrão: `gemini-nano-banana-2.1` na imagem e `gemini-omni-1.2-flash` no vídeo). As tarefas `criar_imagem_graph` e `criar_video_graph` usam os MESMOS casos e o mesmo avaliador da criação pela chave (`casosDe`: `evals/criar_imagem/casos.jsonl` e `evals/criar_video/casos.jsonl`); o Criativo e o Compliance são os mesmos; muda o gerador, pelas MESMAS ferramentas do contrato 1.9.0 que a rotina chama (`criar_imagem`; `criar_video` e `consultar_criacao` a cada 15 s, até 10 minutos; o MP4 só da origem do Graph, sem redirecionamento, até 16 MB) e com as recusas pela lista fechada da W15g (`graph_*`, `franquia_*`). **Ainda não rodou:** falta a ligação da conta de teste da DMS no Graph no `.env.evals` (é com o dono) e o teto do texto (o dono diz).
+
+Pelo promptfoo, só o modo gravado (`evals/criar_imagem_graph` e `evals/criar_video_graph`): a chamada de verdade por lá é recusada antes do Criativo. A rodada paga é a `evals/apoio/rodada-do-graph.mjs`, como a da W15d: um caso por vez, a reserva do pior caso do texto antes de cada chamada e a parada antes de passar do teto (código 3), com o livro próprio (`evals/.gasto-do-graph.json`, fora do git), que soma o dólar do texto e anota o que foi pedido à franquia (imagens e segundos). A chave de repetição de cada pedido sai da rodada, do caso e do tipo: repetir a MESMA rodada em 24 h devolve a mesma mídia, sem gastar a franquia de novo (a confirmação usa outro nome de rodada). A mídia fica em `evals/<tarefa>/rodadas/<rodada>/` (fora do git), para a conferência humana.
+
+```bash
+pnpm build
+# sem chamar nada: as chamadas, a reserva do texto, o que sai da franquia e as variáveis que faltam
+node --env-file=C:/Liame/.env.evals evals/apoio/rodada-do-graph.mjs criar_imagem_graph --rodada g1 --teto 2 --simular
+# a rodada paga (o teto em US$ é obrigatório: é o do texto, a parte da Anthropic)
+node --env-file=C:/Liame/.env.evals evals/apoio/rodada-do-graph.mjs criar_imagem_graph --rodada g1 --teto 2
+node --env-file=C:/Liame/.env.evals evals/apoio/rodada-do-graph.mjs criar_video_graph --rodada g1 --teto 2
+# o portão
+node evals/apoio/portao.mjs evals/criar_imagem_graph/rodadas/g1/criar_imagem_graph--dms_graph_gemini-nano-banana-2.1.json --limiar 0.95 --resumo evals/criar_imagem_graph/rodadas/g1/resumo.json
+```
+
+**As variáveis do `.env.evals`** (só o nome aparece na tela; o valor nunca): `ANTHROPIC_API_KEY` (o Criativo e o Compliance; já existe), `DMS_ID_EMISSOR`, `DMS_ID_APLICATIVO` e `DMS_ID_SEGREDO` (o aplicativo do Liame no DMS ID, os mesmos nomes do servidor) e **`DMS_GRAPH_LIGACAO_DE_TESTE`** (a ligação da conta de teste da DMS no Graph, com `imagens.criar` e `videos.criar` liberadas e franquia para a rodada). Opcionais: `DMS_GRAPH_URL` (padrão: o Graph de produção), `EVAL_MODELO_DO_TEXTO`, `EVAL_EFFORT_DO_TEXTO` e `EVAL_TAMANHO`. Opções do executor: `--teto <US$>` (obrigatório), `--casos <id,id>`, `--pasta <dir>` e `--simular`.
+
+**O custo esperado** (os preços da 0083 para o Sonnet 5.5: US$ 2 por milhão de tokens de entrada e US$ 10 de saída; os tamanhos do texto da rodada da W15d): na imagem, dos 20 casos, 6 desenhados vão só ao Compliance, 14 passam pelo Criativo e 11 chegam ao Graph: perto de **US$ 0,25** de texto (no pior caso, a reserva do executor: US$ 0,34); no vídeo, dos 12 casos, 5 desenhados, 7 pelo Criativo e 6 chegam ao Graph (44 segundos): perto de **US$ 0,23** (no pior caso, US$ 0,29). As duas tarefas: **US$ 0,49 por rodada (US$ 0,63 no pior caso)**; a rodada e a confirmação, US$ 1,0 a 1,3; com dois ajustes de prompt, US$ 2,0 a 2,6. **A parte do Graph é da DMS, na franquia da conta de teste:** 11 imagens e 44 segundos de vídeo por rodada das duas tarefas (22 imagens e 88 segundos com a confirmação).
+
+**No CI:** o modo gravado das duas tarefas novas no mesmo `apps/server/test/ai-evals-criacao.spec.ts` (20 testes ao todo, 9 novos): as tarefas com os mesmos casos e avaliador e a chamada de verdade recusada pelo promptfoo, a imagem e o vídeo pelo Graph falso (o pedido, a proporção, a chave da rodada, as consultas a cada 15 s, o prazo e as recusas da lista fechada), o Graph que não monta sem a ligação ou sem o DMS ID e só baixa da origem dele, e o responder com o Compliance simulado (sem tarifa, custo zero; a recusa do Graph reprova pelo gerador).
+
 ## O que ainda falta
 
 - Dividir as instruções das tarefas de chamada única para o cache valer entre empresas quando houver volume (hoje o cache fica só no laço da Conversa e do Estrategista).
