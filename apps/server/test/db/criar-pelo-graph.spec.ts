@@ -597,6 +597,10 @@ describe.skipIf(!hasDb)('criar pela franquia do DMS Graph e o símbolo de IA (A7
     consultar = async () => ({ dados: { situacao: 'pronto', resultado: { link: `${base}/v1/arquivos/${tarefa}.mp4`, bytes: arquivo.length, mimeType: 'video/mp4' } } });
     const r48 = await rodar(e, new Date(t0.getTime() + 48_000));
     expect(r48.find((f) => f.id === itens[0])!.feito).toEqual({ status: 'quadros' });
+    // Na ordem da fila (V127): o segundo (a vez aos 40 s) vai antes do primeiro (aos 47 s) e ainda acha o Graph em uso.
+    // Na ordem trocada, ele pedia o vídeo nesta volta, e aos 80 s já o achava pronto (o CI do #670 e do #671).
+    expect(r48.map((f) => f.id)).toEqual([itens[1], itens[0]]);
+    expect(r48[0]!.feito).toEqual({ status: 'esperando', motivo: 'graph_em_uso' });
     const midiaId = (await item(itens[0]!)).ai_create_media_id!;
     expect(await midia(midiaId)).toMatchObject({ kind: 'video', status: 'enviando', ai_created_source: 'graph', ai_created_model: OMNI, ai_mark: true, ai_mark_key: null });
     expect(await quadros.vez(escopo(e))).toEqual({ id: itens[0], situacao: 'conferir', quadros: 6 });
