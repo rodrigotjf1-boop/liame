@@ -332,38 +332,69 @@ export function imagemDoGraph(r: unknown): Buffer | null {
 }
 
 /**
+ * Quantas vezes o download do vídeo PRONTO tenta quando a rede falha ou o Graph responde 5xx: os segundos já saíram da
+ * franquia, e a falha de passagem não pode perder o vídeo. A recusa do arquivo (status, tipo, tamanho) não repete.
+ */
+export const TENTATIVAS_DO_DOWNLOAD_DO_VIDEO = 3;
+
+/**
  * Baixa o MP4 pronto pelo link do Graph (D-A7-132): `buscar` é o fetch preso à origem do Graph e sem redirecionamento (o
  * serviço e a rodada paga do eval passam o deles). Até 16 MB, lido em pedaços com o teto conferido ANTES de crescer. Nulo
- * quando o arquivo não serve; `aoFalhar` recebe o motivo da rede (sem o link, que leva o código da tarefa).
+ * quando o arquivo não serve ou a rede falhou nas `TENTATIVAS_DO_DOWNLOAD_DO_VIDEO`; `aoFalhar` recebe o motivo de cada
+ * falha de rede (sem o link, que leva o código da tarefa). `pausaMs` é a espera entre as tentativas (zero no teste).
  */
-export async function baixarVideoDoGraph(buscar: typeof fetch, link: string, aoFalhar: (motivo: string) => void = () => undefined): Promise<Buffer | null> {
+export async function baixarVideoDoGraph(
+  buscar: typeof fetch,
+  link: string,
+  aoFalhar: (motivo: string) => void = () => undefined,
+  pausaMs = 2_000,
+): Promise<Buffer | null> {
+  for (let vez = 1; vez <= TENTATIVAS_DO_DOWNLOAD_DO_VIDEO; vez++) {
+    const r = await baixarOVideoUmaVez(buscar, link);
+    if (!('rede' in r)) return r.bytes;
+    aoFalhar(`${r.rede} (tentativa ${vez} de ${TENTATIVAS_DO_DOWNLOAD_DO_VIDEO})`);
+    if (vez < TENTATIVAS_DO_DOWNLOAD_DO_VIDEO && pausaMs > 0) await new Promise((pronto) => setTimeout(pronto, pausaMs));
+  }
+  return null;
+}
+
+/** Uma tentativa do download: os bytes, nulo quando o arquivo não serve (definitivo), ou a falha de rede (repete). */
+async function baixarOVideoUmaVez(buscar: typeof fetch, link: string): Promise<{ bytes: Buffer | null } | { rede: string }> {
   let r: Response;
   try {
     r = await buscar(link, { method: 'GET', signal: AbortSignal.timeout(60_000) });
   } catch (e) {
-    aoFalhar(e instanceof Error ? e.message : 'erro');
-    return null;
+    return { rede: e instanceof Error ? e.message : 'erro' };
+  }
+  if (r.status >= 500) {
+    await r.body?.cancel().catch(() => undefined);
+    return { rede: `HTTP ${r.status}` };
   }
   const tipo = (r.headers.get('content-type') ?? '').split(';')[0]!.trim();
   const declarado = Number(r.headers.get('content-length') ?? '0');
   if (r.status !== 200 || tipo !== 'video/mp4' || declarado > VIDEO_DO_GRAPH_MAX_BYTES || !r.body) {
     await r.body?.cancel().catch(() => undefined);
-    return null;
+    return { bytes: null };
   }
   const partes: Uint8Array[] = [];
   let total = 0;
   const leitor = r.body.getReader();
-  for (;;) {
-    const { done, value } = await leitor.read();
-    if (done) break;
-    total += value.length;
-    if (total > VIDEO_DO_GRAPH_MAX_BYTES) {
-      await leitor.cancel().catch(() => undefined);
-      return null;
+  try {
+    for (;;) {
+      const { done, value } = await leitor.read();
+      if (done) break;
+      total += value.length;
+      if (total > VIDEO_DO_GRAPH_MAX_BYTES) {
+        await leitor.cancel().catch(() => undefined);
+        return { bytes: null };
+      }
+      partes.push(value);
     }
-    partes.push(value);
+  } catch (e) {
+    await leitor.cancel().catch(() => undefined);
+    return { rede: e instanceof Error ? e.message : 'erro' };
   }
-  return total > 0 ? Buffer.concat(partes) : null;
+  return { bytes: total > 0 ? Buffer.concat(partes) : null };
 }
 
 /** A proporção que o Graph aceita para o formato do item: o feed em 1:1; o Story e o Reels em 9:16 (o Graph não tem o 4:5). */

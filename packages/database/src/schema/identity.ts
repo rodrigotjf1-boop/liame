@@ -109,6 +109,8 @@ export const brand = liame.table('brand', {
   logoHeight: integer('logo_height'),
   logoUpdatedAt: timestamp('logo_updated_at', { withTimezone: true }),
   logoUpdatedBy: uuid('logo_updated_by'),
+  // O padrão de Minha marca para o símbolo de IA na mídia criada do zero (0203; A7 · W15g; D-A7-137): ligado de fábrica.
+  aiMarkDefault: boolean('ai_mark_default').notNull().default(true),
 });
 
 export const unit = liame.table('unit', {

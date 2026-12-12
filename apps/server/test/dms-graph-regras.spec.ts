@@ -1,7 +1,7 @@
 import { problemaDoPedidoDaFoto } from '@liame/contracts';
 import { describe, expect, it } from 'vitest';
 import { ErroMcp, gerarChave } from '../src/connectors/dms/integracao-dms.js';
-import { conferirVolta, corpoDoPedido, diaDaVolta, falhaDaCriacao, falhaDoGraph, imagemDoGraph, instrucaoDaEdicao, lerTarefaDoGraph, ligacaoDaTroca, MOTIVOS_DO_GRAPH, pedidoLimpo, proporcaoNoGraph, tarefaDoPedido, temPedidoDeEdicao, urlDaPagina } from '../src/dms-graph/dms-graph.regras.js';
+import { baixarVideoDoGraph, conferirVolta, corpoDoPedido, diaDaVolta, falhaDaCriacao, falhaDoGraph, imagemDoGraph, instrucaoDaEdicao, lerTarefaDoGraph, ligacaoDaTroca, MOTIVOS_DO_GRAPH, pedidoLimpo, proporcaoNoGraph, tarefaDoPedido, temPedidoDeEdicao, TENTATIVAS_DO_DOWNLOAD_DO_VIDEO, urlDaPagina, VIDEO_DO_GRAPH_MAX_BYTES } from '../src/dms-graph/dms-graph.regras.js';
 import { cnpjComDigitosCertos } from '../src/dms-graph/dms-graph.service.js';
 
 const ORIGEM = 'https://graph.exemplo';
@@ -165,5 +165,80 @@ describe('a criação pelo Graph (W15g)', () => {
     // 23h de 31/01 em São Paulo ainda é janeiro (02h de 01/02 em UTC).
     expect(diaDaVolta(new Date('2027-02-01T02:00:00Z'))).toBe('2027-02-01');
     expect(diaDaVolta(new Date('2027-02-01T03:30:00Z'))).toBe('2027-03-01');
+  });
+});
+
+describe('o download do vídeo pronto (W15g, D-A7-132)', () => {
+  const LINK = `${ORIGEM}/v1/criacoes/0190a000-0000-7000-8000-000000000001/video.mp4`;
+  const mp4 = (corpo: BodyInit | null, extra: Record<string, string> = {}, status = 200) =>
+    new Response(corpo, { status, headers: { 'content-type': 'video/mp4', ...extra } });
+  /** O fetch falso: devolve (ou lança) a resposta de cada vez, na ordem, e conta as chamadas. */
+  const buscarEm = (...vezes: Array<Response | Error | (() => Response)>) => {
+    let n = 0;
+    const buscar = (async () => {
+      const v = vezes[Math.min(n++, vezes.length - 1)]!;
+      if (v instanceof Error) throw v;
+      return typeof v === 'function' ? v() : v;
+    }) as unknown as typeof fetch;
+    return { buscar, chamadas: () => n };
+  };
+  /** Um corpo em pedaços que cai no meio (a rede some depois do 1º pedaço). */
+  const corpoQueCai = () =>
+    new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new Uint8Array([1, 2, 3]));
+        c.error(new Error('a conexão caiu'));
+      },
+    });
+
+  it('o MP4 de 200 vem inteiro, numa chamada só', async () => {
+    const { buscar, chamadas } = buscarEm(mp4(new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])));
+    const bytes = await baixarVideoDoGraph(buscar, LINK, () => undefined, 0);
+    expect(bytes?.length).toBe(8);
+    expect(chamadas()).toBe(1);
+  });
+
+  it('o arquivo que não serve é recusado na hora, sem repetir: outro tipo, status 4xx, tamanho declarado ou lido acima do teto', async () => {
+    const pedaco = new Uint8Array(1024 * 1024);
+    const grandeDemais = () =>
+      new ReadableStream<Uint8Array>({
+        start(c) {
+          for (let i = 0; i <= VIDEO_DO_GRAPH_MAX_BYTES / pedaco.length; i++) c.enqueue(pedaco);
+          c.close();
+        },
+      });
+    for (const resposta of [
+      new Response(new Uint8Array([1]), { status: 200, headers: { 'content-type': 'text/html' } }),
+      mp4(new Uint8Array([1]), {}, 404),
+      mp4(new Uint8Array([1]), { 'content-length': String(VIDEO_DO_GRAPH_MAX_BYTES + 1) }),
+      mp4(grandeDemais()),
+      mp4(new Uint8Array(0)),
+    ]) {
+      const { buscar, chamadas } = buscarEm(resposta);
+      expect(await baixarVideoDoGraph(buscar, LINK, () => undefined, 0)).toBeNull();
+      expect(chamadas()).toBe(1);
+    }
+  });
+
+  it('a falha de rede (antes da resposta, no meio do corpo ou 5xx) tenta de novo e, voltando, o vídeo não se perde', async () => {
+    const motivos: string[] = [];
+    const { buscar, chamadas } = buscarEm(new Error('fetch failed'), () => mp4(corpoQueCai()), mp4(new Uint8Array([9, 9])));
+    const bytes = await baixarVideoDoGraph(buscar, LINK, (m) => motivos.push(m), 0);
+    expect(bytes?.length).toBe(2);
+    expect(chamadas()).toBe(3);
+    expect(motivos).toEqual(['fetch failed (tentativa 1 de 3)', 'a conexão caiu (tentativa 2 de 3)']);
+    // O motivo nunca leva o link (ele tem o código da tarefa).
+    expect(motivos.join(' ')).not.toContain('/v1/criacoes/');
+
+    const cincoCentos = buscarEm(mp4(null, {}, 503), mp4(new Uint8Array([7])));
+    expect((await baixarVideoDoGraph(cincoCentos.buscar, LINK, () => undefined, 0))?.length).toBe(1);
+    expect(cincoCentos.chamadas()).toBe(2);
+  });
+
+  it('a rede que não volta para nas tentativas e devolve nulo (o item falha com o motivo)', async () => {
+    const { buscar, chamadas } = buscarEm(new Error('fetch failed'));
+    expect(await baixarVideoDoGraph(buscar, LINK, () => undefined, 0)).toBeNull();
+    expect(chamadas()).toBe(TENTATIVAS_DO_DOWNLOAD_DO_VIDEO);
+    expect(TENTATIVAS_DO_DOWNLOAD_DO_VIDEO).toBe(3);
   });
 });
