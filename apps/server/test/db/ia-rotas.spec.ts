@@ -33,7 +33,8 @@ import { hasDb, OWNER_URL } from './env.js';
 // cortes dos melhores momentos; 0182, o Estrategista no calendário do plano de conteúdo; 0196, a receita do Criativo da
 // mídia e o Compliance da imagem; 0199, o Criativo no anúncio de bebida alcoólica; 0200, o Pesquisador nas legendas das
 // contas de referência; 0202, a mídia criada do zero, em rascunho até os evals; 0203, a criação pela franquia do DMS Graph,
-// também em rascunho): uma
+// também em rascunho; 0204, o piloto da criação pelo Graph: a versão 2 do Criativo e do Compliance da criação e dos dois
+// geradores do Graph, valendo sem a nota do eval, por decisão do dono em 12/12/2026, D-A7-142): uma
 // por tarefa de IA do código, com o modelo que passou no eval da tarefa. No banco de teste a linha da distribuição pode
 // estar em três situações: ativa (banco novo), aposentada (outro arquivo a tirou do caminho para usar o modelo simulado)
 // ou rascunho (a migration achou uma rota de teste ativa na tarefa e não a derrubou). Em produção não há rota de teste:
@@ -60,16 +61,27 @@ const BLOCO_DAS_ROTAS: Readonly<Record<string, readonly [string, string]>> = {
 };
 
 /**
- * As quatro tarefas da mídia criada do zero (A7, W15d; migration 0202): em RASCUNHO até os evals da imagem e do vídeo
- * passarem nas duas rodadas pagas (sem a nota, sem a data de publicação). Até lá o gateway não as chama e a tela diz "Em
- * avaliação". O Criativo e o Compliance na Anthropic; os geradores no Google, com a OpenAI como a outra opção da imagem.
+ * Os geradores da mídia criada do zero pela chave da empresa (A7, W15d; migration 0202): em RASCUNHO até os evals da imagem
+ * e do vídeo passarem nas duas rodadas pagas (sem a nota, sem a data de publicação). Até lá o gateway não os chama e a tela
+ * diz "Em avaliação". No Google, com a OpenAI como a outra opção da imagem.
  */
 const EM_AVALIACAO: Readonly<Record<string, Partial<Rota>>> = {
-  [TAREFA_CRIATIVO_CRIAR]: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'low', purpose: 'analise', fallback: [] },
-  [TAREFA_COMPLIANCE_CRIADA]: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'low', purpose: 'analise', fallback: [] },
   [TAREFA_CRIAR_IMAGEM]: { provider: 'google', model: 'gemini-nano-banana-3', effort: 'medium', purpose: 'imagem', fallback: [{ provider: 'openai', model: 'gpt-image-2.6-sunburst' }] },
   [TAREFA_CRIAR_VIDEO]: { provider: 'google', model: 'gemini-omni-1.2-flash', effort: null, purpose: 'video', fallback: [] },
-  // A7, W15g (migration 0203): o caminho pela franquia do DMS Graph, em rascunho até os evals pelo Graph (a conta de teste da DMS).
+};
+
+/** O texto da versão 2 das rotas do piloto (migration 0204). */
+const DO_PILOTO = 'distribuição: piloto da criação pelo DMS Graph, sem a rodada paga (dono, 12/12/2026; migration 0204)';
+
+/**
+ * O piloto da criação pelo DMS Graph (A7, W15g; D-A7-142, migration 0204): o Criativo e o Compliance da criação (da 0202) e
+ * os dois geradores do Graph (da 0203) valem na versão 2, igual à 1, SEM a nota do eval: o dono decidiu em 12/12/2026 fazer o
+ * piloto na empresa dele no lugar da rodada paga, e confere cada peça antes de aprovar. Só a empresa com a `criacao_ia` e o
+ * Graph conectado com a permissão de criar chega a elas.
+ */
+const PILOTO: Readonly<Record<string, Partial<Rota>>> = {
+  [TAREFA_CRIATIVO_CRIAR]: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'low', purpose: 'analise', fallback: [] },
+  [TAREFA_COMPLIANCE_CRIADA]: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'low', purpose: 'analise', fallback: [] },
   [TAREFA_CRIAR_IMAGEM_GRAPH]: { provider: 'dms_graph', model: 'gemini-nano-banana-2.1', effort: null, purpose: 'imagem', fallback: [] },
   [TAREFA_CRIAR_VIDEO_GRAPH]: { provider: 'dms_graph', model: 'gemini-omni-1.2-flash', effort: null, purpose: 'video', fallback: [] },
 };
@@ -122,7 +134,7 @@ const SAIDA_DA_RODADA: Record<string, number> = {
 };
 const SAIDA_MINIMA = (task: string): number => SAIDA_DA_RODADA[task] ?? 1500;
 
-describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10; A5, Y6 e Y9; A6, Z6, Z11, Z15 e Z16; PC16; migrations 0046, 0051, 0061, 0084, 0113, 0116, 0126, 0127, 0153, 0158, 0166, 0182, 0196, 0199, 0200, 0202 e 0203) e o preço novo do Sonnet (0083)', () => {
+describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10; A5, Y6 e Y9; A6, Z6, Z11, Z15 e Z16; PC16; migrations 0046, 0051, 0061, 0084, 0113, 0116, 0126, 0127, 0153, 0158, 0166, 0182, 0196, 0199, 0200, 0202, 0203 e 0204) e o preço novo do Sonnet (0083)', () => {
   /** A versão mais nova da distribuição em cada tarefa (a 0113 aposenta a 1 e põe a 2 nas tarefas com o econômico). */
   const rotas = () =>
     ownerQuery<Rota>(
@@ -161,6 +173,7 @@ describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10
         TAREFA_SOCIAL_RESPOSTA,
         TAREFA_SOCIAL_VIDEO,
         ...Object.keys(EM_AVALIACAO),
+        ...Object.keys(PILOTO),
       ].sort(),
     );
     for (const x of r) {
@@ -168,6 +181,22 @@ describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10
       if (avaliando) {
         expect(x, x.task).toMatchObject({ ...avaliando, status: 'rascunho', version: 1, publicada: false, eval_threshold: 0.95, eval_score: null, economy_model: null });
         expect(x.max_cost, x.task).toBeGreaterThan(0);
+        continue;
+      }
+      const noPiloto = PILOTO[x.task];
+      if (noPiloto) {
+        expect(x, x.task).toMatchObject({ ...noPiloto, eval_threshold: 0.95, eval_score: null, economy_model: null });
+        expect(x.max_cost, x.task).toBeGreaterThan(0);
+        if (x.version === 1) {
+          // Banco em que uma rota de teste já valia na tarefa antes da 0204: a 0204 não a derruba e a 1 segue em rascunho.
+          expect(x, x.task).toMatchObject({ status: 'rascunho', publicada: false });
+          const [outra] = await ownerQuery<{ n: number }>(`select count(*)::int as n from liame.ai_model_route where task = $1 and status = 'ativa' and created_by = 'testes'`, [x.task]);
+          expect({ task: x.task, n: outra!.n }).toEqual({ task: x.task, n: 1 });
+          continue;
+        }
+        // Publicada, sem a nota do eval (D-A7-142). No banco de teste, outro arquivo pode tê-la aposentado para usar o simulado.
+        expect(x, x.task).toMatchObject({ version: 2, publicada: true });
+        expect(['ativa', 'aposentada'], x.task).toContain(x.status);
         continue;
       }
       expect(x).toMatchObject({ task: x.task, provider: 'anthropic', model: MODELO_DA_TAREFA(x.task), effort: 'low', fallback: [], eval_threshold: 0.95 });
@@ -230,12 +259,13 @@ describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10
       // modelo econômico: o Haiku 5.5 não foi medido nestas tarefas).
       [TAREFA_CRIATIVO_MIDIA]: 'analise',
       [TAREFA_COMPLIANCE_IMAGEM]: 'analise',
-      // A mídia criada do zero (migration 0202, em rascunho): o Criativo e o Compliance decidem; os geradores criam.
+      // A mídia criada do zero (migration 0202): o Criativo e o Compliance decidem (no piloto da 0204); os geradores pela
+      // chave da empresa criam (em rascunho).
       [TAREFA_CRIATIVO_CRIAR]: 'analise',
       [TAREFA_COMPLIANCE_CRIADA]: 'analise',
       [TAREFA_CRIAR_IMAGEM]: 'imagem',
       [TAREFA_CRIAR_VIDEO]: 'video',
-      // E pela franquia do DMS Graph (migration 0203, em rascunho).
+      // E pela franquia do DMS Graph (migration 0203; no piloto da 0204).
       [TAREFA_CRIAR_IMAGEM_GRAPH]: 'imagem',
       [TAREFA_CRIAR_VIDEO_GRAPH]: 'video',
     });
@@ -254,7 +284,7 @@ describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10
 
   it('a migration é idempotente: rodar de novo não duplica a rota nem reativa a que saiu do caminho', async () => {
     const antes = await ownerQuery<{ task: string; status: string }>(`select task, status from liame.ai_model_route where ${DA_DISTRIBUICAO} order by task`);
-    for (const arquivo of ['0046_rotas_de_modelo.sql', '0051_rota_do_criativo.sql', '0061_rota_do_crm.sql', '0084_rota_do_social.sql', '0113_haiku_economico.sql', '0116_rota_dos_posts.sql', '0126_rota_dos_comentarios.sql', '0127_rota_do_tipo_do_comentario.sql', '0153_rotas_dos_textos_do_google_e_do_video.sql', '0158_rota_da_sugestao_no_direct.sql', '0166_rota_dos_cortes.sql', '0182_rota_do_estrategista_do_calendario.sql', '0196_ia_no_material.sql', '0199_anuncio_bebida.sql', '0200_temas_do_nicho.sql', '0202_criar_do_zero.sql', '0203_criar_pelo_graph.sql']) {
+    for (const arquivo of ['0046_rotas_de_modelo.sql', '0051_rota_do_criativo.sql', '0061_rota_do_crm.sql', '0084_rota_do_social.sql', '0113_haiku_economico.sql', '0116_rota_dos_posts.sql', '0126_rota_dos_comentarios.sql', '0127_rota_do_tipo_do_comentario.sql', '0153_rotas_dos_textos_do_google_e_do_video.sql', '0158_rota_da_sugestao_no_direct.sql', '0166_rota_dos_cortes.sql', '0182_rota_do_estrategista_do_calendario.sql', '0196_ia_no_material.sql', '0199_anuncio_bebida.sql', '0200_temas_do_nicho.sql', '0202_criar_do_zero.sql', '0203_criar_pelo_graph.sql', '0204_piloto_do_graph.sql']) {
       const sql = soAsRotas(arquivo, readFileSync(resolve(MIGRATIONS, arquivo), 'utf8'));
       await ownerQuery(sql);
       await ownerQuery(sql);
@@ -274,6 +304,18 @@ describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10
     const da = (task: string) => versoes.filter((v) => v.task === task);
     for (const task of new Set(versoes.map((v) => v.task))) {
       const vs = da(task);
+      if (PILOTO[task]) {
+        if (vs.length === 1) {
+          // Banco em que uma rota de teste já valia na tarefa antes da 0204: a 0204 não mexe (a 1 segue em rascunho).
+          expect(vs[0]!, task).toMatchObject({ version: 1, status: 'rascunho', economy_model: null });
+          continue;
+        }
+        // As quatro do piloto (migration 0204): a versão 1 saiu do caminho e a 2, igual, sem econômico.
+        expect(vs.map((v) => [v.version, v.economy_model]), task).toEqual([[1, null], [2, null]]);
+        expect(vs[0]!.status, task).toBe('aposentada');
+        expect(vs[1]!.created_by, task).toBe(DO_PILOTO);
+        continue;
+      }
       if (!COM_ECONOMICO.has(task)) {
         // As outras tarefas seguem só com a versão 1, sem econômico (o Haiku reprovou nelas em 28/10).
         expect(vs.map((v) => [v.version, v.economy_model])).toEqual([[1, null]]);

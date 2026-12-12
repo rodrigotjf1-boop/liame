@@ -30,11 +30,12 @@ import { videoDeMentira } from '../helpers/video-de-mentira.js';
 import { APP_URL, hasDb, OWNER_URL } from './env.js';
 
 // Criar a imagem e o vídeo do zero pela franquia do DMS Graph, e o símbolo de IA (A7, W15g; D-A7-126 a D-A7-141; P54,
-// aprovado em 11/12/2026 com o símbolo do chip; migration 0203), contra o Postgres, com o DMS ID e o Graph de mentira num
-// servidor local e o Criativo e o Compliance simulados (nenhum provedor é chamado, nada é gasto). O que se prova:
+// aprovado em 11/12/2026 com o símbolo do chip; migrations 0203 e 0204, o piloto que publica as rotas do Graph), contra o
+// Postgres, com o DMS ID e o Graph de mentira num servidor local e o Criativo e o Compliance simulados (nenhum provedor é
+// chamado, nada é gasto). O que se prova:
 //   - o clique pede `imagens.criar` e `videos.criar` só com a criação ligada; a situação diz o que a ligação libera;
-//   - a gaveta: a opção do Graph sem a chave da empresa, "Liberar" sem a permissão, "Em avaliação" com a rota da 0203 em
-//     rascunho (criar recusado, nada gravado);
+//   - a gaveta: a opção do Graph sem a chave da empresa, "Liberar" sem a permissão, "Em avaliação" com a rota do Graph em
+//     rascunho, como fica quando o modelo do Graph muda (D-A7-134; criar recusado, nada gravado);
 //   - a imagem: o Criativo uma vez, o `criar_imagem` com a chave de repetição e a proporção do formato, nada em dólar no
 //     `ai_usage` do Graph, a mídia com a fonte e a cópia com o símbolo ao lado do original; tirar e pôr o símbolo não
 //     chama o Graph; o padrão de Minha marca vale para a próxima;
@@ -227,7 +228,7 @@ describe.skipIf(!hasDb)('criar pela franquia do DMS Graph e o símbolo de IA (A7
   });
 
   afterAll(async () => {
-    await desativarAsRotas();
+    await limparAsRotas();
     await api?.close();
     await database?.close();
     await new Promise((pronto) => servidor?.close(pronto));
@@ -239,13 +240,27 @@ describe.skipIf(!hasDb)('criar pela franquia do DMS Graph e o símbolo de IA (A7
 
   // ---------------------------------------------------------------- ajudantes
 
-  /** As rotas ativas de teste do Graph saem; ficam as da 0203, em rascunho ("Em avaliação"). */
-  async function desativarAsRotas(): Promise<void> {
+  /**
+   * As rotas de teste do Graph saem, e a da distribuição (a versão 2 da 0204, ativa no banco novo) sai do caminho: a tarefa
+   * fica sem rota valendo. As outras suítes não usam as tarefas do Graph.
+   */
+  async function limparAsRotas(): Promise<void> {
     await ownerQuery(`delete from liame.ai_model_route where task in ($1, $2) and created_by = 'testes'`, [TAREFA_CRIAR_IMAGEM_GRAPH, TAREFA_CRIAR_VIDEO_GRAPH]);
+    for (const task of [TAREFA_CRIAR_IMAGEM_GRAPH, TAREFA_CRIAR_VIDEO_GRAPH]) await ia.aposentarRotaDaDistribuicao(task);
   }
-  /** As rotas do Graph como ficarão depois dos evals pela conta de teste da DMS (finalidade `analise`, como na W15d). */
+  /** O Graph "Em avaliação": a rota de cada tarefa em rascunho, como fica quando o modelo do Graph muda (D-A7-134). */
+  async function desativarAsRotas(): Promise<void> {
+    await limparAsRotas();
+    await ownerQuery(
+      `insert into liame.ai_model_route (id, task, version, status, purpose, provider, model, effort, max_output_tokens, timeout_ms, max_cost_usd_micros, fallback, created_by, deployed_at)
+       values (gen_random_uuid(), $1, 4, 'rascunho', 'imagem', 'dms_graph', $3, null, 8000, 75000, 1, '[]'::jsonb, 'testes', null),
+              (gen_random_uuid(), $2, 4, 'rascunho', 'video', 'dms_graph', $4, null, 8000, 600000, 1, '[]'::jsonb, 'testes', null)`,
+      [TAREFA_CRIAR_IMAGEM_GRAPH, TAREFA_CRIAR_VIDEO_GRAPH, NB, OMNI],
+    );
+  }
+  /** As rotas do Graph valendo, como a 0204 as publica (finalidade `analise`, como na W15d). */
   async function ativarAsRotas(): Promise<void> {
-    await desativarAsRotas();
+    await limparAsRotas();
     await ownerQuery(
       `insert into liame.ai_model_route (id, task, version, status, purpose, provider, model, effort, max_output_tokens, timeout_ms, max_cost_usd_micros, fallback, created_by, deployed_at)
        values (gen_random_uuid(), $1, 3, 'ativa', 'analise', 'dms_graph', $3, null, 8000, 75000, 1, '[]'::jsonb, 'testes', now()),
@@ -396,7 +411,7 @@ describe.skipIf(!hasDb)('criar pela franquia do DMS Graph e o símbolo de IA (A7
     expect((await opcoes(e, id, itens[0]!)).graph).toEqual({ model: NB, available: true, reason: null, can_release: true });
     expect((await opcoes(e, id, itens[1]!)).graph).toEqual({ model: OMNI, available: true, reason: null, can_release: true });
 
-    // Com a rota da 0203 em rascunho: "Em avaliação", e criar é recusado sem gravar nada.
+    // Com a rota do Graph em rascunho (o modelo do Graph mudou): "Em avaliação", e criar é recusado sem gravar nada.
     await desativarAsRotas();
     expect((await opcoes(e, id, itens[0]!)).graph).toMatchObject({ available: false, reason: 'em_avaliacao' });
     const r = await pedir(e, id, itens[0]!);
