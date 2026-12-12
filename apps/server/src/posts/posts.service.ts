@@ -574,6 +574,13 @@ export class PostsService {
           insert into liame.social_post (id, tenant_id, brand_id, photo_id, photo_sha256, crop_pos, publish_at, created_by)
           values (${id}, ${quem.tenantId}, ${body.brand_id}, ${midia.id}, ${midia.sha256}, ${recorte}, ${hora.toISOString()}, ${quem.userId})`);
       }
+      // O símbolo de IA da mídia criada do zero (A7, W15g; D-A7-137): o post guarda o que valia quando nasceu (tirar ou pôr
+      // o símbolo depois, no item, não muda o post já criado). Só a mídia criada do zero tem o símbolo; a foto real, nunca.
+      await tx.execute(sql`
+        update liame.social_post p set ai_mark = f.ai_mark
+          from liame.brand_photo f
+         where p.id = ${id} and p.tenant_id = ${quem.tenantId} and f.id = p.photo_id and f.tenant_id = p.tenant_id
+           and f.ai_created_at is not null and f.ai_mark is not null`);
       // Com a Página (ou o Perfil no Google) e o cardápio da loja, o link do post nasce com ele: na Página, no fim do texto
       // (D-A6-47); no Perfil, no botão "Pedir online" (D-A6-16). Um link só por post: o mesmo nos dois, com a origem da
       // Página quando ela está no post. É o que vai para Aprovações e o que sai.

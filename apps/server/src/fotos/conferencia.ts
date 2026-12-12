@@ -96,6 +96,17 @@ export function chaveDaMiniatura(chave: string): string {
   return `${chave}-mini`;
 }
 
+/**
+ * A chave da cópia com o símbolo de IA da mídia criada do zero (A7, W15g; D-A7-137): `{id}-ia.jpg` ou `{id}-ia.mp4`, ao
+ * lado do original (que fica sem o símbolo). A rotina de limpeza apaga as duas juntas.
+ */
+export function chaveDoSimbolo(chave: string): string {
+  for (const final of ['.jpg', '.mp4']) if (chave.endsWith(final)) return `${chave.slice(0, -final.length)}-ia${final}`;
+  // A cópia do vídeo sai do serviço de montagem sempre em MP4 (o original pode ser MOV).
+  if (chave.endsWith('.mov')) return `${chave.slice(0, -4)}-ia.mp4`;
+  return `${chave}-ia`;
+}
+
 // ------------------------------------------------------------------ o vídeo (A6 · Z10, parte 1; D-A6-68)
 
 /** A chave do vídeo no armazenamento: `video/{id}.mp4` ou `.mov`, ao lado das fotos da marca. */

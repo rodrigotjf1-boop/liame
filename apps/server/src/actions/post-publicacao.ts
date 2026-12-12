@@ -357,6 +357,10 @@ type LinhaDoPost = {
   carousel_aspect: string | null;
   // A mídia que a IA mexeu (PC15, parte 1): `postComMidiaDeIa`.
   midia_de_ia: boolean | null;
+  // O símbolo de IA da mídia criada do zero (A7, W15g): o do post e a cópia com ele na mídia.
+  simbolo: boolean | null;
+  simbolo_chave: string | null;
+  simbolo_bytes: number | string | null;
   // O link do post (D-A6-16 e D-A6-46): o botão "Pedir online" do Perfil no Google (A6, Z5).
   link_destino: string | null;
   link_origem: string | null;
@@ -462,7 +466,8 @@ export async function lerEstadoDoPost(tx: Tx, tenantId: string, resourceId: stri
            f.has_cover as video_tem_capa, f.cover_version as video_capa_versao, p.cover_photo_id, p.cover_sha256, p.cover_version, p.cover_offset_ms,
            (cf.status = 'pronta' and cf.removed_at is null and cf.sha256 = p.cover_sha256) as capa_foto_pronta, cf.object_key as capa_foto_chave,
            p.format, f.instagram_status, f.instagram_bytes, f.instagram_width, f.instagram_height, p.carousel_aspect,
-           ${postComMidiaDeIa(sql`p`)} as midia_de_ia,
+           ${postComMidiaDeIa(sql`p`)} as midia_de_ia, p.ai_mark as simbolo,
+           case when f.ai_created_at is not null and f.ai_mark_key is not null then f.ai_mark_key end as simbolo_chave, f.ai_mark_bytes as simbolo_bytes,
            tl.destination_url as link_destino, tl.utm_source as link_origem, tl.utm_medium as link_meio, tl.utm_campaign as link_campanha, tl.code as link_codigo
       from liame.social_post p
       join liame.organization o on o.id = p.tenant_id
@@ -470,8 +475,15 @@ export async function lerEstadoDoPost(tx: Tx, tenantId: string, resourceId: stri
       left join liame.brand_photo cf on cf.id = p.cover_photo_id and cf.kind = 'foto_produto'
       left join liame.tracking_link tl on tl.post_id = p.id and tl.tenant_id = p.tenant_id and tl.kind = 'post'
      where p.id = ${id} and p.tenant_id = ${tenantId}`);
-  const post = p.rows[0];
-  if (!post) return null;
+  const lida = p.rows[0];
+  if (!lida) return null;
+  // O símbolo de IA (A7, W15g; D-A7-137): o post que nasceu com ele sai com a cópia com o chip "IA" no Instagram, na
+  // Página e no Perfil no Google (o pacote do TikTok e do YouTube leva o original); a capa e a miniatura seguem as do
+  // original. A chave `simbolo` do estado só existe com ele: o post sem o símbolo segue com o estado de antes.
+  const comSimbolo = lida.simbolo === true && lida.simbolo_chave !== null;
+  const post: LinhaDoPost & { arquivo_chave: string | null } = comSimbolo
+    ? { ...lida, arquivo_chave: lida.simbolo_chave, foto_bytes: Number(lida.simbolo_bytes ?? lida.foto_bytes ?? 0), instagram_status: null }
+    : { ...lida, arquivo_chave: lida.foto_chave };
   // A conta só vale se ainda está conectada (ligada e sem a recusa da plataforma: é o que vale para agir) à marca do
   // post, com o provedor do canal (a Página, o Instagram, a loja do Perfil no Google). Os canais na ordem do post.
   const c = await tx.execute<LinhaDoCanal>(sql`
@@ -508,6 +520,7 @@ export async function lerEstadoDoPost(tx: Tx, tenantId: string, resourceId: stri
   if (post.media === 'video') estado.video = video ? { id: post.photo_id!, capa: video.capaNoEstado } : null;
   // O Story (A6, Z13): a chave `formato` só existe nele; o post segue com o estado de antes.
   if (post.format === 'story') estado.formato = 'story';
+  if (comSimbolo) estado.simbolo = true;
   // O carrossel (PC7, parte 1): as chaves `itens` e `proporcao` só existem nele; o post segue com o estado de antes.
   const itens = post.media === 'carrossel' ? await itensDoCarrossel(tx, tenantId, post.id) : null;
   const proporcao = post.media === 'carrossel' && (post.carousel_aspect === '1:1' || post.carousel_aspect === '4:5') ? post.carousel_aspect : null;
@@ -520,8 +533,8 @@ export async function lerEstadoDoPost(tx: Tx, tenantId: string, resourceId: stri
     versao: post.version,
     marca: post.brand_id,
     foto:
-      pronta && post.foto_chave && post.foto_largura && post.foto_altura
-        ? { chave: post.foto_chave, largura: post.foto_largura, altura: post.foto_altura, bytes: Number(post.foto_bytes ?? 0) }
+      pronta && post.arquivo_chave && post.foto_largura && post.foto_altura
+        ? { chave: post.arquivo_chave, largura: post.foto_largura, altura: post.foto_altura, bytes: Number(post.foto_bytes ?? 0) }
         : null,
     video: video?.lido ?? null,
     criadoEm: new Date(post.created_at),
@@ -561,10 +574,11 @@ async function itensDoCarrossel(tx: Tx, tenantId: string, postId: string): Promi
  * do próprio vídeo, se a versão é a mesma; sem capa presa, o quadro do meio. A capa que mudou (ou a foto dela que foi
  * apagada) fica nula no estado: o post não sai. Nulo quando o vídeo não está pronto (apagado).
  */
-function videoDoPost(post: LinhaDoPost): { capaNoEstado: string | null; lido: VideoLido | null } | null {
-  if (!post.photo_id || !post.video_pronto || !post.foto_chave || !post.foto_largura || !post.foto_altura || !post.video_duracao) return null;
+function videoDoPost(post: LinhaDoPost & { arquivo_chave: string | null }): { capaNoEstado: string | null; lido: VideoLido | null } | null {
+  if (!post.photo_id || !post.video_pronto || !post.foto_chave || !post.arquivo_chave || !post.foto_largura || !post.foto_altura || !post.video_duracao) return null;
+  // O arquivo que sai: o original, ou a cópia com o símbolo de IA (A7, W15g). A capa é sempre a do original.
   const instagram = arquivoDoInstagram({
-    object_key: post.foto_chave,
+    object_key: post.arquivo_chave,
     width: post.foto_largura,
     height: post.foto_altura,
     bytes: Number(post.foto_bytes ?? 0),
@@ -574,7 +588,7 @@ function videoDoPost(post: LinhaDoPost): { capaNoEstado: string | null; lido: Vi
     instagram_width: post.instagram_width,
     instagram_height: post.instagram_height,
   });
-  const base = { chave: post.foto_chave, largura: post.foto_largura, altura: post.foto_altura, bytes: Number(post.foto_bytes ?? 0), duracaoMs: post.video_duracao, instagram };
+  const base = { chave: post.arquivo_chave, largura: post.foto_largura, altura: post.foto_altura, bytes: Number(post.foto_bytes ?? 0), duracaoMs: post.video_duracao, instagram };
   if (post.cover_sha256) {
     // A foto da capa (a coluna do id fica nula quando a foto é apagada; o resumo fica, e a capa conta como mudada).
     if (!post.cover_photo_id || !post.capa_foto_pronta || !post.capa_foto_chave) return { capaNoEstado: null, lido: null };

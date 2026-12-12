@@ -135,7 +135,8 @@ export const TRECHOS_DO_VIDEO_MAXIMOS = 100;
  * (`{id}-trecho-{n}.jpg`, `n` de 1 a 100, sem zero à esquerda; PC3, parte 4): o id do vídeo; vazio fora do desenho.
  */
 function idDoVideo(arquivo: string): string {
-  const doArquivo = semFinal(arquivo, ['-mini.jpg', '-instagram.mp4', '.mp4', '.mov']);
+  // `-ia.mp4`: a cópia com o símbolo de IA do vídeo criado do zero (A7, W15g).
+  const doArquivo = semFinal(arquivo, ['-mini.jpg', '-instagram.mp4', '-ia.mp4', '.mp4', '.mov']);
   if (doArquivo) return doArquivo;
   const m = /^(.+)-trecho-([1-9]\d?|100)\.jpg$/.exec(arquivo);
   return m && Number(m[2]) <= TRECHOS_DO_VIDEO_MAXIMOS ? (m[1] ?? '') : '';
@@ -201,7 +202,7 @@ function chaveValida(chave: string): boolean {
   const arquivo = p[5] ?? '';
   const id =
     p[4] === 'foto_produto'
-      ? semFinal(arquivo, ['-mini.jpg', '.jpg'])
+      ? semFinal(arquivo, ['-mini.jpg', '-ia.jpg', '.jpg'])
       : p[4] === 'video'
         ? idDoVideo(arquivo)
         : p[4] === 'post'
