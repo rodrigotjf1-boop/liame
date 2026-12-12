@@ -29,7 +29,7 @@ import { uuidv7 } from '@/lib/uuid';
 import { ajusteQueEspera } from './ajuste-textos';
 import { CalendarioConteudo } from './calendario-conteudo';
 import type { AcaoDaCriacao, PedidoDaCriacaoNaTela } from './criar-com-ia-do-item';
-import { avisoDaCriacao, avisoDaEscolhaCriada, CRIACAO_EM_CURSO, erroDaCriacao } from './criar-com-ia-textos';
+import { avisoDaCriacao, avisoDaEscolhaCriada, avisoDoSimbolo, CRIACAO_EM_CURSO, erroDaCriacao } from './criar-com-ia-textos';
 import { avisoDaEdicao, avisoDoAceitarTodos, erroDaEdicao, itensDecididos, podeAceitar, podeDesfazerAceite } from './decisao-textos';
 import { DialogoEditar, type ResultadoDaEdicao } from './dialogo-editar';
 import { DialogoPlanejar } from './dialogo-planejar';
@@ -677,7 +677,7 @@ export function CalendarioTela() {
     const r = await chamar(() =>
       api.POST('/v1/content/plans/{id}/items/{itemId}/media-create', {
         params: { path: { id: planId, itemId: id } },
-        body: { content_hash: d.content_hash, kind: pedido.kind, provider: pedido.provider, size: pedido.size, seconds: pedido.seconds, prompt: pedido.prompt, key },
+        body: { content_hash: d.content_hash, kind: pedido.kind, provider: pedido.provider, size: pedido.size, seconds: pedido.seconds, prompt: pedido.prompt, key, source: pedido.source },
       }),
     );
     decisaoIndo.current = false;
@@ -714,6 +714,26 @@ export function CalendarioTela() {
     // "Usar esta imagem" passa pela mesma reconferência do "Editar": o 422 traz o motivo de cada campo.
     const e = keep === 'new' && r.problema.status === 422 ? { ...erroDoUsarOriginal(r.problema), noCampo: false } : erroDaCriacao(r.problema);
     recusaDaCriacao(id, planId, e);
+  }
+
+  // "Tirar o símbolo de IA" e "Pôr o símbolo de volta" (A7, W15g; D-A7-137): troca só qual cópia vai ao post, sem gastar.
+  async function mudarSimbolo(id: string, mark: boolean) {
+    if (!d || ocupado || decisaoIndo.current) return;
+    decisaoIndo.current = true;
+    setOcupado(`simbolo-criada:${id}`);
+    setErroDaCriacaoNoItem(null);
+    const planId = d.plan.id;
+    const r = await chamar(() =>
+      api.PUT('/v1/content/plans/{id}/items/{itemId}/media-create/mark', { params: { path: { id: planId, itemId: id } }, body: { content_hash: d.content_hash, mark } }),
+    );
+    decisaoIndo.current = false;
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data);
+      avisar(avisoDoSimbolo(mark));
+      return;
+    }
+    recusaDaCriacao(id, planId, erroDaCriacao(r.problema));
   }
 
   async function pedirAlternativas(id: string) {
@@ -1012,7 +1032,7 @@ export function CalendarioTela() {
   };
   const acaoDaCriacao = (id: string): AcaoDaCriacao | null => {
     if (ocupado === `criar:${id}`) return 'criar';
-    for (const a of ['new', 'previous'] as const) if (ocupado === `${a}-criada:${id}`) return a;
+    for (const a of ['new', 'previous', 'simbolo'] as const) if (ocupado === `${a}-criada:${id}`) return a;
     return null;
   };
   const criarDaGaveta = (id: string): CriarComIaDaGaveta | null =>
@@ -1025,6 +1045,7 @@ export function CalendarioTela() {
           erro: erroDaCriacaoNoItem?.id === id ? { texto: erroDaCriacaoNoItem.texto, noCampo: erroDaCriacaoNoItem.noCampo } : null,
           aoCriar: (pedido) => criarMidia(id, pedido),
           aoEscolher: (keep) => disparar(escolherMidiaCriada(id, keep)),
+          aoSimbolo: (mark) => disparar(mudarSimbolo(id, mark)),
         }
       : null;
   const iaDaGaveta = (id: string): IaNaMidiaDaGaveta | null =>

@@ -526,3 +526,17 @@
 .p51-mp textarea.input { resize: vertical; min-height: 64px; }
 .p51-mp fieldset.campo { min-width: 0; margin: 0; padding: 0; border: 0; }
 .p51-mp .faixa { margin-bottom: 0; }
+/* Criar pelo DMS Graph e o símbolo de IA (A7, W15g; o P54, aprovado em 11/12/2026): a barra da franquia na opção, o "Mesmo
+   sem o símbolo, continua marcado", o símbolo de perto (Pro) e a amostra do chip nos dois fundos da medida. As amostras
+   têm fundo fixo (branco e preto) nos dois temas: são a medida do contraste, não a cor da tela. */
+.p54-op-meta { display: block; margin-top: 6px; min-width: 0; }
+.p54-op-meta .dg-barra { max-width: 240px; }
+.p54-continua { display: grid; gap: 4px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); font-size: var(--text-sm); min-width: 0; overflow-wrap: anywhere; }
+.p54-continua ul, .p54-lista { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.p54-de-perto { display: grid; gap: var(--sp-2); min-width: 0; padding-top: var(--sp-2); border-top: 1px solid var(--border); }
+.p54-sec { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+.p54-amostra { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; }
+.p54-amostra-fundo { display: grid; place-items: center; width: 132px; max-width: 100%; height: 72px; border-radius: var(--radius); border: 1px solid var(--border-strong); }
+.p54-amostra-fundo img { display: block; width: 56px; height: 56px; }
+.p54-amostra-fundo--branco { background: rgb(255 255 255); }
+.p54-amostra-fundo--preto { background: rgb(0 0 0); }

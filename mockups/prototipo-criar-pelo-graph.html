@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Criar pelo DMS Graph e o símbolo de IA P54</title>
 <!--
-@prototipo Liame · A7 · P54 · Criar pelo DMS Graph e o símbolo de IA (W15g do plano-a7.md, seção 3.1) · versão 1 de
-      11/12/2026, A APROVAR, com as decisões D-A7-128 a D-A7-141 propostas (a recomendada primeiro); a D-A7-126 e a
-      D-A7-127 foram decididas pelo dono em 11/12/2026
+@prototipo Liame · A7 · P54 · Criar pelo DMS Graph e o símbolo de IA (W15g do plano-a7.md, seção 3.1) · versão 2 de
+      11/12/2026, APROVADA pelo dono em 11/12/2026 com as decisões D-A7-128 a D-A7-141 recomendadas e uma mudança: o
+      símbolo de IA em forma de CHIP (um quadrado arredondado com as letras "IA" no meio e terminais de circuito nos quatro
+      lados, cada um uma linha curta que termina num ponto), no lugar da pílula "✦ IA" da versão 1. O desenho é do Liame,
+      feito do zero (packages/contracts/src/simbolo-de-ia.ts): a imagem de banco que o dono mandou como referência não foi
+      copiada, decalcada nem baixada. A D-A7-126 e a D-A7-127 foram decididas pelo dono em 11/12/2026
 pedido: a decisão do dono de 11/12/2026: "usamos a cota dmsgraph se nao tiver api configurada opem ai e ou google, a parte
       de marcar o video como ia podemos deixar a marca d'agua no canto inferior direito o simbolo de ia, com a opção do
       usuario do liame retirar se quiser". Só plano e protótipo; o código vem depois da aprovação.
@@ -445,10 +448,11 @@ select.input { padding-right: var(--sp-2); }
   linear-gradient(135deg, color-mix(in srgb, var(--marca-ambar) 55%, white), color-mix(in srgb, var(--marca-ciano) 35%, white)); }
 .p54-play { position: absolute; left: 50%; top: 44%; translate: -50% -50%; display: grid; place-items: center; width: 16cqw; height: 16cqw; border-radius: 50%; background: rgb(0 0 0 / .35); }
 .p54-play::before { content: ""; margin-left: 1.6cqw; border-style: solid; border-width: 3.6cqw 0 3.6cqw 6cqw; border-color: transparent transparent transparent rgb(255 255 255 / .9); }
-/* o símbolo: no 9:16, a 6% da direita e com a borda de baixo nos 35% da base; no 1:1, a 4% da direita e da base;
-   a altura é 5,9% da largura do quadro (64 px em 1080) */
-.p54-simbolo { position: absolute; right: 6%; bottom: 35%; display: inline-flex; align-items: center; gap: .7cqw; height: 5.9cqw; padding: 0 1.8cqw; border: max(1px, .25cqw) solid var(--simbolo-contorno); border-radius: 999px; background: var(--simbolo-fundo); color: var(--simbolo-letra); font-family: var(--font-sans); font-size: 2.9cqw; font-weight: 700; line-height: 1; letter-spacing: .02em; white-space: nowrap; pointer-events: none; }
-.p54-simbolo svg { width: 2.7cqw; height: 2.7cqw; fill: currentColor; stroke: none; }
+/* o símbolo (o chip): no 9:16, a 6% da direita e com a borda de baixo nos 35% da base; no 1:1, a 4% da direita e da
+   base; o lado é 5,9% da largura do quadro (64 px em 1080). O desenho (corpo, contorno, terminais e letras) vem inteiro no
+   SVG, com as cores gravadas na mídia: o mesmo nos dois temas. */
+.p54-simbolo { position: absolute; right: 6%; bottom: 35%; display: block; width: 5.9cqw; height: 5.9cqw; pointer-events: none; }
+.p54-simbolo svg { display: block; width: 100%; height: 100%; }
 .p54-previa--quadrada .p54-simbolo { right: 4%; bottom: 4%; }
 /* as guias da área segura (a página de anúncios do Reels: 14% do topo, 35% da base, 6% dos lados) */
 .p54-guia { position: absolute; pointer-events: none; background: rgb(255 255 255 / .16); }
@@ -469,8 +473,7 @@ select.input { padding-right: var(--sp-2); }
 .p54-amostra-fundo { display: grid; place-items: center; width: 132px; height: 72px; border-radius: var(--radius); border: 1px solid var(--border-strong); }
 .p54-amostra-fundo--branco { background: rgb(255 255 255); }
 .p54-amostra-fundo--preto { background: rgb(0 0 0); }
-.p54-amostra .p54-simbolo { position: static; height: 40px; padding: 0 12px; gap: 6px; border-width: 1.5px; font-size: 20px; }
-.p54-amostra .p54-simbolo svg { width: 18px; height: 18px; }
+.p54-amostra .p54-simbolo { position: static; width: 56px; height: 56px; }
 /* Contas conectadas › DMS Graph */
 .p54-graph { container: p54graph / inline-size; }
 .p54-recursos { display: grid; gap: var(--sp-2); }
@@ -570,7 +573,7 @@ select.input { padding-right: var(--sp-2); }
 <p class="sr-only" id="anuncio" role="status" aria-live="polite"></p>
 
 <div class="revisao" role="region" aria-label="Controles do protótipo">
-  <p class="revisao-marca"><b>Protótipo para aprovação · Criar pelo DMS Graph e o símbolo de IA · P54 · versão 1</b><span>A agenda, a gaveta do item, Contas conectadas e Minha marca · contrato do DMS Graph lido em 11/12/2026; franquias, horas, tarefa e pessoas de exemplo · a arte da prévia é um desenho</span></p>
+  <p class="revisao-marca"><b>Protótipo aprovado em 11/12/2026 · Criar pelo DMS Graph e o símbolo de IA · P54 · versão 2 (o símbolo em forma de chip)</b><span>A agenda, a gaveta do item, Contas conectadas e Minha marca · contrato do DMS Graph lido em 11/12/2026; franquias, horas, tarefa e pessoas de exemplo · a arte da prévia é um desenho</span></p>
   <label>Estado <select id="rev-p54"></select></label>
   <button class="btn btn--sm btn--ghost" type="button" id="rev-tema" aria-pressed="false">Tema escuro</button>
 </div>
@@ -803,8 +806,23 @@ const misturar = (c, fundo) => [0, 1, 2].map((i) => c[i] * c[3] + fundo[i] * (1 
 function contraste(a, b) { const [x, y] = [luminancia(a), luminancia(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); }
 const BRANCO = [255, 255, 255], PRETO = [0, 0, 0];
 const razaoTxt = (fundo) => contraste(SIMBOLO.letra, misturar(SIMBOLO.fundo, fundo)).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ':1';
-const ESTRELA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.6 7.9 7.9 2.6-7.9 2.6L12 22.5l-2.6-7.9L1.5 12l7.9-2.6z"/></svg>';
-const simboloHtml = () => `<span class="p54-simbolo">${ESTRELA}IA</span>`;
+/* O chip: o mesmo desenho de packages/contracts/src/simbolo-de-ia.ts (o que vai na mídia), na grade de 64. */
+const CHIP = (() => {
+  const pos = [26, 38], corpo = { x: 12, lado: 40, raio: 8, traco: 2.5 }, ponta = 6, centro = 4.8, raio = 3, traco = 3.2, halo = 1.8;
+  const fim = corpo.x + corpo.lado, longe = 64 - ponta, longeP = 64 - centro;
+  const linhas = pos.flatMap((p) => [`M${p} ${corpo.x}V${ponta}`, `M${p} ${fim}V${longe}`, `M${corpo.x} ${p}H${ponta}`, `M${fim} ${p}H${longe}`]).join('');
+  const pontos = pos.flatMap((p) => [[p, centro], [p, longeP], [centro, p], [longeP, p]]);
+  const circ = (r) => pontos.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('');
+  const escuro = corCss(SIMBOLO.fundo.slice(0, 3)), claro = corCss(SIMBOLO.contorno.slice(0, 3));
+  const letras = 'M20.5 23H25.5V41H20.5Z' + 'M27.6 41L33.2 23H38L43.6 41H38.6L37.5 37.4H33.7L32.6 41Z' + 'M34.4 33.6H36.8L35.6 29.7Z';
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">`
+    + `<g opacity="${SIMBOLO.contorno[3]}" fill="${claro}" stroke="${claro}" stroke-linecap="round"><path d="${linhas}" fill="none" stroke-width="${traco + 2 * halo}"/>${circ(raio + halo)}</g>`
+    + `<g opacity="${SIMBOLO.fundo[3]}" fill="${escuro}" stroke="${escuro}" stroke-linecap="round"><path d="${linhas}" fill="none" stroke-width="${traco}"/>${circ(raio)}</g>`
+    + `<rect x="${corpo.x}" y="${corpo.x}" width="${corpo.lado}" height="${corpo.lado}" rx="${corpo.raio}" fill="${escuro}" fill-opacity="${SIMBOLO.fundo[3]}"/>`
+    + `<rect x="${corpo.x}" y="${corpo.x}" width="${corpo.lado}" height="${corpo.lado}" rx="${corpo.raio}" fill="none" stroke="${claro}" stroke-opacity="${SIMBOLO.contorno[3]}" stroke-width="${corpo.traco}"/>`
+    + `<path d="${letras}" fill="${corCss(SIMBOLO.letra)}" fill-rule="evenodd"/></svg>`;
+})();
+const simboloHtml = () => `<span class="p54-simbolo">${CHIP}</span>`;
 
 /* ---------- os números (a mesma régua do usdEstimado da tela da W15d: abaixo de US$ 1, os milésimos arredondados para cima) ---------- */
 const usdEst = (v) => {
@@ -904,7 +922,7 @@ function previaHtml(p, comSimbolo, guias) {
 }
 function amostraHtml() {
   return `<div class="p54-amostra"><span class="p54-amostra-fundo p54-amostra-fundo--branco" role="img" aria-label="O símbolo de IA sobre o branco: contraste de ${razaoTxt(BRANCO)}">${simboloHtml()}</span><span class="p54-amostra-fundo p54-amostra-fundo--preto" role="img" aria-label="O símbolo de IA sobre o preto: contraste de ${razaoTxt(PRETO)}">${simboloHtml()}</span></div>
-    <p class="p54-mini">Contraste da letra, pela mistura do fundo da pílula: <b>${razaoTxt(BRANCO)}</b> sobre o branco e <b>${razaoTxt(PRETO)}</b> sobre o preto (o mínimo é 4,5:1). No fundo escuro, o contorno branco separa a pílula da imagem.</p>`;
+    <p class="p54-mini">Contraste da letra "IA", pela mistura do corpo do chip: <b>${razaoTxt(BRANCO)}</b> sobre o branco e <b>${razaoTxt(PRETO)}</b> sobre o preto (o mínimo é 4,5:1). No fundo escuro, o contorno branco e o halo dos terminais separam o chip da imagem; no claro, o corpo e o miolo dos terminais.</p>`;
 }
 const CONTINUA = [
   'a marca de IA que o Liame manda ao Instagram (as "Informações de IA" da Meta), que ninguém tira;',
@@ -1020,16 +1038,16 @@ const DECISOES = [
   ['D-A7-132', 'O vídeo pelo Graph', ['A tarefa gravada antes de tudo, com a chave de repetição; a consulta a cada 15 s, com prazo de 10 min; o MP4 guardado no Liame na hora (o link vence em 24 h); um vídeo por vez por empresa, pela fila', 'Guardar só o link e baixar ao publicar', 'Deixar o Graph recusar o segundo vídeo'], 'A publicação pode ser dias depois; a tarefa gravada evita pedir outra e gastar de novo quando o worker reinicia.'],
   ['D-A7-133', 'As recusas da franquia', ['Frases próprias para "não liberada", "acabou" (com a data em que volta) e "não cabe"; "em uso" volta à fila; nenhuma gasta; o código do Graph vira um motivo de uma lista fechada', 'Mostrar a frase do Graph como vem'], 'A frase do Graph fala com quem integra; a do Liame fala com quem cria a peça e diz o que fazer.'],
   ['D-A7-134', 'O portão dos evals pelo Graph', ['Rotas próprias do Graph, com duas rodadas aprovadas por uma conta de teste da DMS (perto de US$ 0,60 por rodada na Anthropic; o Graph é da DMS); a troca do modelo do Graph volta a rota a "Em avaliação"', 'Aproveitar o eval do Graph para a chave do Google', 'Não avaliar o Graph'], 'A imagem do Graph é outro modelo (Nano Banana 2.1), e o vídeo vai com store e sem som: o portão vale por rota.'],
-  ['D-A7-135', 'Onde fica o símbolo', ['No canto inferior direito da área segura: no 9:16, a 6% da direita e com a borda de baixo nos 35% da base; no 1:1, a 4% da direita e da base; a pílula com a estrela e "IA", letra branca sobre o fundo escuro a 72%, com contorno, altura de 5,9% da largura', 'O canto exato, a 4% das bordas também no 9:16', 'O canto superior direito'], 'No canto exato do Reels, a legenda e os botões cobrem o símbolo; o topo tem o nome da conta e o som.'],
+  ['D-A7-135', 'Onde fica o símbolo', ['No canto inferior direito da área segura: no 9:16, a 6% da direita e com a borda de baixo nos 35% da base; no 1:1, a 4% da direita e da base; o chip (um quadrado arredondado com as letras "IA" no meio e dois terminais de circuito em cada lado, cada um uma linha curta que termina num ponto), letra branca sobre o corpo escuro a 72%, com contorno e halo brancos a 65%, lado de 5,9% da largura (aprovado pelo dono em 11/12/2026 no lugar da pílula)', 'O canto exato, a 4% das bordas também no 9:16', 'O canto superior direito'], 'No canto exato do Reels, a legenda e os botões cobrem o símbolo; o topo tem o nome da conta e o som.'],
   ['D-A7-136', 'Em que mídia', ['Na imagem e no vídeo criados do zero, pelas duas fontes; não na foto real ajustada com IA', 'Só no vídeo, como o dono falou', 'Também na foto ajustada'], 'A imagem criada é tão criada quanto o vídeo, e a pessoa tira com um clique; na foto real, o "IA" faria o cliente achar que o produto é falso.'],
   ['D-A7-137', 'Como tirar e quem tira', ['Por item, na prévia, com Operar campanhas; o padrão em Minha marca, ligado de fábrica, com Editar Minha marca; o original guardado sem o símbolo e a cópia com ele ao lado; trocar não cria de novo nem gasta', 'Só por item', 'Só o padrão em Minha marca'], 'Quem sempre tira não quer um clique por item; quem decide caso a caso precisa do item.'],
-  ['D-A7-138', 'Como aplicar o símbolo', ['A imagem pelo sharp (composite); o vídeo por uma composição do liame-render (o Remotion desenha a pílula)', 'O ajustar_video do Graph (logotipo, base-direita)', 'Um ffmpeg completo à parte'], 'O ffmpeg do Remotion não tem overlay; o ajustar_video pede outra permissão e manda o vídeo de volta; o ffmpeg completo é GPL.'],
+  ['D-A7-138', 'Como aplicar o símbolo', ['A imagem pelo sharp (composite); o vídeo por uma composição do liame-render (o Remotion desenha o chip)', 'O ajustar_video do Graph (logotipo, base-direita)', 'Um ffmpeg completo à parte'], 'O ffmpeg do Remotion não tem overlay; o ajustar_video pede outra permissão e manda o vídeo de volta; o ffmpeg completo é GPL.'],
   ['D-A7-139', 'Os canais', ['O símbolo vai no post do Instagram e do Facebook; o pacote do TikTok leva o original, sem o símbolo; no anúncio, fica para quando a mídia criada entrar nele', 'O símbolo em todos os canais'], 'As regras do TikTok para integrações proíbem pôr marca d\'água ou logotipo no conteúdo.'],
   ['D-A7-140', 'O vídeo sem som', ['O vídeo do Graph sai sem som, com o aviso "Sai sem som"; o som entra numa parte própria, pela Audio API do Instagram, fora da W15g', 'Pedir à DMS o vídeo com som', 'Música própria no liame-render'], 'O Graph tira o som de propósito; a música própria pede licença e texto jurídico.'],
   ['D-A7-141', 'A medida do alcance no piloto', ['Cada post guarda se saiu com o símbolo; Resultados compara o alcance por mil seguidores dos Reels com e sem o símbolo, depois de 10 de cada; o Liame não muda o padrão sozinho', 'Não medir'], 'A Meta diz que mostra menos o Reels com marca d\'água, sem dizer se um símbolo pequeno conta: só o piloto responde.'],
 ];
 const NOTAS = [
-  ['O que depende do dono', ['<b>Aprovar o P54</b> e as decisões D-A7-128 a D-A7-141 (a recomendada primeiro); a D-A7-126 e a D-A7-127 já são dele.', '<b>No DMS ID</b>, o aplicativo do Liame com <code>imagens.criar</code> e <code>videos.criar</code> no recurso do DMS Graph: sem isso, "Liberar criar imagem e vídeo" é recusado.', '<b>No console do Graph</b>, liberar as franquias de imagem e de vídeo para as empresas que vão criar, e o preço delas.', '<b>Uma conta de teste da DMS no Graph</b>, com as franquias liberadas, e a ligação no <code>C:/Liame/.env.evals</code> (direto no arquivo, nunca na conversa).', '<b>O teto das rodadas pagas</b> pelo Graph: a parte da Anthropic é perto de US$ 0,60 por rodada.', '<b>A DMS avisar pelo Hub</b> a troca do modelo do Graph, e corrigir o aviso de 10/12/2026 (o Liame passa a usar o vídeo).', '<b>Os textos jurídicos</b> propostos na seção 7 do plano, com o advogado, para a versão depois de 18/01/2027.']],
+  ['O que depende do dono', ['<b>P54 aprovado em 11/12/2026</b>, com as decisões D-A7-128 a D-A7-141 recomendadas e o símbolo em forma de chip; a D-A7-126 e a D-A7-127 já eram dele.', '<b>No DMS ID</b>, o aplicativo do Liame com <code>imagens.criar</code> e <code>videos.criar</code> no recurso do DMS Graph: sem isso, "Liberar criar imagem e vídeo" é recusado.', '<b>No console do Graph</b>, liberar as franquias de imagem e de vídeo para as empresas que vão criar, e o preço delas.', '<b>Uma conta de teste da DMS no Graph</b>, com as franquias liberadas, e a ligação no <code>C:/Liame/.env.evals</code> (direto no arquivo, nunca na conversa).', '<b>O teto das rodadas pagas</b> pelo Graph: a parte da Anthropic é perto de US$ 0,60 por rodada.', '<b>A DMS avisar pelo Hub</b> a troca do modelo do Graph, e corrigir o aviso de 10/12/2026 (o Liame passa a usar o vídeo).', '<b>Os textos jurídicos</b> propostos na seção 7 do plano, com o advogado, para a versão depois de 18/01/2027.']],
   ['Fatos conferidos em 11/12/2026', ['DMS Graph (contrato 1.9.0, <code>origin/main</code> em <code>2b83728</code>; base §11): <code>criar_imagem</code> em 1:1, 16:9 ou 9:16, 1K ou 2K, conta 1 na franquia de imagem, a mesma do <code>editar_imagem</code>; <code>criar_video</code> de 3 a 15 s, em 720p, sem som, em 9:16 ou 16:9, conta em segundos, devolve a tarefa e o link do MP4 vence em 24 h, até 16 MB; um vídeo por vez por empresa; as franquias começam em zero até a DMS liberar; nenhuma recusa gasta.', 'A área segura do Reels (página de anúncios da Meta; base §20.3): 14% do topo, 35% da base e 6% dos lados sem texto nem logotipo.', 'A Meta diz que mostra menos o Reels com marca d\'água ou sem som (base §20.3).', 'O TikTok proíbe a integração de pôr marca d\'água ou logotipo no conteúdo (base §20.6).', 'O ffmpeg que vem com o Remotion tem 29 filtros e não tem <code>overlay</code> (base §20.7).', `O contraste do símbolo, calculado no protótipo pelo desenho dele: ${razaoTxt(BRANCO)} sobre o branco e ${razaoTxt(PRETO)} sobre o preto.`]],
   ['Não confirmado [NC]', ['O modelo do Graph em produção (o padrão é <code>gemini-nano-banana-2.1</code> na imagem e <code>gemini-omni-1.2-flash</code> no vídeo; a resposta não diz).', 'Se os botões da direita do Reels cobrem o símbolo: a página não fala deles; o piloto confere numa captura de tela.', 'Se um símbolo pequeno conta como marca d\'água para o Instagram.', 'O tamanho que a pessoa vê no celular (perto de 23 pontos de altura num celular de 390 pontos).', 'Se o ffmpeg do Graph deixa marca de proveniência nos metadados, e a C2PA da OpenAI.', 'A regra dos anúncios com mídia criada (Meta e Google).']],
   ['De exemplo (não conferido)', ['As franquias (30 imagens e 90 segundos por mês) e o quanto foi usado, as horas, a tarefa do Graph, o custo do Criativo e do Compliance (o medido em 07/12/2026), as pessoas e as peças do plano. A arte da prévia é um desenho, não a mídia.']],
@@ -1039,7 +1057,7 @@ function telaNotas() {
   const lista = DECISOES.map(([id, t, alts, porque, doDono]) => `<li class="p54-dec"><p class="p54-dec-cab"><code>${id}</code><b>${esc(t)}</b><span class="st ${doDono ? 'st--concluido' : 'st--info'}">${doDono ? 'Decidida pelo dono em 11/12/2026' : 'Proposta · a recomendada primeiro'}</span></p><ol class="p54-alts">${alts.map((a, i) => `<li${i === 0 ? ' class="rec"' : ''}>${i === 0 && !doDono ? 'Recomendada: ' : ''}${esc(a)}</li>`).join('')}</ol><p>Por quê: ${esc(porque)}</p></li>`).join('');
   const notas = NOTAS.map(([t, l], i) => `<section aria-labelledby="p54-nt-${i}"><h3 id="p54-nt-${i}">${t}</h3><ul>${l.map((x) => `<li>${x}</li>`).join('')}</ul></section>`).join('');
   return `<div class="view-cab"><div><h1 id="h-tela" tabindex="-1">Notas e decisões</h1><p>As decisões da W15g (plano-a7.md, seção 4), as fontes e o que depende do dono. O plano completo está na seção 3.1.</p></div></div>
-    <div class="p54-pilha"><section class="card p54-proto p54-decisoes" aria-labelledby="p54-dec-t"><h2 id="p54-dec-t">Decisões deste protótipo (D-A7-126 a D-A7-141)</h2><p class="lite-frase">A D-A7-126 e a D-A7-127 são do dono, de 11/12/2026. As outras são propostas de 11/12/2026, a aprovar: a recomendada vem primeiro.</p><ul class="p54-dec-lista">${lista}</ul></section>
+    <div class="p54-pilha"><section class="card p54-proto p54-decisoes" aria-labelledby="p54-dec-t"><h2 id="p54-dec-t">Decisões deste protótipo (D-A7-126 a D-A7-141)</h2><p class="lite-frase">A D-A7-126 e a D-A7-127 são do dono, de 11/12/2026. As outras foram aprovadas pelo dono em 11/12/2026 na recomendada (a primeira de cada uma), com uma mudança: o símbolo é o chip, não a pílula.</p><ul class="p54-dec-lista">${lista}</ul></section>
     <section class="card p54-proto p54-notas" aria-labelledby="p54-notas-t"><h2 id="p54-notas-t">Notas do protótipo</h2>${notas}</section></div>`;
 }
 
