@@ -1,0 +1,1369 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Criar pelo DMS Graph e o símbolo de IA P54</title>
+<!--
+@prototipo Liame · A7 · P54 · Criar pelo DMS Graph e o símbolo de IA (W15g do plano-a7.md, seção 3.1) · versão 1 de
+      11/12/2026, A APROVAR, com as decisões D-A7-128 a D-A7-141 propostas (a recomendada primeiro); a D-A7-126 e a
+      D-A7-127 foram decididas pelo dono em 11/12/2026
+pedido: a decisão do dono de 11/12/2026: "usamos a cota dmsgraph se nao tiver api configurada opem ai e ou google, a parte
+      de marcar o video como ia podemos deixar a marca d'agua no canto inferior direito o simbolo de ia, com a opção do
+      usuario do liame retirar se quiser". Só plano e protótipo; o código vem depois da aprovação.
+base: o P52 (prototipo-chave-de-ia.html, aprovado em 07/12/2026): os tokens, o menu, a faixa do protótipo, os componentes,
+      a gaveta, os toasts e o Lite e o Pro vêm de lá, sem cor nova na interface. A criação fica na gaveta do item do
+      calendário, como a W15d entrou no ar (#664). As únicas cores novas são as do próprio símbolo (fundo escuro a 72%,
+      letra branca, contorno branco a 65%), que vão gravadas na mídia e são as mesmas nos dois temas; a amostra ampliada
+      usa o branco e o preto puros, que são os dois fundos da medida.
+o que tem: (1) a gaveta do item com "Criar a imagem com IA" e "Criar o vídeo com IA": "Por onde criar" (a chave da
+           empresa ou a franquia do DMS Graph), o que resta da franquia e o custo; (2) sem a chave, com a chave, a chave
+           que caiu (a pessoa escolhe o Graph), sem nada, o Graph sem a permissão de criar e o Graph em avaliação; (3) a
+           franquia não liberada, a que acabou e o vídeo que não cabe; (4) o vídeo do Graph na fila, sendo criado, pronto e
+           que falhou; (5) a prévia com o símbolo de IA no canto inferior direito da área segura, "Tirar o símbolo de IA" e
+           "Pôr o símbolo de volta", o que continua marcado e a área segura do Reels; (6) Contas conectadas › DMS Graph com
+           as permissões novas, "Liberar criar imagem e vídeo" e a empresa não conectada; (7) o padrão em Minha marca;
+           (8) o que o Aprovador vê (ele não tem "Operar campanhas", "Conectar contas" nem "Editar Minha marca");
+           (9) "Notas e decisões" no fim.
+fatos (conferidos em 11/12/2026, base-conhecimento §11, §20.3, §20.6 e §20.7): o contrato 1.9.0 do DMS Graph
+      (origin/main em 2b83728): criar_imagem em 1K ou 2K conta 1 na franquia de imagem (a mesma da edição de foto);
+      criar_video de 3 a 15 s, em 720p, sem som, conta em segundos, devolve a tarefa, e o link do MP4 vence em 24 h; um
+      vídeo por vez por empresa; as franquias começam em zero até a DMS liberar; a área segura do Reels deixa 14% do
+      topo, 35% da base e 6% dos lados sem logotipo; o TikTok proíbe a integração de pôr marca d'água; o ffmpeg do
+      Remotion não tem overlay. Os preços da chave são os da base §10.3, na releitura para a W15d (Nano Banana 3: US$
+      0,0336 em 1K e 0,0504 em 2K; Omni 1.2 Flash em 720p: 5.792 tokens por segundo a US$ 12 por milhão, perto de US$
+      0,0695 por segundo). Os papéis e as permissões são os das migrations (0006 e as que deram contas.* e dossie.*): o
+      Aprovador não tem campanhas.operar, contas.conectar nem dossie.editar. 11/12/2026 é uma sexta-feira.
+de exemplo (não conferido): as franquias (30 imagens e 90 segundos por mês) e o quanto foi usado, as horas, a tarefa do
+      Graph, o custo do Criativo e do Compliance por criação (o medido em 07/12/2026), as pessoas (Rodrigo, Dono; Bruno,
+      Aprovador) e as peças.
+estados: seletor "Estado" na faixa do topo; ?estado=<id> abre direto num estado; ?modo=pro abre no Pro. Hoje é sexta,
+         11/12/2026, 15:20.
+regras: nada troca calado de fonte; o custo e o que sai da franquia aparecem antes de criar; o símbolo sai do mesmo
+        desenho na prévia, na amostra e na conta do contraste; todo número leva a fonte; nada rola para o lado nem vaza
+        da caixa de 320 a 1920 px, nos dois temas.
+conferência: os cenários `p54-*` em window.uiuxCenarios (roteiro e resultados no rascunho da sessão, scratchpad/liame/w15g).
+fontes: docs/plano-a7.md (seção 3.1, W15g, e D-A7-126 a D-A7-141), docs/base-conhecimento.md §11, §20.3, §20.6 e §20.7, o
+        P52 e a tela da W15d (criar-com-ia-textos.ts).
+-->
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ===== 1. TOKENS: os mesmos do P51 (marca Liame, manual v1.0), sem cor nova ===== */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#F4F2EC, #0B0D17);
+  --bg-subtle: light-dark(#ECE9E1, #10131F);
+  --surface: light-dark(#FFFFFF, #151A2E);
+  --surface-2: light-dark(#FAF8F3, #1A2038);
+  --surface-hover: light-dark(#F2EFE8, #1F2645);
+  --elevated: light-dark(#FFFFFF, #1B2140);
+  --overlay: light-dark(rgb(11 13 23 / .34), rgb(3 4 10 / .66));
+  --border: light-dark(#E5E1D7, #262C49);
+  --border-strong: light-dark(#D0CBBF, #3A4166);
+  --text: light-dark(#0B0D17, #F4F2EC);
+  --text-muted: light-dark(#4A5068, #9AA0B4);
+  --text-subtle: light-dark(#646A80, #878EAB);
+  --primary: #2DD4DE;
+  --primary-hover: light-dark(#26C4CE, #62E1E8);
+  --primary-fg: #0B0D17;
+  --primary-soft: light-dark(#DCF6F8, #0E2B33);
+  --link: light-dark(#0A6C75, #2DD4DE);
+  --foco: light-dark(#008796, #2DD4DE);
+  --fio: light-dark(#009AAA, #2DD4DE);
+  --ai: light-dark(#5A43D8, #A08FFF);
+  --ai-fill: #7B61FF;
+  --ai-soft: light-dark(#EEEAFF, #211C45);
+  --success: light-dark(#0C6F5B, #46BC9F);
+  --success-soft: light-dark(#E2F3EE, #0F2C26);
+  --warning: light-dark(#8A5F00, #FFC24B);
+  --warning-soft: light-dark(#FFF1D1, #2E2610);
+  --danger: light-dark(#B42F2F, #FF6B6B);
+  --danger-soft: light-dark(#FFE3E3, #361A1F);
+  --chart-foco: light-dark(#009AAA, #16A0AF);
+  --chart-contexto: light-dark(#7E8499, #7C83A3);
+  --chart-grade: light-dark(#ECE9E1, #252B48);
+  --logo-ink: light-dark(#0B0D17, #F4F2EC);
+  --logo-pin: light-dark(#7B61FF, #FFFFFF);
+  --marca-violeta: #7B61FF;
+  --marca-ciano: #2DD4DE;
+  --marca-lavanda: #A08FFF;
+  --marca-lavanda-clara: #CFC6FF;
+  --marca-petroleo: #1BA8B8;
+  --marca-ambar: #FFC24B;
+  --marca-coral: #FF6B6B;
+  --radius-sm: 8px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-full: 999px;
+  --shadow-sm: 0 1px 2px light-dark(rgb(11 13 23 / .06), rgb(0 0 0 / .35));
+  --shadow: 0 1px 2px light-dark(rgb(11 13 23 / .05), rgb(0 0 0 / .4)), 0 10px 28px -14px light-dark(rgb(11 13 23 / .2), rgb(0 0 0 / .7));
+  --shadow-lg: 0 28px 56px -20px light-dark(rgb(11 13 23 / .32), rgb(0 0 0 / .75)), 0 2px 8px light-dark(rgb(11 13 23 / .08), rgb(0 0 0 / .4));
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--foco);
+  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, "Cascadia Code", Consolas, monospace;
+  --text-xs: .75rem;
+  --text-sm: .8125rem;
+  --text-base: .875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+  --sp-16: 64px;
+  --sidebar-w: 256px;
+  --rail-w: 76px;
+  --topbar-h: 60px;
+  --content-max: 1320px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --dur-fast: 140ms;
+  --dur: 220ms;
+  --dur-slow: 360ms;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+/* ===== 2. BASE ===== */
+:root { --font-poppins: "Poppins"; --font-jetbrains: "JetBrains Mono"; }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+p, ul, ol, dl, dd, h1, h2, h3, figure, fieldset { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+html { height: 100%; -webkit-text-size-adjust: 100%; }
+body { height: 100dvh; display: flex; flex-direction: column; font-family: var(--font-sans); font-size: var(--text-base); line-height: 1.5; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, h4 { line-height: 1.2; letter-spacing: -.015em; font-weight: 600; text-wrap: balance; }
+h1 { font-weight: 700; }
+a { color: var(--link); }
+:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, h3[tabindex="-1"]:focus { outline: none; }
+code { font-family: var(--font-mono); font-size: .92em; overflow-wrap: anywhere; }
+.mono, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.rotulo-marca { font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--text-subtle); }
+.spacer { flex: 1; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: var(--sp-3); top: -60px; z-index: 100; padding: var(--sp-2) var(--sp-4); border-radius: var(--radius); background: var(--primary); color: var(--primary-fg); font-weight: 600; text-decoration: none; }
+.skip-link:focus { top: var(--sp-3); }
+
+@keyframes surgir { from { opacity: 0; transform: translateY(10px); } }
+@keyframes surgir-fundo { from { opacity: 0; } }
+@keyframes entrar { from { opacity: 0; transform: translateY(8px); } }
+@keyframes gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ===== 3. FAIXA DO PROTÓTIPO (só do protótipo; não vai para o app) ===== */
+.revisao { position: relative; z-index: 50; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 16px; border-bottom: 1px dashed var(--border-strong); background: var(--bg-subtle); font-size: var(--text-xs); }
+.revisao-marca { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.revisao-marca b { font-family: var(--font-mono); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.revisao-marca span { color: var(--text-muted); }
+.revisao label { flex: 1 1 280px; display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 520px; }
+.revisao select { flex: 1; min-width: 0; min-height: 30px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); padding: 0 8px; }
+.revisao .btn { min-height: 30px; }
+
+/* ===== 4. SHELL (igual ao aprovado) ===== */
+.app { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); overflow: hidden; background: var(--bg); }
+.sidebar { position: relative; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--sp-5) var(--sp-3) var(--sp-3); border-right: 1px solid var(--border); background: var(--bg); scrollbar-width: thin; }
+.sidebar > * { flex-shrink: 0; }
+.sidebar > nav { width: 100%; }
+.sb-logo { display: flex; align-items: center; gap: var(--sp-2); height: 44px; padding: 0 var(--sp-2); margin-bottom: var(--sp-4); }
+.logo-completo { display: block; width: 116px; height: auto; }
+.logo-simbolo { display: none; width: 40px; height: 40px; }
+.sidebar .sb-fechar { display: none; margin-left: auto; }
+.ctx { width: 100%; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); text-align: left; cursor: default; }
+.ctx-av { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 9px; background: var(--bg-subtle); font-weight: 600; font-size: var(--text-xs); }
+.ctx-txt { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.ctx-txt b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-txt span { font-size: var(--text-xs); color: var(--text-muted); }
+.nav-grupo { margin-top: var(--sp-5); }
+.nav-grupo-rot { padding: 0 var(--sp-3); margin-bottom: var(--sp-2); }
+.nav-lista { display: grid; gap: 2px; }
+.nav-item { position: relative; width: 100%; display: flex; align-items: center; gap: var(--sp-3); height: 40px; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius); background: transparent; color: var(--text-muted); font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.nav-item:hover { background: var(--surface-hover); color: var(--text); }
+.nav-item[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.nav-item .ic { width: 18px; height: 18px; }
+.nav-item .rot { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-no { position: absolute; left: 4px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--danger); }
+.nav-mais { margin-top: var(--sp-4); }
+.nav-mais .ic { transition: transform var(--dur) var(--ease); }
+.nav-mais[aria-expanded="true"] .ic { transform: rotate(180deg); }
+.nav-mais-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-full); display: inline-grid; place-items: center; background: var(--bg-subtle); color: var(--text-muted); font-size: 11px; font-weight: 600; }
+.sb-rodape { margin-top: auto; padding-top: var(--sp-5); display: grid; gap: var(--sp-3); }
+.usuario { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) 0 var(--sp-2); }
+.av-user { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); font-size: var(--text-xs); font-weight: 600; }
+.usuario-txt { flex: 1; min-width: 0; display: grid; line-height: 1.25; margin-right: var(--sp-1); }
+.usuario-txt b { font-weight: 600; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usuario-txt span { font-size: var(--text-xs); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modo { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-subtle); }
+.modo button { height: 30px; border: 0; border-radius: calc(var(--radius) - 3px); background: transparent; color: var(--text-muted); font-size: var(--text-sm); font-weight: 500; cursor: pointer; }
+.modo button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.modo button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.modo-top { display: inline-grid; grid-template-columns: auto auto; }
+.modo-top button { min-width: 48px; padding: 0 12px; }
+.sb-rodape .modo { display: none; }
+.principal { container: principal / inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.topbar { flex: none; position: relative; z-index: 5; display: flex; align-items: center; gap: var(--sp-2); height: var(--topbar-h); padding: 0 var(--sp-6); border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); }
+.topbar .tb-menu { display: none; }
+.trilha { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.trilha-pai { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trilha-sep { color: var(--text-subtle); }
+.trilha strong { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conteudo { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline: none; }
+.pagina { container: pagina / inline-size; max-width: var(--content-max); margin: 0 auto; padding: var(--sp-6) var(--sp-8) var(--sp-16); }
+.veu { position: fixed; inset: 0; z-index: 55; background: var(--overlay); animation: surgir-fundo var(--dur) var(--ease); }
+.toast-region { position: fixed; right: var(--sp-4); bottom: var(--sp-4); z-index: 90; display: grid; gap: var(--sp-2); width: min(380px, calc(100vw - 2 * var(--sp-4))); }
+@container principal (max-width: 820px) {
+  .trilha-pai, .trilha-sep { display: none; }
+  .topbar { padding: 0 var(--sp-4); }
+}
+@media (min-width: 769px) and (max-width: 1024px) {
+  .app { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
+  .sidebar { align-items: center; padding: var(--sp-4) var(--sp-2) var(--sp-3); }
+  .sb-logo { padding: 0; justify-content: center; }
+  .sidebar .logo-completo { display: none; }
+  .sidebar .logo-simbolo { display: block; }
+  .ctx { width: 44px; padding: 5px; justify-content: center; }
+  .ctx-txt { display: none; }
+  .nav-grupo { width: 100%; margin-top: var(--sp-3); }
+  .nav-grupo-rot { height: 1px; margin: 0 var(--sp-3) var(--sp-3); padding: 0; overflow: hidden; color: transparent; background: var(--border); }
+  .nav-item { justify-content: center; padding: 0; height: 44px; }
+  .nav-item .rot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .nav-item .nav-mais-n { position: absolute; top: 4px; right: 8px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
+  .usuario { flex-direction: column; padding: 0; }
+  .usuario-txt { display: none; }
+}
+@media (max-width: 768px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 70; width: min(300px, 86vw); padding-top: calc(var(--sp-5) + env(safe-area-inset-top, 0px)); padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); box-shadow: var(--shadow-lg); transform: translateX(-102%); visibility: hidden; transition: transform var(--dur-slow) var(--ease), visibility 0s linear var(--dur-slow); }
+  .app.gaveta .sidebar { transform: none; visibility: visible; transition: transform var(--dur-slow) var(--ease), visibility 0s linear 0s; }
+  .sidebar .sb-fechar { display: inline-flex; }
+  .sb-rodape .modo { display: grid; }
+  .topbar .modo-top { display: none; }
+  .topbar { padding: 0 var(--sp-3); }
+  .topbar .tb-menu { display: inline-flex; }
+  .trilha-pai, .trilha-sep { display: none; }
+  .pagina { padding: var(--sp-5) var(--sp-4) calc(var(--sp-12) + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) { .app.gaveta .sidebar { transition: none !important; } }
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .topbar { backdrop-filter: none; background: var(--elevated); } }
+
+/* ===== 5. LITE E PRO (protótipo geral aprovado) ===== */
+.modo-lite .so-pro:not(.aberto .so-pro) { display: none; }
+.modo-pro .so-lite { display: none; }
+
+/* ===== 6. COMPONENTES (os do P51) ===== */
+.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.ic-sm { width: 15px; height: 15px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 38px; padding: 0 var(--sp-4); border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; max-width: 100%; transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.btn:hover { background: var(--surface-hover); }
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: .6; cursor: not-allowed; }
+.btn--primary { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); font-weight: 600; }
+.btn--primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+.btn--ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
+.btn--ghost:hover { background: var(--surface-hover); color: var(--text); }
+.btn--perigo { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+.btn--perigo:hover { background: var(--danger-soft); }
+.btn--perigo-cheio, .btn--perigo-cheio:hover { background: var(--danger); border-color: var(--danger); color: var(--surface); font-weight: 600; }
+.btn--icon { width: 38px; padding: 0; }
+.btn--sm { min-height: 32px; padding: 0 var(--sp-3); font-size: var(--text-sm); }
+.link-bt { padding: 0; border: 0; background: none; color: var(--link); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
+.link-bt:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; border-radius: 2px; }
+.input { min-height: 40px; width: 100%; padding: 0 var(--sp-3); border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-2); outline: none; min-width: 0; }
+.input::placeholder { color: var(--text-subtle); }
+.input:focus-visible { border-color: var(--foco); box-shadow: var(--focus-ring); }
+.input[aria-invalid="true"] { border-color: var(--danger); }
+textarea.input { min-height: 72px; padding: var(--sp-2) var(--sp-3); resize: vertical; }
+select.input { padding-right: var(--sp-2); }
+.card { position: relative; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.card-cab { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-2) var(--sp-3); }
+.card-cab > div { min-width: 0; flex: 1 1 260px; }
+.card-cab h2 { font-size: var(--text-md); }
+.card-sub { margin-top: 2px; font-size: var(--text-sm); color: var(--text-muted); max-width: 72ch; }
+.view-cab { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); margin-bottom: var(--sp-6); }
+.view-cab > div { min-width: 0; flex: 1 1 280px; }
+.view-cab h1 { font-size: var(--text-2xl); }
+.view-cab p { margin-top: var(--sp-1); max-width: 64ch; color: var(--text-muted); }
+.st { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 2px 9px; border-radius: var(--radius-full); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.st .dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; }
+.st--aguardando { background: var(--warning-soft); color: var(--warning); }
+.st--concluido { background: var(--success-soft); color: var(--success); }
+.st--espera { background: var(--bg-subtle); color: var(--text-muted); }
+.st--perigo { background: var(--danger-soft); color: var(--danger); }
+.st--info { background: var(--primary-soft); color: var(--link); }
+.st--ia { background: var(--ai-soft); color: var(--ai); }
+.lite-frase { max-width: 72ch; font-size: var(--text-sm); line-height: 1.55; color: var(--text-muted); overflow-wrap: anywhere; }
+.lite-frase b { color: var(--text); font-weight: 600; }
+.eixo-nota { font-size: var(--text-xs); color: var(--text-subtle); overflow-wrap: anywhere; }
+.detalhes-bt { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--sp-2); margin-left: calc(-1 * var(--sp-2)); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--link); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.detalhes-bt:hover { background: var(--surface-hover); }
+.detalhes-bt:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.detalhes-bt .ic { width: 15px; height: 15px; transition: transform var(--dur) var(--ease); }
+.detalhes-bt[aria-expanded="true"] .ic { transform: rotate(180deg); }
+.table-wrap { position: relative; width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.tabela { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.tabela th { padding: 10px var(--sp-4); border-bottom: 1px solid var(--border); background: var(--surface-2); text-align: left; font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; }
+.tabela td, .tabela tbody th, .tabela tfoot th { padding: 12px var(--sp-4); border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: middle; }
+.tabela tbody th, .tabela tfoot th { font-family: var(--font-sans); font-size: var(--text-sm); letter-spacing: 0; text-transform: none; color: var(--text); background: transparent; font-weight: 600; }
+.tabela tbody tr:last-child td, .tabela tbody tr:last-child th { border-bottom: 0; }
+.tabela tfoot td, .tabela tfoot th { border-top: 1px solid var(--border-strong); border-bottom: 0; background: var(--surface-2); font-weight: 600; }
+.tabela .n { text-align: right; }
+.campo { display: grid; gap: var(--sp-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.campo > label, .campo > legend { padding: 0; font-size: var(--text-sm); font-weight: 600; }
+.campo-dica { font-size: var(--text-xs); font-weight: 400; color: var(--text-muted); overflow-wrap: anywhere; }
+.campo-erro { font-size: var(--text-sm); font-weight: 500; color: var(--danger); overflow-wrap: anywhere; }
+.check { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--text-sm); cursor: pointer; overflow-wrap: anywhere; }
+.check input { width: 16px; height: 16px; margin: 3px 0 0; flex: none; accent-color: var(--link); }
+.opcoes { display: grid; gap: var(--sp-2); }
+.opcao { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
+.opcao:has(input:checked) { border-color: var(--foco); background: var(--primary-soft); }
+.opcao:has(input:disabled) { cursor: not-allowed; opacity: .7; }
+.opcao input { width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--link); }
+.opcao-txt { display: grid; gap: 2px; font-size: var(--text-sm); min-width: 0; overflow-wrap: anywhere; }
+.opcao-txt b { font-weight: 600; }
+.opcao-txt span { color: var(--text-muted); }
+.dialogo { width: min(560px, calc(100vw - 32px)); max-height: min(760px, 92vh); margin: auto; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--elevated); color: var(--text); box-shadow: var(--shadow-lg); opacity: 1; transform: none; transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease), overlay var(--dur) allow-discrete, display var(--dur) allow-discrete; }
+.dialogo:not([open]) { opacity: 0; transform: translateY(8px) scale(.98); }
+@starting-style { .dialogo[open] { opacity: 0; transform: translateY(8px) scale(.98); } }
+.dialogo::backdrop { background: var(--overlay); backdrop-filter: blur(3px); }
+.dialogo[open] { display: flex; }
+.dialogo-form { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.dialogo-cab { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-5); border-bottom: 1px solid var(--border); flex: none; }
+.dialogo-cab h2 { font-size: var(--text-lg); min-width: 0; overflow-wrap: anywhere; }
+.dialogo-corpo { position: relative; flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: var(--sp-5); padding: var(--sp-5); }
+.dialogo-acoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); padding: var(--sp-3) var(--sp-5); border-top: 1px solid var(--border); background: var(--surface-2); flex: none; }
+.dialogo-nota { display: flex; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--radius); background: var(--ai-soft); font-size: var(--text-sm); min-width: 0; overflow-wrap: anywhere; }
+.dialogo-nota .ic { flex: none; margin-top: 2px; color: var(--ai); }
+.dialogo-erro { display: flex; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--radius); background: var(--danger-soft); color: var(--danger); font-size: var(--text-sm); font-weight: 500; overflow-wrap: anywhere; }
+.dialogo-erro .ic { flex: none; margin-top: 2px; }
+.dialogo--lado { width: min(520px, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; border-width: 0 0 0 1px; border-radius: var(--radius-xl) 0 0 var(--radius-xl); }
+.dialogo--lado:not([open]) { opacity: 0; transform: translateX(28px); }
+@starting-style { .dialogo--lado[open] { opacity: 0; transform: translateX(28px); } }
+.toast { display: flex; align-items: center; gap: var(--sp-3); padding: 11px var(--sp-3) 11px var(--sp-4); border-radius: var(--radius-lg); background: var(--text); color: var(--bg); box-shadow: var(--shadow-lg); font-size: var(--text-sm); animation: entrar var(--dur) var(--ease); }
+.toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast--perigo { background: var(--danger); color: var(--surface); }
+.toast.saindo { opacity: 0; transform: translateY(6px); transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.girando { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--fio); animation: gira .9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .girando { animation: none; border-top-color: var(--fio); } }
+.faixa { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-5); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.faixa--acao { border-color: color-mix(in srgb, var(--fio) 45%, var(--border)); background: var(--primary-soft); }
+.faixa--perigo { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); background: var(--danger-soft); }
+.faixa--atencao { border-color: color-mix(in srgb, var(--warning) 40%, var(--border)); background: var(--warning-soft); }
+.faixa-ic { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--surface); }
+.faixa--perigo .faixa-ic { color: var(--danger); }
+.faixa--atencao .faixa-ic { color: var(--warning); }
+.faixa--acao .faixa-ic { color: var(--link); }
+.faixa-txt { flex: 1; min-width: min(100%, 260px); display: grid; gap: 2px; overflow-wrap: anywhere; }
+.faixa-txt span { font-size: var(--text-sm); color: var(--text-muted); }
+.faixa--atencao .faixa-txt span, .faixa--perigo .faixa-txt span { color: var(--text); }
+.faixa .btn { flex: none; }
+.confirma-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
+.confirma-txt { flex-basis: 100%; font-size: var(--text-xs); font-weight: 500; color: var(--danger); text-align: right; white-space: normal; }
+@media (max-width: 768px) { .toast-region { bottom: calc(var(--sp-4) + env(safe-area-inset-bottom)); } }
+@media (max-width: 480px) {
+  .dialogo { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  .dialogo--lado { border-radius: 0; }
+}
+
+/* ===== 7. P54 · Criar pelo DMS Graph e o símbolo de IA ===== */
+/* as cores do símbolo (gravadas na mídia; as mesmas nos dois temas): o JS põe os valores da conta do contraste */
+:root { --simbolo-fundo: rgb(12 12 16 / .72); --simbolo-letra: rgb(255 255 255); --simbolo-contorno: rgb(255 255 255 / .65); }
+.p54-pilha { display: grid; gap: var(--sp-5); min-width: 0; }
+.p54-proto { border-style: dashed; border-color: var(--border-strong); background: var(--surface-2); }
+.p54-sec { font-size: var(--text-md); margin: var(--sp-2) 0 0; }
+.p54-mini { font-size: var(--text-xs); color: var(--text-muted); overflow-wrap: anywhere; }
+.p54-mini b { color: var(--text); }
+.p54-acoes { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; min-width: 0; }
+.p54-pilha .btn, .dialogo .btn { white-space: normal; text-align: center; padding-block: 6px; }
+.p54-pilha .btn[aria-pressed="true"], .dialogo .btn[aria-pressed="true"] { background: var(--primary-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--foco); }
+.dialogo-corpo .faixa, .p54-pilha > .faixa { margin-bottom: 0; }
+.p54-pilha code, .dialogo code { overflow-wrap: anywhere; }
+/* a opção desligada sem opacidade (ERR-298 do Liame): o texto fica legível, o fundo muda */
+.opcao:has(input:disabled) { opacity: 1; background: var(--bg-subtle); }
+/* a agenda */
+.p54-pecas { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.p54-peca { display: grid; gap: var(--sp-2); align-content: start; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); min-width: 0; }
+.p54-peca b { font-weight: 600; overflow-wrap: anywhere; }
+.p54-peca > span:not(.st) { font-size: var(--text-sm); color: var(--text-muted); overflow-wrap: anywhere; }
+.p54-peca .st { justify-self: start; }
+.p54-peca .btn { justify-self: start; }
+/* a gaveta do item */
+.p54-item-sub { display: flex; flex-wrap: wrap; gap: 6px var(--sp-2); align-items: center; font-size: var(--text-sm); color: var(--text-muted); overflow-wrap: anywhere; }
+.p54-fora { font-size: var(--text-sm); color: var(--text-muted); padding: var(--sp-3); border: 1px dashed var(--border-strong); border-radius: var(--radius); overflow-wrap: anywhere; }
+.p54-bloco { display: grid; gap: var(--sp-4); padding: var(--sp-4); border: 1px solid color-mix(in srgb, var(--ai) 35%, var(--border)); border-radius: var(--radius-lg); background: var(--surface); min-width: 0; }
+.p54-bloco-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); min-width: 0; }
+.p54-bloco-cab h3 { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--text-md); min-width: 0; overflow-wrap: anywhere; }
+.p54-bloco-cab h3 .ic { flex: none; color: var(--ai); }
+.p54-bloco .faixa { margin-bottom: 0; }
+.p54-op-meta { display: grid; gap: 4px; margin-top: 4px; }
+.p54-lista { display: grid; gap: 4px; padding: 0 0 0 1.1rem; list-style: disc; overflow-wrap: anywhere; }
+.p54-barra { display: block; position: relative; height: 8px; border-radius: var(--radius-full); background: var(--chart-grade); overflow: hidden; }
+.p54-barra i { position: absolute; inset: 0 auto 0 0; width: var(--v); border-radius: inherit; background: var(--chart-foco); }
+.p54-barra--fim i { background: var(--danger); }
+.p54-custo { display: grid; gap: 4px; padding: var(--sp-3); border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.p54-custo b { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.p54-duas { display: grid; gap: var(--sp-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 420px) { .p54-duas { grid-template-columns: minmax(0, 1fr); } }
+.p54-sit { display: grid; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.p54-sit--perigo { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); background: var(--danger-soft); }
+.p54-sit-cab { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; min-width: 0; }
+.p54-selo { display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 1px 8px; border-radius: var(--radius-full); background: var(--ai-soft); color: var(--ai); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.p54-selo .ic { width: 12px; height: 12px; }
+/* a prévia: o desenho da mídia criada, com o símbolo e as guias da área segura */
+.p54-previa-linha { display: flex; flex-wrap: wrap; gap: var(--sp-4); align-items: flex-start; min-width: 0; }
+.p54-previa-caixa { flex: 0 1 220px; width: min(100%, 220px); min-width: 0; }
+.p54-previa-caixa--quadrada { flex-basis: 260px; width: min(100%, 260px); }
+.p54-previa-lado { flex: 1 1 200px; display: grid; gap: var(--sp-2); align-content: start; min-width: 0; }
+.p54-previa-lado .btn { justify-self: start; }
+.p54-previa { position: relative; width: 100%; aspect-ratio: 9 / 16; overflow: hidden; border-radius: var(--radius); container-type: inline-size; }
+.p54-previa--quadrada { aspect-ratio: 1 / 1; }
+.p54-arte { position: absolute; inset: 0; background:
+  radial-gradient(circle at 22% 18%, var(--marca-ambar) 0 2.4%, transparent 2.8%),
+  radial-gradient(circle at 74% 12%, var(--marca-ambar) 0 1.8%, transparent 2.2%),
+  radial-gradient(circle at 60% 34%, var(--marca-coral) 0 2.2%, transparent 2.6%),
+  radial-gradient(circle at 34% 48%, var(--marca-lavanda-clara) 0 1.6%, transparent 2%),
+  radial-gradient(circle at 80% 56%, var(--marca-ambar) 0 2%, transparent 2.4%),
+  linear-gradient(165deg, color-mix(in srgb, var(--marca-coral) 42%, black), color-mix(in srgb, var(--marca-violeta) 30%, black)); }
+.p54-previa--quadrada .p54-arte { background:
+  radial-gradient(circle at 24% 26%, var(--marca-coral) 0 3%, transparent 3.5%),
+  radial-gradient(circle at 70% 30%, var(--marca-violeta) 0 2.4%, transparent 2.9%),
+  radial-gradient(circle at 50% 62%, var(--marca-petroleo) 0 2.6%, transparent 3.1%),
+  linear-gradient(135deg, color-mix(in srgb, var(--marca-ambar) 55%, white), color-mix(in srgb, var(--marca-ciano) 35%, white)); }
+.p54-play { position: absolute; left: 50%; top: 44%; translate: -50% -50%; display: grid; place-items: center; width: 16cqw; height: 16cqw; border-radius: 50%; background: rgb(0 0 0 / .35); }
+.p54-play::before { content: ""; margin-left: 1.6cqw; border-style: solid; border-width: 3.6cqw 0 3.6cqw 6cqw; border-color: transparent transparent transparent rgb(255 255 255 / .9); }
+/* o símbolo: no 9:16, a 6% da direita e com a borda de baixo nos 35% da base; no 1:1, a 4% da direita e da base;
+   a altura é 5,9% da largura do quadro (64 px em 1080) */
+.p54-simbolo { position: absolute; right: 6%; bottom: 35%; display: inline-flex; align-items: center; gap: .7cqw; height: 5.9cqw; padding: 0 1.8cqw; border: max(1px, .25cqw) solid var(--simbolo-contorno); border-radius: 999px; background: var(--simbolo-fundo); color: var(--simbolo-letra); font-family: var(--font-sans); font-size: 2.9cqw; font-weight: 700; line-height: 1; letter-spacing: .02em; white-space: nowrap; pointer-events: none; }
+.p54-simbolo svg { width: 2.7cqw; height: 2.7cqw; fill: currentColor; stroke: none; }
+.p54-previa--quadrada .p54-simbolo { right: 4%; bottom: 4%; }
+/* as guias da área segura (a página de anúncios do Reels: 14% do topo, 35% da base, 6% dos lados) */
+.p54-guia { position: absolute; pointer-events: none; background: rgb(255 255 255 / .16); }
+.p54-guia--topo { inset: 0 0 auto 0; height: 14%; border-bottom: 1px dashed rgb(255 255 255 / .85); }
+.p54-guia--base { inset: auto 0 0 0; height: 35%; border-top: 1px dashed rgb(255 255 255 / .85); }
+.p54-guia--esq { inset: 14% auto 35% 0; width: 6%; border-right: 1px dashed rgb(255 255 255 / .85); }
+.p54-guia--dir { inset: 14% 0 35% auto; width: 6%; border-left: 1px dashed rgb(255 255 255 / .85); }
+.p54-guia-rot { position: absolute; left: 8%; padding: .4cqw 1.4cqw; border-radius: 4px; background: rgb(0 0 0 / .7); color: rgb(255 255 255); font-size: 3.4cqw; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.p54-guia-rot--topo { top: 3%; }
+.p54-guia-rot--base { bottom: 26%; }
+.p54-reels-botoes { position: absolute; right: 2.5%; bottom: 6%; display: grid; gap: 3.5cqw; justify-items: center; pointer-events: none; }
+.p54-reels-botoes i { display: block; width: 7.5cqw; height: 7.5cqw; border-radius: 50%; background: rgb(255 255 255 / .75); }
+.p54-reels-legenda { position: absolute; left: 4%; right: 22%; bottom: 7%; display: grid; gap: 2cqw; pointer-events: none; }
+.p54-reels-legenda i { display: block; height: 2.6cqw; border-radius: 99px; background: rgb(255 255 255 / .75); }
+.p54-reels-legenda i:last-child { width: 70%; }
+/* a amostra ampliada: o símbolo nos dois fundos da medida */
+.p54-amostra { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; }
+.p54-amostra-fundo { display: grid; place-items: center; width: 132px; height: 72px; border-radius: var(--radius); border: 1px solid var(--border-strong); }
+.p54-amostra-fundo--branco { background: rgb(255 255 255); }
+.p54-amostra-fundo--preto { background: rgb(0 0 0); }
+.p54-amostra .p54-simbolo { position: static; height: 40px; padding: 0 12px; gap: 6px; border-width: 1.5px; font-size: 20px; }
+.p54-amostra .p54-simbolo svg { width: 18px; height: 18px; }
+/* Contas conectadas › DMS Graph */
+.p54-graph { container: p54graph / inline-size; }
+.p54-recursos { display: grid; gap: var(--sp-2); }
+.p54-recurso { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-3); align-items: start; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); min-width: 0; }
+.p54-recurso > .ic { color: var(--ai); margin-top: 2px; }
+.p54-recurso-txt { display: grid; gap: 2px; min-width: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.p54-recurso-txt small { font-size: var(--text-xs); color: var(--text-muted); }
+@container p54graph (max-width: 520px) {
+  .p54-recurso { grid-template-columns: 24px minmax(0, 1fr); }
+  .p54-recurso > .st { grid-column: 2; justify-self: start; }
+}
+.p54-medidores { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.p54-medidor { display: grid; gap: 6px; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); min-width: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.p54-medidor-linha { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px var(--sp-2); }
+.p54-medidor b { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.p54-contas { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.p54-conta { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); min-width: 0; }
+.p54-conta > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.p54-conta b { font-weight: 600; }
+.p54-conta span { font-size: var(--text-sm); color: var(--text-muted); }
+/* Minha marca */
+.p54-ajuste { display: grid; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); min-width: 0; }
+.p54-ajuste .check b { display: block; color: var(--text); }
+.p54-ajuste .check span span { display: block; color: var(--text-muted); font-size: var(--text-xs); }
+/* notas e decisões (o formato do P52) */
+.p54-decisoes { display: grid; gap: var(--sp-3); }
+.p54-decisoes h2 { font-size: var(--text-md); }
+.p54-dec-lista { display: grid; gap: var(--sp-3); }
+.p54-dec { display: grid; gap: 4px; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); min-width: 0; }
+.p54-dec-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-2); overflow-wrap: anywhere; }
+.p54-dec-cab code { font-weight: 600; }
+.p54-dec p { color: var(--text-muted); overflow-wrap: anywhere; }
+.p54-alts { display: grid; gap: 2px; padding-left: 1.2rem; list-style: decimal; color: var(--text-muted); }
+.p54-alts li { overflow-wrap: anywhere; }
+.p54-alts .rec { color: var(--text); font-weight: 600; }
+.p54-notas { display: grid; gap: var(--sp-4); }
+.p54-notas h2 { font-size: var(--text-md); }
+.p54-notas h3 { font-size: var(--text-sm); font-weight: 600; }
+.p54-notas ul { display: grid; gap: 4px; padding: 0 0 0 1.1rem; list-style: disc; font-size: var(--text-sm); color: var(--text-muted); }
+.p54-notas li { overflow-wrap: anywhere; }
+.p54-notas li b { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body data-pagina="agenda">
+<script>document.documentElement.classList.add('modo-lite');</script>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-atencao" viewBox="0 0 24 24"><path d="M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/><circle cx="12" cy="12" r="4"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5M9 8V2M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></symbol>
+  <symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M16 13H8M16 17H8M10 9H8"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="i-instagram" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/></symbol>
+  <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 17 4 12l5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><path d="m16 13 5.22 3.48a.5.5 0 0 0 .78-.42V7.87a.5.5 0 0 0-.75-.43L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M10 2v7.31L4.2 19.04A2 2 0 0 0 5.94 22h12.12a2 2 0 0 0 1.74-2.96L14 9.31V2"/><path d="M8.5 2h7M7 16h10"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/></symbol>
+  <symbol id="i-wand" viewBox="0 0 24 24"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3M5 6v4M19 14v4M10 2v2M7 8H3M21 16h-4M11 3H9"/></symbol>
+  <symbol id="liame-simbolo" viewBox="0 0 512 512">
+    <g transform="translate(122.16 61.31)">
+      <path d="M31.1 0V293.76H184.32" fill="none" stroke-width="62.2" style="stroke:var(--logo-ink)"/>
+      <circle cx="235.33" cy="293.76" r="32.35" style="fill:var(--marca-ciano)"/>
+      <rect x="0" y="366.34" width="267.68" height="20.74" rx="10.37" style="fill:var(--marca-ciano)"/>
+    </g>
+  </symbol>
+</svg>
+<a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+<p class="sr-only" id="anuncio" role="status" aria-live="polite"></p>
+
+<div class="revisao" role="region" aria-label="Controles do protótipo">
+  <p class="revisao-marca"><b>Protótipo para aprovação · Criar pelo DMS Graph e o símbolo de IA · P54 · versão 1</b><span>A agenda, a gaveta do item, Contas conectadas e Minha marca · contrato do DMS Graph lido em 11/12/2026; franquias, horas, tarefa e pessoas de exemplo · a arte da prévia é um desenho</span></p>
+  <label>Estado <select id="rev-p54"></select></label>
+  <button class="btn btn--sm btn--ghost" type="button" id="rev-tema" aria-pressed="false">Tema escuro</button>
+</div>
+
+<div class="app">
+  <aside class="sidebar" id="menu-lateral" aria-label="Menu">
+    <div class="sb-logo"><svg class="logo-completo" viewBox="0 0 758.18 309" role="img" aria-label="Liame">
+        <g transform="translate(24 24)">
+          <path d="M17.5 84V211.5H84" fill="none" stroke-width="27" style="stroke:var(--logo-ink)"/>
+          <circle cx="106.14" cy="211.5" r="14.04" style="fill:var(--marca-ciano)"/>
+          <path d="M233 702V0H62V702Z" transform="translate(140.88 225) scale(0.2 -0.2)" style="fill:var(--marca-violeta)"/>
+          <path d="M163.18 12H201.58Q212.38 12 212.38 22.8V49.2Q212.38 60 201.58 60H177.58L164.38 76.8V60H163.18Q152.38 60 152.38 49.2V22.8Q152.38 12 163.18 12Z" style="fill:var(--marca-ciano)"/>
+          <path d="M499 124H237L195 0H16L270 702H468L722 0H541ZM455 256 368 513 282 256Z" transform="translate(203.48 225) scale(0.2 -0.2)" style="fill:var(--marca-violeta)"/>
+          <clipPath id="liame-mc"><rect x="207.98" y="-57" width="480" height="282"/></clipPath>
+          <g clip-path="url(#liame-mc)" fill="none" stroke-width="31.86" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M512.05 99.93V256.86" style="stroke:var(--marca-petroleo)"/>
+            <path d="M447.98 182.7L512.05 99.93" style="stroke:var(--marca-ciano)"/>
+            <path d="M383.91 99.93L447.98 182.7" style="stroke:var(--marca-lavanda-clara)"/>
+            <path d="M383.91 256.86V99.93" style="stroke:var(--marca-lavanda)"/>
+          </g>
+          <polygon points="531.8,46.4 536.3,57.1 547.9,58 539,65.6 541.7,77 531.8,70.9 521.8,77 524.5,65.6 515.7,58 527.3,57.1" stroke-width="3.05" stroke-linejoin="round" style="fill:var(--marca-ambar);stroke:var(--marca-ambar)"/>
+          <g transform="translate(447.98 202.44) scale(1.128)"><path d="M0 15C-20 2-20-13-9-13C-4-13-1-9 0-7C1-9 4-13 9-13C20-13 20 2 0 15Z" style="fill:var(--marca-coral)"/></g>
+          <g transform="translate(386.73 80.19) scale(1.128)"><path fill-rule="evenodd" d="M0 24C-12 10-17 2-17-7A17 17 0 1 1 17-7C17 2 12 10 0 24ZM0-13.5A6.5 6.5 0 1 0 0-.5A6.5 6.5 0 1 0 0-13.5Z" style="fill:var(--logo-pin)"/></g>
+          <path d="M233 565V423H462V291H233V137H492V0H62V702H492V565Z" transform="translate(539.68 225) scale(0.2 -0.2)" style="fill:var(--logo-ink)"/>
+          <rect x="654.18" y="143.5" width="52" height="22" style="fill:var(--marca-ciano)"/>
+          <rect x="4" y="245" width="702.18" height="8" rx="4" style="fill:var(--marca-ciano)"/>
+        </g>
+      </svg><svg class="logo-simbolo" role="img" aria-label="Liame"><use href="#liame-simbolo"/></svg><button class="btn btn--icon btn--ghost sb-fechar" type="button" id="bt-fechar-menu" aria-label="Fechar menu"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <button class="ctx" type="button" disabled><span class="ctx-av" aria-hidden="true">MB</span><span class="ctx-txt"><b>Mister Burgers</b><span id="ctx-papel">Dono</span></span></button>
+    <nav aria-label="Principal">
+      <div class="nav-grupo">
+        <p class="nav-grupo-rot rotulo-marca" id="g-ag">Agência</p>
+        <ul class="nav-lista" aria-labelledby="g-ag">
+          <li class="so-lite"><a class="nav-item" href="#" title="Resumo" data-fora="Fora deste protótipo: o Resumo já está no app."><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span class="rot">Resumo</span></a></li>
+          <li class="so-pro"><a class="nav-item" href="#" title="Atenção" data-fora="Fora deste protótipo: Atenção já está no app."><svg class="ic" aria-hidden="true"><use href="#i-atencao"/></svg><span class="rot">Atenção</span></a></li>
+          <li><a class="nav-item" href="#" title="Aprovações" data-fora="Fora deste protótipo: Aprovações já está no app."><svg class="ic" aria-hidden="true"><use href="#i-check-circle"/></svg><span class="rot">Aprovações</span></a></li>
+          <li><a class="nav-item" href="#" title="Resultados" data-fora="Fora deste protótipo: Resultados já está no app."><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span class="rot">Resultados</span></a></li>
+          <li><a class="nav-item" href="#" title="Verba do mês" data-fora="Fora deste protótipo: a Verba do mês já está no app."><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span class="rot">Verba do mês</span></a></li>
+          <li><a class="nav-item" href="#" title="Mensagens" data-fora="Fora deste protótipo: Mensagens já está no app."><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg><span class="rot">Mensagens</span></a></li>
+          <li><a class="nav-item" href="#" title="Avaliações" data-fora="Fora deste protótipo: Avaliações já está no app."><svg class="ic" aria-hidden="true"><use href="#i-message"/></svg><span class="rot">Avaliações</span></a></li>
+          <li><a class="nav-item" href="#" title="Comentários" data-fora="Fora deste protótipo: Comentários já está no app."><svg class="ic" aria-hidden="true"><use href="#i-reply"/></svg><span class="rot">Comentários</span></a></li>
+          <li><a class="nav-item" href="#" title="Agenda" data-tela="agenda"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span class="rot">Agenda</span></a></li>
+          <li><a class="nav-item" href="#" title="Criativos" data-fora="Fora deste protótipo: Criativos já está no app."><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg><span class="rot">Criativos</span></a></li>
+          <li><a class="nav-item" href="#" title="Sua equipe" data-fora="Fora deste protótipo: Sua equipe já está no app."><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span class="rot">Sua equipe</span></a></li>
+          <li><a class="nav-item" href="#" title="Minha marca" data-tela="marca"><svg class="ic" aria-hidden="true"><use href="#i-palette"/></svg><span class="rot">Minha marca</span></a></li>
+          <li><a class="nav-item" href="#" title="Fotos" data-fora="Fora deste protótipo: Fotos já está no app."><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg><span class="rot">Fotos</span></a></li>
+          <li><a class="nav-item" href="#" title="Contas conectadas" data-tela="contas"><svg class="ic" aria-hidden="true"><use href="#i-plug"/></svg><span class="rot">Contas conectadas</span></a></li>
+          <li><a class="nav-item" href="#" title="Pessoas e acessos" data-fora="Fora deste protótipo: Pessoas e acessos já está no app."><svg class="ic" aria-hidden="true"><use href="#i-user-plus"/></svg><span class="rot">Pessoas e acessos</span></a></li>
+          <li data-so-dono><a class="nav-item" href="#" title="Plano e cobrança" data-fora="Fora deste protótipo: Plano e cobrança já está no app."><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg><span class="rot">Plano e cobrança</span></a></li>
+        </ul>
+      </div>
+      <button class="nav-item nav-mais so-lite" type="button" id="bt-ferramentas" aria-expanded="false" aria-controls="g-ferramentas" title="Mais ferramentas"><svg class="ic" aria-hidden="true"><use href="#i-chevron-down"/></svg><span class="rot">Mais ferramentas</span><span class="nav-mais-n" aria-hidden="true">1</span><span class="sr-only">, 1 ferramenta</span></button>
+      <div id="g-ferramentas" hidden>
+        <div class="nav-grupo">
+          <p class="nav-grupo-rot rotulo-marca" id="g-oper">Operação</p>
+          <ul class="nav-lista" aria-labelledby="g-oper">
+            <li><a class="nav-item" href="#" title="Links e cupons" data-fora="Fora deste protótipo: Links e cupons já está no app."><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg><span class="rot">Links e cupons</span></a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="nav-grupo">
+        <p class="nav-grupo-rot rotulo-marca" id="g-proto">Protótipo</p>
+        <ul class="nav-lista" aria-labelledby="g-proto">
+          <li><a class="nav-item" href="#" title="Notas e decisões" data-tela="notas"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span class="rot">Notas e decisões</span></a></li>
+        </ul>
+      </div>
+    </nav>
+    <div class="sb-rodape">
+      <div class="modo" role="group" aria-label="Modo de exibição"><button type="button" data-modo-bt="lite" aria-pressed="true">Lite</button><button type="button" data-modo-bt="pro" aria-pressed="false">Pro</button></div>
+      <div class="usuario"><span class="av-user" aria-hidden="true" id="us-av">R</span><span class="usuario-txt"><b id="us-nome">Rodrigo</b><span id="us-papel">Dono · Mister Burgers</span></span></div>
+    </div>
+  </aside>
+
+  <div class="principal">
+    <header class="topbar"><button class="btn btn--icon btn--ghost tb-menu" type="button" id="bt-menu" aria-label="Abrir menu" aria-expanded="false" aria-controls="menu-lateral"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button><div class="trilha"><span class="trilha-pai">Mister Burgers</span><span class="trilha-sep" aria-hidden="true">/</span><strong id="trilha-tela">Calendário de conteúdo</strong></div><span class="spacer"></span><div class="modo modo-top" role="group" aria-label="Modo de exibição"><button type="button" data-modo-bt="lite" aria-pressed="true" title="Lite: o essencial; o resto em Ver detalhes">Lite</button><button type="button" data-modo-bt="pro" aria-pressed="false" title="Pro: as fontes, os modelos, a tarefa do DMS Graph e as medidas do símbolo">Pro</button></div></header>
+    <main id="conteudo" class="conteudo" tabindex="-1">
+      <div class="pagina">
+        <section id="tela-p54" aria-labelledby="h-tela"><div id="p54"></div></section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- P54 · a gaveta do item: por onde criar, a criação e a prévia com o símbolo (folha por cima no celular) -->
+<dialog class="dialogo dialogo--lado" id="dlg-item" aria-labelledby="dlg-item-t">
+  <form class="dialogo-form" id="p54-item-form" novalidate></form>
+</dialog>
+
+<div class="veu" id="veu" hidden></div>
+<div class="toast-region" role="status" aria-live="polite"></div>
+<script>
+'use strict';
+/* ---------- utilidades (as do P51) ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const raiz = document.documentElement;
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+const reduzido = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const usd = (v, casas = 2) => 'US$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+const pct = (v) => Math.round(v * 100) + '%';
+const ic = (nome, cls = 'ic') => `<svg class="${cls}" aria-hidden="true"><use href="#${nome}"/></svg>`;
+const params = new URLSearchParams(location.search);
+
+function anunciar(t) { const a = $('#anuncio'); if (!a) return; a.textContent = ''; setTimeout(() => { a.textContent = t; }, 30); }
+function toast(texto, { tipo = 'ok' } = {}) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (tipo === 'perigo' ? ' toast--perigo' : '');
+  const s = document.createElement('span'); s.textContent = texto; t.append(s);
+  $('.toast-region').append(t);
+  setTimeout(() => { t.classList.add('saindo'); setTimeout(() => t.remove(), 260); }, 4200);
+}
+
+/* ---------- tema (faixa do protótipo) ---------- */
+const btTema = $('#rev-tema');
+const temaAtual = () => raiz.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+function sincTema() { btTema.setAttribute('aria-pressed', String(temaAtual() === 'dark')); }
+btTema.addEventListener('click', () => { raiz.dataset.theme = temaAtual() === 'dark' ? 'light' : 'dark'; sincTema(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', sincTema);
+sincTema();
+
+/* ---------- gaveta do menu (celular), como na tela aprovada ---------- */
+const app = $('.app'), btMenu = $('#bt-menu'), veu = $('#veu');
+function menu(abrir) {
+  app.classList.toggle('gaveta', abrir);
+  veu.hidden = !abrir;
+  btMenu.setAttribute('aria-expanded', String(abrir));
+  $('.principal').inert = abrir;
+  $('.revisao').inert = abrir;
+  const alvo = abrir ? $('#bt-fechar-menu') : btMenu;
+  setTimeout(() => { alvo.focus(); if (document.activeElement !== alvo) setTimeout(() => alvo.focus(), 400); }, 0);
+}
+btMenu.addEventListener('click', () => menu(true));
+$('#bt-fechar-menu').addEventListener('click', () => menu(false));
+veu.addEventListener('click', () => menu(false));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && app.classList.contains('gaveta') && !document.querySelector('dialog[open]')) menu(false); });
+matchMedia('(max-width: 768px)').addEventListener('change', (e) => {
+  if (!e.matches && app.classList.contains('gaveta')) { app.classList.remove('gaveta'); veu.hidden = true; btMenu.setAttribute('aria-expanded', 'false'); $('.principal').inert = false; $('.revisao').inert = false; }
+});
+$$('[data-fora]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); if (app.classList.contains('gaveta')) menu(false); toast(a.dataset.fora); }));
+
+/* ---------- Lite e Pro (protótipo geral aprovado) ---------- */
+const shell = { modo: 'lite', ferramentas: false };
+function sincFerramentas() {
+  $('#g-ferramentas').hidden = !(shell.modo === 'pro' || shell.ferramentas);
+  $('#bt-ferramentas').setAttribute('aria-expanded', String(shell.ferramentas));
+}
+$('#bt-ferramentas').addEventListener('click', () => { shell.ferramentas = !shell.ferramentas; sincFerramentas(); });
+function sincDetalhesBt(bt, aberto) {
+  bt.setAttribute('aria-expanded', String(aberto));
+  const r = bt.querySelector('.rot'); if (r) r.textContent = aberto ? 'Ocultar detalhes' : 'Ver detalhes';
+}
+function definirModo(modo, { silencioso = false } = {}) {
+  if (modo !== 'lite' && modo !== 'pro') return;
+  shell.modo = modo;
+  raiz.classList.toggle('modo-lite', modo === 'lite');
+  raiz.classList.toggle('modo-pro', modo === 'pro');
+  $$('[data-modo-bt]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.modoBt === modo)));
+  $$('.aberto').forEach((e) => e.classList.remove('aberto'));
+  $$('[data-detalhes]').forEach((b) => sincDetalhesBt(b, false));
+  sincFerramentas();
+  if (!silencioso) {
+    anunciar(modo === 'pro' ? 'Modo Pro' : 'Modo Lite');
+    toast(modo === 'pro' ? 'Modo Pro: as fontes, os modelos, a tarefa do DMS Graph e as medidas do símbolo.' : 'Modo Lite: o essencial; o resto fica em "Ver detalhes".');
+  }
+}
+document.addEventListener('click', (e) => {
+  const alvo = e.target instanceof Element ? e.target : null; if (!alvo) return;
+  const m = alvo.closest('[data-modo-bt]'); if (m) { definirModo(m.dataset.modoBt); return; }
+  const d = alvo.closest('[data-detalhes]');
+  if (d) {
+    const bloco = $(d.dataset.detalhes); if (!bloco) return;
+    const aberto = !bloco.classList.contains('aberto');
+    bloco.classList.toggle('aberto', aberto);
+    $$(`[data-detalhes="${d.dataset.detalhes}"]`).forEach((b) => sincDetalhesBt(b, aberto));
+  }
+});
+
+/* ---------- diálogos nativos: o foco volta a quem abriu; o fundo e "Fechar" fecham ---------- */
+const origemDlg = new WeakMap();
+function abrirDialogo(dlg, origem = document.activeElement) {
+  if (dlg.open) return;
+  const o = origem instanceof HTMLElement && origem !== document.body ? origem : null;
+  origemDlg.set(dlg, o);
+  dlg.returnValue = '';
+  dlg.showModal();
+}
+$$('dialog').forEach((dlg) => {
+  dlg.addEventListener('close', () => {
+    const o = origemDlg.get(dlg);
+    if (o && o.isConnected) o.focus({ preventScroll: true });
+    origemDlg.delete(dlg);
+  });
+  dlg.addEventListener('click', (e) => {
+    if (e.target === dlg || (e.target instanceof Element && e.target.closest('[data-fechar]'))) dlg.close('cancelar');
+  });
+});
+function fecharDialogos() { $$('dialog[open]').forEach((d) => d.close()); }
+
+/* ---------- confirmação na própria linha (como na tela aprovada) ---------- */
+function confirmarNaLinha(bt, { texto = '', rotulo, voltar = 'Cancelar', aoConfirmar }) {
+  const caixa = document.createElement('div');
+  caixa.className = 'confirma-linha';
+  caixa.innerHTML = `${texto ? `<span class="confirma-txt">${esc(texto)}</span>` : ''}<button class="btn btn--sm btn--perigo-cheio" type="button">${esc(rotulo)}</button><button class="btn btn--sm" type="button">${esc(voltar)}</button>`;
+  const [conf, canc] = caixa.querySelectorAll('button');
+  bt.replaceWith(caixa);
+  conf.focus();
+  conf.addEventListener('click', aoConfirmar);
+  canc.addEventListener('click', () => { caixa.replaceWith(bt); bt.focus(); });
+}
+
+window.uiuxCenarios = {};
+definirModo(params.get('modo') === 'pro' ? 'pro' : 'lite', { silencioso: true });
+
+/* ===================== P54 · Criar pelo DMS Graph e o símbolo de IA (W15g) ===================== */
+/* Hoje é sexta, 11/12/2026, 15:20. O contrato do DMS Graph é o lido em 11/12/2026 (base §11); os preços da chave, os da base
+   §10.3; as franquias, as horas, a tarefa e as pessoas são de exemplo (painel "Notas e decisões"). */
+
+/* ---------- o símbolo: um desenho só para a prévia, a amostra e a conta do contraste ---------- */
+const SIMBOLO = { fundo: [12, 12, 16, 0.72], letra: [255, 255, 255], contorno: [255, 255, 255, 0.65] };
+const corCss = (c) => (c.length === 4 ? `rgb(${c[0]} ${c[1]} ${c[2]} / ${c[3]})` : `rgb(${c[0]} ${c[1]} ${c[2]})`);
+raiz.style.setProperty('--simbolo-fundo', corCss(SIMBOLO.fundo));
+raiz.style.setProperty('--simbolo-letra', corCss(SIMBOLO.letra));
+raiz.style.setProperty('--simbolo-contorno', corCss(SIMBOLO.contorno));
+function luminancia(c) {
+  const [r, g, b] = c.slice(0, 3).map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+const misturar = (c, fundo) => [0, 1, 2].map((i) => c[i] * c[3] + fundo[i] * (1 - c[3]));
+function contraste(a, b) { const [x, y] = [luminancia(a), luminancia(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); }
+const BRANCO = [255, 255, 255], PRETO = [0, 0, 0];
+const razaoTxt = (fundo) => contraste(SIMBOLO.letra, misturar(SIMBOLO.fundo, fundo)).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ':1';
+const ESTRELA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.6 7.9 7.9 2.6-7.9 2.6L12 22.5l-2.6-7.9L1.5 12l7.9-2.6z"/></svg>';
+const simboloHtml = () => `<span class="p54-simbolo">${ESTRELA}IA</span>`;
+
+/* ---------- os números (a mesma régua do usdEstimado da tela da W15d: abaixo de US$ 1, os milésimos arredondados para cima) ---------- */
+const usdEst = (v) => {
+  if (v >= 1) return usd(v);
+  const mils = Math.ceil(Math.round(v * 1e6) / 1000);
+  return 'US$ ' + (mils / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+};
+const PRECO = { '1K': 0.0336, '2K': 0.0504, segundo: 0.0695 }; // Nano Banana 3 e Omni 1.2 Flash em 720p (base §10.3)
+const LIAME = { imagem: 0.014, video: 0.027 }; // o Criativo e o Compliance por criação (o medido em 07/12/2026)
+const DURACOES = [4, 6, 8]; // as durações da W15d
+const VOLTA = '01/01/2027';
+
+const PESSOAS = {
+  dono: { nome: 'Rodrigo', av: 'R', papel: 'Dono', operar: true, contas: true, marca: true },
+  aprovador: { nome: 'Bruno', av: 'B', papel: 'Aprovador', operar: false, contas: false, marca: false },
+};
+const PECAS = {
+  story: { nome: 'Arte do Natal', sub: 'Story · 24/12 · sem produto', tipo: 'imagem', prop: '9:16', quadrada: false },
+  reels: { nome: 'Abertura do Natal', sub: 'Reels · 23/12 · sem produto', tipo: 'video', prop: '9:16', quadrada: false },
+  feed: { nome: 'Contagem para o Ano-Novo', sub: 'Post no feed · 30/12 · sem produto', tipo: 'imagem', prop: '1:1', quadrada: true },
+  trio: { nome: 'TRIO 08 no balcão', sub: 'Foto · 21/12 · a foto real da loja', tipo: 'original' },
+};
+const ORDEM_PECAS = ['story', 'reels', 'feed', 'trio'];
+
+let ST = {};
+function novoEstado() {
+  return {
+    id: 'graph-imagem', tela: 'agenda', papel: 'dono',
+    chave: { google: null, openai: null }, // null | 'conferida' | 'caiu' | 'avaliacao'
+    graph: { conectado: true, criar: true, avaliacao: false, img: [12, 30], vid: [24, 90], liberando: false },
+    padrao: true, itens: {}, faixas: [], nota: '',
+  };
+}
+const pode = (perm) => PESSOAS[ST.papel][perm];
+
+/* ---------- por onde criar: a chave da empresa ou a franquia do DMS Graph (D-A7-126, D-A7-128, D-A7-131) ---------- */
+function opcaoChave(tipo) {
+  const resolve = ST.papel === 'dono' ? 'Você resolve em Contas conectadas.' : 'Quem cuida da chave de IA é o Dono.';
+  const k = ST.chave.google ? 'google' : (tipo === 'imagem' && ST.chave.openai ? 'openai' : null);
+  if (!k) return { pode: false, titulo: 'Pela chave de IA da empresa', motivo: `A empresa não tem a chave de IA no Google${tipo === 'imagem' ? ' nem na OpenAI' : ''}. ${resolve}` };
+  const nome = k === 'google' ? 'Google' : 'OpenAI', prep = k === 'google' ? 'no' : 'na';
+  const modelo = tipo === 'video' ? 'Gemini Omni 1.2 Flash' : k === 'google' ? 'Nano Banana 3' : 'GPT Image 2.6';
+  const titulo = `Pela sua chave ${prep} ${nome} · ${modelo}`;
+  const sit = ST.chave[k];
+  if (sit === 'caiu') return { pode: false, caiu: true, titulo, motivo: `A chave de IA da empresa ${prep} ${nome} caiu (recusada ou sem crédito). ${resolve}` };
+  if (sit === 'avaliacao') return { pode: false, titulo, motivo: `Em avaliação: o Liame ainda está testando ${tipo === 'imagem' ? 'a imagem criada' : 'o vídeo criado'} do zero ${prep} ${nome}. Até passar nos testes de qualidade, fica desligado, mesmo com a chave.` };
+  return { pode: true, titulo, nome, prep };
+}
+function opcaoGraph(tipo) {
+  const g = ST.graph;
+  const titulo = tipo === 'imagem' ? 'Pela franquia do DMS Graph · imagem' : 'Pela franquia do DMS Graph · vídeo';
+  if (!g.conectado) return { pode: false, titulo, motivo: `O DMS Graph não está conectado à empresa. ${pode('contas') ? 'Você conecta em Contas conectadas.' : 'Peça para o Dono ou o Administrador conectar.'}` };
+  if (!g.criar) return { pode: false, titulo, motivo: `A empresa ainda não liberou criar imagem e vídeo no DMS Graph. ${pode('contas') ? 'Você libera em Contas conectadas › DMS Graph.' : 'Peça para o Dono ou o Administrador liberar.'}`, liberar: true };
+  if (g.avaliacao && tipo === 'video') return { pode: false, titulo, motivo: 'Em avaliação: o Liame ainda está testando o vídeo criado pelo DMS Graph. Até passar nos testes de qualidade, fica desligado.' };
+  const [usado, total] = tipo === 'imagem' ? g.img : g.vid;
+  const resta = total - usado;
+  if (total === 0) return { pode: false, titulo, usado, total, resta, motivo: `A franquia de ${tipo === 'imagem' ? 'imagem' : 'vídeo'} do DMS Graph ainda não foi liberada para a empresa. Fale com a DMS.` };
+  if (resta <= 0) return { pode: false, titulo, usado, total, resta, motivo: tipo === 'imagem' ? `As imagens do DMS Graph acabaram neste mês (${usado} de ${total}). Elas voltam em ${VOLTA}.` : `Os segundos de vídeo do DMS Graph acabaram neste mês (${usado} de ${total}). Eles voltam em ${VOLTA}.` };
+  if (tipo === 'video' && resta < DURACOES[0]) return { pode: false, titulo, usado, total, resta, motivo: `Restam ${resta} segundos de vídeo neste mês, e o vídeo mais curto tem ${DURACOES[0]}. Eles voltam em ${VOLTA}.` };
+  return { pode: true, titulo, usado, total, resta };
+}
+function primeiraQuePode(tipo) {
+  if (opcaoChave(tipo).caiu) return null; // a chave caiu: nada vem marcado, a pessoa escolhe (D-A7-129)
+  if (opcaoChave(tipo).pode) return 'chave';
+  if (opcaoGraph(tipo).pode) return 'graph';
+  return null;
+}
+function durQueCabe(d) {
+  const og = opcaoGraph('video');
+  if (I && I.via === 'graph' && og.pode && d > og.resta) return Math.max(...DURACOES.filter((x) => x <= og.resta));
+  return d;
+}
+
+/* ---------- pedaços ---------- */
+function faixaHtml({ tipo = 'acao', icone = 'i-info', titulo, texto, acao = '' }) {
+  return `<div class="faixa faixa--${tipo}" role="${tipo === 'perigo' ? 'alert' : 'status'}"><span class="faixa-ic">${ic(icone)}</span><span class="faixa-txt"><b>${titulo}</b><span>${texto}</span></span>${acao}</div>`;
+}
+function detalhesBt(id) {
+  return `<button class="detalhes-bt so-lite" type="button" data-detalhes="#${id}" aria-expanded="false">${ic('i-chevron-down')}<span class="rot">Ver detalhes</span></button>`;
+}
+function notaHtml() {
+  if (!ST.nota) return '';
+  return `<p class="faixa p54-proto"><span class="faixa-ic">${ic('i-info')}</span><span class="faixa-txt"><b>Nota do protótipo</b><span>${ST.nota}</span></span></p>`;
+}
+const barra = (usado, total, rotulo) => {
+  const p = total ? Math.min(usado / total, 1) : 0;
+  return `<span class="p54-barra${p >= 1 ? ' p54-barra--fim' : ''}" role="img" aria-label="${esc(rotulo)}"><i style="--v:${Math.round(p * 100)}%"></i></span>`;
+};
+const irNotas = '<p class="eixo-nota"><button class="link-bt" type="button" data-p54-ir="notas">Notas e decisões do protótipo (D-A7-126 a D-A7-141)</button></p>';
+function previaHtml(p, comSimbolo, guias) {
+  const video = p.tipo === 'video';
+  const rotulo = `${video ? 'O vídeo criado' : 'A imagem criada'} em ${p.prop}, ${comSimbolo ? 'com o símbolo de IA no canto inferior direito' : 'sem o símbolo de IA'} (desenho do protótipo)`;
+  const g = guias && !p.quadrada
+    ? '<span class="p54-guia p54-guia--topo"></span><span class="p54-guia p54-guia--base"></span><span class="p54-guia p54-guia--esq"></span><span class="p54-guia p54-guia--dir"></span><span class="p54-guia-rot p54-guia-rot--topo">14% do topo</span><span class="p54-guia-rot p54-guia-rot--base">35% da base</span><span class="p54-reels-botoes"><i></i><i></i><i></i><i></i></span><span class="p54-reels-legenda"><i></i><i></i></span>'
+    : '';
+  return `<div class="p54-previa-caixa${p.quadrada ? ' p54-previa-caixa--quadrada' : ''}"><div class="p54-previa${p.quadrada ? ' p54-previa--quadrada' : ''}" role="img" aria-label="${esc(rotulo)}"><span class="p54-arte"></span>${video ? '<span class="p54-play"></span>' : ''}${g}${comSimbolo ? simboloHtml() : ''}</div></div>`;
+}
+function amostraHtml() {
+  return `<div class="p54-amostra"><span class="p54-amostra-fundo p54-amostra-fundo--branco" role="img" aria-label="O símbolo de IA sobre o branco: contraste de ${razaoTxt(BRANCO)}">${simboloHtml()}</span><span class="p54-amostra-fundo p54-amostra-fundo--preto" role="img" aria-label="O símbolo de IA sobre o preto: contraste de ${razaoTxt(PRETO)}">${simboloHtml()}</span></div>
+    <p class="p54-mini">Contraste da letra, pela mistura do fundo da pílula: <b>${razaoTxt(BRANCO)}</b> sobre o branco e <b>${razaoTxt(PRETO)}</b> sobre o preto (o mínimo é 4,5:1). No fundo escuro, o contorno branco separa a pílula da imagem.</p>`;
+}
+const CONTINUA = [
+  'a marca de IA que o Liame manda ao Instagram (as "Informações de IA" da Meta), que ninguém tira;',
+  'a marca invisível SynthID do Google, que vem na imagem e no vídeo do Google e do DMS Graph;',
+  'o selo "Criado com IA" aqui no Liame.',
+];
+
+/* ---------- as telas ---------- */
+function telaAgenda() {
+  const operar = pode('operar');
+  const cards = ORDEM_PECAS.map((k) => {
+    const p = PECAS[k], it = ST.itens[k];
+    if (p.tipo === 'original') return `<li class="p54-peca"><b>${p.nome}</b><span>${p.sub}</span><span class="st st--espera">Só o original</span></li>`;
+    let chip = '', bt = '';
+    if (it && (it.fase === 'feita' || it.fase === 'usada')) {
+      chip = `<span class="st st--ia"><span class="dot"></span>Criado com IA</span><span>${it.simbolo ? 'Com o símbolo de IA no canto' : 'Sem o símbolo de IA'}</span>`;
+      bt = `<button class="btn btn--sm" type="button" aria-haspopup="dialog" data-p54-criar="${k}">${ic('i-sparkles', 'ic ic-sm')}${operar ? 'Abrir a mídia criada' : 'Ver o item'}</button>`;
+    } else if (it && it.fase === 'fila') {
+      chip = '<span class="st st--espera"><span class="dot"></span>Na fila da IA</span>';
+      bt = `<button class="btn btn--sm" type="button" aria-haspopup="dialog" data-p54-criar="${k}">${ic('i-sparkles', 'ic ic-sm')}Ver a criação</button>`;
+    } else if (it && it.fase === 'criando') {
+      chip = `<span class="st st--info"><span class="girando" aria-hidden="true"></span>Criando ${p.tipo === 'imagem' ? 'a imagem' : 'o vídeo'}</span>`;
+      bt = `<button class="btn btn--sm" type="button" aria-haspopup="dialog" data-p54-criar="${k}">${ic('i-sparkles', 'ic ic-sm')}Ver a criação</button>`;
+    } else if (it && it.fase === 'falhou') {
+      chip = '<span class="st st--perigo"><span class="dot"></span>Não deu para criar</span>';
+      bt = `<button class="btn btn--sm" type="button" aria-haspopup="dialog" data-p54-criar="${k}">${ic('i-sparkles', 'ic ic-sm')}Ver o motivo</button>`;
+    } else if (operar) {
+      bt = `<button class="btn btn--sm" type="button" aria-haspopup="dialog" data-p54-criar="${k}">${ic('i-sparkles', 'ic ic-sm')}${p.tipo === 'imagem' ? 'Criar a imagem com IA' : 'Criar o vídeo com IA'}</button>`;
+    } else {
+      chip = '<span class="st st--espera">Sem mídia criada</span>';
+    }
+    return `<li class="p54-peca"><b>${p.nome}</b><span>${p.sub}</span>${chip}${bt}</li>`;
+  }).join('');
+  return `<div class="view-cab"><div><button class="link-bt" type="button" data-fora-agenda>${ic('i-chevron-left', 'ic ic-sm')}Agenda</button><h1 id="h-tela" tabindex="-1">Calendário de conteúdo</h1><p>O plano de 07/12 a 31/12 (Liberdade de criação). As peças sem produto podem ser criadas do zero com IA; o produto à venda vem sempre da foto real (L1).</p></div></div>
+    <div class="p54-pilha">${ST.faixas.map(faixaHtml).join('')}${notaHtml()}<ul class="p54-pecas">${cards}</ul>${irNotas}</div>`;
+}
+
+function cartaoGraph() {
+  const g = ST.graph, conecta = pode('contas');
+  const sub = 'Melhore a foto real da sua loja antes de publicar e, com a criação liberada, crie imagem e vídeo do zero pela franquia da empresa.';
+  if (!g.conectado) {
+    return `<section class="card p54-graph" aria-labelledby="p54-graph-t">
+      <div class="card-cab"><div><h2 id="p54-graph-t">DMS Graph</h2><p class="card-sub">${sub}</p></div><span class="st st--espera"><span class="dot"></span>Não conectado</span></div>
+      <div class="p54-pilha"><p class="lite-frase">Sem o DMS Graph, a empresa não ajusta a foto real com IA e, sem a chave de IA no Google ou na OpenAI, não cria imagem nem vídeo do zero.</p>
+      <p class="p54-mini">A página do DMS Graph mostra as três permissões: editar a foto real (necessária), criar imagem e criar vídeo (opcionais, pagas pela franquia da empresa). A franquia é a mesma conta do Regem.</p>
+      ${conecta ? `<div class="p54-acoes"><button class="btn btn--primary" type="button" data-p54-conectar>${ic('i-plug')}Conectar o DMS Graph</button></div>` : '<p class="p54-mini">Só quem conecta contas liga o DMS Graph. Peça para o Dono ou o Administrador abrir esta tela.</p>'}</div>
+    </section>`;
+  }
+  const rec = (icone, nome, txt, perm, liberado) => `<li class="p54-recurso">${ic(icone)}<div class="p54-recurso-txt"><b>${nome}</b><small>${txt}<span class="so-pro"> · <code>${perm}</code></span></small></div>${liberado ? '<span class="st st--concluido"><span class="dot"></span>Liberado</span>' : '<span class="st st--espera"><span class="dot"></span>Não liberado</span>'}</li>`;
+  const [iu, it] = g.img, [vu, vt] = g.vid;
+  const medImg = `<div class="p54-medidor"><div class="p54-medidor-linha"><span>Imagens em dezembro</span><b>${iu} de ${it}</b></div>${barra(iu, it, `${iu} de ${it} imagens usadas em dezembro`)}<span class="p54-mini">A edição da foto real e a imagem criada contam juntas. A franquia é da empresa e é dividida com o Regem.</span></div>`;
+  const medVid = g.criar
+    ? (vt === 0
+      ? '<div class="p54-medidor"><div class="p54-medidor-linha"><span>Segundos de vídeo em dezembro</span><b>0</b></div><span class="p54-mini">A franquia de vídeo ainda não foi liberada para a empresa. Fale com a DMS.</span></div>'
+      : `<div class="p54-medidor"><div class="p54-medidor-linha"><span>Segundos de vídeo em dezembro</span><b>${vu} de ${vt}</b></div>${barra(vu, vt, `${vu} de ${vt} segundos de vídeo usados em dezembro`)}<span class="p54-mini">Cada vídeo criado conta os segundos dele. Um vídeo por vez na empresa.</span></div>`)
+    : '';
+  let acoes = '';
+  if (!g.criar) {
+    if (g.liberando) acoes = '<p class="p54-acoes" role="status"><span class="girando" aria-hidden="true"></span><span>Indo para o DMS Graph… a página dele pede as duas permissões novas.</span></p>';
+    else if (conecta) acoes = `<div class="p54-acoes"><button class="btn btn--primary" type="button" data-p54-liberar>${ic('i-sparkles')}Liberar criar imagem e vídeo</button></div><p class="p54-mini">Abre a página do DMS Graph, que pede criar imagem e criar vídeo. As duas são pagas pela franquia; a de vídeo começa em zero até a DMS liberar. Editar a foto real continua como está.</p>`;
+    else acoes = '<p class="p54-mini">Só quem conecta contas libera a criação no DMS Graph. Peça para o Dono ou o Administrador abrir esta tela.</p>';
+  } else if (conecta) {
+    acoes = '<p class="p54-mini">Desligar o DMS Graph para a criação na hora; o que já foi criado fica no item.</p>';
+  }
+  return `<section class="card p54-graph" aria-labelledby="p54-graph-t">
+    <div class="card-cab"><div><h2 id="p54-graph-t">DMS Graph</h2><p class="card-sub">${sub}</p></div><span class="st st--concluido"><span class="dot"></span>Ligado</span></div>
+    <div class="p54-pilha"><ul class="p54-recursos">
+      ${rec('i-wand', 'Editar a foto real', 'Ajustar a foto da loja com IA (necessária).', 'imagens.editar', true)}
+      ${rec('i-image', 'Criar imagem do zero', 'Sem a chave de IA da empresa, a imagem sem produto vai pela franquia.', 'imagens.criar', g.criar)}
+      ${rec('i-video', 'Criar vídeo do zero', 'Sem a chave do Google, o vídeo vai pela franquia, sem som.', 'videos.criar', g.criar)}
+    </ul>
+    <div class="p54-medidores">${medImg}${medVid}</div>
+    ${acoes}
+    ${detalhesBt('p54-graph-det')}<div id="p54-graph-det"><div class="so-pro p54-pilha"><p class="p54-mini">A franquia é lida pelo <code>capacidades</code> do Graph (só lê, não gasta). O botão usa o "pedir mais" do Graph (<code>modo: 'mais'</code>), como o Regem; o DMS ID recusa a permissão que o aplicativo do Liame não tem lá.</p></div></div></div>
+  </section>`;
+}
+function telaContas() {
+  const outras = [
+    ['i-instagram', 'Instagram e Facebook (Meta)', 'Conectada · lida há 12 min'],
+    ['i-chart', 'Google Ads', 'Conectada · lida há 20 min'],
+    ['i-key', 'Chave de IA da empresa', 'Anthropic conferida; Google e OpenAI sem chave'],
+  ];
+  return `<div class="view-cab"><div><h1 id="h-tela" tabindex="-1">Contas conectadas</h1><p>As contas da marca que o Liame lê e usa, a chave de IA da empresa e o DMS Graph.</p></div></div>
+    <div class="p54-pilha">${ST.faixas.map(faixaHtml).join('')}${notaHtml()}${cartaoGraph()}
+    <h2 class="p54-sec">As outras contas</h2><ul class="p54-contas">${outras.map(([i, n, s]) => `<li class="p54-conta">${ic(i)}<div><b>${n}</b><span>${s}</span></div></li>`).join('')}</ul>${irNotas}</div>`;
+}
+function telaMarca() {
+  const edita = pode('marca');
+  return `<div class="view-cab"><div><h1 id="h-tela" tabindex="-1">Minha marca</h1><p>O jeito da marca que a IA segue. Neste protótipo, só a parte da mídia criada com IA; o resto já está no app.</p></div></div>
+    <div class="p54-pilha">${ST.faixas.map(faixaHtml).join('')}${notaHtml()}<section class="card" aria-labelledby="p54-marca-t">
+      <div class="card-cab"><div><h2 id="p54-marca-t">Mídia criada com IA</h2><p class="card-sub">A imagem e o vídeo criados do zero, pela chave da empresa ou pelo DMS Graph. A foto real ajustada com IA não leva o símbolo.</p></div></div>
+      <div class="p54-pilha"><div class="p54-ajuste">
+        <label class="check"><input type="checkbox" id="p54-padrao"${ST.padrao ? ' checked' : ''}${edita ? '' : ' disabled'}><span><b>Pôr o símbolo de IA na mídia criada do zero</b><span>Vale para a próxima imagem e o próximo vídeo criados. Em cada item, dá para tirar ou pôr de volta, sem criar de novo.</span></span></label>
+        ${edita ? '' : '<p class="p54-mini">Quem muda é quem edita a marca (o Dono ou o Administrador).</p>'}
+      </div>
+      <h3 class="p54-sec">O símbolo</h3>
+      ${amostraHtml()}
+      <p class="p54-mini">No canto inferior direito da área segura: no Reels e no Story (9:16), a 6% da direita e acima da legenda e dos botões do Instagram; no feed (1:1), a 4% da direita e da base. A altura é de 5,9% da largura (64 px em 1080).</p>
+      <h3 class="p54-sec">Mesmo sem o símbolo, continua marcado</h3>
+      <ul class="p54-lista p54-mini">${CONTINUA.map((x) => `<li>${x}</li>`).join('')}</ul>
+      <p class="p54-mini">No pacote do TikTok vai sempre o original, sem o símbolo: as regras do TikTok não deixam a integração pôr marca d'água.</p></div>
+    </section>${irNotas}</div>`;
+}
+
+/* ---------- notas e decisões ---------- */
+const DECISOES = [
+  ['D-A7-126', 'Sem a chave, criar pelo DMS Graph', ['Sem a chave da empresa conferida no Google ou na OpenAI, criar a imagem e o vídeo do zero vai pela franquia do DMS Graph (criar_imagem e criar_video); substitui a parte da criação da D-A7-113'], 'Palavras do dono: "usamos a cota dmsgraph se nao tiver api configurada opem ai e ou google".', true],
+  ['D-A7-127', 'O símbolo de IA no vídeo, que a pessoa tira', ['O vídeo criado leva o símbolo de IA visível no canto inferior direito, e a pessoa do Liame pode tirá-lo; onde exatamente, o desenho e em que mídia, nas D-A7-135 a D-A7-137'], 'Palavras do dono: "deixar a marca d\'agua no canto inferior direito o simbolo de ia, com a opção do usuario do liame retirar se quiser".', true],
+  ['D-A7-128', 'A fonte na gaveta e o padrão', ['Por item, em "Por onde criar": a chave conferida vem marcada; o Graph é a outra opção (conectado, com a permissão e com a franquia que cabe) ou a única; cada opção mostra o custo; a fonte fica gravada', 'O Graph primeiro sempre que tiver franquia', 'Uma regra fixa, sem escolha'], 'A empresa que informou a chave quer usá-la; a franquia fica para quando a chave não serve. Trocar custa um clique só para quem quer.'],
+  ['D-A7-129', 'A chave que cai', ['Nunca troca calada: a criação pela chave para, e a gaveta oferece o Graph como escolha da pessoa, com o custo; quando a chave volta, nada muda sozinho', 'Passar sozinho ao Graph, com aviso'], 'A troca calada muda quem paga, o modelo e para onde os dados vão (o mesmo motivo da D-A7-114).'],
+  ['D-A7-130', 'As permissões do clique', ['imagens.criar e videos.criar opcionais, ao lado de imagens.editar (necessária); na empresa já conectada, "Liberar criar imagem e vídeo" pelo "pedir mais" do Graph, só com Conectar contas', 'As duas como necessárias', 'Um botão para cada uma'], 'Necessárias, travariam quem só quer editar a foto, e as duas são pagas. O Regem já faz assim.'],
+  ['D-A7-131', 'A franquia antes de oferecer', ['A gaveta lê o capacidades ao abrir e só marca o que cabe; as durações que não cabem ficam desligadas, com "restam N segundos"; a recusa do Graph na hora é quem decide', 'Oferecer sempre e deixar o Graph recusar', 'Guardar a leitura por uma hora'], 'O botão que sempre falha cansa; a franquia é dividida com o Regem e muda sem o Liame saber.'],
+  ['D-A7-132', 'O vídeo pelo Graph', ['A tarefa gravada antes de tudo, com a chave de repetição; a consulta a cada 15 s, com prazo de 10 min; o MP4 guardado no Liame na hora (o link vence em 24 h); um vídeo por vez por empresa, pela fila', 'Guardar só o link e baixar ao publicar', 'Deixar o Graph recusar o segundo vídeo'], 'A publicação pode ser dias depois; a tarefa gravada evita pedir outra e gastar de novo quando o worker reinicia.'],
+  ['D-A7-133', 'As recusas da franquia', ['Frases próprias para "não liberada", "acabou" (com a data em que volta) e "não cabe"; "em uso" volta à fila; nenhuma gasta; o código do Graph vira um motivo de uma lista fechada', 'Mostrar a frase do Graph como vem'], 'A frase do Graph fala com quem integra; a do Liame fala com quem cria a peça e diz o que fazer.'],
+  ['D-A7-134', 'O portão dos evals pelo Graph', ['Rotas próprias do Graph, com duas rodadas aprovadas por uma conta de teste da DMS (perto de US$ 0,60 por rodada na Anthropic; o Graph é da DMS); a troca do modelo do Graph volta a rota a "Em avaliação"', 'Aproveitar o eval do Graph para a chave do Google', 'Não avaliar o Graph'], 'A imagem do Graph é outro modelo (Nano Banana 2.1), e o vídeo vai com store e sem som: o portão vale por rota.'],
+  ['D-A7-135', 'Onde fica o símbolo', ['No canto inferior direito da área segura: no 9:16, a 6% da direita e com a borda de baixo nos 35% da base; no 1:1, a 4% da direita e da base; a pílula com a estrela e "IA", letra branca sobre o fundo escuro a 72%, com contorno, altura de 5,9% da largura', 'O canto exato, a 4% das bordas também no 9:16', 'O canto superior direito'], 'No canto exato do Reels, a legenda e os botões cobrem o símbolo; o topo tem o nome da conta e o som.'],
+  ['D-A7-136', 'Em que mídia', ['Na imagem e no vídeo criados do zero, pelas duas fontes; não na foto real ajustada com IA', 'Só no vídeo, como o dono falou', 'Também na foto ajustada'], 'A imagem criada é tão criada quanto o vídeo, e a pessoa tira com um clique; na foto real, o "IA" faria o cliente achar que o produto é falso.'],
+  ['D-A7-137', 'Como tirar e quem tira', ['Por item, na prévia, com Operar campanhas; o padrão em Minha marca, ligado de fábrica, com Editar Minha marca; o original guardado sem o símbolo e a cópia com ele ao lado; trocar não cria de novo nem gasta', 'Só por item', 'Só o padrão em Minha marca'], 'Quem sempre tira não quer um clique por item; quem decide caso a caso precisa do item.'],
+  ['D-A7-138', 'Como aplicar o símbolo', ['A imagem pelo sharp (composite); o vídeo por uma composição do liame-render (o Remotion desenha a pílula)', 'O ajustar_video do Graph (logotipo, base-direita)', 'Um ffmpeg completo à parte'], 'O ffmpeg do Remotion não tem overlay; o ajustar_video pede outra permissão e manda o vídeo de volta; o ffmpeg completo é GPL.'],
+  ['D-A7-139', 'Os canais', ['O símbolo vai no post do Instagram e do Facebook; o pacote do TikTok leva o original, sem o símbolo; no anúncio, fica para quando a mídia criada entrar nele', 'O símbolo em todos os canais'], 'As regras do TikTok para integrações proíbem pôr marca d\'água ou logotipo no conteúdo.'],
+  ['D-A7-140', 'O vídeo sem som', ['O vídeo do Graph sai sem som, com o aviso "Sai sem som"; o som entra numa parte própria, pela Audio API do Instagram, fora da W15g', 'Pedir à DMS o vídeo com som', 'Música própria no liame-render'], 'O Graph tira o som de propósito; a música própria pede licença e texto jurídico.'],
+  ['D-A7-141', 'A medida do alcance no piloto', ['Cada post guarda se saiu com o símbolo; Resultados compara o alcance por mil seguidores dos Reels com e sem o símbolo, depois de 10 de cada; o Liame não muda o padrão sozinho', 'Não medir'], 'A Meta diz que mostra menos o Reels com marca d\'água, sem dizer se um símbolo pequeno conta: só o piloto responde.'],
+];
+const NOTAS = [
+  ['O que depende do dono', ['<b>Aprovar o P54</b> e as decisões D-A7-128 a D-A7-141 (a recomendada primeiro); a D-A7-126 e a D-A7-127 já são dele.', '<b>No DMS ID</b>, o aplicativo do Liame com <code>imagens.criar</code> e <code>videos.criar</code> no recurso do DMS Graph: sem isso, "Liberar criar imagem e vídeo" é recusado.', '<b>No console do Graph</b>, liberar as franquias de imagem e de vídeo para as empresas que vão criar, e o preço delas.', '<b>Uma conta de teste da DMS no Graph</b>, com as franquias liberadas, e a ligação no <code>C:/Liame/.env.evals</code> (direto no arquivo, nunca na conversa).', '<b>O teto das rodadas pagas</b> pelo Graph: a parte da Anthropic é perto de US$ 0,60 por rodada.', '<b>A DMS avisar pelo Hub</b> a troca do modelo do Graph, e corrigir o aviso de 10/12/2026 (o Liame passa a usar o vídeo).', '<b>Os textos jurídicos</b> propostos na seção 7 do plano, com o advogado, para a versão depois de 18/01/2027.']],
+  ['Fatos conferidos em 11/12/2026', ['DMS Graph (contrato 1.9.0, <code>origin/main</code> em <code>2b83728</code>; base §11): <code>criar_imagem</code> em 1:1, 16:9 ou 9:16, 1K ou 2K, conta 1 na franquia de imagem, a mesma do <code>editar_imagem</code>; <code>criar_video</code> de 3 a 15 s, em 720p, sem som, em 9:16 ou 16:9, conta em segundos, devolve a tarefa e o link do MP4 vence em 24 h, até 16 MB; um vídeo por vez por empresa; as franquias começam em zero até a DMS liberar; nenhuma recusa gasta.', 'A área segura do Reels (página de anúncios da Meta; base §20.3): 14% do topo, 35% da base e 6% dos lados sem texto nem logotipo.', 'A Meta diz que mostra menos o Reels com marca d\'água ou sem som (base §20.3).', 'O TikTok proíbe a integração de pôr marca d\'água ou logotipo no conteúdo (base §20.6).', 'O ffmpeg que vem com o Remotion tem 29 filtros e não tem <code>overlay</code> (base §20.7).', `O contraste do símbolo, calculado no protótipo pelo desenho dele: ${razaoTxt(BRANCO)} sobre o branco e ${razaoTxt(PRETO)} sobre o preto.`]],
+  ['Não confirmado [NC]', ['O modelo do Graph em produção (o padrão é <code>gemini-nano-banana-2.1</code> na imagem e <code>gemini-omni-1.2-flash</code> no vídeo; a resposta não diz).', 'Se os botões da direita do Reels cobrem o símbolo: a página não fala deles; o piloto confere numa captura de tela.', 'Se um símbolo pequeno conta como marca d\'água para o Instagram.', 'O tamanho que a pessoa vê no celular (perto de 23 pontos de altura num celular de 390 pontos).', 'Se o ffmpeg do Graph deixa marca de proveniência nos metadados, e a C2PA da OpenAI.', 'A regra dos anúncios com mídia criada (Meta e Google).']],
+  ['De exemplo (não conferido)', ['As franquias (30 imagens e 90 segundos por mês) e o quanto foi usado, as horas, a tarefa do Graph, o custo do Criativo e do Compliance (o medido em 07/12/2026), as pessoas e as peças do plano. A arte da prévia é um desenho, não a mídia.']],
+  ['Como o protótipo simula', ['Criar leva 1 ou 2 segundos; o vídeo de verdade leva até alguns minutos.', '"Liberar criar imagem e vídeo" volta sempre aceito, com a franquia de vídeo em zero.', '"Tentar de novo" sempre dá certo.']],
+];
+function telaNotas() {
+  const lista = DECISOES.map(([id, t, alts, porque, doDono]) => `<li class="p54-dec"><p class="p54-dec-cab"><code>${id}</code><b>${esc(t)}</b><span class="st ${doDono ? 'st--concluido' : 'st--info'}">${doDono ? 'Decidida pelo dono em 11/12/2026' : 'Proposta · a recomendada primeiro'}</span></p><ol class="p54-alts">${alts.map((a, i) => `<li${i === 0 ? ' class="rec"' : ''}>${i === 0 && !doDono ? 'Recomendada: ' : ''}${esc(a)}</li>`).join('')}</ol><p>Por quê: ${esc(porque)}</p></li>`).join('');
+  const notas = NOTAS.map(([t, l], i) => `<section aria-labelledby="p54-nt-${i}"><h3 id="p54-nt-${i}">${t}</h3><ul>${l.map((x) => `<li>${x}</li>`).join('')}</ul></section>`).join('');
+  return `<div class="view-cab"><div><h1 id="h-tela" tabindex="-1">Notas e decisões</h1><p>As decisões da W15g (plano-a7.md, seção 4), as fontes e o que depende do dono. O plano completo está na seção 3.1.</p></div></div>
+    <div class="p54-pilha"><section class="card p54-proto p54-decisoes" aria-labelledby="p54-dec-t"><h2 id="p54-dec-t">Decisões deste protótipo (D-A7-126 a D-A7-141)</h2><p class="lite-frase">A D-A7-126 e a D-A7-127 são do dono, de 11/12/2026. As outras são propostas de 11/12/2026, a aprovar: a recomendada vem primeiro.</p><ul class="p54-dec-lista">${lista}</ul></section>
+    <section class="card p54-proto p54-notas" aria-labelledby="p54-notas-t"><h2 id="p54-notas-t">Notas do protótipo</h2>${notas}</section></div>`;
+}
+
+/* ---------- a gaveta do item ---------- */
+let I = null;
+function novoItem(k, extra = {}) {
+  const p = PECAS[k];
+  const it = { k, fase: 'form', via: null, tam: '1K', dur: 6, simbolo: ST.padrao, guias: false, pedido: '', ...extra };
+  if (!extra.via && it.fase === 'form') it.via = primeiraQuePode(p.tipo);
+  return it;
+}
+function cabItem(titulo) {
+  return `<div class="dialogo-cab"><h2 id="dlg-item-t">${titulo}</h2><button class="btn btn--icon btn--ghost" type="button" data-fechar aria-label="Fechar">${ic('i-x')}</button></div>`;
+}
+function subItem(p) { return `<p class="p54-item-sub"><b>${esc(p.nome)}</b><span>${esc(p.sub)}</span><span>Formato ${p.prop}</span></p>`; }
+function opcaoHtml(valor, o, desc, extra = '') {
+  return `<label class="opcao"><input type="radio" name="p54-via" value="${valor}"${I.via === valor ? ' checked' : ''}${o.pode ? '' : ' disabled'}><span class="opcao-txt"><b>${esc(o.titulo)}</b><span>${desc}</span>${extra}</span></label>`;
+}
+function modeloPro(img) {
+  if (I.via === 'chave') return `<code>${img ? 'gemini-nano-banana-3' : 'gemini-omni-1.2-flash'}</code> pela chave da empresa no Google (<code>store: false</code>)`;
+  if (I.via === 'graph') return img ? '<code>criar_imagem</code> do DMS Graph; o modelo é o do Graph (o padrão <code>gemini-nano-banana-2.1</code>; o de produção [NC], e a resposta não diz qual foi)' : '<code>criar_video</code> do DMS Graph (o padrão <code>gemini-omni-1.2-flash</code>, com <code>store: true</code> e sem som); a tarefa é consultada a cada 15 s';
+  return 'nenhum: nenhuma das formas pode criar agora';
+}
+function renderItem() {
+  const f = $('#p54-item-form'), p = PECAS[I.k], img = p.tipo === 'imagem';
+  const titulo = img ? 'Criar a imagem com IA' : 'Criar o vídeo com IA';
+  const operar = pode('operar');
+  if (I.fase === 'pronta') { renderPronta(f, p, img, operar); return; }
+  if (I.fase === 'fila' || I.fase === 'criando') {
+    const fila = I.fase === 'fila';
+    const sit = fila
+      ? `<div class="p54-sit"><div class="p54-sit-cab"><span class="st st--espera"><span class="dot"></span>Na fila da IA</span></div><p>A empresa já tem um vídeo sendo criado no DMS Graph (Bastidores da ceia, Reels de 26/12). O Graph cria um vídeo por vez em cada empresa: este começa quando aquele terminar. Nada foi gasto ainda.</p></div>`
+      : `<div class="p54-sit" aria-busy="true"><div class="p54-sit-cab"><span class="st st--info"><span class="girando" aria-hidden="true"></span>Criando ${img ? 'a imagem' : 'o vídeo'}</span></div><p>${img ? 'Leva alguns segundos; o resultado aparece aqui.' : 'Leva até alguns minutos; o resultado aparece aqui. Pode fechar esta gaveta: a criação continua.'}</p></div>`;
+    const pro = fila
+      ? '<p class="p54-mini">A fila do Liame não manda o segundo vídeo enquanto o primeiro está em curso; se o Graph responder <code>um_video_por_conta</code>, o pedido volta à fila com espera, sem virar falha.</p>'
+      : `<p class="p54-mini">${I.via === 'graph' && !img ? 'A tarefa do DMS Graph (<code>tar_7c41e2</code>, de exemplo) foi gravada antes de tudo; o Liame consulta a cada 15 s, com prazo total de 10 min, e guarda o MP4 assim que fica pronto: o link do Graph vence em 24 h.' : 'O Compliance da mídia criada confere antes de chegar aqui.'}</p>`;
+    f.innerHTML = `${cabItem(titulo)}<div class="dialogo-corpo">${subItem(p)}${sit}${detalhesBt('p54-fila-det')}<div id="p54-fila-det"><div class="so-pro">${pro}</div></div></div>
+      <div class="dialogo-acoes"><button class="btn btn--primary" type="button" data-fechar>Fechar</button></div>`;
+    return;
+  }
+  if (I.fase === 'falhou') {
+    f.innerHTML = `${cabItem(titulo)}<div class="dialogo-corpo">${subItem(p)}${faixaHtml({ tipo: 'perigo', icone: 'i-alert', titulo: `Não deu para criar ${img ? 'a imagem' : 'o vídeo'}`, texto: 'O DMS Graph não respondeu. A franquia não foi gasta, e o item segue como estava.' })}
+      <p class="p54-mini">"Tentar de novo" manda o mesmo pedido, com a mesma chave de repetição: se o Graph tiver criado, ele devolve o mesmo resultado, sem gastar de novo.</p></div>
+      <div class="dialogo-acoes"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn btn--primary" type="button" data-p54-tentar>${ic('i-refresh')}Tentar de novo</button></div>`;
+    return;
+  }
+  // o formulário
+  const oc = opcaoChave(p.tipo), og = opcaoGraph(p.tipo);
+  const algum = oc.pode || og.pode;
+  if (!img && I.via === 'graph') I.dur = durQueCabe(I.dur);
+  const descChave = oc.pode
+    ? (img ? `${usdEst(PRECO[I.tam])} por imagem em ${I.tam}, pela sua chave no Google, estimado. A fatura é do Google; não conta na franquia do plano.` : `Perto de ${usdEst(PRECO.segundo * I.dur)} (${I.dur} segundos em 720p), pela sua chave no Google, estimado. A fatura é do Google; não conta na franquia do plano.`)
+    : oc.motivo;
+  let descGraph = og.motivo || '';
+  let extraGraph = '';
+  if (og.pode) {
+    descGraph = img
+      ? `1 imagem da franquia. Restam ${og.resta} de ${og.total} em dezembro: a edição da foto real conta na mesma franquia, e ela é dividida com o Regem.`
+      : `${I.dur} segundos da franquia de vídeo. Restam ${og.resta} de ${og.total} em dezembro. Sai sem som.`;
+  }
+  if (og.total !== undefined && og.total > 0) extraGraph = `<span class="p54-op-meta">${barra(og.usado, og.total, `${og.usado} de ${og.total} ${img ? 'imagens' : 'segundos'} usados em dezembro`)}</span>`;
+  const precisaEscolher = algum && !I.via;
+  const caiu = oc.caiu ? faixaHtml({ tipo: 'atencao', icone: 'i-alert', titulo: 'A chave de IA da empresa no Google caiu', texto: `A criação pela chave parou, e nada passa sozinho para o DMS Graph. Se quiser criar agora, escolha o Graph: ${img ? 'usa 1 imagem da franquia' : `usa ${I.dur} segundos da franquia de vídeo`}.` }) : '';
+  const nada = !algum ? faixaHtml({ tipo: 'atencao', icone: 'i-pause', titulo: 'Não dá para criar agora', texto: 'Nenhuma das duas formas pode criar. O motivo de cada uma está abaixo, com o que resolve.' }) : '';
+  const vias = `<fieldset class="campo"><legend>Por onde criar</legend><div class="opcoes">${opcaoHtml('chave', oc, descChave)}${opcaoHtml('graph', og, descGraph, extraGraph)}</div>${precisaEscolher ? '<p class="campo-dica" id="p54-via-dica">Escolha por onde criar.</p>' : ''}</fieldset>`;
+  let campos = '';
+  if (algum) {
+    if (img) {
+      campos = `<div class="campo"><label for="p54-tam">Tamanho</label><select class="input" id="p54-tam">${['1K', '2K'].map((k) => `<option${k === I.tam ? ' selected' : ''}>${k}</option>`).join('')}</select><p class="campo-dica">${I.via === 'graph' ? 'Pelo DMS Graph, 1K e 2K contam 1 imagem cada.' : 'O Story e o feed usam 1K.'} O formato vem do item (${p.prop}).</p></div>`;
+    } else {
+      const corta = I.via === 'graph' && og.pode && og.resta < DURACOES[DURACOES.length - 1];
+      const dica = corta ? `Restam ${og.resta} segundos neste mês: as durações maiores ficam desligadas. Escolha um mais curto ou espere ${VOLTA}.` : 'Em 720p, no formato do item (9:16).';
+      campos = `<div class="campo"><label for="p54-dur">Duração</label><select class="input" id="p54-dur" aria-describedby="p54-dur-dica">${DURACOES.map((d) => { const nao = I.via === 'graph' && og.pode && d > og.resta; return `<option value="${d}"${d === I.dur ? ' selected' : ''}${nao ? ' disabled' : ''}>${d} segundos${nao ? ` (restam ${og.resta})` : ''}</option>`; }).join('')}</select><p class="campo-dica" id="p54-dur-dica">${dica}</p></div>`;
+    }
+  }
+  let custo = '';
+  if (I.via && algum) {
+    const gerador = I.via === 'chave'
+      ? (img ? `<span>A imagem: <b>${usdEst(PRECO[I.tam])}</b> pela sua chave no Google, estimado. A fatura é do Google.</span>` : `<span>O vídeo: perto de <b>${usdEst(PRECO.segundo * I.dur)}</b> pela sua chave no Google, estimado. A fatura é do Google.</span>`)
+      : (img ? `<span>A imagem: <b>1</b> da franquia de imagem do DMS Graph. Sem fatura à parte.</span>` : `<span>O vídeo: <b>${I.dur}</b> segundos da franquia de vídeo do DMS Graph. Sem fatura à parte.</span>`);
+    custo = `<div class="p54-custo">${gerador}<span>O pedido do Criativo e a conferência do Compliance: perto de <b>${usdEst(img ? LIAME.imagem : LIAME.video)}</b>, pela IA do plano.</span></div>`;
+  }
+  const semSom = !img && I.via === 'graph' && og.pode ? '<p class="p54-acoes"><span class="st st--espera"><span class="dot"></span>Sai sem som</span><span class="p54-mini">O DMS Graph entrega o vídeo sem áudio. Pôr som fica para uma parte própria do Liame.</span></p>' : '';
+  const simb = algum ? `<p class="p54-mini">${I.simbolo ? 'Sai com o símbolo de IA no canto inferior direito (o padrão de Minha marca). Depois de criar, dá para tirar.' : 'Sai sem o símbolo de IA (o padrão de Minha marca). Depois de criar, dá para pôr.'}</p>` : '';
+  const pedido = algum ? `<div class="campo"><label for="p54-pedido">Pedido para a IA nesta mídia (opcional)</label><textarea class="input" id="p54-pedido" maxlength="200" placeholder="Ex.: luzes de Natal quentes, fundo vermelho, sem texto">${esc(I.pedido)}</textarea><p class="campo-dica">Até 200 letras.</p></div>` : '';
+  const l1 = '<div class="dialogo-nota">' + ic('i-info') + '<span><b>Sem produto.</b> A IA cria fundo, textura, cenário ou a arte da data. O produto à venda vem sempre da foto real da loja, e a IA não cria pessoas, texto nem logotipo (L1 e L2).</span></div>';
+  const ok = I.via === 'chave' ? oc.pode : I.via === 'graph' ? og.pode : false;
+  f.innerHTML = `${cabItem(titulo)}
+    <div class="dialogo-corpo">${subItem(p)}${caiu}${nada}${l1}${vias}${campos}${custo}${semSom}${simb}${pedido}
+      ${detalhesBt('p54-item-det')}<div id="p54-item-det"><div class="so-pro"><p class="p54-mini">Fonte e modelo: ${modeloPro(img)}. A gaveta leu a franquia pelo <code>capacidades</code> ao abrir; quem decide é a resposta do Graph na hora de criar, e nenhuma recusa gasta.</p></div></div>
+    </div>
+    <div class="dialogo-acoes"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn btn--primary" type="submit"${ok ? '' : ' disabled'}${precisaEscolher ? ' aria-describedby="p54-via-dica"' : ''}>${ic('i-sparkles')}${img ? 'Criar a imagem' : 'Criar o vídeo'}</button></div>`;
+}
+function renderPronta(f, p, img, operar) {
+  const titulo = img ? 'A imagem criada com IA' : 'O vídeo criado com IA';
+  const viaGraph = I.via !== 'chave';
+  const custo = viaGraph
+    ? (img ? `Usou <b>1</b> da franquia de imagem do DMS Graph: agora são ${ST.graph.img[0] + 1} de ${ST.graph.img[1]} em dezembro. Sem fatura à parte.` : `Usou <b>${I.dur}</b> segundos da franquia de vídeo do DMS Graph: agora são ${ST.graph.vid[0] + I.dur} de ${ST.graph.vid[1]} em dezembro. Sem fatura à parte.`)
+    : (img ? `Custou <b>${usdEst(PRECO[I.tam])}</b> pela sua chave no Google, estimado. A fatura é do Google.` : `Custou perto de <b>${usdEst(PRECO.segundo * I.dur)}</b> pela sua chave no Google, estimado. A fatura é do Google.`);
+  const chipSimb = I.simbolo ? '<span class="st st--ia"><span class="dot"></span>Com o símbolo de IA</span>' : '<span class="st st--espera"><span class="dot"></span>Sem o símbolo de IA</span>';
+  const botaoSimb = operar
+    ? (I.simbolo ? `<button class="btn btn--sm" type="button" data-p54-simbolo="tirar">${ic('i-eye-off', 'ic ic-sm')}Tirar o símbolo de IA</button>` : `<button class="btn btn--sm" type="button" data-p54-simbolo="por">${ic('i-sparkles', 'ic ic-sm')}Pôr o símbolo de volta</button>`)
+    : '<p class="p54-mini">Quem tira ou põe o símbolo é quem opera as campanhas (o Dono, o Administrador ou o Gestor).</p>';
+  const guias = !p.quadrada ? `<button class="btn btn--sm btn--ghost" type="button" data-p54-guias aria-pressed="${I.guias}">Mostrar a área segura do Reels</button>` : '';
+  const continua = !I.simbolo ? `<div class="p54-sit"><b>Mesmo sem o símbolo, continua marcado:</b><ul class="p54-lista">${CONTINUA.map((x) => `<li>${x}</li>`).join('')}</ul></div>` : '';
+  const ondeFica = p.quadrada
+    ? 'No 1:1 do feed, nada cobre a imagem: o símbolo fica a 4% da direita e da base (43 px em 1080).'
+    : 'No 9:16, a 6% da direita e com a borda de baixo nos 35% da base (65 px e 672 px em 1080 × 1920): acima da legenda e dos botões do Instagram.';
+  const guiasTxt = I.guias && !p.quadrada ? '<p class="p54-mini">As faixas claras são a área que a Meta pede livre no Reels (14% do topo, 35% da base e 6% dos lados). Os botões e a legenda são uma aproximação do Instagram [NC].</p>' : '';
+  const lado = `<div class="p54-previa-lado">
+      <p class="p54-acoes"><span class="p54-selo">${ic('i-sparkles')}Criado com IA</span>${chipSimb}${!img && viaGraph ? '<span class="st st--espera"><span class="dot"></span>Sai sem som</span>' : ''}</p>
+      ${botaoSimb}${guias}${guiasTxt}${continua}
+    </div>`;
+  const det = `${detalhesBt('p54-simb-det')}<div id="p54-simb-det"><div class="so-pro p54-pilha">
+      <h3 class="p54-sec">O símbolo de perto</h3>${amostraHtml()}
+      <p class="p54-mini">${ondeFica} A altura é de 5,9% da largura do quadro (64 px em 1080), nunca menos de 40 px.</p>
+      <p class="p54-mini">O original fica guardado sem o símbolo; a versão com ele é uma cópia ao lado. Tirar ou pôr só muda qual vai ao post: não cria de novo nem gasta.</p>
+      <p class="p54-mini">Vai com o símbolo ao Instagram e ao Facebook. No pacote do TikTok vai o original, sem o símbolo: as regras do TikTok não deixam a integração pôr marca d'água.</p>
+      <p class="p54-mini">Fonte e modelo: ${modeloPro(img)}.</p>
+    </div></div>`;
+  const acoes = operar
+    ? `<button class="btn" type="button" data-p54-outra>Criar outr${img ? 'a' : 'o'}</button><button class="btn btn--primary" type="button" data-p54-usar>${img ? 'Usar esta imagem' : 'Usar este vídeo'}</button>`
+    : '<button class="btn btn--primary" type="button" data-fechar>Fechar</button>';
+  f.innerHTML = `${cabItem(titulo)}<div class="dialogo-corpo">${subItem(p)}
+      <div class="p54-previa-linha">${previaHtml(p, I.simbolo, I.guias)}${lado}</div>
+      <div class="p54-custo"><span>${custo}</span><span>O pedido do Criativo e a conferência do Compliance: <b>${usdEst(img ? LIAME.imagem : LIAME.video)}</b>, pela IA do plano.</span></div>
+      <p class="p54-mini">Nada sai sem a sua aprovação.</p>${det}
+    </div>
+    <div class="dialogo-acoes">${acoes}</div>`;
+}
+
+/* ---------- o render da página ---------- */
+function render() {
+  const telas = { agenda: telaAgenda, contas: telaContas, marca: telaMarca, notas: telaNotas };
+  const nomes = { agenda: 'Calendário de conteúdo', contas: 'Contas conectadas', marca: 'Minha marca', notas: 'Notas e decisões' };
+  $('#p54').innerHTML = telas[ST.tela]();
+  $('#trilha-tela').textContent = nomes[ST.tela];
+  $$('.nav-item[data-tela]').forEach((a) => { if (a.dataset.tela === ST.tela) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  const pessoa = PESSOAS[ST.papel];
+  $('#ctx-papel').textContent = pessoa.papel;
+  $('#us-nome').textContent = pessoa.nome; $('#us-av').textContent = pessoa.av;
+  $('#us-papel').textContent = `${pessoa.papel} · Mister Burgers`;
+  $$('[data-so-dono]').forEach((li) => { li.hidden = ST.papel !== 'dono'; });
+  if (shell.modo === 'lite') $$('[data-detalhes]').forEach((b) => sincDetalhesBt(b, false));
+}
+
+/* ---------- os estados ---------- */
+const ESTADOS = [
+  ['A gaveta do item: por onde criar', [
+    ['graph-imagem', 'Sem a chave: a imagem pelo DMS Graph'],
+    ['graph-video', 'Sem a chave: o vídeo pelo DMS Graph'],
+    ['chave-conferida', 'Com a chave do Google: ela vem marcada'],
+    ['chave-caiu', 'A chave caiu: a pessoa escolhe o Graph'],
+    ['graph-avaliacao', 'O vídeo pelo Graph ainda em avaliação'],
+    ['sem-liberar', 'O Graph sem a permissão de criar'],
+    ['nada', 'Sem a chave e sem o Graph'],
+  ]],
+  ['A franquia do DMS Graph', [
+    ['nao-liberada', 'A franquia de vídeo não liberada'],
+    ['acabou', 'As imagens do mês acabaram'],
+    ['nao-cabe', 'Restam 6 segundos: o vídeo de 8 não cabe'],
+  ]],
+  ['O vídeo pelo DMS Graph', [
+    ['video-fila', 'Na fila: um vídeo por vez'],
+    ['video-criando', 'Criando o vídeo'],
+    ['video-pronto', 'O vídeo pronto, com o símbolo'],
+    ['video-falhou', 'O Graph não respondeu'],
+  ]],
+  ['O símbolo de IA', [
+    ['imagem-pronta', 'A imagem do feed (1:1) com o símbolo'],
+    ['simbolo-tirado', 'O símbolo tirado: o que continua marcado'],
+    ['area-segura', 'A área segura do Reels'],
+  ]],
+  ['Contas conectadas e Minha marca', [
+    ['contas-graph', 'O DMS Graph com a criação liberada'],
+    ['contas-liberar', 'Liberar criar imagem e vídeo'],
+    ['contas-nao-conectado', 'O DMS Graph não conectado'],
+    ['marca-padrao', 'O padrão do símbolo em Minha marca'],
+  ]],
+  ['Quem não pode mexer', [
+    ['aprovador-item', 'O Aprovador vê a mídia, sem tirar o símbolo'],
+    ['aprovador-contas', 'O Aprovador em Contas conectadas'],
+  ]],
+  ['Protótipo', [['notas', 'Notas e decisões']]],
+];
+const IDS = ESTADOS.flatMap(([, l]) => l.map(([id]) => id));
+const sel = $('#rev-p54');
+sel.innerHTML = ESTADOS.map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(([id, r]) => `<option value="${id}">${esc(r)}</option>`).join('')}</optgroup>`).join('');
+sel.addEventListener('change', () => aplicar(sel.value));
+
+function aplicar(id, { abrir = true } = {}) {
+  if (!IDS.includes(id)) id = 'graph-imagem';
+  fecharDialogos();
+  ST = novoEstado(); ST.id = id;
+  const s = ST;
+  let item = null; // [peça, extra] da gaveta que o estado abre
+  switch (id) {
+    case 'graph-imagem': item = ['story']; s.nota = 'A empresa não tem a chave de IA no Google nem na OpenAI: a imagem vai pela franquia do DMS Graph (D-A7-126). A gaveta leu o que resta ao abrir (D-A7-131).'; break;
+    case 'graph-video': item = ['reels']; s.nota = 'O vídeo pelo Graph: os segundos saem da franquia de vídeo, e ele sai sem som (D-A7-140). A duração muda o que sai da franquia antes de criar.'; break;
+    case 'chave-conferida': s.chave.google = 'conferida'; item = ['story']; s.nota = 'Com a chave do Google conferida, ela vem marcada, com o preço; o Graph fica como a outra opção, com o que sai da franquia (D-A7-128).'; break;
+    case 'chave-caiu': s.chave.google = 'caiu'; item = ['reels']; s.nota = 'A chave caiu: nada vem marcado, e nada passa sozinho para o Graph. A pessoa escolhe (D-A7-129). Quando a chave voltar, ela vem marcada de novo.'; break;
+    case 'graph-avaliacao': s.graph.avaliacao = true; item = ['reels']; s.nota = 'O caminho do Graph tem rotas próprias, com o portão de duas rodadas (D-A7-134). Aqui a imagem já passou e o vídeo não: sem a chave do Google, o vídeo ainda não pode ser criado.'; break;
+    case 'sem-liberar': s.graph.criar = false; item = ['story']; s.nota = 'A empresa conectou o Graph só para editar a foto. Liberar a criação é em Contas conectadas › DMS Graph, com "Conectar contas" (D-A7-130).'; break;
+    case 'nada': s.graph.conectado = false; item = ['story']; s.nota = 'Sem a chave e sem o Graph: "Não dá para criar agora", com o motivo de cada forma e o que resolve.'; break;
+    case 'nao-liberada': s.graph.vid = [0, 0]; item = ['reels']; s.nota = 'A permissão foi dada, mas a DMS ainda não liberou a franquia de vídeo (o total do mês é zero). Nada é gasto (D-A7-133).'; break;
+    case 'acabou': s.graph.img = [30, 30]; item = ['story']; s.nota = 'As 30 imagens de dezembro acabaram (a edição de foto e a imagem criada contam juntas, e o Regem também usa). Voltam em 01/01/2027 (D-A7-133).'; break;
+    case 'nao-cabe': s.graph.vid = [84, 90]; item = ['reels']; s.nota = 'Restam 6 segundos: o vídeo de 8 fica desligado, com "restam 6" (D-A7-131). Se a franquia mudar no meio, a recusa do Graph diz: "Este vídeo tem 8 segundos e restam 6 neste mês. Escolha um mais curto ou espere 01/01/2027."'; break;
+    case 'video-fila': s.itens.reels = { fase: 'fila', simbolo: true }; item = ['reels', { fase: 'fila', via: 'graph' }]; s.nota = 'Um vídeo por vez por empresa no Graph: a fila do Liame espera o outro terminar, sem gastar e sem virar falha (D-A7-132).'; break;
+    case 'video-criando': s.itens.reels = { fase: 'criando', simbolo: true }; item = ['reels', { fase: 'criando', via: 'graph' }]; s.nota = 'A tarefa do Graph fica gravada; se o worker reiniciar, ele retoma a mesma tarefa, sem pedir outra (D-A7-132).'; break;
+    case 'video-pronto': s.itens.reels = { fase: 'feita', simbolo: true }; item = ['reels', { fase: 'pronta', via: 'graph' }]; s.nota = 'O vídeo pronto, guardado no Liame, com o símbolo de IA no canto inferior direito da área segura (D-A7-127 e D-A7-135). Em "Ver detalhes", o símbolo de perto e a medida do contraste.'; break;
+    case 'video-falhou': s.itens.reels = { fase: 'falhou', simbolo: true }; item = ['reels', { fase: 'falhou', via: 'graph' }]; s.nota = 'O Graph fora do ar: o motivo sai de uma lista fechada, e a franquia não foi gasta (D-A7-133).'; break;
+    case 'imagem-pronta': s.itens.feed = { fase: 'feita', simbolo: true }; item = ['feed', { fase: 'pronta', via: 'graph' }]; s.nota = 'No 1:1 do feed, nada cobre a imagem: o símbolo fica no canto, a 4% da direita e da base (D-A7-135). A imagem criada também leva o símbolo (D-A7-136).'; break;
+    case 'simbolo-tirado': s.itens.story = { fase: 'feita', simbolo: false }; item = ['story', { fase: 'pronta', via: 'graph', simbolo: false }]; s.nota = 'Tirar não cria de novo nem gasta: o original fica guardado sem o símbolo, e a cópia com ele, ao lado (D-A7-137). A tela diz o que continua marcado.'; break;
+    case 'area-segura': s.itens.reels = { fase: 'feita', simbolo: true }; item = ['reels', { fase: 'pronta', via: 'graph', guias: true }]; s.nota = 'As faixas mostram a área que a página de anúncios do Reels pede livre: 14% do topo, 35% da base e 6% dos lados (base §20.3). Os botões e a legenda são uma aproximação [NC].'; break;
+    case 'contas-graph': s.tela = 'contas'; s.nota = 'O DMS Graph com as três permissões: editar a foto real (necessária), criar imagem e criar vídeo (opcionais, D-A7-130). As franquias aparecem lado a lado.'; break;
+    case 'contas-liberar': s.tela = 'contas'; s.graph.criar = false; s.nota = 'A empresa conectou o Graph antes da W15g, só para editar a foto. "Liberar criar imagem e vídeo" usa o "pedir mais" do Graph (D-A7-130).'; break;
+    case 'contas-nao-conectado': s.tela = 'contas'; s.graph.conectado = false; s.nota = 'A empresa que conecta pela primeira vez vê as três permissões na página do Graph.'; break;
+    case 'marca-padrao': s.tela = 'marca'; s.nota = 'O padrão do símbolo, ligado de fábrica, pede "Editar Minha marca" (D-A7-137). Ele vale para a próxima criação; o que já foi criado fica como está.'; break;
+    case 'aprovador-item': s.papel = 'aprovador'; s.itens.reels = { fase: 'feita', simbolo: true }; item = ['reels', { fase: 'pronta', via: 'graph' }]; s.nota = 'O Aprovador vê a mídia criada e o símbolo, mas não cria nem tira: isso pede "Operar campanhas" (D-A7-137).'; break;
+    case 'aprovador-contas': s.papel = 'aprovador'; s.tela = 'contas'; s.graph.criar = false; s.nota = 'O Aprovador vê a situação do Graph, sem o botão: liberar a criação pede "Conectar contas" (D-A7-130).'; break;
+    case 'notas': s.tela = 'notas'; break;
+    default: break;
+  }
+  render();
+  sel.value = id;
+  const q = new URLSearchParams(location.search); q.set('estado', id);
+  try { history.replaceState(null, '', `?${q}`); } catch { /* arquivo local sem histórico */ }
+  if (!abrir || !item) return;
+  I = novoItem(item[0], item[1] || {});
+  renderItem();
+  abrirDialogo($('#dlg-item'), $(`[data-p54-criar="${item[0]}"]`));
+}
+function irPara(id, opcoes) { aplicar(id, opcoes); const h = $('#h-tela'); if (h && !document.querySelector('dialog[open]')) h.focus({ preventScroll: true }); }
+
+/* ---------- os cliques ---------- */
+async function criar() {
+  const p = PECAS[I.k];
+  I.fase = 'criando'; ST.itens[I.k] = { fase: 'criando', simbolo: I.simbolo }; renderItem();
+  await esperar(reduzido() ? 80 : (p.tipo === 'video' ? 1600 : 1100));
+  if (!$('#dlg-item').open || I.fase !== 'criando') return;
+  I.fase = 'pronta'; ST.itens[I.k] = { fase: 'feita', simbolo: I.simbolo }; renderItem();
+  toast(p.tipo === 'imagem' ? `Imagem criada${I.simbolo ? ', com o símbolo de IA no canto' : ''}.` : `Vídeo criado${I.simbolo ? ', com o símbolo de IA no canto' : ''}. Sai sem som.`);
+}
+document.addEventListener('click', (e) => {
+  const alvo = e.target instanceof Element ? e.target : null; if (!alvo) return;
+  const q = (a) => alvo.closest(`[${a}]`);
+  let el;
+  if ((el = q('data-tela'))) {
+    e.preventDefault(); if (app.classList.contains('gaveta')) menu(false);
+    const t = el.dataset.tela;
+    irPara(t === 'contas' ? 'contas-graph' : t === 'agenda' ? 'graph-imagem' : t === 'marca' ? 'marca-padrao' : 'notas', { abrir: false });
+    return;
+  }
+  if ((el = q('data-p54-ir'))) { e.preventDefault(); irPara(el.dataset.p54Ir); return; }
+  if (q('data-fora-agenda')) { toast('Fora deste protótipo: a semana da Agenda já está no app.'); return; }
+  if ((el = q('data-p54-criar'))) {
+    const k = el.dataset.p54Criar, it = ST.itens[k];
+    const fase = !it ? 'form' : it.fase === 'feita' || it.fase === 'usada' ? 'pronta' : it.fase;
+    I = novoItem(k, fase === 'form' ? {} : { fase, via: 'graph', simbolo: it.simbolo });
+    renderItem(); abrirDialogo($('#dlg-item'), el); return;
+  }
+  if ((el = q('data-p54-simbolo'))) {
+    I.simbolo = el.dataset.p54Simbolo === 'por';
+    ST.itens[I.k] = { ...(ST.itens[I.k] || { fase: 'feita' }), simbolo: I.simbolo };
+    renderItem();
+    const b = $(`[data-p54-simbolo="${I.simbolo ? 'tirar' : 'por'}"]`); if (b) b.focus();
+    toast(I.simbolo ? 'O símbolo de IA voltou. Nada foi criado de novo nem gasto.' : 'Símbolo tirado. Nada foi criado de novo nem gasto; a mídia continua marcada como IA no Instagram.');
+    return;
+  }
+  if (q('data-p54-guias')) { I.guias = !I.guias; renderItem(); const b = $('[data-p54-guias]'); if (b) b.focus(); return; }
+  if (q('data-p54-outra')) { I = novoItem(I.k); renderItem(); return; }
+  if (q('data-p54-usar')) {
+    const p = PECAS[I.k]; ST.itens[I.k] = { fase: 'usada', simbolo: I.simbolo }; $('#dlg-item').close(); render();
+    toast(`${p.tipo === 'imagem' ? 'A imagem criada entrou' : 'O vídeo criado entrou'} no item, com o selo "Criado com IA"${I.simbolo ? ' e o símbolo de IA' : ''}.`);
+    return;
+  }
+  if (q('data-p54-tentar')) { criar(); return; }
+  if (q('data-p54-conectar')) { toast('Fora deste protótipo: o clique do DMS Graph já está no app; a página do Graph mostra as três permissões.'); return; }
+  if (q('data-p54-liberar')) {
+    ST.graph.liberando = true; ST.nota = ''; render();
+    setTimeout(() => {
+      ST.graph.liberando = false; ST.graph.criar = true; ST.graph.vid = [0, 0];
+      ST.faixas = [{ tipo: 'acao', icone: 'i-check-circle', titulo: 'Criar imagem e vídeo liberado no DMS Graph', texto: 'A imagem já pode ser criada pela franquia (12 de 30 usadas em dezembro). A franquia de vídeo ainda não foi liberada para a empresa: fale com a DMS.' }];
+      render(); toast('Liberado: o DMS Graph aceitou criar imagem e criar vídeo.');
+      const h = $('#p54-graph-t'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+    }, reduzido() ? 80 : 1400);
+  }
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (!(t instanceof HTMLElement)) return;
+  if (t.matches('input[name="p54-via"]')) { I.via = t.value; renderItem(); const r = $(`input[name="p54-via"][value="${t.value}"]`); if (r) r.focus(); }
+  if (t.id === 'p54-tam') { I.tam = t.value; renderItem(); $('#p54-tam').focus(); }
+  if (t.id === 'p54-dur') { I.dur = Number(t.value); renderItem(); $('#p54-dur').focus(); }
+  if (t.id === 'p54-padrao') {
+    ST.padrao = t.checked;
+    toast(ST.padrao ? 'Salvo: a próxima mídia criada sai com o símbolo de IA.' : 'Salvo: a próxima mídia criada sai sem o símbolo de IA. A marca de IA no Instagram continua.');
+  }
+});
+document.addEventListener('input', (e) => { if (e.target instanceof HTMLTextAreaElement && e.target.id === 'p54-pedido' && I) I.pedido = e.target.value; });
+$('#p54-item-form').addEventListener('submit', (e) => { e.preventDefault(); if (I.fase !== 'form') return; criar(); });
+// ao fechar a gaveta, a agenda mostra a situação nova do item, e o foco volta ao botão dele (o render troca o botão)
+$('#dlg-item').addEventListener('close', () => {
+  if ($('#dlg-item').open || !I || ST.tela !== 'agenda') return;
+  render();
+  const b = $(`[data-p54-criar="${I.k}"]`); if (b) b.focus({ preventScroll: true });
+});
+
+/* ---------- os cenários da conferência (1440 e 375 px; o roteiro mede de 320 a 1920) ---------- */
+IDS.forEach((id) => { window.uiuxCenarios['p54-' + id] = { larguras: [1440, 375], executar: async () => { aplicar(id); await esperar(200); } }; });
+window.uiuxCenarios['p54-fluxo-criar-video'] = { larguras: [1440, 375], executar: async () => {
+  aplicar('graph-video'); $('#p54-item-form').requestSubmit(); await esperar(2200);
+} };
+window.uiuxCenarios['p54-fluxo-tirar'] = { larguras: [1440, 375], executar: async () => {
+  aplicar('video-pronto'); $('[data-p54-simbolo="tirar"]').click(); await esperar(150);
+} };
+window.uiuxCenarios['p54-fluxo-liberar'] = { larguras: [1440, 375], executar: async () => {
+  aplicar('contas-liberar'); $('[data-p54-liberar]').click(); await esperar(1800);
+} };
+window.uiuxCenarios['p54-fluxo-escolher-graph'] = { larguras: [1440, 375], executar: async () => {
+  aplicar('chave-caiu'); $('input[name="p54-via"][value="graph"]').click(); await esperar(150);
+} };
+
+aplicar(params.get('estado') || 'graph-imagem');
+</script>
+</body>
+</html>
