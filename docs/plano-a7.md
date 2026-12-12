@@ -62,6 +62,7 @@ Cada entrega é um PR com CI verde. Migrations testadas no local e no CI e aplic
 | **W13** | **Telas** | Pelos protótipos da seção 5 | A7-9 | Aprovação dos protótipos |
 | **W14** | **Os Termos novos: o aviso e o novo aceite** | Nasceu no caminho (é o que falta no código antes do primeiro cliente de fora; roadmap §2.1): a versão nova dos Termos de Uso, da Política de Privacidade e do Contrato de operador, declarada pela distribuição com o dia em que vale e o que muda; o aviso de 30 dias por e-mail e numa faixa no Liame (Termos 15); o aceite de cada pessoa, com a prova; no dia, a tela do aceite para quem ainda não aceitou, com saída; o cadastro e o convite no meio do aviso; as versões em Segurança da conta | A0-6 | P35 aprovado |
 | **W15** | **A chave de IA da empresa** (pendência final 2 do roadmap, decidida pelo dono em 07/11/2026; plano proposto em 07/12/2026 e aprovado pelo dono no mesmo dia, na recomendada; seção 3.1) | O Dono informa a chave da conta da empresa num provedor do catálogo: a Anthropic para o texto, o Google e a OpenAI para criar imagem e vídeo. A chave é conferida na hora, sem gerar conteúdo, e guardada no cofre; só os 4 últimos caracteres aparecem. O que é daquele provedor passa a ir pela chave da empresa; o resto segue pela do Liame, dentro da franquia. A chave que cai para o uso com aviso ao Dono, sem cair calada na do Liame. O uso pela chave da empresa fica fora da franquia, com um teto próprio. Trocar e apagar pedem o código do app. Tudo vai para a auditoria, sem a chave. Função `chave_ia`, desligada | A7-13 | P52 aprovado; os textos jurídicos (seção 7); D-A7-110 a D-A7-125 |
+| **W15g** | **Criar pelo DMS Graph e o símbolo de IA** (decidido pelo dono em 11/12/2026; plano proposto no mesmo dia; seção 3.1) | Sem a chave da empresa conferida no Google ou na OpenAI, criar a imagem e o vídeo do zero vai pela franquia do DMS Graph, com a escolha da fonte na gaveta do item e as recusas da franquia. A mídia criada leva o símbolo de IA no canto inferior direito da área segura, que a pessoa tira por item ou pelo padrão em Minha marca; o original fica guardado sem ele. Rotas do Graph em `rascunho` até duas rodadas | A7-14 | P54 aprovado; o aplicativo do Liame no DMS ID com `imagens.criar` e `videos.criar`; as franquias liberadas pela DMS; D-A7-126 a D-A7-141 |
 
 ### 3.1 W15 · A chave de IA da empresa (proposta e aprovada pelo dono em 07/12/2026, na recomendada)
 
@@ -197,6 +198,176 @@ O que mudou do plano:
 - **o P52, na tela:** a criação fica na própria gaveta do item, não num diálogo; entrou "Deixar de lado" (a pessoa descarta a criada sem usar); a opção do DMS Graph não aparece nesta parte (a imagem sem produto pela franquia continua pelo caminho de antes); e o `ai_media` do item no calendário não diz "criada" (só o post diz).
 
 O que ficou de fora: a rodada paga (espera as chaves `GEMINI_API_KEY` e `OPENAI_API_KEY` no `.env.evals`); publicar as rotas (sai de `rascunho` só com as duas rodadas aprovadas, numa migration nova); e o vídeo pela OpenAI, que não existe mais. **Sem texto jurídico novo nesta PR:** os textos aprovados em 11/12/2026 (Termos 6.6 e Política 7.21) já dizem que o Google e a OpenAI, para criar imagem e vídeo, estão em avaliação, e é assim que a W15d entra. O texto de quando as rotas saírem de avaliação (o que vai ao gerador: o pedido escrito pelo Criativo e o da pessoa, sem dado pessoal; a mídia guardada como as Fotos da marca e marcada como IA) vai proposto junto com a migration que publicar as rotas.
+
+**W15g · Criar a imagem e o vídeo pelo DMS Graph, e o símbolo de IA (proposta em 11/12/2026; só documentos, sem código e sem migration; ramo `docs/w15g-criar-pelo-graph`; o protótipo P54; decisões D-A7-126 a D-A7-141).**
+
+**O pedido.** O dono decidiu em 11/12/2026, com estas palavras: "usamos a cota dmsgraph se nao tiver api configurada opem ai e ou google, a parte de marcar o video como ia podemos deixar a marca d'agua no canto inferior direito o simbolo de ia, com a opção do usuario do liame retirar se quiser". São três regras:
+1. sem a chave da empresa conferida no Google ou na OpenAI, criar do zero vai pela franquia do DMS Graph, a imagem e o vídeo (D-A7-126);
+2. o vídeo criado leva o símbolo de IA visível no canto inferior direito (D-A7-127);
+3. a pessoa do Liame pode tirar o símbolo (D-A7-127).
+
+Isso muda a D-A7-113 aprovada, que mandava o vídeo só pela chave da empresa.
+
+**A correção do que esta seção dizia (11/12/2026).** Três trechos desta seção e a D-A7-113 dizem que a imagem sem produto já é criada pelo DMS Graph, na franquia. Não é. O Liame chama do Graph só o `editar_imagem` e o `capacidades` (`apps/server/src/dms-graph/`), e pede ao DMS ID só a permissão `imagens.editar` (`PERMISSOES_DO_LIAME`, em `dms-graph.regras.ts`). Nenhuma linha do servidor chama o `criar_imagem`. O `criar_imagem` do Graph estava no catálogo de ferramentas do plano de conteúdo (§18.8), como proposta, e não entrou no código. Os trechos aprovados ficam como estão; vale esta nota:
+- em "De onde partimos", o item "Criar imagem do zero" ("A imagem sem produto é feita hoje pelo DMS Graph");
+- na W15d: "Sem a chave, a imagem sem produto segue pelo DMS Graph, na franquia, e o vídeo do zero não existe";
+- no código da W15d, em "o P52, na tela": "a imagem sem produto pela franquia continua pelo caminho de antes". Sem a chave, a tela da W15d não oferece criar. O comentário do `apps/server/src/ai/midia-criada/gerador.ts` repete o engano e se corrige na W15g1;
+- o porquê da D-A7-113 ("O DMS Graph já cria a imagem sem produto pela franquia"). A regra nova é a D-A7-126, decidida pelo dono.
+
+**De onde partimos (código lido em 11/12/2026).**
+- **No Liame**, o DMS Graph entra pelo clique (Contas conectadas › DMS Graph, com `contas.conectar`), com a função `dms_graph_fotos`. O serviço usa o `editar_imagem` (a foto real) e o `capacidades` (a franquia de imagem). A W15d cria só pela chave da empresa:
+  - a imagem pelo Nano Banana 3 (Google) ou pelo GPT Image 2.6 (OpenAI);
+  - o vídeo pelo Gemini Omni 1.2 Flash, em 720p, de 4, 6 ou 8 segundos;
+  - a mídia vira `brand_photo` com `ai_created_*`;
+  - o vídeo passa pelo `liame-render`, que tira 6 quadros para o Compliance;
+  - tudo sai com `is_ai_generated=true`;
+  - as rotas ficam em `rascunho` ("Em avaliação") até duas rodadas aprovadas.
+- **No DMS Graph** (`C:\dms-graph`, `origin/main` em `2b83728`, contrato 1.9.0; `base-conhecimento.md` §11):
+  - **`criar_imagem`:** a descrição tem até 4.000 letras; as proporções são 1:1, 16:9 e 9:16 (sem o 4:5); os tamanhos são 1K e 2K, e cada imagem conta 1 na franquia de imagem. A imagem volta na hora, em base64, com prazo de 60 segundos. A mesma chave de repetição devolve o mesmo resultado por 24 horas;
+  - **`criar_video`:** de 3 a 15 segundos, em 720p, sem som, em 9:16 ou 16:9. A franquia de vídeo (`video_ia`) conta em segundos e começa em zero até a DMS liberar. O pedido devolve o número da tarefa, e o resultado sai pelo `consultar_criacao` (olhar a cada 15 segundos): um link do MP4 que vence em 24 horas, com até 16 MB. Um vídeo por vez em cada empresa. O ffmpeg do Graph tira o som e os metadados;
+  - **`capacidades`:** só lê, não gasta. Devolve as permissões concedidas e as franquias do mês de imagem e de vídeo;
+  - **o clique:** o cadastro do Liame no Graph já traz `imagens.criar` e `videos.criar` como opcionais, com o motivo de cada uma. O "pedir mais" (`modo: 'mais'`) pede o conjunto inteiro, e a mesma ligação fica com o conjunto novo. O DMS ID recusa a permissão que o aplicativo do Liame não tem lá;
+  - **os modelos:**
+    - a imagem usa o `gemini-nano-banana-2.1`, o padrão de `GRAPH_IMAGEM_MODELO`; não é o Nano Banana 3 da W15d;
+    - o vídeo usa o `gemini-omni-1.2-flash`, o padrão de `GRAPH_VIDEO_MODELO`. É o mesmo modelo da W15d, mas com `store: true` e a entrega por endereço; o Liame manda `store: false`;
+    - o valor das duas variáveis em produção é [NC], e a resposta do `criar_imagem` não diz o modelo;
+  - **o aviso do Hub** de 10/12/2026 (`docs/mudancas-nos-produtos.md` do Hub) diz que o Liame não usa as ferramentas de vídeo. Isso muda com a W15g.
+
+**Quem cria em cada caso (D-A7-126, do dono; D-A7-128).** A escolha é por item, na hora de criar, nesta ordem:
+1. **a chave da empresa** conferida no provedor da rota (Google ou OpenAI), com a rota fora de "Em avaliação": vem marcada;
+2. **o DMS Graph**, conectado, com a permissão de criar e com a franquia que cabe: é a outra opção, ou a única quando não há a chave;
+3. **nenhum dos dois:** "Não dá para criar agora", com o motivo de cada fonte e o que resolve (informar a chave em Contas conectadas, conectar o Graph, liberar a criação ou pedir a franquia à DMS).
+
+A gaveta do item mostra a escolha em "Por onde criar", com o custo de cada opção. Pela chave, vale o preço do provedor. Pelo Graph, "1 imagem da franquia" ou "6 segundos da franquia de vídeo", com o que resta no mês. A primeira que pode criar vem marcada. A fonte fica gravada na criação e aparece no Pro, com o modelo.
+
+**A chave que cai (D-A7-129).** Nunca troca calada de fonte:
+- a criação na fila pela chave que cai para, como hoje ("a chave de IA da empresa no provedor caiu");
+- a gaveta mostra a chave caída e oferece "Criar pelo DMS Graph", com o custo da franquia; a pessoa escolhe;
+- quando a chave volta, nada muda sozinho: a próxima criação marca de novo a primeira opção que pode criar.
+
+A reserva do Liame (D-A7-114) continua só para o texto.
+
+**As permissões do clique (D-A7-130).** O Liame passa a pedir ao DMS ID e ao Graph:
+- `imagens.editar`, necessária, como hoje;
+- `imagens.criar` e `videos.criar`, opcionais. As duas são pagas, e a franquia fica em zero até a DMS liberar.
+
+Na empresa que conecta pela primeira vez, a página do Graph mostra as três. Na empresa já conectada, Contas conectadas › DMS Graph ganha o botão "Liberar criar imagem e vídeo". Ele usa o "pedir mais" do Graph, o mesmo caminho do Regem (`graph-imagem.service.ts`), e aparece só para quem tem `contas.conectar`. Quem não tem a permissão lê "Peça para o Dono ou o Administrador". Desligar o Graph para a criação na hora; o que já foi criado fica.
+
+**A franquia antes de oferecer (D-A7-131).** A gaveta lê o `capacidades` ao abrir: a permissão concedida e as franquias do mês. Só aparece marcada a opção do Graph que cabe:
+- a imagem, com 1 de franquia;
+- o vídeo, com os segundos da duração escolhida. As durações que não cabem ficam desligadas, com "restam N segundos".
+
+A leitura é só conselho. Quem decide é a recusa do Graph na hora de criar; ela vira a situação da criação e não gasta nada. A franquia é da empresa e é dividida com o Regem: é a mesma conta no Graph. A franquia de imagem também é a mesma da edição de foto (o `editar_imagem` e o `criar_imagem` contam juntos), e a tela diz isso ao lado do que resta.
+
+**O vídeo pelo Graph (D-A7-132).** O `criar_video` devolve o número da tarefa na hora. O worker faz, nesta ordem:
+1. pede com a chave de repetição da criação (a mesma chave devolve a mesma tarefa, sem gastar de novo) e grava o número da tarefa antes de qualquer outra coisa;
+2. consulta o `consultar_criacao` a cada 15 segundos, com um prazo total. A proposta é de 10 minutos: o Graph espera o Google por até 5 minutos e ainda baixa o vídeo e passa o ffmpeg;
+3. com o vídeo pronto, baixa o MP4 pelo link e guarda no armazém do Liame na hora, muito antes de o link vencer (24 horas). Baixa só do endereço do Graph, sem redirecionamento, até 16 MB;
+4. segue o caminho da W15d: os 6 quadros pelo `liame-render` e o Compliance da mídia criada.
+
+Um vídeo por vez por empresa no Graph: a fila do Liame não manda o segundo enquanto o primeiro está em curso. A recusa `um_video_por_conta` volta à fila com espera, sem virar falha. O worker que reinicia no meio retoma pela tarefa gravada, sem pedir outra. A imagem pelo Graph volta na hora e segue o mesmo caminho da imagem da W15d.
+
+**As recusas (D-A7-133).** Cada uma tem a frase própria, e nenhuma gasta a franquia:
+- **franquia não liberada** (o total do mês é zero): "A franquia de vídeo do DMS Graph ainda não foi liberada para a empresa. Fale com a DMS.";
+- **franquia acabou:** "Os segundos de vídeo do DMS Graph acabaram neste mês (90 de 90). Eles voltam em 01/01/2027.";
+- **não cabe** (só no vídeo): "Este vídeo tem 8 segundos e restam 6 neste mês. Escolha um mais curto ou espere 01/01/2027.";
+- **em uso:** a empresa já tem um vídeo sendo criado no Graph; o pedido volta à fila;
+- **sem a permissão:** "A empresa ainda não liberou criar imagem e vídeo no DMS Graph", com o caminho a Contas conectadas;
+- **o Graph fora do ar ou o modelo indisponível:** "O DMS Graph não respondeu. A franquia não foi gasta", e uma nova tentativa.
+
+A tela recebe a situação decidida pelo servidor. O código da recusa do Graph vira um motivo de uma lista fechada, como os motivos da W15d.
+
+**O portão dos evals (D-A7-134).** O caminho do Graph é outra rota, com o mesmo portão: duas rodadas aprovadas seguidas, antes de sair de `rascunho`.
+- **Os evals:** o `criar_imagem` (20 casos) e o `criar_video` (12 casos: 10 de 8 segundos e 2 de 6) rodam pelo Graph. A conta é uma conta de teste da DMS, conectada ao Graph e com as franquias liberadas. A ligação vai no `C:/Liame/.env.evals`, e quem põe é o dono (o nome da variável fica para o código).
+- **A parte da Anthropic:** o Criativo escreve o pedido e o Compliance confere. Pelo custo medido em 07/12/2026 e pelas tarifas de `evals/apoio/tarifas-da-criacao.json`:
+  - na imagem, 20 × (US$ 0,007 + US$ 0,007) = US$ 0,28;
+  - no vídeo, 12 × (US$ 0,007 + US$ 0,02) = US$ 0,32;
+  - **perto de US$ 0,60 por rodada**: US$ 1,20 nas duas e US$ 2,40 com dois ajustes.
+- **A parte do Graph é da DMS:** 20 imagens e 92 segundos de vídeo por rodada, da franquia da conta de teste (80 imagens e 368 segundos em quatro rodadas).
+- **As chaves do Google e da OpenAI:** a rodada pelo Graph as dispensa só no caminho do Graph, que pode sair de "Em avaliação" antes delas. As rotas da chave da empresa seguem esperando as chaves de teste da DMS, porque o portão vale por rota:
+  - a imagem do Graph é outro modelo (o Nano Banana 2.1, não o 3);
+  - o vídeo tem o mesmo modelo, mas vai com `store: true` e sem som.
+- **O modelo do Graph:** a resposta não diz qual foi. A DMS avisa a troca de `GRAPH_IMAGEM_MODELO` e de `GRAPH_VIDEO_MODELO` pelo aviso do Hub, e a troca leva a rota do Graph de volta a "Em avaliação" até rodar de novo (dependência da DMS).
+
+**O símbolo de IA (D-A7-127, do dono; D-A7-135 a D-A7-139 e D-A7-141).**
+- **Onde fica (D-A7-135):** no canto inferior direito da área segura.
+  - No 9:16 (Reels e Story), o canto exato fica sob a legenda e os botões do Instagram. A página de anúncios do Reels pede 14% do topo, 35% da base e 6% de cada lado sem texto nem logotipo (base §20.3). Em 1080 × 1920, o símbolo fica a 65 px da direita e com a borda de baixo a 672 px da base, na linha dos 35%.
+  - No 1:1 do feed, nada cobre a imagem: o símbolo fica no canto, a 4% (43 px) da direita e da base.
+  - A página não fala dos botões da direita do Reels [NC]. O piloto confere numa captura de tela do celular se o símbolo some atrás deles.
+- **O desenho:** uma pílula com a estrela do selo "Criado com IA" e a palavra "IA", em pt-BR, sem o nome do gerador.
+  - A letra é branca, de peso 700, sobre um fundo escuro com 72% de opacidade, com um contorno branco fino.
+  - O contraste da letra, medido no protótipo pela mistura do fundo da pílula: **8,0:1 sobre o branco e 19,9:1 sobre o preto** (o mínimo é 4,5:1). No fundo escuro, o contorno separa a pílula da imagem.
+- **O tamanho:** a altura da pílula é de 5,9% da largura do quadro (64 px em 1080), nunca menos de 40 px. Num celular que mostra os 1080 px em cerca de 390 pontos, a pílula fica com perto de 23 pontos de altura, e a letra com cerca de 12 [a conferir no piloto].
+- **Em que mídia (D-A7-136):** na imagem e no vídeo criados do zero, pelas duas fontes (a chave e o Graph).
+  - Não entra na foto real ajustada com IA (`editar_imagem`): é foto de verdade da loja, e a marcação dela já segue a regra do P47.
+  - O dono falou do vídeo. A recomendação estende à imagem criada pelo mesmo motivo (a IA criou a mídia inteira) e com a mesma saída (a pessoa tira).
+- **Como tirar (D-A7-137):**
+  - por item, na prévia: "Tirar o símbolo de IA" e "Pôr o símbolo de volta", sem criar de novo e sem gastar. Pede `campanhas.operar`, a mesma permissão de criar;
+  - o padrão fica em Minha marca ("Pôr o símbolo de IA na mídia criada do zero", ligado de fábrica) e pede `dossie.editar`;
+  - o original fica guardado sem o símbolo. A versão com o símbolo é uma cópia ao lado, como a cópia do vídeo para o Instagram (`{id}-instagram.mp4`), e trocar só muda qual vai ao post;
+  - com o símbolo tirado, a tela diz o que continua marcado.
+- **O que continua marcado:**
+  - a marca de IA que o Liame manda ao Instagram (`is_ai_generated=true`, o "AI info" da Meta; L3), que a pessoa não tira;
+  - a SynthID do Google, invisível, na imagem e no vídeo do Google e do Graph;
+  - o selo "Criado com IA" dentro do Liame.
+
+  A C2PA da OpenAI, e se o ffmpeg do Graph deixa alguma marca de proveniência nos metadados, são [NC].
+- **Como aplicar (D-A7-138):**
+  - a imagem, pelo `sharp` (`composite`), no servidor, ao guardar a criada;
+  - o vídeo, por uma composição do `liame-render`: o Remotion desenha a pílula sobre o vídeo. O ffmpeg que vem com o Remotion não tem o filtro `overlay` (29 filtros; base §20.7);
+  - as outras saídas: o `ajustar_video` do Graph (`logotipo` na posição `base-direita`, sem franquia) pede `videos.ajustar` no cadastro do Liame no Graph e manda o vídeo de volta a ele; um ffmpeg completo à parte é dependência nova, de licença GPL.
+
+  O código fino fica para a W15g2.
+- **Os canais (D-A7-139):**
+  - o símbolo vai no post do Instagram e do Facebook;
+  - no pacote do TikTok (o Liame prepara, a pessoa posta), vai o original sem o símbolo. As regras do TikTok para integrações proíbem pôr marca d'água ou logotipo no conteúdo (base §20.6);
+  - no anúncio, a regra da Meta e do Google fica para quando a mídia criada entrar no anúncio [NC].
+- **A medida do alcance (D-A7-141):** a Meta diz que mostra menos o Reels com marca d'água (base §20.3), sem dizer se um símbolo pequeno conta. O piloto mede:
+  - cada post guarda se saiu com o símbolo;
+  - Resultados compara o alcance por mil seguidores dos Reels com e sem o símbolo, depois de 10 de cada;
+  - o Liame não muda o padrão sozinho.
+
+**O vídeo sem som (D-A7-140).** O vídeo do Graph vem sem som: o Graph tira o som e os metadados. A Meta também mostra menos o Reels sem som (base §20.3). O Liame não usa a Audio API do Instagram hoje: nenhum `ig_audio` nem `audio_configuration` em `apps/` e `packages/`. A recomendação: a gaveta avisa "Sai sem som" no vídeo do Graph, e o som entra numa parte própria, pela Audio API (base §20.6), fora da W15g.
+
+**O custo para a empresa.**
+- **Pelo Graph:** cada imagem conta 1 na franquia de imagem, em 1K ou 2K; o vídeo conta os segundos na franquia de vídeo. O preço da franquia é da DMS [a DMS define].
+- **A parte do Liame em cada criação**, pela IA do plano: o Criativo e o Compliance, perto de US$ 0,014 por imagem e de US$ 0,027 por vídeo (o custo medido em 07/12/2026).
+- **O símbolo:** não usa IA. A cópia do vídeo ocupa o `liame-render` (2 núcleos) por alguns segundos [a medir]; a da imagem é instantânea.
+
+**As migrations previstas.** A próxima livre é a **0203**:
+- **a 0203** (W15g1 e W15g2) guarda:
+  - a fonte da criação no item (a chave ou o Graph);
+  - o número da tarefa do Graph;
+  - se o item sai com o símbolo;
+  - a chave da cópia com o símbolo, na mídia;
+  - o padrão em Minha marca;
+  - as rotas do caminho do Graph em `rascunho`;
+- **a que publicar as rotas do Graph** (o número livre no dia) entra só com as duas rodadas aprovadas.
+
+Os nomes das colunas ficam para o código.
+
+**As entregas em partes** (as fases numa PR só, regra do dono de 02/12/2026):
+- **W15g1 · o servidor da criação pelo Graph:**
+  - as permissões no token e no clique, e o "pedir mais";
+  - o `capacidades` com a franquia de vídeo;
+  - a fonte por item e o `criar_imagem`;
+  - o vídeo assíncrono: a tarefa, a consulta, guardar antes de vencer e um por vez;
+  - as recusas e a migration 0203;
+- **W15g2 · o símbolo:**
+  - a cópia com o símbolo (o `sharp` e a composição do `liame-render`) e o original guardado;
+  - tirar e pôr por item, e o padrão em Minha marca;
+  - o que vai a cada canal;
+- **W15g3 · as telas**, pelo P54;
+- **W15g4 · os evals pelo Graph:** as rodadas pagas com a conta de teste da DMS e a migration que publica as rotas do Graph;
+- **o jurídico** fica proposto na seção 7, para a versão depois de 18/01/2027. A criação pelo Graph só liga para empresa de fora com o texto publicado.
+
+**A função e o piloto.** A criação pelo Graph fica nas funções `criacao_ia` e `dms_graph_fotos`, com o caminho do Graph em `rascunho` até as duas rodadas. A empresa do piloto liga primeiro, com o Graph conectado e as franquias liberadas pela DMS.
+
+**O que fica de fora:**
+- o som do vídeo (D-A7-140);
+- a mídia criada no anúncio;
+- o 4:5, que o Graph não tem;
+- o `ajustar_video` do Graph.
 
 ## 4. Decisões (aprovadas pelo dono em 21/10/2026, como recomendadas)
 
@@ -397,6 +568,31 @@ A recomendada vem primeiro, em cada linha; as alternativas vêm depois. As fonte
 | D-A7-124 | **A função e o piloto** | A função `chave_ia`, por empresa, que a distribuição liga; nasce desligada. O primeiro teste de verdade é numa empresa de teste da DMS, com uma conta própria na Anthropic, nunca a chave da distribuição. A imagem e o vídeo vêm só depois dos evals da W15d. A Mister Burgers segue com a chave da distribuição até o dono decidir. *Alternativa:* ligar direto na Mister Burgers | Como as outras funções, liga onde não estraga o piloto. Testar com a chave da distribuição não provaria o caminho da chave da empresa e misturaria o registro de uso |
 | D-A7-125 | **A emenda do ADR-016** | Trocar "Sem chave própria do cliente (BYOK) por enquanto" por: a empresa pode informar a própria chave, só de um provedor do catálogo, só pelo Dono, guardada no cofre do Liame e nunca devolvida; os modelos continuam os do catálogo avaliado. A regra de distribuição muda só no que a empresa já tem: ela manuseia o segredo da conta dela no provedor, e nenhum segredo da distribuição. *Alternativa:* um ADR novo | A decisão de 07/11/2026 é do dono, e o ADR-016 ainda diz o contrário |
 
+> **Nota de 11/12/2026 sobre a D-A7-113.** O porquê dela ("O DMS Graph já cria a imagem sem produto pela franquia") não vale: o Liame nunca chamou o `criar_imagem` do Graph (seção 3.1, W15g, "A correção do que esta seção dizia"). A parte "para criar do zero, a imagem vai pela chave da empresa ou, sem ela, pelo DMS Graph; o vídeo vai só pela chave da empresa" é substituída pela D-A7-126, decidida pelo dono em 11/12/2026. O resto da D-A7-113 continua valendo.
+
+### W15g, criar pelo DMS Graph e o símbolo de IA (propostas em 11/12/2026, com o protótipo P54; a D-A7-126 e a D-A7-127 decididas pelo dono no mesmo dia)
+
+A recomendada vem primeiro, em cada linha; as alternativas vêm depois. O contrato do DMS Graph está na `base-conhecimento.md` §11 (lido em 11/12/2026, `origin/main` em `2b83728`); a marca d'água, a área segura do Reels e o TikTok, na §20.3 e na §20.6; o ffmpeg do Remotion, na §20.7. O que as fontes não dizem está marcado [NC].
+
+| # | Decisão | Recomendação | Por quê |
+| --- | --- | --- | --- |
+| D-A7-126 | **Sem a chave, criar pelo DMS Graph** (decidida pelo dono em 11/12/2026) | Sem a chave da empresa conferida no Google ou na OpenAI, criar a imagem e o vídeo do zero vai pela franquia do DMS Graph (`criar_imagem` e `criar_video`). Substitui a parte da criação da D-A7-113 | Palavras do dono: "usamos a cota dmsgraph se nao tiver api configurada opem ai e ou google" |
+| D-A7-127 | **O símbolo de IA no vídeo, que a pessoa tira** (decidida pelo dono em 11/12/2026) | O vídeo criado leva o símbolo de IA visível no canto inferior direito, e a pessoa do Liame pode tirá-lo. Onde exatamente, o desenho e em que mídia, nas D-A7-135 a D-A7-137 | Palavras do dono: "deixar a marca d'agua no canto inferior direito o simbolo de ia, com a opção do usuario do liame retirar se quiser" |
+| D-A7-128 | **A fonte na gaveta e o padrão** | Por item, em "Por onde criar": a chave da empresa conferida vem marcada; o Graph aparece como outra opção quando está conectado, com a permissão e com a franquia que cabe; sem a chave, o Graph é a única. Cada opção mostra o custo (o preço do provedor ou o que sai da franquia, com o que resta). A fonte fica gravada na criação. *Alternativas:* o Graph primeiro sempre que tiver franquia; uma regra fixa, sem escolha | A empresa que informou a chave quer usá-la (o espírito da D-A7-113); a franquia fica para quando a chave não serve. A escolha por item custa um clique só para quem quer trocar |
+| D-A7-129 | **A chave que cai** | Nunca troca calada de fonte: a criação pela chave que cai para, e a gaveta oferece "Criar pelo DMS Graph" como escolha da pessoa, com o custo. Quando a chave volta, nada muda sozinho. *Alternativa:* passar sozinho ao Graph, com aviso | A troca calada muda quem paga, o modelo e para onde os dados vão (a D-A7-114, pelo mesmo motivo, deixa a reserva só para o texto e desligada) |
+| D-A7-130 | **As permissões do clique** | `imagens.criar` e `videos.criar` como opcionais no pedido do Liame, ao lado de `imagens.editar` (necessária); na empresa já conectada, "Liberar criar imagem e vídeo" em Contas conectadas › DMS Graph, pelo "pedir mais" do Graph, só com `contas.conectar`. *Alternativas:* as duas como necessárias; um botão para cada uma | Necessárias, travariam quem só quer editar a foto, e as duas são pagas. Um botão só é um clique só; a página do Graph mostra cada uma com o motivo. O Regem já faz assim (`graph-imagem.service.ts`) |
+| D-A7-131 | **A franquia antes de oferecer** | A gaveta lê o `capacidades` ao abrir e só marca a opção do Graph que cabe (a imagem com 1 de franquia; o vídeo com os segundos da duração; as durações que não cabem ficam desligadas, com "restam N segundos"). A recusa do Graph na hora de criar é quem decide. *Alternativas:* oferecer sempre e deixar o Graph recusar; guardar a leitura por uma hora | O botão que sempre falha cansa; a leitura guardada mostraria a franquia que já acabou. A franquia é dividida com o Regem e muda sem o Liame saber: a recusa na hora continua valendo (V74) |
+| D-A7-132 | **O vídeo pelo Graph** | O worker pede com a chave de repetição da criação e grava o número da tarefa antes de tudo; consulta a cada 15 segundos, com prazo total de 10 minutos; baixa o MP4 do endereço do Graph (sem redirecionamento, até 16 MB) e guarda no armazém na hora; segue o caminho da W15d (os quadros e o Compliance). Um por vez por empresa: a fila não manda o segundo, e a recusa `um_video_por_conta` volta à fila. *Alternativas:* guardar só o link e baixar ao publicar; deixar o Graph recusar o segundo vídeo | O link vence em 24 horas, e a publicação pode ser dias depois. A tarefa gravada evita pedir outra (e gastar de novo) quando o worker reinicia. A fila própria evita a recusa repetida |
+| D-A7-133 | **As recusas da franquia** | Frases próprias para "não liberada" (o total é zero; "Fale com a DMS"), "acabou" (com a data em que volta) e "não cabe" (os segundos que restam); "em uso" volta à fila; nenhuma gasta. O código do Graph vira um motivo de uma lista fechada. *Alternativa:* mostrar a frase do Graph como vem | A frase do Graph fala com quem integra; a do Liame fala com quem cria a peça e diz o que fazer. A lista fechada é a régua da W15d (`motivoDaCriacao`) |
+| D-A7-134 | **O portão dos evals pelo Graph** | O caminho do Graph tem rotas próprias, com duas rodadas aprovadas antes de sair de `rascunho`, rodadas por uma conta de teste da DMS no Graph (a ligação no `.env.evals`, que o dono põe). A parte da Anthropic custa perto de US$ 0,60 por rodada; a do Graph é da DMS. O caminho do Graph pode sair antes das chaves do Google e da OpenAI; as rotas da chave seguem esperando. A troca do modelo do Graph volta a rota a "Em avaliação". *Alternativas:* aproveitar o eval do Graph para a chave do Google; não avaliar o Graph (é serviço da casa) | A imagem do Graph é outro modelo (Nano Banana 2.1), e o vídeo, com o mesmo modelo, vai com `store: true` e sem som: o portão vale por rota. Serviço da casa também muda de modelo sem aviso, e a resposta não diz qual foi |
+| D-A7-135 | **Onde fica o símbolo** | No canto inferior direito da área segura: no 9:16, a 6% da direita e com a borda de baixo nos 35% da base (65 px e 672 px em 1080 × 1920); no 1:1, a 4% da direita e da base. A pílula com a estrela e "IA", letra branca de peso 700 sobre o fundo escuro a 72%, com contorno; altura de 5,9% da largura (64 px em 1080). *Alternativas:* o canto exato, a 4% das bordas também no 9:16; o canto superior direito | No canto exato do Reels, a legenda e os botões cobrem o símbolo; a página de anúncios do Reels pede os 35% da base livres de logotipo. O topo tem o nome da conta e o som. O contraste medido é de 8,0:1 no branco e 19,9:1 no preto |
+| D-A7-136 | **Em que mídia** | Na imagem e no vídeo criados do zero, pelas duas fontes; não na foto real ajustada com IA. *Alternativas:* só no vídeo, como o dono falou; também na foto ajustada | A imagem criada é tão criada quanto o vídeo, e a pessoa tira com um clique. Na foto real, o "IA" faria o cliente achar que o produto é falso; a marcação dela segue o P47 |
+| D-A7-137 | **Como tirar e quem tira** | Por item, na prévia ("Tirar o símbolo de IA" e "Pôr o símbolo de volta"), com `campanhas.operar`; o padrão em Minha marca, ligado de fábrica, com `dossie.editar`. O original fica guardado sem o símbolo, e a versão com ele é uma cópia ao lado; trocar não cria de novo nem gasta. A tela diz o que continua marcado. *Alternativas:* só por item; só o padrão em Minha marca | Quem sempre tira não quer um clique por item; quem decide caso a caso precisa do item. A cópia ao lado é o padrão da cópia do vídeo para o Instagram |
+| D-A7-138 | **Como aplicar o símbolo** | A imagem pelo `sharp` (`composite`); o vídeo por uma composição do `liame-render` (o Remotion desenha a pílula). *Alternativas:* o `ajustar_video` do Graph (`logotipo`, `base-direita`); um ffmpeg completo à parte | O ffmpeg do Remotion não tem `overlay` (base §20.7). O `ajustar_video` pede `videos.ajustar` no cadastro do Liame no Graph e manda o vídeo de volta; o ffmpeg completo é dependência nova, GPL. O `liame-render` já é a fila do vídeo e já faz a cópia para o Instagram |
+| D-A7-139 | **Os canais** | O símbolo vai no post do Instagram e do Facebook; o pacote do TikTok leva o original, sem o símbolo; no anúncio, fica para quando a mídia criada entrar nele [NC]. *Alternativa:* o símbolo em todos os canais | As regras do TikTok para integrações proíbem pôr marca d'água ou logotipo no conteúdo (base §20.6). A regra dos anúncios com mídia criada não foi lida |
+| D-A7-140 | **O vídeo sem som** | O vídeo do Graph sai sem som, com o aviso "Sai sem som" na gaveta; o som entra numa parte própria, pela Audio API do Instagram, fora da W15g. *Alternativas:* pedir à DMS o vídeo com som; música própria no `liame-render` | O Graph tira o som de propósito, e a Meta mostra menos o Reels sem som (base §20.3). A música própria pede licença e texto jurídico; a Audio API é o caminho da Meta (base §20.6) |
+| D-A7-141 | **A medida do alcance no piloto** | Cada post guarda se saiu com o símbolo; Resultados compara o alcance por mil seguidores dos Reels com e sem o símbolo depois de 10 de cada; o Liame não muda o padrão sozinho. *Alternativa:* não medir | A Meta diz que mostra menos o Reels com marca d'água, sem dizer se um símbolo pequeno conta [NC]: só o dado do piloto responde |
+
 ## 5. Protótipos para aprovação (antes do código de tela)
 
 | # | Tela | O que mostra |
@@ -409,6 +605,7 @@ A recomendada vem primeiro, em cada linha; as alternativas vêm depois. As fonte
 | **P34** | A conta do dono (W8) | Transferir a propriedade (para quem, o que muda, confirmar), o pedido esperando o aceite, o aceite de quem recebe e depois da troca; recuperar a conta do dono pela DMS (o caminho na entrada para quem perdeu o celular e os códigos, o andamento com a espera, o aviso aos Administradores) e o pedido da propriedade quando o dono não está mais. **Aprovado pelo dono em 01/11/2026** (`mockups/prototipo-conta-do-dono.html`, com as decisões D-A7-59 a D-A7-64 aprovadas na seção 4). A pesquisa das três trilhas está no cabeçalho do arquivo; o escolhido é o do Stripe, em Pessoas e acessos, com o aceite de quem recebe do Shopify, e na recuperação a espera com aviso e o pedido que cai se o dono entra, da Apple |
 | **P35** | Os Termos novos (W14) | A faixa no alto das telas durante o aviso de 30 dias, âmbar nos últimos 7; a gaveta "O que muda" (uma linha por mudança, com a seção, como é hoje e como fica), para o Dono e para quem não é; o aceite por clique; no dia, a tela do aceite no lugar do conteúdo, só para quem não aceitou; o cadastro no meio do aviso; "Termos e privacidade" em Segurança da conta; os e-mails do aviso, do lembrete e da versão retirada. **Aprovado pelo dono em 02/11/2026** (`mockups/prototipo-termos-novos.html`, com as decisões D-A7-88 a D-A7-95 aprovadas na seção 4) |
 | **P52** | A chave de IA da empresa (W15) | Em Contas conectadas, o cartão "Chave de IA da empresa" e a gaveta "Informar a chave": o provedor e para que serve, onde pegar a chave, o teto próprio, o aceite do nível pago do Google e a confirmação com a chave de acesso ou o código do app. Mostra também: a chave vazia, conferindo, conferida, recusada e sem crédito; trocada; apagar com a confirmação; o que o Administrador vê. A chave que caiu aparece na faixa e em Atenção, e "Usar a do Liame se a minha cair". Em Sua equipe, o uso e o custo divididos pelas duas chaves, com a franquia e o teto próprio. Na peça do plano, criar imagem e vídeo do zero pela chave da empresa, com o custo antes, sem a chave e "Em avaliação". No fim, "Notas e decisões". **Proposto e aprovado pelo dono em 07/12/2026** (`mockups/prototipo-chave-de-ia.html`, com as decisões D-A7-110 a D-A7-125 na seção 4) |
+| **P54** | Criar pelo DMS Graph e o símbolo de IA (W15g) | Na gaveta do item do calendário, "Criar a imagem com IA" e "Criar o vídeo com IA" com a fonte ("Pela chave da empresa" ou "Pela franquia do DMS Graph"), o que resta da franquia e o custo. Os estados: sem a chave e com o Graph; com a chave conferida; a chave que caiu, com a escolha do Graph; o Graph não conectado; conectado sem a permissão de criar ("Liberar criar imagem e vídeo"); o Graph "Em avaliação"; a franquia não liberada; a franquia que acabou; o vídeo que não cabe; o vídeo na fila (um por vez na empresa), sendo criado, pronto e que falhou, com o motivo; a prévia com o símbolo de IA no canto, "Tirar o símbolo de IA" e voltar, com o que continua marcado; a área segura do Reels sobre a prévia; Contas conectadas › DMS Graph com as permissões novas (conectado, a liberar, não conectado); o padrão em Minha marca; o que o Aprovador vê (sem Operar campanhas, Conectar contas nem Editar Minha marca). Medido em 11/12/2026: 24 estados e 4 fluxos em 16 larguras (320 a 1920 px), no Lite claro e escuro e no Pro claro, 1.344 medições sem problema (nenhuma barra horizontal, nenhum texto vazando a caixa); o símbolo, em 1.008 medições, com o contraste mínimo de 8,0:1 sobre o branco e 19,9:1 sobre o preto, sempre dentro da prévia. **A aprovar** (`mockups/prototipo-criar-pelo-graph.html`, versão 1 de 11/12/2026, com as decisões D-A7-126 a D-A7-141) |
 
 > O P25 fica para o "ler uma página" do Pesquisador (A3), que também precisa de protótipo.
 
@@ -429,6 +626,7 @@ A recomendada vem primeiro, em cada linha; as alternativas vêm depois. As fonte
 | A7-11 | Documentos jurídicos atualizados nos mesmos PRs (seção 7) | README jurídico |
 | A7-12 | **Piloto:** a primeira empresa de fora assinando e pagando pelo Liame, com a nota emitida; e, se houver, a primeira agência com o vínculo aceito | Registro com prints |
 | A7-13 | **A chave de IA da empresa (W15):** a chave nunca volta à tela, ao log, à auditoria, ao e-mail nem ao prompt; só o Dono a informa, troca e apaga; a chave que cai nunca passa calada para a do Liame; a franquia não conta o que foi pela chave da empresa | Teste que procura a chave em tudo o que é gravado e devolvido; teste de cada código de falha de cada provedor (simulado, sem chamar o provedor); teste da permissão |
+| A7-14 | **Criar pelo DMS Graph e o símbolo de IA (W15g):** nada passa calado da chave da empresa para o Graph (nem o contrário); a recusa da franquia não gasta e diz o motivo; o vídeo do Graph fica guardado no Liame antes de o link vencer, e o worker que reinicia não pede outro; o original fica sem o símbolo, e tirar ou pôr o símbolo não cria de novo nem gasta; o pacote do TikTok sai sem o símbolo | Teste de cada recusa do Graph (simulado, sem chamar o Graph); teste da tarefa gravada com o worker reiniciado; teste das duas cópias; verificação da tela pelo P54, de 320 a 1920 px, claro e escuro |
 
 ## 7. Documentos jurídicos que mudam (`CLAUDE.md` §6)
 
@@ -442,6 +640,7 @@ A recomendada vem primeiro, em cada linha; as alternativas vêm depois. As fonte
 | W12 | **Termos 2.3 e 13.2:** a ação feita sozinha dentro da regra que o cliente aprovou, e o compromisso do 13.2 para ela |
 | W14 | **Política:** o que o Liame guarda de cada aceite (a pessoa, a versão, o dia e a hora, onde e o aparelho) e por quanto tempo. **Termos 15:** se o dono quiser, como é o aviso (o e-mail e a faixa) e o que acontece no dia com quem não aceitou |
 | W15 | **Política 7 e 8 (e 8.1):** a empresa pode escolher o fornecedor de IA dela, com a própria conta. Para o que vai por essa conta, as regras de uso e guarda dos dados são as do contrato dela com o fornecedor, e a transferência internacional também. O Liame continua tirando o dado pessoal que o modelo não precisa e guardando a conversa por 30 dias (7.3). A chave fica no cofre, e o Liame guarda só os 4 últimos caracteres e as datas. **Termos 6 e 10.2:** só entram fornecedor e nível que não treinam com os dados. O custo, o limite e a disponibilidade da conta da empresa são dela, e a franquia do plano não conta esse uso. A chave que cai para o que ia por ela, sem passar para a do Liame sem a escolha do Dono. **Contrato de operador 6 e Anexo III:** o fornecedor escolhido pela empresa age pelo contrato dela, não como suboperador do Liame (D-A7-121). Antes: a revisão do advogado e o aviso de 30 dias, se a mudança for relevante (Termos 15) |
+| W15g (PROPOSTA de 11/12/2026, para a versão depois de 18/01/2027; nada muda em `docs/juridico/` nesta PR) | **Política, um item novo na seção 7** (o número livre na versão; hoje a 7.17 trata da edição de foto pelo DMS Graph e a 7.21 da chave de IA), proposto: "**Criar imagem e vídeo pelo DMS Graph.** Na empresa em que a função for ligada e que não tiver a chave de IA no Google ou na OpenAI (item 7.21), a imagem e o vídeo criados do zero vão pelo DMS Graph, produto da DMS, que usa o **Google**, nos Estados Unidos. Vão a descrição escrita pela IA e o pedido da pessoa, sem dado pessoal nem de cliente da empresa. O DMS Graph guarda o resultado por até 24 horas, e o Google pode guardar o pedido do vídeo pelo prazo das regras dele [confirmar no contrato entre a DMS e o Google: a base §10.3 cita até 55 dias]. A mídia criada fica guardada no Liame como as Fotos da marca, com o selo de IA." Na tabela dos fornecedores, a linha "Google, pelo DMS Graph" ganha "criar a imagem e o vídeo do zero". **Termos, item novo 6.7**, proposto: "**O símbolo de IA.** A imagem e o vídeo criados do zero saem com o símbolo de IA no canto, e você pode tirá-lo. Tirar o símbolo não tira a marca de IA que o Liame informa ao Instagram nem a marca invisível que o gerador põe. A franquia do DMS Graph é da empresa, dividida entre os produtos da DMS que ela usa, e a recusa por falta de franquia não gasta nada." **Contrato de operador:** a linha "Google, pelo DMS Graph" da lista de suboperadores ganha a criação do zero, como na Política. Nenhum texto afirma obrigação legal de rotular conteúdo de IA: até esta leitura, não há lei no Brasil que a crie (o PL 2338/2023 não é lei; o Guia do CONAR, item 1.3.1, nota 6, não cria dever de aviso; base §20.6) [confirmar com o advogado] |
 | Trâmites | Antes do primeiro cliente de fora: a revisão do advogado (A0-6) e o aviso de 30 dias com o novo aceite (Termos 15); o aviso e o aceite no código são a W14, com o P35 |
 
 ## 8. Base de conhecimento: reconferir antes do código (`CLAUDE.md` §1)
@@ -451,6 +650,7 @@ A recomendada vem primeiro, em cada linha; as alternativas vêm depois. As fonte
 - **Passkeys** (para a W9): a especificação WebAuthn e o suporte dos navegadores e celulares que o cliente usa; a biblioteca para o servidor (com a regra de dependência nova, V12).
 - **Meta e Google, para clientes de fora:** o que a análise do `ads_management` e a verificação completa do app do Google pedem, e o nível Básico do Google Ads (já listados no roadmap §2.1).
 - **Os provedores da chave de IA da empresa** (para a W15): como a chave funciona, a conferência mais barata, os erros (chave recusada, sem crédito, limite) e o uso dos dados na Anthropic, na Gemini API do Google e na OpenAI. **Lidos nas páginas oficiais em 07/12/2026** (`base-conhecimento.md` §10.3). O que elas não dizem ficou [NC]: o custo de listar os modelos no Google e na OpenAI; o saldo por API nos três; o nível do projeto no Google; quantos dias o Google guarda os registros no nível pago. **Reconferir antes do código da W15a e da W15d**, porque essas páginas mudam a cada mês (o Veo 3.1 Preview e a API do Sora saíram em setembro e outubro de 2026).
+- **O DMS Graph e o símbolo de IA** (para a W15g): **lidos em 11/12/2026.** O contrato 1.9.0 do Graph no código (`origin/main` em `2b83728`; `base-conhecimento.md` §11), a marca d'água no ranking do Instagram e nas diretrizes de conteúdo original, a área segura do Reels na página de anúncios e as regras do TikTok para integrações (§20.3 e §20.6), e os filtros do ffmpeg do Remotion (§20.7). O que ficou [NC]: o modelo do Graph em produção; os números da área segura do Story e do feed; os botões da direita do Reels; se um símbolo pequeno conta como marca d'água no ranking; a C2PA da OpenAI; a regra dos anúncios com mídia criada. Antes do código da W15g1, reler o contrato do Graph na `origin/main` dele.
 
 ## 9. O que depende de você
 
@@ -465,6 +665,7 @@ A recomendada vem primeiro, em cada linha; as alternativas vêm depois. As fonte
 | Telas | ✅ P26 (22/10/2026); ✅ P27 a P30 e P34 (01/11/2026); ✅ P35 (02/11/2026) |
 | Antes do primeiro cliente de fora | A análise do `ads_management` na Meta, a verificação completa do app no Google, o nível Básico do Google Ads, a revisão do advogado e o aviso de 30 dias com o novo aceite (já decidido em 16/10/2026) |
 | W15 (a chave de IA da empresa) | (1) Aprovar o plano da seção 3.1 e o P52, com as decisões D-A7-110 a D-A7-125; (2) a emenda do ADR-016 (D-A7-125); (3) em que planos vale e se a mensalidade muda com a chave própria (D-A7-116); (4) a reserva do Liame desligada de fábrica (D-A7-114); (5) os textos da Política, dos Termos e do Contrato de operador (seção 7), com a revisão do advogado e o aviso de 30 dias, se a mudança for relevante; (6) a conta de teste da DMS na Anthropic para o piloto (D-A7-124), a chave direto no Liame, nunca na conversa; (7) a franquia de cada plano, que segue da D-A7-5 |
+| W15g (criar pelo DMS Graph e o símbolo de IA) | (1) Aprovar o plano da W15g (seção 3.1), o P54 e as decisões D-A7-128 a D-A7-141 (a D-A7-126 e a D-A7-127 já são dele); (2) no DMS ID, o aplicativo do Liame com `imagens.criar` e `videos.criar` no recurso do DMS Graph (sem isso, o "pedir mais" é recusado); (3) no console do Graph, liberar as franquias de imagem e de vídeo para as empresas que vão criar, e o preço delas; (4) uma conta de teste da DMS no Graph, com as franquias liberadas, e a ligação no `C:/Liame/.env.evals` (a chave direto no arquivo, nunca na conversa); (5) o teto das rodadas pagas pelo Graph (a parte da Anthropic, perto de US$ 0,60 por rodada); (6) a DMS avisar pelo Hub a troca do modelo do Graph e o aviso de 10/12/2026 corrigido (o Liame passa a usar o vídeo); (7) os textos propostos na seção 7, com o advogado, para a versão depois de 18/01/2027 |
 
 ## 10. Riscos
 
@@ -481,6 +682,11 @@ A recomendada vem primeiro, em cada linha; as alternativas vêm depois. As fonte
 | A IA passar calada da chave da empresa para a do Liame (ou o contrário) | A falha marca a chave como caída e para; a reserva do Liame só com a escolha do Dono, só no texto e marcada em cada linha; cada linha do uso diz por qual chave foi |
 | A conta da empresa sem crédito parar o trabalho | O aviso na hora ao Dono (e-mail, faixa e Atenção); o trabalho espera, como no teto; a tela aconselha o limite de gasto e o crédito no provedor |
 | Um modelo diferente do avaliado | Só o catálogo; a conferência testa cada modelo da rota; o modelo aposentado sai com aviso (D-A7-123) |
+| O DMS Graph trocar o modelo sem o Liame saber | A resposta não diz o modelo: a DMS avisa pelo Hub, e a rota do Graph volta a "Em avaliação" até rodar de novo (D-A7-134) |
+| O símbolo de IA reduzir o alcance do Reels | A Meta mostra menos o Reels com marca d'água; o símbolo fica na área segura, a pessoa tira, e o piloto mede o alcance com e sem ele (D-A7-141) |
+| O link do vídeo do Graph vencer, ou o vídeo ser pedido duas vezes | O vídeo é guardado no armazém na hora; o número da tarefa é gravado antes de tudo, e a chave de repetição devolve a mesma tarefa (D-A7-132) |
+| O Reels do Graph sem som | O aviso "Sai sem som" na gaveta; o som pela Audio API numa parte própria (D-A7-140) |
+| A franquia do Graph acabar no meio do mês, dividida com o Regem | A leitura antes de oferecer, a recusa sem gasto com a data em que volta e a chave da empresa como outra fonte (D-A7-131 e D-A7-133) |
 
 ## 11. Fora da A7
 
