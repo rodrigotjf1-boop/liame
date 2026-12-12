@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FOTO_EDICAO_PEDIDO_MAX, FotoEdicaoOpcoes } from './dms-graph.js';
-import { MEDIA_CREATE_KINDS, MEDIA_CREATE_PROMPT_MAX, MEDIA_CREATE_PROVIDERS, MEDIA_CREATE_SIZES, SegundosDaCriacao } from './midia-criada.js';
+import { MEDIA_CREATE_GRAPH_PROVIDER, MEDIA_CREATE_KINDS, MEDIA_CREATE_PROMPT_MAX, MEDIA_CREATE_PROVIDERS, MEDIA_CREATE_SIZES, MEDIA_CREATE_SOURCES, SegundosDaCriacao } from './midia-criada.js';
 import { ChaveNoLugarDoCodigo } from './passkeys.js';
 
 // O plano de conteúdo (`docs/plano-conteudo.md`, aprovado pelo dono em 28/11/2026; base de conhecimento §20). PC4, parte
@@ -899,6 +899,16 @@ export const ContentPlanItem = z.strictObject({
       explanation: z.string().max(400).nullable(),
       compliance: z.array(Slug).max(8),
       requests_used: z.int().min(0).max(100),
+      /**
+       * A fonte da criação (A7, W15g; D-A7-128): `chave` (a chave de IA da empresa) ou `graph` (a franquia do DMS Graph).
+       * Opcional: a resposta de antes da W15g não traz.
+       */
+      source: Slug.optional(),
+      /**
+       * A mídia criada sai com o símbolo de IA no canto (D-A7-137); nula sem mídia criada. Opcional: a resposta de antes da
+       * W15g não traz.
+       */
+      mark: z.boolean().nullable().optional(),
     })
     .nullable()
     .optional(),
@@ -1334,12 +1344,28 @@ export const CreateContentPlanItemMediaRequest = z
     seconds: SegundosDaCriacao.nullable(),
     prompt: z.string().trim().max(MEDIA_CREATE_PROMPT_MAX),
     key: z.uuid(),
+    /**
+     * Por onde criar (A7, W15g; P54, "Por onde criar"): `chave` (o padrão, a chave da empresa no `provider`) ou `graph` (a
+     * franquia do DMS Graph, que cria no Google: o `provider` é `google`).
+     */
+    source: z.enum(MEDIA_CREATE_SOURCES).optional(),
   })
   .refine((b) => (b.kind === 'imagem' ? b.size !== null && b.seconds === null : b.seconds !== null && b.size === null), {
     message: 'a imagem leva o tamanho; o vídeo, a duração',
     path: ['kind'],
-  });
+  })
+  .refine((b) => b.source !== 'graph' || b.provider === MEDIA_CREATE_GRAPH_PROVIDER, { message: 'o DMS Graph cria no Google', path: ['provider'] });
 export type CreateContentPlanItemMediaRequest = z.infer<typeof CreateContentPlanItemMediaRequest>;
+
+/**
+ * "Tirar o símbolo de IA" (`mark: false`) e "Pôr o símbolo de volta" (`mark: true`) na mídia criada do item (A7, W15g;
+ * D-A7-137): troca só qual arquivo vai ao post (o original sem o símbolo ou a cópia com ele), sem criar de novo nem gastar.
+ */
+export const SetContentPlanItemMediaMarkRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  mark: z.boolean(),
+});
+export type SetContentPlanItemMediaMarkRequest = z.infer<typeof SetContentPlanItemMediaMarkRequest>;
 
 /** "Usar esta imagem" (`new`) ou deixar a mídia criada de lado (`previous`): a mesma edição do "Ficar com esta". */
 export const ChooseCreatedContentPlanItemMediaRequest = z.strictObject({

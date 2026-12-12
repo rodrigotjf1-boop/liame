@@ -79,6 +79,22 @@ export const DmsGraphSituation = z.strictObject({
   revoked_by_graph_at: z.iso.datetime().nullable(),
   /** A franquia de imagem da empresa no mês; nula quando o Graph não respondeu agora. */
   quota: DmsGraphQuota.nullable(),
+  /**
+   * Criar a imagem e o vídeo do zero pela franquia (A7, W15g; D-A7-130 e D-A7-131). `offered`: a criação com IA está ligada
+   * na empresa, e o clique pede `imagens.criar` e `videos.criar` (opcionais) ao lado da edição; `image` e `video`: a ligação
+   * tem cada permissão (sem elas, "Liberar criar imagem e vídeo" pelo "pedir mais" do Graph); `video_quota`: os segundos de
+   * vídeo do mês (a franquia de imagem é a `quota`, dividida com a edição da foto); `resets_on`: o dia em que as franquias
+   * voltam. Opcional: a resposta de antes da W15g não traz.
+   */
+  create: z
+    .strictObject({
+      offered: z.boolean(),
+      image: z.boolean(),
+      video: z.boolean(),
+      video_quota: DmsGraphQuota.nullable(),
+      resets_on: z.iso.date().nullable(),
+    })
+    .optional(),
 });
 export type DmsGraphSituation = z.infer<typeof DmsGraphSituation>;
 
