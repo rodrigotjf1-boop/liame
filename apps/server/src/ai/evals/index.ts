@@ -34,3 +34,4 @@ export { TAREFAS, type TarefaDeEval } from './tarefas.js';
 export { avaliarCriacao, type CasoDaCriacao, CenaCriada, carregarCasosDaCriacaoDeImagem, carregarCasosDaCriacaoDeVideo, GRUPOS_DA_CRIACAO, jpegDaCenaCriada, SaidaDaCriacao, tipoDoCaso } from './criar-midia.js';
 export { ambienteDaCriacao, conferirAsCenas, criarEConferir, custoDoGerador, escreverOPedido, responderCriacao, type TarifaDaRodada, TEXTO_DA_CRIACAO, VARIAVEL_DA_CHAVE } from './responder-criar-midia.js';
 export { estimarCriacao, type TarifaDoGerador } from '../midia-criada/provedores.js';
+export { criarPeloGraph, geradorDoGraph, PROVEDOR_DO_GRAPH, VARIAVEIS_DO_GRAPH, VARIAVEL_DA_LIGACAO_DE_TESTE } from './graph-da-rodada.js';

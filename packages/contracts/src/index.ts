@@ -420,6 +420,7 @@ export {
   ChooseContentPlanItemMediaRequest,
   CreateContentPlanItemMediaRequest,
   ChooseCreatedContentPlanItemMediaRequest,
+  SetContentPlanItemMediaMarkRequest,
   ContentPlanMeasure,
   ContentPlanReportEntry,
   ContentPlanReportWeek,
@@ -710,6 +711,15 @@ export {
   problemaDoPedidoDaCriacao,
   SegundosDaCriacao,
   tipoDaCriacao,
+  BrandAiMarkQuery,
+  BrandAiMarkResponse,
+  type CabeNaFranquia,
+  cabeNaFranquiaDoGraph,
+  MEDIA_CREATE_GRAPH_PROVIDER,
+  MEDIA_CREATE_SOURCES,
+  MediaCreateGraphOption,
+  type MediaCreateSource,
+  UpdateBrandAiMarkRequest,
 } from './midia-criada.js';
 export {
   AI_KEY_LIMIT_MAX_USD,
@@ -1018,3 +1028,15 @@ export {
   EnableBrandAlcoholAdsRequest,
   UpdateBrandAlcoholWarningRequest,
 } from './anuncio-bebida.js';
+export {
+  contraste as contrasteDoSimbolo,
+  type LugarDoSimbolo,
+  lugarDoSimbolo,
+  misturar as misturarNoFundo,
+  SIMBOLO_AMOSTRAS,
+  SIMBOLO_CORES,
+  SIMBOLO_FRACAO_DA_LARGURA,
+  SIMBOLO_GRADE,
+  SIMBOLO_LADO_MINIMO,
+  svgDoSimbolo,
+} from './simbolo-de-ia.js';

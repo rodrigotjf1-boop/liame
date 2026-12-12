@@ -36,7 +36,8 @@ export function itemForaDaCriacao(
 /** As colunas da criação, para a leitura do item (`paraACriacao`). */
 export const COLUNAS_DA_CRIACAO = (i: SQL): SQL => sql`${i}.ai_create_kind, ${i}.ai_create_provider, ${i}.ai_create_options, ${i}.ai_create_status, ${i}.ai_create_reason,
   ${i}.ai_create_explanation, ${i}.ai_create_compliance, ${i}.ai_create_request, ${i}.ai_create_media_id, ${i}.ai_create_cost_usd_micros::text as ai_create_cost_usd_micros,
-  ${i}.ai_create_requests, (select f.ai_created_model from liame.brand_photo f where f.id = ${i}.ai_create_media_id and f.tenant_id = ${i}.tenant_id) as ai_create_model`;
+  ${i}.ai_create_requests, ${i}.ai_create_source, (select f.ai_created_model from liame.brand_photo f where f.id = ${i}.ai_create_media_id and f.tenant_id = ${i}.tenant_id) as ai_create_model,
+  (select f.ai_mark from liame.brand_photo f where f.id = ${i}.ai_create_media_id and f.tenant_id = ${i}.tenant_id) as ai_create_mark`;
 
 export type LinhaDaCriacao = {
   ai_create_kind: string | null;
@@ -51,6 +52,8 @@ export type LinhaDaCriacao = {
   ai_create_cost_usd_micros: string | number;
   ai_create_requests: number;
   ai_create_model: string | null;
+  ai_create_source: string | null;
+  ai_create_mark: boolean | null;
 };
 
 const umDe = <T extends string>(lista: readonly T[], v: unknown): T | null => ((lista as readonly unknown[]).includes(v) ? (v as T) : null);
@@ -76,6 +79,8 @@ export function paraACriacao(l: LinhaDaCriacao): ContentPlanItem['ai_create'] {
     explanation: l.ai_create_explanation,
     compliance: l.ai_create_compliance ?? [],
     requests_used: Number(l.ai_create_requests),
+    source: l.ai_create_source ?? undefined,
+    mark: l.ai_create_mark ?? null,
   };
 }
 
@@ -94,6 +99,8 @@ export function camposDaCriacao<T extends LinhaDaCriacao>(l: T): { resto: Omit<T
     ai_create_cost_usd_micros,
     ai_create_requests,
     ai_create_model,
+    ai_create_source,
+    ai_create_mark,
     ...resto
   } = l;
   return {
@@ -111,6 +118,8 @@ export function camposDaCriacao<T extends LinhaDaCriacao>(l: T): { resto: Omit<T
       ai_create_cost_usd_micros,
       ai_create_requests,
       ai_create_model,
+      ai_create_source,
+      ai_create_mark,
     }),
   };
 }

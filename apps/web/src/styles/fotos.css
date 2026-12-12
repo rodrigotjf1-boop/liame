@@ -179,6 +179,11 @@
 .dg-recurso span { min-width: 0; }
 .dg-recurso b { display: block; font-weight: 500; }
 .dg-recurso small { display: block; font-size: var(--text-xs); color: var(--text-subtle); }
+/* Criar pelo Graph (A7, W15g; o P54): a situação de cada permissão ao lado, que desce para baixo do texto no estreito. */
+.dg-recurso { flex-wrap: wrap; }
+.dg-recurso > span:not(.st) { flex: 1 1 200px; }
+.dg-recurso > .st { flex: none; align-self: flex-start; }
+.dg-nota { display: block; font-size: var(--text-xs); color: var(--text-muted); overflow-wrap: anywhere; }
 .dg-acoes { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .dg-confirma { display: grid; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--radius); background: var(--danger-soft); font-size: var(--text-sm); }
 .dg-cnpj { max-width: 280px; }

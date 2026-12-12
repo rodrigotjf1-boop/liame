@@ -133,6 +133,11 @@ export const EstadoDoPost = z.object({
    */
   formato: z.literal('story').optional(),
   /**
+   * O símbolo de IA (A7, W15g; D-A7-137): o post com a mídia criada do zero que nasceu com o chip "IA" sai com a cópia com
+   * ele. Só nele: sem o símbolo a chave não existe, e o estado é o mesmo de antes (o pedido aprovado não muda de plano).
+   */
+  simbolo: z.literal(true).optional(),
+  /**
    * O carrossel (PC7, parte 1): as fotos na ordem, cada uma pelo resumo do arquivo guardado (nula quando foi apagada, ou
    * mudou, depois do pedido) e com a posição do recorte do Instagram na proporção do carrossel (nula = a foto já está
    * nela, ou o post não vai ao Instagram). Só no carrossel: fora dele as chaves não existem, e o estado é o mesmo de

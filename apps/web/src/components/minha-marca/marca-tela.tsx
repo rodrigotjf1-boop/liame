@@ -18,6 +18,7 @@ import { CartaoIdentidadeVisual } from './cartao-identidade-visual';
 import { CartaoLogo } from './cartao-logo';
 import { CartaoPaginas } from './cartao-paginas';
 import { CartaoSecao } from './cartao-secao';
+import { CartaoSimboloDeIa } from './cartao-simbolo-de-ia';
 import { GavetaPagina } from './gaveta-pagina';
 import { GavetaSecao } from './gaveta-secao';
 import { GavetaSugestao } from './gaveta-sugestao';
@@ -452,6 +453,7 @@ export function MarcaTela() {
           <p className="explica-nota">Os funcionários de IA usam a versão confirmada. Sugestão só vale depois que alguém confere, e cada mudança vira uma versão nova.</p>
         </article>
         <CartaoLogo brandId={dossie.brand_id} nomeDaMarca={nomeDaMarca} podeEditar={podeEditar} aoAvisar={(texto, tipo = 'ok') => avisar(texto, { tipo })} />
+        <CartaoSimboloDeIa key={`simbolo-${dossie.brand_id}`} brandId={dossie.brand_id} aoAvisar={(texto, tipo = 'ok') => avisar(texto, { tipo })} />
         <CartaoDoRaioX brandId={dossie.brand_id} />
         <CartaoBebida
           key={dossie.brand_id}

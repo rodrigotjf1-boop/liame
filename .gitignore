@@ -46,4 +46,6 @@ apps/web/CLAUDE.md
 
 # A rodada paga dos evals da mídia criada (W15d): o livro do gasto e a mídia criada, para a conferência humana.
 evals/.gasto-da-criacao.json
+# A rodada paga dos evals da criação pelo DMS Graph (W15g4): o livro do texto gasto e da franquia pedida.
+evals/.gasto-do-graph.json
 evals/*/rodadas/

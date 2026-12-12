@@ -2,7 +2,7 @@ import { type Database, withSystem } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
-import { chaveDaMiniatura } from '../fotos/conferencia.js';
+import { chaveDaMiniatura, chaveDoSimbolo } from '../fotos/conferencia.js';
 import { chaveDaVersaoDoInstagram } from '../fotos/versao-do-instagram.js';
 import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens, chavesDasMiniaturasDosTrechos } from '../imagens/armazem.js';
 import { type JobScope, tenantFilter } from './outbox-publisher.js';
@@ -60,7 +60,8 @@ export class FotosLoop {
       try {
         // O vídeo leva junto a cópia para o Instagram (A6, Z10, parte 3b) e a miniatura de cada trecho (PC3, parte 4): todas
         // as chaves possíveis (a que não existe não é erro), também a que uma leitura interrompida deixou.
-        const chaves = [f.object_key, chaveDaMiniatura(f.object_key)];
+        // A mídia criada do zero leva junto a cópia com o símbolo de IA (A7, W15g).
+        const chaves = [f.object_key, chaveDaMiniatura(f.object_key), chaveDoSimbolo(f.object_key)];
         if (f.kind === 'video') chaves.push(chaveDaVersaoDoInstagram(f.object_key), ...chavesDasMiniaturasDosTrechos(f.object_key));
         await this.armazem.apagar(chaves);
       } catch (err) {

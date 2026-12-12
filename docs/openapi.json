@@ -2244,6 +2244,59 @@
                         "total"
                       ],
                       "additionalProperties": false
+                    },
+                    "create": {
+                      "type": "object",
+                      "properties": {
+                        "offered": {
+                          "type": "boolean"
+                        },
+                        "image": {
+                          "type": "boolean"
+                        },
+                        "video": {
+                          "type": "boolean"
+                        },
+                        "video_quota": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "used": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "used",
+                            "total"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "resets_on": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        }
+                      },
+                      "required": [
+                        "offered",
+                        "image",
+                        "video",
+                        "video_quota",
+                        "resets_on"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -156577,6 +156630,17 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 100
+                              },
+                              "source": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "mark": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -158968,6 +159032,17 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 100
+                              },
+                              "source": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "mark": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -161935,6 +162010,17 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 100
+                              },
+                              "source": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "mark": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -163908,6 +163994,17 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 100
+                              },
+                              "source": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "mark": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -165817,6 +165914,17 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 100
+                              },
+                              "source": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "mark": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -167730,6 +167838,17 @@
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 100
+                                  },
+                                  "source": {
+                                    "type": "string",
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "mark": {
+                                    "type": [
+                                      "boolean",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -169676,6 +169795,17 @@
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 100
+                                  },
+                                  "source": {
+                                    "type": "string",
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "mark": {
+                                    "type": [
+                                      "boolean",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -171744,6 +171874,17 @@
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 100
+                                  },
+                                  "source": {
+                                    "type": "string",
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "mark": {
+                                    "type": [
+                                      "boolean",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -173822,6 +173963,17 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 100
+                              },
+                              "source": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "mark": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -175890,6 +176042,17 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 100
+                              },
+                              "source": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "mark": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -177972,6 +178135,17 @@
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 100
+                                  },
+                                  "source": {
+                                    "type": "string",
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "mark": {
+                                    "type": [
+                                      "boolean",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -179026,7 +179200,7 @@
     },
     "/v1/content/plans/{id}/items/{itemId}/media-create": {
       "get": {
-        "description": "\"Criar a imagem com IA\" e \"Criar o vídeo com IA\" (A7, W15d; P52; funções `criacao_ia` e `chave_ia`): no item sem produto (fora dos pilares do produto), a imagem no feed e no Story e o vídeo no Reels. `state`: `pronto`, `desligada` (`reason`: `criacao_ia` ou `chave_ia`) ou `item_fora` (`item_fora`, `plano_fora`, `com_produto`, `pilar_do_produto`, `formato`). Cada opção é um provedor da rota da tarefa (o Google; na imagem, também a OpenAI), com o modelo, se pode criar agora (`reason`: `em_avaliacao` até os evals passarem, `sem_chave`, `chave_caiu`, `teto`) e a estimativa de cada tamanho (1K, 2K) ou duração (4, 6, 8 s em 720p), pelo preço do provedor lido em 11/12/2026 (Termos 10.2); `exact` falso quando o provedor não dá o preço por imagem (a OpenAI: o teto de uma criação). Com a mídia criada esperando \"Usar esta imagem\", `preview` traz a miniatura da imagem ou o próprio vídeo por um endereço de 5 minutos, só para quem vê as Fotos (ela fica fora de Fotos). Só lê; nada chama o provedor.",
+        "description": "\"Criar a imagem com IA\" e \"Criar o vídeo com IA\" (A7, W15d; P52; funções `criacao_ia` e `chave_ia`): no item sem produto (fora dos pilares do produto), a imagem no feed e no Story e o vídeo no Reels. `state`: `pronto`, `desligada` (`reason`: `criacao_ia` ou `chave_ia`) ou `item_fora` (`item_fora`, `plano_fora`, `com_produto`, `pilar_do_produto`, `formato`). Cada opção é um provedor da rota da tarefa (o Google; na imagem, também a OpenAI), com o modelo, se pode criar agora (`reason`: `em_avaliacao` até os evals passarem, `sem_chave`, `chave_caiu`, `teto`) e a estimativa de cada tamanho (1K, 2K) ou duração (4, 6, 8 s em 720p), pelo preço do provedor lido em 11/12/2026 (Termos 10.2); `exact` falso quando o provedor não dá o preço por imagem (a OpenAI: o teto de uma criação). Com a mídia criada esperando \"Usar esta imagem\", `preview` traz a miniatura da imagem ou o próprio vídeo por um endereço de 5 minutos, só para quem vê as Fotos (ela fica fora de Fotos); com o símbolo de IA (`preview.mark`), a cópia com ele. A fonte DMS Graph (A7, W15g; P54): `graph` traz o modelo da rota do Graph, se pode pedir agora (`reason`: `em_avaliacao`, `sem_conexao`, `sem_permissao` — a ligação sem `imagens.criar` ou `videos.criar`) e se quem pede pode liberar a criação (`can_release`); nulo quando o Graph não serve a esta empresa. Sem a `chave_ia`, só o Graph aparece. A franquia do mês é lida em `GET /v1/dms-graph` (`create`). `mark_default`: o padrão de Minha marca para o símbolo. Só lê; nada chama o provedor nem o Graph.",
         "operationId": "PlanoDeConteudoController_opcoesDaCriacao",
         "parameters": [
           {
@@ -179199,6 +179373,14 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 4000
+                        },
+                        "mark": {
+                          "type": "boolean"
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z][a-z0-9_]*$"
                         }
                       },
                       "required": [
@@ -179207,6 +179389,42 @@
                         "url"
                       ],
                       "additionalProperties": false
+                    },
+                    "graph": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "model": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "available": {
+                          "type": "boolean"
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60,
+                          "pattern": "^[a-z][a-z0-9_]*$"
+                        },
+                        "can_release": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "model",
+                        "available",
+                        "reason",
+                        "can_release"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "mark_default": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -179362,7 +179580,7 @@
         ]
       },
       "post": {
-        "description": "O pedido entra na fila do item (`ai_create.status`: `na_fila`), e o worker cria pela chave de IA da EMPRESA (A7, W15d; L1 a L6): o Criativo escreve o pedido ao gerador (conferido pelo código), o Google ou a OpenAI criam, e o Compliance da mídia criada olha a imagem (ou 6 quadros do vídeo) antes de ela chegar à pessoa; a mídia fica fora de Fotos até \"Usar esta imagem\" (`media-create/choice`). O pedido da pessoa (até 200 letras, opcional) é dado. Antes de gastar: 422 `item-sem-criacao`, 422 `tipo-fora-do-formato`, 422 `provedor-fora`, 422 `pedido-com-produto`, `pedido-texto-na-arte` ou `pedido-com-pessoa`, 409 `em-avaliacao` (a rota da tarefa ainda em rascunho), `sem-chave`, `chave-caiu`, `teto-da-chave`, 409 `criacao-em-andamento` (uma por vez), 409 `limite-de-criacoes` (3 por item, reservadas na gravação), 409 `funcao-desligada`, `chave-ia-desligada` e `plano-mudou`. `key` é gerada pela tela a cada pedido: a mesma chave de novo não conta de novo; com outras escolhas, 409 `pedido-repetido`. Na trilha, as escolhas e o tamanho do pedido, nunca o texto.",
+        "description": "O pedido entra na fila do item (`ai_create.status`: `na_fila`), e o worker cria pela chave de IA da EMPRESA (A7, W15d; L1 a L6): o Criativo escreve o pedido ao gerador (conferido pelo código), o Google ou a OpenAI criam, e o Compliance da mídia criada olha a imagem (ou 6 quadros do vídeo) antes de ela chegar à pessoa; a mídia fica fora de Fotos até \"Usar esta imagem\" (`media-create/choice`). Com `source: graph` (A7, W15g; P54), quem cria é a franquia do DMS Graph (só o Google): a imagem na hora, o vídeo por tarefa (consultada a cada 15 s, até 10 minutos, um vídeo por empresa); a recusa do Graph (a franquia que acabou ou não cabe, a permissão, a regra) fica no item com o motivo, e a fonte nunca troca sozinha pela chave. Antes: 409 `graph-desligado`, `graph-sem-conexao`, `graph-sem-permissao` e `em-avaliacao` (a rota do Graph em rascunho). O pedido da pessoa (até 200 letras, opcional) é dado. Antes de gastar: 422 `item-sem-criacao`, 422 `tipo-fora-do-formato`, 422 `provedor-fora`, 422 `pedido-com-produto`, `pedido-texto-na-arte` ou `pedido-com-pessoa`, 409 `em-avaliacao` (a rota da tarefa ainda em rascunho), `sem-chave`, `chave-caiu`, `teto-da-chave`, 409 `criacao-em-andamento` (uma por vez), 409 `limite-de-criacoes` (3 por item, reservadas na gravação), 409 `funcao-desligada`, `chave-ia-desligada` e `plano-mudou`. `key` é gerada pela tela a cada pedido: a mesma chave de novo não conta de novo; com outras escolhas, 409 `pedido-repetido`. Na trilha, as escolhas e o tamanho do pedido, nunca o texto.",
         "operationId": "PlanoDeConteudoController_criarMidia",
         "parameters": [
           {
@@ -179434,6 +179652,13 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "chave",
+                      "graph"
+                    ]
                   }
                 },
                 "required": [
@@ -180422,6 +180647,17 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 100
+                              },
+                              "source": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "mark": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -182504,6 +182740,17 @@
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 100
+                                  },
+                                  "source": {
+                                    "type": "string",
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "mark": {
+                                    "type": [
+                                      "boolean",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -183556,6 +183803,2014 @@
         ]
       }
     },
+    "/v1/content/plans/{id}/items/{itemId}/media-create/mark": {
+      "put": {
+        "description": "\"Tirar o símbolo de IA\" (`mark: false`) e \"Pôr o símbolo de volta\" (`mark: true`; A7, W15g; D-A7-137; P54): o chip \"IA\" no canto da imagem ou do vídeo criados do zero (pela chave ou pela franquia do DMS Graph), nunca na foto real ajustada. Só muda qual cópia sai — o original e a cópia com o símbolo ficaram guardados na criação —, sem gastar nada. Vale para a mídia que espera a escolha ou que o item usa; o post já criado guarda o que valia quando nasceu, e a marcação de IA da rede (`is_ai_generated`) fica nos dois casos. O padrão vem de Minha marca (`/v1/brands/ai-mark`). 409 `sem-midia-criada`, `simbolo-indisponivel` (a cópia com o símbolo não ficou pronta), `item-fora`, `funcao-desligada` e `plano-mudou`.",
+        "operationId": "PlanoDeConteudoController_simboloDaMidiaCriada",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "content_hash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "mark": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "content_hash",
+                  "mark"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "plan": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "brand_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "unit_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "status": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "from": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "to": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "objective": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "highlight": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "produto",
+                                "oferta",
+                                "evento"
+                              ]
+                            },
+                            "ref": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "label": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "ref",
+                            "label"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "channels": {
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          }
+                        },
+                        "mix": {
+                          "type": "object",
+                          "properties": {
+                            "reels": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 31
+                            },
+                            "carrossel": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 31
+                            },
+                            "foto": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 31
+                            },
+                            "story": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 93
+                            }
+                          },
+                          "required": [
+                            "reels",
+                            "carrossel",
+                            "foto",
+                            "story"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "daily_cap": {
+                          "type": "object",
+                          "properties": {
+                            "feed": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 3
+                            },
+                            "stories": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 5
+                            },
+                            "feed_gap_min": {
+                              "type": "integer",
+                              "minimum": 60,
+                              "maximum": 720
+                            }
+                          },
+                          "required": [
+                            "feed",
+                            "stories",
+                            "feed_gap_min"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "goal": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "metric": {
+                              "type": "string",
+                              "maxLength": 60,
+                              "pattern": "^[a-z0-9_]+$"
+                            },
+                            "target": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1000000
+                            },
+                            "base": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "value": {
+                                  "type": "number"
+                                },
+                                "from": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                },
+                                "to": {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "from",
+                                "to"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "metric",
+                            "target",
+                            "base"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "material_choice": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "mix_changes": {
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "format": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "from": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              },
+                              "to": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 93
+                              }
+                            },
+                            "required": [
+                              "format",
+                              "from",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "summary": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 600
+                        },
+                        "swaps_used": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 20
+                        },
+                        "ai_cost_usd": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "error": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 500
+                        },
+                        "requested_by": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 200
+                        },
+                        "approved_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "reference_accounts": {
+                          "maxItems": 5,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 30
+                          }
+                        },
+                        "ai_level": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "ai_media_requests_used": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "brand_id",
+                        "unit_id",
+                        "status",
+                        "from",
+                        "to",
+                        "objective",
+                        "highlight",
+                        "channels",
+                        "mix",
+                        "daily_cap",
+                        "goal",
+                        "material_choice",
+                        "mix_changes",
+                        "summary",
+                        "swaps_used",
+                        "ai_cost_usd",
+                        "error",
+                        "requested_by",
+                        "approved_at",
+                        "created_at"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "items": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "position": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "day": {
+                            "type": "string",
+                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                          },
+                          "time": {
+                            "type": "string",
+                            "pattern": "^[0-9]{2}:[0-9]{2}$"
+                          },
+                          "format": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "pillar": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "metric": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "photo_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "photo_to_produce": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "what": {
+                                "type": "string",
+                                "maxLength": 300
+                              },
+                              "format": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "due": {
+                                "type": "string",
+                                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                              }
+                            },
+                            "required": [
+                              "what",
+                              "format",
+                              "due"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "template": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 60
+                          },
+                          "idea": {
+                            "type": "string",
+                            "maxLength": 600
+                          },
+                          "cta": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 300
+                          },
+                          "link_url": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 500
+                          },
+                          "product_code": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 200
+                          },
+                          "date_ref": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 200
+                          },
+                          "why": {
+                            "type": "string",
+                            "maxLength": 600
+                          },
+                          "trial_reel": {
+                            "type": "boolean"
+                          },
+                          "collaborators": {
+                            "maxItems": 3,
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "items": {
+                              "type": "string",
+                              "maxLength": 100
+                            }
+                          },
+                          "status": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "checks": {
+                            "maxItems": 10,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "rule": {
+                                  "type": "string",
+                                  "pattern": "^R[1-7]$"
+                                },
+                                "ok": {
+                                  "type": "boolean"
+                                },
+                                "note": {
+                                  "type": "string",
+                                  "maxLength": 300
+                                }
+                              },
+                              "required": [
+                                "rule",
+                                "ok",
+                                "note"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "alternatives_status": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "alternatives": {
+                            "maxItems": 3,
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "pillar": {
+                                  "type": "string",
+                                  "maxLength": 60,
+                                  "pattern": "^[a-z0-9_]+$"
+                                },
+                                "metric": {
+                                  "type": "string",
+                                  "maxLength": 60,
+                                  "pattern": "^[a-z0-9_]+$"
+                                },
+                                "photo_id": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "photo_to_produce": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "what": {
+                                      "type": "string",
+                                      "maxLength": 300
+                                    },
+                                    "format": {
+                                      "type": "string",
+                                      "maxLength": 60,
+                                      "pattern": "^[a-z0-9_]+$"
+                                    },
+                                    "due": {
+                                      "type": "string",
+                                      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                                    }
+                                  },
+                                  "required": [
+                                    "what",
+                                    "format",
+                                    "due"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "idea": {
+                                  "type": "string",
+                                  "maxLength": 600
+                                },
+                                "cta": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "maxLength": 300
+                                },
+                                "product_code": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "maxLength": 200
+                                },
+                                "date_ref": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "maxLength": 200
+                                },
+                                "why": {
+                                  "type": "string",
+                                  "maxLength": 600
+                                },
+                                "trial_reel": {
+                                  "type": "boolean"
+                                },
+                                "checks": {
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "rule": {
+                                        "type": "string",
+                                        "pattern": "^R[1-7]$"
+                                      },
+                                      "ok": {
+                                        "type": "boolean"
+                                      },
+                                      "note": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      }
+                                    },
+                                    "required": [
+                                      "rule",
+                                      "ok",
+                                      "note"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "pillar",
+                                "metric",
+                                "photo_id",
+                                "photo_to_produce",
+                                "idea",
+                                "cta",
+                                "product_code",
+                                "date_ref",
+                                "why",
+                                "trial_reel",
+                                "checks"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "alternatives_error": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 300
+                          },
+                          "decision": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "removal": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 300
+                              }
+                            },
+                            "required": [
+                              "reason",
+                              "note"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "text_by_person": {
+                            "type": "boolean"
+                          },
+                          "cover_photo_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "cover_offset_ms": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 900000
+                          },
+                          "ai_media": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "photo_id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "original_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "options": {
+                                "type": "object",
+                                "properties": {
+                                  "light": {
+                                    "type": "boolean"
+                                  },
+                                  "background": {
+                                    "type": "boolean"
+                                  },
+                                  "framing": {
+                                    "type": "string",
+                                    "enum": [
+                                      "original",
+                                      "1:1",
+                                      "9:16",
+                                      "16:9"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "light",
+                                  "background",
+                                  "framing"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "prompt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 200
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "photo_id",
+                              "original_id",
+                              "options",
+                              "prompt"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "ai_level": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "ai_work": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "explanation": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 400
+                              },
+                              "steps": {
+                                "maxItems": 4,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "tool": {
+                                      "type": "string",
+                                      "maxLength": 60,
+                                      "pattern": "^[a-z0-9_]+$"
+                                    },
+                                    "options": {
+                                      "type": "object",
+                                      "properties": {
+                                        "light": {
+                                          "type": "boolean"
+                                        },
+                                        "background": {
+                                          "type": "boolean"
+                                        },
+                                        "framing": {
+                                          "type": "string",
+                                          "enum": [
+                                            "original",
+                                            "1:1",
+                                            "9:16",
+                                            "16:9"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "light",
+                                        "background",
+                                        "framing"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "prompt": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "maxLength": 200
+                                    }
+                                  },
+                                  "required": [
+                                    "tool",
+                                    "options",
+                                    "prompt"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "compliance": {
+                                "maxItems": 8,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 60,
+                                  "pattern": "^[a-z0-9_]+$"
+                                }
+                              },
+                              "request": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 200
+                              },
+                              "candidate_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "requests_used": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "reason",
+                              "explanation",
+                              "steps",
+                              "compliance",
+                              "request",
+                              "candidate_id",
+                              "requests_used"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "ai_create": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "imagem",
+                                  "video"
+                                ]
+                              },
+                              "provider": {
+                                "type": "string",
+                                "enum": [
+                                  "google",
+                                  "openai"
+                                ]
+                              },
+                              "model": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 100
+                              },
+                              "size": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "1K",
+                                  "2K",
+                                  null
+                                ]
+                              },
+                              "seconds": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 1,
+                                "maximum": 15
+                              },
+                              "request": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 200
+                              },
+                              "media_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "cost_usd_micros": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "explanation": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 400
+                              },
+                              "compliance": {
+                                "maxItems": 8,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 60,
+                                  "pattern": "^[a-z0-9_]+$"
+                                }
+                              },
+                              "requests_used": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100
+                              },
+                              "source": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "mark": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "reason",
+                              "kind",
+                              "provider",
+                              "model",
+                              "size",
+                              "seconds",
+                              "request",
+                              "media_id",
+                              "cost_usd_micros",
+                              "explanation",
+                              "compliance",
+                              "requests_used"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "position",
+                          "day",
+                          "time",
+                          "format",
+                          "pillar",
+                          "metric",
+                          "photo_id",
+                          "photo_to_produce",
+                          "template",
+                          "idea",
+                          "cta",
+                          "link_url",
+                          "product_code",
+                          "date_ref",
+                          "why",
+                          "trial_reel",
+                          "collaborators",
+                          "status",
+                          "checks",
+                          "alternatives_status",
+                          "alternatives",
+                          "alternatives_error"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "content_hash": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "end_notice": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "ends_on": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "next_day": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "title": {
+                          "type": "string",
+                          "maxLength": 300
+                        },
+                        "detail": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      },
+                      "required": [
+                        "ends_on",
+                        "next_day",
+                        "title",
+                        "detail"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "creation_ai": {
+                      "type": "boolean"
+                    },
+                    "niche": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "accounts": {
+                          "maxItems": 5,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "username": {
+                                "type": "string",
+                                "maxLength": 30
+                              },
+                              "status": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "meta_code": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 30
+                              },
+                              "followers_count": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "media_count": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "read_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "pattern": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "posts": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  },
+                                  "window_days": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 90
+                                  },
+                                  "per_week": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  },
+                                  "formats": {
+                                    "maxItems": 4,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "maxLength": 60,
+                                          "pattern": "^[a-z0-9_]+$"
+                                        },
+                                        "posts": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 10000
+                                        },
+                                        "share": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        },
+                                        "comments": {
+                                          "type": "object",
+                                          "properties": {
+                                            "median": {
+                                              "type": [
+                                                "number",
+                                                "null"
+                                              ],
+                                              "minimum": 0
+                                            },
+                                            "posts": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 10000
+                                            }
+                                          },
+                                          "required": [
+                                            "median",
+                                            "posts"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "views": {
+                                          "type": "object",
+                                          "properties": {
+                                            "median": {
+                                              "type": [
+                                                "number",
+                                                "null"
+                                              ],
+                                              "minimum": 0
+                                            },
+                                            "posts": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 10000
+                                            }
+                                          },
+                                          "required": [
+                                            "median",
+                                            "posts"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "likes": {
+                                          "type": "object",
+                                          "properties": {
+                                            "median": {
+                                              "type": [
+                                                "number",
+                                                "null"
+                                              ],
+                                              "minimum": 0
+                                            },
+                                            "posts": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 10000
+                                            }
+                                          },
+                                          "required": [
+                                            "median",
+                                            "posts"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "required": [
+                                        "format",
+                                        "posts",
+                                        "share",
+                                        "comments",
+                                        "views",
+                                        "likes"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "hours": {
+                                    "maxItems": 3,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "from": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 22
+                                        },
+                                        "to": {
+                                          "type": "integer",
+                                          "minimum": 2,
+                                          "maximum": 24
+                                        },
+                                        "posts": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 10000
+                                        },
+                                        "share": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        }
+                                      },
+                                      "required": [
+                                        "from",
+                                        "to",
+                                        "posts",
+                                        "share"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "hashtags": {
+                                    "maxItems": 10,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "tag": {
+                                          "type": "string",
+                                          "maxLength": 100
+                                        },
+                                        "posts": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 10000
+                                        }
+                                      },
+                                      "required": [
+                                        "tag",
+                                        "posts"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "timezone": {
+                                    "type": "string",
+                                    "maxLength": 60
+                                  }
+                                },
+                                "required": [
+                                  "posts",
+                                  "window_days",
+                                  "per_week",
+                                  "formats",
+                                  "hours",
+                                  "hashtags",
+                                  "timezone"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "themes": {
+                                "maxItems": 8,
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "topic": {
+                                      "type": "string",
+                                      "maxLength": 60
+                                    },
+                                    "posts": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50
+                                    }
+                                  },
+                                  "required": [
+                                    "topic",
+                                    "posts"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "themes_status": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "used_by_strategist": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "username",
+                              "status",
+                              "meta_code",
+                              "followers_count",
+                              "media_count",
+                              "read_at",
+                              "pattern",
+                              "themes",
+                              "themes_status",
+                              "used_by_strategist"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "pattern": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "posts": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "window_days": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 90
+                            },
+                            "per_week": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 10000
+                            },
+                            "formats": {
+                              "maxItems": 4,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "format": {
+                                    "type": "string",
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "posts": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  },
+                                  "share": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "comments": {
+                                    "type": "object",
+                                    "properties": {
+                                      "median": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ],
+                                        "minimum": 0
+                                      },
+                                      "posts": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 10000
+                                      }
+                                    },
+                                    "required": [
+                                      "median",
+                                      "posts"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "views": {
+                                    "type": "object",
+                                    "properties": {
+                                      "median": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ],
+                                        "minimum": 0
+                                      },
+                                      "posts": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 10000
+                                      }
+                                    },
+                                    "required": [
+                                      "median",
+                                      "posts"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "likes": {
+                                    "type": "object",
+                                    "properties": {
+                                      "median": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ],
+                                        "minimum": 0
+                                      },
+                                      "posts": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 10000
+                                      }
+                                    },
+                                    "required": [
+                                      "median",
+                                      "posts"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "format",
+                                  "posts",
+                                  "share",
+                                  "comments",
+                                  "views",
+                                  "likes"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "hours": {
+                              "maxItems": 3,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 22
+                                  },
+                                  "to": {
+                                    "type": "integer",
+                                    "minimum": 2,
+                                    "maximum": 24
+                                  },
+                                  "posts": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  },
+                                  "share": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "to",
+                                  "posts",
+                                  "share"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "hashtags": {
+                              "maxItems": 10,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "tag": {
+                                    "type": "string",
+                                    "maxLength": 100
+                                  },
+                                  "posts": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 10000
+                                  }
+                                },
+                                "required": [
+                                  "tag",
+                                  "posts"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "timezone": {
+                              "type": "string",
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "posts",
+                            "window_days",
+                            "per_week",
+                            "formats",
+                            "hours",
+                            "hashtags",
+                            "timezone"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "themes": {
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "topic": {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              "accounts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 5
+                              },
+                              "posts": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 250
+                              }
+                            },
+                            "required": [
+                              "topic",
+                              "accounts",
+                              "posts"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "read_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "used_by_strategist": {
+                          "type": "boolean"
+                        },
+                        "strategist_status": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        }
+                      },
+                      "required": [
+                        "accounts",
+                        "pattern",
+                        "themes",
+                        "source",
+                        "read_at",
+                        "used_by_strategist",
+                        "strategist_status"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "goal_progress": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "metric": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "target": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1000000
+                        },
+                        "realized": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "from": {
+                          "type": "string",
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "to": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        },
+                        "situation": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        }
+                      },
+                      "required": [
+                        "metric",
+                        "target",
+                        "realized",
+                        "from",
+                        "to",
+                        "situation",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "plan",
+                    "items",
+                    "content_hash"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "liame_sessao": []
+          }
+        ],
+        "summary": "Tirar ou pôr o símbolo de IA na mídia criada do item",
+        "tags": [
+          "conteudo"
+        ]
+      }
+    },
     "/v1/content/plans/{id}/items/{itemId}/restore": {
       "post": {
         "description": "Desfaz o \"tirar\" de um item, enquanto o calendário espera a aprovação. Devolve o plano com o calendário e o `content_hash` novo.",
@@ -184550,6 +186805,17 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 100
+                              },
+                              "source": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "mark": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -186459,6 +188725,17 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 100
+                              },
+                              "source": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "mark": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -188368,6 +190645,17 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 100
+                              },
+                              "source": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "mark": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -190298,6 +192586,17 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 100
+                              },
+                              "source": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "mark": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -218416,6 +220715,526 @@
           }
         ],
         "summary": "Trocar a frase da cláusula da marca",
+        "tags": [
+          "marca"
+        ]
+      }
+    },
+    "/v1/brands/ai-mark": {
+      "get": {
+        "description": "\"Pôr o símbolo de IA na mídia criada do zero\" em Minha marca (A7, W15g; D-A7-137): ligado de fábrica. O símbolo é o chip \"IA\" no canto da imagem ou do vídeo criados do zero (pela chave de IA da empresa ou pela franquia do DMS Graph), nunca na foto real ajustada. `can_edit`: quem pede pode mudar (`dossie.editar`); `offered`: a criação com IA está ligada na empresa (sem ela, a tela não mostra o ajuste). Marca de outra empresa ou arquivada, 404.",
+        "operationId": "SimboloDeIaDaMarcaController_ler",
+        "parameters": [
+          {
+            "name": "brand_id",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "brand_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "can_edit": {
+                      "type": "boolean"
+                    },
+                    "offered": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "brand_id",
+                    "enabled",
+                    "can_edit",
+                    "offered"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "liame_sessao": []
+          }
+        ],
+        "summary": "O padrão do símbolo de IA da marca",
+        "tags": [
+          "marca"
+        ]
+      },
+      "put": {
+        "description": "Liga ou desliga o padrão: a mídia criada do zero DEPOIS da mudança nasce com o símbolo (ou sem). A mídia já criada fica como está; a pessoa tira ou põe em cada item (`media-create/mark`), sem gastar. A marcação de IA da rede (`is_ai_generated`) não depende do símbolo. Marca de outra empresa ou arquivada, 404.",
+        "operationId": "SimboloDeIaDaMarcaController_mudar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "brand_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "brand_id",
+                  "enabled"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "brand_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "can_edit": {
+                      "type": "boolean"
+                    },
+                    "offered": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "brand_id",
+                    "enabled",
+                    "can_edit",
+                    "offered"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "liame_sessao": []
+          }
+        ],
+        "summary": "Mudar o padrão do símbolo de IA da marca",
         "tags": [
           "marca"
         ]

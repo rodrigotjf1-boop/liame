@@ -1,9 +1,13 @@
 import {
+  type CabeNaFranquia,
   type ContentPlanItem,
   type ContentPlanItemMediaCreateResponse,
+  type DmsGraphSituation,
   type EditContentPlanItemResponse,
   MEDIA_CREATE_PROMPT_MAX,
+  MEDIA_CREATE_SECONDS,
   type MediaCreateEstimate,
+  type MediaCreateGraphOption,
   type MediaCreateKind,
   type MediaCreateOption,
   type MediaCreateProvider,
@@ -15,7 +19,9 @@ import { avisoDaEdicao } from './decisao-textos';
 // Criar a imagem e o vídeo do zero com IA (A7, W15d; o P52, "Criar a imagem com IA" e "Criar o vídeo com IA"; os limites
 // L1 a L6 do `plano-conteudo.md` §18): os textos da parte "Criar do zero com IA" da gaveta do item. Tudo sai do que o item
 // grava (`ai_create`) e das opções que o servidor devolve (`GET .../media-create`: o provedor, o modelo, se pode criar agora
-// e a estimativa): a tela não promete o que o servidor não faz. Funções puras.
+// e a estimativa): a tela não promete o que o servidor não faz. Funções puras. Desde a W15g (o P54, aprovado em 11/12/2026),
+// também a opção do DMS Graph (a franquia lida em `GET /v1/dms-graph`, conferida por `cabeNaFranquiaDoGraph`) e o
+// símbolo de IA em forma de chip, que a pessoa tira ou põe de volta.
 
 export type AiCreate = NonNullable<ContentPlanItem['ai_create']>;
 export type OpcoesDaCriacao = ContentPlanItemMediaCreateResponse;
@@ -29,6 +35,7 @@ export const NOME_DO_PROVEDOR: Readonly<Record<MediaCreateProvider, string>> = {
 /** O nome comercial do modelo (o id do provedor fica no Pro). */
 const NOME_DO_MODELO: Readonly<Record<string, string>> = {
   'gemini-nano-banana-3': 'Nano Banana 3',
+  'gemini-nano-banana-2.1': 'Nano Banana 2.1',
   'gemini-3-pro-image': 'Nano Banana Pro',
   'gemini-omni-1.2-flash': 'Gemini Omni 1.2 Flash',
   'gpt-image-2.6-sunburst': 'GPT Image 2.6',
@@ -69,8 +76,15 @@ export function precoDaEscolha(e: MediaCreateEstimate, provider: MediaCreateProv
   return `${perto}${usdEstimado(e.usd_micros)}${e.size ? ' por imagem' : ''}, pela sua chave no ${quem}, estimado. A fatura é do ${quem}; não conta na franquia do plano`;
 }
 
-/** O custo que a mídia criada teve (`ai_create.cost_usd_micros`: o pedido do Criativo, o gerador e a conferência). */
-export function custoDaCriada(c: Pick<AiCreate, 'cost_usd_micros' | 'provider'>): string {
+/**
+ * O custo que a mídia criada teve (`ai_create.cost_usd_micros`: o pedido do Criativo, o gerador e a conferência). Pelo DMS
+ * Graph (W15g), o gerador conta na franquia, sem fatura à parte: o valor é só o do Criativo e do Compliance.
+ */
+export function custoDaCriada(c: Pick<AiCreate, 'cost_usd_micros' | 'provider'> & Partial<Pick<AiCreate, 'source' | 'kind' | 'seconds'>>): string {
+  if (c.source === 'graph') {
+    const usou = c.kind === 'imagem' ? '1 imagem da franquia de imagem' : `${c.seconds ?? 0} segundos da franquia de vídeo`;
+    return `Usou ${usou} do DMS Graph, sem fatura à parte. O Criativo e o Compliance custaram ${usdEstimado(c.cost_usd_micros)}, estimado, pela IA do plano.`;
+  }
   const quem = NOME_DO_PROVEDOR[c.provider];
   return `Custou ${usdEstimado(c.cost_usd_micros)}, estimado: o gerador pela sua chave ${c.provider === 'google' ? 'no' : 'na'} ${quem} (a fatura é do ${quem}) e o Criativo com o Compliance pela IA do plano.`;
 }
@@ -100,6 +114,118 @@ export function motivoDaOpcao(o: Pick<MediaCreateOption, 'reason' | 'provider'>,
 export function opcaoInicial(opcoes: readonly MediaCreateOption[]): MediaCreateOption | null {
   return opcoes.find((o) => o.available) ?? opcoes[0] ?? null;
 }
+
+// ------------------------------------------------------------------ o DMS Graph (W15g; o P54)
+
+/** A via marcada em "Por onde criar": a chave da empresa num provedor ou a franquia do DMS Graph. */
+export type ViaDaCriacao = { source: 'chave'; provider: MediaCreateProvider } | { source: 'graph' };
+export const valorDaVia = (v: ViaDaCriacao): string => (v.source === 'graph' ? 'graph' : v.provider);
+
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'] as const;
+
+/** "em dezembro": o mês da franquia, o anterior ao dia da volta (`resets_on`, "AAAA-MM-DD"). Sem a data, "neste mês". */
+export function mesDaFranquia(resetsOn: string | null | undefined): string {
+  const m = /^\d{4}-(\d{2})-\d{2}$/.exec(resetsOn ?? '');
+  if (!m) return 'neste mês';
+  const volta = Number(m[1]);
+  return `em ${MESES[(volta + 10) % 12]}`;
+}
+
+/** "1º de janeiro": o dia em que as franquias voltam. Sem a data, "no mês que vem". */
+export function voltaDaFranquia(resetsOn: string | null | undefined): string {
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(resetsOn ?? '');
+  if (!m) return 'no mês que vem';
+  const dia = Number(m[2]);
+  return `${dia === 1 ? '1º' : String(dia)} de ${MESES[Number(m[1]) - 1]}`;
+}
+
+/** A franquia de cada tipo na situação do Graph: a imagem é a `quota` (dividida com a edição); o vídeo, a `video_quota`. */
+export function franquiaDoTipo(s: DmsGraphSituation | null, tipo: MediaCreateKind): { used: number; total: number } | null {
+  if (!s) return null;
+  return tipo === 'imagem' ? s.quota : (s.create?.video_quota ?? null);
+}
+
+/** Por que a opção do DMS Graph não pode criar agora (a mesma régua do servidor, `opcaoDoGraph`). */
+export function motivoDoGraph(g: Pick<MediaCreateGraphOption, 'reason' | 'can_release'>, tipo: MediaCreateKind): string | null {
+  switch (g.reason) {
+    case null:
+      return null;
+    case 'em_avaliacao':
+      return `Em avaliação: o Liame ainda está testando ${tipo === 'imagem' ? 'a imagem criada' : 'o vídeo criado'} pelo DMS Graph. Até passar nos testes de qualidade, fica desligado.`;
+    case 'sem_conexao':
+      return `O DMS Graph não está conectado à empresa. ${g.can_release ? 'Você conecta em Contas conectadas.' : 'Peça para o Dono ou o Administrador conectar.'}`;
+    case 'sem_permissao':
+      return `A empresa ainda não liberou criar imagem e vídeo no DMS Graph. ${g.can_release ? 'Você libera em Contas conectadas › DMS Graph.' : 'Peça para o Dono ou o Administrador liberar.'}`;
+    default:
+      return 'O DMS Graph não está ligado para esta empresa.';
+  }
+}
+
+/** O que a franquia lida diz da opção (D-A7-131 e D-A7-133): nulo quando cabe ou quando não foi lida (a recusa na hora decide). */
+export function motivoDaFranquia(cabe: CabeNaFranquia, tipo: MediaCreateKind, quota: { used: number; total: number } | null, resetsOn: string | null | undefined): string | null {
+  const volta = voltaDaFranquia(resetsOn);
+  const mes = mesDaFranquia(resetsOn);
+  const usado = quota ? `${quota.used} de ${quota.total}` : '';
+  switch (cabe) {
+    case 'sem_liberar':
+      return `A franquia de ${tipo === 'imagem' ? 'imagem' : 'vídeo'} do DMS Graph ainda não foi liberada para a empresa. Fale com a DMS.`;
+    case 'acabou':
+      return tipo === 'imagem' ? `As imagens do DMS Graph acabaram ${mes} (${usado}). Elas voltam em ${volta}.` : `Os segundos de vídeo do DMS Graph acabaram ${mes} (${usado}). Eles voltam em ${volta}.`;
+    case 'nao_cabe': {
+      const resta = quota ? Math.max(0, quota.total - quota.used) : 0;
+      return `Restam ${resta} segundos de vídeo ${mes}, e o vídeo mais curto tem ${Math.min(...MEDIA_CREATE_SECONDS)}. Eles voltam em ${volta}.`;
+    }
+    default:
+      return null;
+  }
+}
+
+/** O que a criação pelo Graph usa da franquia, na opção de "Por onde criar" (D-A7-128: cada opção mostra o custo). */
+export function custoPeloGraph(tipo: MediaCreateKind, segundos: number, quota: { used: number; total: number } | null, resetsOn: string | null | undefined): string {
+  const mes = mesDaFranquia(resetsOn);
+  const semLeitura = 'A franquia não foi lida agora: o Graph confere na hora de criar, e a recusa não gasta.';
+  const resta = quota ? `Restam ${Math.max(0, quota.total - quota.used)} de ${quota.total} ${mes}` : null;
+  if (tipo === 'imagem') return `1 imagem da franquia. ${resta ? `${resta}: a edição da foto real conta na mesma franquia, e ela é dividida com o Regem.` : semLeitura}`;
+  return `${segundos} segundos da franquia de vídeo. ${resta ? `${resta}.` : semLeitura} Sai sem som.`;
+}
+
+/** A linha do custo antes de criar, pelo Graph: sem fatura à parte. */
+export const precoPeloGraph = (tipo: MediaCreateKind, segundos: number): string =>
+  tipo === 'imagem' ? 'A imagem: 1 da franquia de imagem do DMS Graph. Sem fatura à parte.' : `O vídeo: ${segundos} segundos da franquia de vídeo do DMS Graph. Sem fatura à parte.`;
+
+/**
+ * A via que a gaveta marca ao abrir (D-A7-128 e D-A7-129): a chave que pode criar; a chave que caiu não marca nada (a
+ * pessoa escolhe, e nada passa calado ao Graph); sem chave que sirva, o Graph quando pode e cabe; senão, nenhuma.
+ */
+export function viaInicial(opcoes: readonly MediaCreateOption[], graphPode: boolean): ViaDaCriacao | null {
+  const chave = opcoes.find((o) => o.available);
+  if (chave) return { source: 'chave', provider: chave.provider };
+  if (opcoes.some((o) => o.reason === 'chave_caiu')) return null;
+  return graphPode ? { source: 'graph' } : null;
+}
+
+// ------------------------------------------------------------------ o símbolo de IA (W15g; D-A7-135 a D-A7-139)
+
+/** A frase do formulário: com que símbolo a mídia sai, pelo padrão de Minha marca. */
+export const simboloAntesDeCriar = (comSimbolo: boolean): string =>
+  comSimbolo
+    ? 'Sai com o símbolo de IA no canto inferior direito (o padrão de Minha marca). Depois de criar, dá para tirar.'
+    : 'Sai sem o símbolo de IA (o padrão de Minha marca). Depois de criar, dá para pôr.';
+
+/** Mesmo sem o símbolo, a mídia continua marcada (D-A7-137 e D-A7-139). */
+export const CONTINUA_MARCADA: readonly string[] = [
+  'a marca de IA que o Liame manda ao Instagram (as "Informações de IA" da Meta), que ninguém tira;',
+  'a marca invisível SynthID do Google, que vem na imagem e no vídeo do Google e do DMS Graph;',
+  'o selo "Criado com IA" aqui no Liame.',
+];
+
+/** Onde o símbolo fica, pelo formato do item (D-A7-135). */
+export const ondeFicaOSimbolo = (quadrada: boolean): string =>
+  quadrada
+    ? 'No 1:1 do feed, nada cobre a imagem: o símbolo fica a 4% da direita e da base (43 px em 1080).'
+    : 'No 9:16, a 6% da direita e com a borda de baixo nos 35% da base (65 px e 672 px em 1080 × 1920): acima da legenda e dos botões do Instagram.';
+
+export const avisoDoSimbolo = (mark: boolean): string => (mark ? 'O símbolo de IA voltou: o post sai com ele.' : 'O símbolo de IA saiu: o post sai com o original.');
 
 /** As criações do item: "1 de 3 neste item". */
 export const criacoesUsadas = (r: Pick<OpcoesDaCriacao, 'requests_used' | 'requests_max'>): string => `Criações com IA: ${r.requests_used} de ${r.requests_max} neste item.`;
@@ -154,6 +280,20 @@ const MOTIVO: Readonly<Record<string, string>> = {
   ia_sem_rota: 'a IA desta tarefa ainda não está liberada',
   ia_parada: 'a IA parou no meio',
   erro: 'deu um erro inesperado',
+  // Pelo DMS Graph (W15g; D-A7-133): a lista fechada de `MOTIVOS_DO_GRAPH`, mais o que o worker grava antes de chamar.
+  graph_desligado: 'o DMS Graph foi desligado, ou o acesso foi tirado no Graph',
+  graph_sem_conexao: 'o DMS Graph não está conectado à empresa',
+  graph_sem_permissao: 'a empresa não liberou criar imagem e vídeo no DMS Graph',
+  franquia_sem_liberar: 'a franquia do DMS Graph ainda não foi liberada para a empresa (fale com a DMS)',
+  franquia_acabou: 'a franquia do DMS Graph acabou neste mês',
+  franquia_nao_cabe: 'o vídeo é mais longo que os segundos que restam na franquia do DMS Graph',
+  graph_recusou: 'o DMS Graph recusou o pedido pelas regras dele',
+  graph_prazo: 'o DMS Graph não terminou o vídeo em 10 minutos',
+  graph_video_recusado: 'o vídeo que o DMS Graph entregou não serve (formato, tamanho ou duração)',
+  graph_chave: 'o DMS Graph recusou a chave de repetição do pedido',
+  graph_em_uso: 'a empresa já tem um vídeo sendo criado no DMS Graph (um por vez)',
+  graph_ocupado: 'o DMS Graph pediu para esperar (limite de pedidos)',
+  graph_fora: 'o DMS Graph não respondeu',
 };
 export const motivoDaCriacao = (reason: string | null): string => (reason ? (MOTIVO[reason] ?? 'por um motivo do sistema') : 'por um motivo do sistema');
 
@@ -176,12 +316,26 @@ export type SituacaoDaCriacao = { rotulo: string; classe: string; frase: string;
 export function situacaoDaCriacao(c: AiCreate): SituacaoDaCriacao {
   const img = c.kind === 'imagem';
   const oQue = img ? 'a imagem' : 'o vídeo';
+  const graph = c.source === 'graph';
+  const quem = graph ? 'o DMS Graph' : `o ${NOME_DO_PROVEDOR[c.provider]}`;
   const tentaDeNovo = c.reason ? ` Da última vez, ${motivoDaCriacao(c.reason)}; a IA tenta de novo em alguns minutos.` : '';
   switch (c.status) {
     case 'na_fila':
-      return { rotulo: 'Na fila da IA', classe: 'st--espera', frase: `O Criativo escreve o pedido, o ${NOME_DO_PROVEDOR[c.provider]} cria ${oQue} e o Compliance confere antes de chegar aqui.${tentaDeNovo}`, emCurso: true };
+      if (graph && c.reason === 'graph_em_uso')
+        return {
+          rotulo: 'Na fila da IA',
+          classe: 'st--espera',
+          frase: 'A empresa já tem um vídeo sendo criado no DMS Graph. O Graph cria um vídeo por vez em cada empresa: este começa quando aquele terminar. Nada foi gasto ainda.',
+          emCurso: true,
+        };
+      return { rotulo: 'Na fila da IA', classe: 'st--espera', frase: `O Criativo escreve o pedido, ${quem} cria ${oQue} e o Compliance confere antes de chegar aqui.${tentaDeNovo}`, emCurso: true };
     case 'fazendo':
-      return { rotulo: img ? 'Criando a imagem' : 'Criando o vídeo', classe: 'st--trabalhando', frase: img ? 'Leva alguns segundos; o resultado aparece aqui.' : 'Leva até alguns minutos; o resultado aparece aqui.', emCurso: true };
+      return {
+        rotulo: img ? 'Criando a imagem' : 'Criando o vídeo',
+        classe: 'st--trabalhando',
+        frase: img ? 'Leva alguns segundos; o resultado aparece aqui.' : `Leva até alguns minutos; o resultado aparece aqui.${graph ? ' Pode fechar esta gaveta: a criação continua.' : ''}`,
+        emCurso: true,
+      };
     case 'quadros':
     case 'tirando':
     case 'conferir':
@@ -241,6 +395,11 @@ const RELER = new Set([
   'chave-caiu',
   'teto-da-chave',
   'item-sem-criacao',
+  // Pelo DMS Graph e o símbolo (W15g): a opção ou a mídia mudou desde a leitura.
+  'graph-desligado',
+  'graph-sem-conexao',
+  'graph-sem-permissao',
+  'simbolo-indisponivel',
 ]);
 
 /** A recusa de "Criar" e de "Usar esta imagem": no campo do pedido (`prompt`), ou na parte da criação da gaveta. */

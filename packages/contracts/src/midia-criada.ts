@@ -5,6 +5,8 @@ import { z } from 'zod';
 // produto: a IA cria fundo, textura, cenário ou a arte da data. O produto à venda vem sempre da foto real da loja, e a IA
 // não inventa pessoa (L1 e L2). A mídia criada leva o selo e sai marcada como IA no Instagram (L3), e nada sai sem a
 // aprovação da pessoa. O Google e a OpenAI só criam com a rota da tarefa ativa: até os evals passarem, "Em avaliação".
+// Desde a W15g (D-A7-126), sem a chave da empresa conferida, a criação também sai pela franquia do DMS Graph, e a mídia
+// criada leva o símbolo de IA no canto, que a pessoa tira (`simbolo-de-ia.ts`).
 
 export const MEDIA_CREATE_KINDS = ['imagem', 'video'] as const;
 export type MediaCreateKind = (typeof MEDIA_CREATE_KINDS)[number];
@@ -100,6 +102,55 @@ export const MediaCreateOption = z.strictObject({
 export type MediaCreateOption = z.infer<typeof MediaCreateOption>;
 
 /**
+ * De onde sai a criação (A7, W15g; D-A7-126 e D-A7-128): `chave`, a chave de IA da empresa no provedor (a W15d); `graph`,
+ * a franquia do DMS Graph. A escolha é por item, na hora de criar, e fica gravada; a chave que cai nunca troca calada para
+ * o Graph (D-A7-129).
+ */
+export const MEDIA_CREATE_SOURCES = ['chave', 'graph'] as const;
+export type MediaCreateSource = (typeof MEDIA_CREATE_SOURCES)[number];
+
+/** O provedor gravado na criação pelo Graph: o Graph cria no Google (os modelos Gemini, base §11). */
+export const MEDIA_CREATE_GRAPH_PROVIDER: MediaCreateProvider = 'google';
+
+/** Um código curto da resposta (texto, não lista: a lista cresce sem quebrar quem lê, ERR-015). */
+const CodigoCurto = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]*$/)
+  .max(60);
+
+/**
+ * A opção do DMS Graph para a tela (P54): o modelo da rota do Graph (mesmo em rascunho), se o servidor deixa pedir agora e
+ * por quê não (`em_avaliacao`, `desligado` — a função do Graph ou o servidor sem o DMS ID —, `sem_conexao`, `sem_permissao`
+ * — a ligação sem `imagens.criar` ou `videos.criar`) e se quem pede pode liberar a criação no Graph (`contas.conectar`). A
+ * franquia do mês não vem aqui (ela é lida no Graph, em `GET /v1/dms-graph`): a tela decide o que cabe com
+ * `cabeNaFranquiaDoGraph`, e a recusa do Graph na hora de criar é quem decide de verdade (D-A7-131).
+ */
+export const MediaCreateGraphOption = z.strictObject({
+  model: z.string().max(100),
+  available: z.boolean(),
+  reason: CodigoCurto.nullable(),
+  can_release: z.boolean(),
+});
+export type MediaCreateGraphOption = z.infer<typeof MediaCreateGraphOption>;
+
+/** O que a franquia do Graph diz de uma criação (D-A7-131 e D-A7-133). */
+export type CabeNaFranquia = 'cabe' | 'sem_leitura' | 'sem_liberar' | 'acabou' | 'nao_cabe';
+
+/**
+ * A franquia do mês cabe nesta criação? Sem a leitura, `sem_leitura` (a tela não marca; a recusa na hora decide). O total
+ * zero é a franquia que a DMS ainda não liberou; sem nada sobrando, acabou; o vídeo mais longo que o que resta não cabe
+ * (as durações mais curtas podem caber). A imagem conta 1; o vídeo, os segundos. A mesma regra na tela e nos testes (V74).
+ */
+export function cabeNaFranquiaDoGraph(kind: MediaCreateKind, seconds: number | null, quota: { used: number; total: number } | null): CabeNaFranquia {
+  if (!quota) return 'sem_leitura';
+  if (quota.total === 0) return 'sem_liberar';
+  const resta = Math.max(0, quota.total - quota.used);
+  if (resta <= 0) return 'acabou';
+  const precisa = kind === 'imagem' ? 1 : (seconds ?? Math.min(...MEDIA_CREATE_SECONDS));
+  return precisa > resta ? 'nao_cabe' : 'cabe';
+}
+
+/**
  * O que o item pode criar (P52, a gaveta "Criar a imagem com IA"): `pronto`, ou o motivo de não poder (`desligada`: a
  * função `criacao_ia` ou a `chave_ia`; `item_fora`: o item com produto, de pilar do produto, de formato sem criação ou fora
  * do calendário). As opções vêm mesmo "Em avaliação", para a tela dizer o preço e o porquê.
@@ -121,8 +172,39 @@ export const ContentPlanItemMediaCreateResponse = z.strictObject({
       media_id: z.uuid(),
       kind: z.enum(MEDIA_CREATE_KINDS),
       url: z.string().min(1).max(4000),
+      /**
+       * A mídia sai com o símbolo de IA (A7, W15g; D-A7-137): o endereço é o da cópia com o símbolo; falso, o do original.
+       * Opcional: a resposta de antes da W15g não traz.
+       */
+      mark: z.boolean().optional(),
+      /** A fonte da criação (`chave` ou `graph`). Opcional: a resposta de antes da W15g não traz. */
+      source: CodigoCurto.optional(),
     })
     .nullable()
     .optional(),
+  /**
+   * A opção do DMS Graph (A7, W15g; P54), ao lado das opções pela chave: nula quando o Graph não serve a esta empresa (a
+   * função do Graph desligada, ou o servidor sem o DMS ID). Opcional: a resposta de antes da W15g não traz.
+   */
+  graph: MediaCreateGraphOption.nullable().optional(),
+  /** O padrão de Minha marca (D-A7-137): a mídia criada sai com o símbolo de IA. Opcional: a resposta de antes não traz. */
+  mark_default: z.boolean().optional(),
 });
 export type ContentPlanItemMediaCreateResponse = z.infer<typeof ContentPlanItemMediaCreateResponse>;
+
+/** O padrão do símbolo de IA em Minha marca (A7, W15g; D-A7-137): "Pôr o símbolo de IA na mídia criada do zero". */
+export const BrandAiMarkQuery = z.strictObject({ brand_id: z.uuid() });
+export type BrandAiMarkQuery = z.infer<typeof BrandAiMarkQuery>;
+
+export const BrandAiMarkResponse = z.strictObject({
+  brand_id: z.uuid(),
+  enabled: z.boolean(),
+  /** Quem pede pode mudar o padrão (`dossie.editar`). */
+  can_edit: z.boolean(),
+  /** A criação com IA está ligada na empresa (`criacao_ia`): sem ela, a tela não mostra o ajuste (ele não vale para nada). */
+  offered: z.boolean(),
+});
+export type BrandAiMarkResponse = z.infer<typeof BrandAiMarkResponse>;
+
+export const UpdateBrandAiMarkRequest = z.strictObject({ brand_id: z.uuid(), enabled: z.boolean() });
+export type UpdateBrandAiMarkRequest = z.infer<typeof UpdateBrandAiMarkRequest>;

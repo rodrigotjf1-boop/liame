@@ -86,6 +86,10 @@ Estes Termos regem o uso do **Liame**, uma plataforma de marketing em que cada a
 - **Só o Dono informa, troca e apaga a chave.** Ele confirma com o código do app ou com a chave de acesso, e a confirmação é conferida antes de a chave ir ao fornecedor. Depois de informada, a chave não aparece mais no Liame: só os 4 últimos caracteres.
 - **Apagar a chave no Liame não a apaga no fornecedor.** Apague lá também.
 
+> **PROPOSTA de 11/12/2026 (A7 · W15g), para a versão depois de 18/01/2027. Ainda não aprovada pelo dono nem revista pelo advogado; não faz parte da versão de 18/01/2027 (`docs/juridico/README.md`, linha de 11/12/2026 da W15g).**
+>
+> 6.7. **O símbolo de IA.** A imagem e o vídeo criados do zero saem com o símbolo de IA no canto, e você pode tirá-lo. Tirar o símbolo não tira a marca de IA que o Liame informa ao Instagram nem a marca invisível que o gerador põe. A franquia do DMS Graph é da empresa, dividida entre os produtos da DMS que ela usa, e a recusa por falta de franquia não gasta nada.
+
 ## 7. Uso permitido
 
 Você concorda em não usar o Liame para:

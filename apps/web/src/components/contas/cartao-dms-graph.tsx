@@ -3,11 +3,14 @@
 import type { DmsGraphSituation } from '@liame/contracts';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { Icone } from '@/components/ui/icone';
+import { mesDaFranquia } from '@/components/plano-conteudo/criar-com-ia-textos';
 import { api, chamar, mensagemDe } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 
 // O DMS Graph em Contas conectadas (F4; protótipo aprovado em 22/11/2026): só aparece com a função ligada para a empresa.
-// Quem pode conectar contas liga e desliga; a ligação vale para a empresa inteira.
+// Quem pode conectar contas liga e desliga; a ligação vale para a empresa inteira. Desde a W15g (o P54, aprovado em
+// 11/12/2026), com a criação com IA ligada: criar imagem e criar vídeo (opcionais, ao lado de editar a foto), a franquia de
+// vídeo e "Liberar criar imagem e vídeo" — o mesmo clique, que no Graph vira o "pedir mais" (D-A7-130).
 
 const RECURSO = 'Ajusta a luz, o fundo e o enquadramento de uma foto real, sem texto na arte.';
 const PAGO = 'Recurso pago: a empresa começa com franquia 0, e a DMS libera.';
@@ -27,9 +30,24 @@ function paginaDoGraph(url: string): string | null {
   }
 }
 
-export function CartaoDmsGraph() {
+/** Uma permissão de criar no Graph (W15g; o P54): liberada ou não liberada. */
+function RecursoDaCriacao({ nome, texto, liberado }: { nome: string; texto: string; liberado: boolean }) {
+  return (
+    <div className="dg-recurso" data-p54-recurso={liberado ? 'liberado' : 'nao'}>
+      <Icone nome={liberado ? 'check-circle' : 'sparkles'} pequeno />
+      <span>
+        <b>{nome}</b>
+        <small>{texto}</small>
+      </span>
+      <span className={`st ${liberado ? 'st--concluido' : 'st--espera'}`}>{liberado ? 'Liberado' : 'Não liberado'}</span>
+    </div>
+  );
+}
+
+/** `inicial`: a situação já lida (o teste desenha sem a rede); a tela lê de novo ao montar. */
+export function CartaoDmsGraph({ inicial = null }: { inicial?: DmsGraphSituation | null }) {
   const ids = useId();
-  const [s, setS] = useState<DmsGraphSituation | null>(null);
+  const [s, setS] = useState<DmsGraphSituation | null>(inicial);
   const [erroDeLeitura, setErroDeLeitura] = useState('');
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
@@ -121,6 +139,8 @@ export function CartaoDmsGraph() {
   const ligada = s.link;
   const tirado = !ligada && Boolean(s.revoked_by_graph_at);
   const q = s.quota;
+  // Criar do zero pela franquia (A7, W15g; D-A7-130): só com a criação com IA ligada na empresa.
+  const criar = s.create?.offered ? s.create : null;
 
   return (
     <div className="anima">
@@ -151,10 +171,16 @@ export function CartaoDmsGraph() {
                 <small>{RECURSO}</small>
               </span>
             </div>
+            {criar && (
+              <>
+                <RecursoDaCriacao nome="Criar imagem do zero" texto="Sem a chave de IA da empresa, a imagem sem produto vai pela franquia." liberado={criar.image} />
+                <RecursoDaCriacao nome="Criar vídeo do zero" texto="Sem a chave do Google, o vídeo vai pela franquia, sem som." liberado={criar.video} />
+              </>
+            )}
             {q && (
               <div className="dg-franquia">
                 <span className="dg-linha">
-                  <span>Edições de foto neste mês</span>
+                  <span>{criar ? `Imagens ${mesDaFranquia(criar.resets_on)}` : 'Edições de foto neste mês'}</span>
                   <b>
                     {q.used} de {q.total}
                   </b>
@@ -162,8 +188,52 @@ export function CartaoDmsGraph() {
                 <span className="dg-barra" aria-hidden="true">
                   <i style={{ width: `${q.total ? Math.min(Math.round((q.used / q.total) * 100), 100) : 0}%` }} />
                 </span>
+                {criar && <small className="dg-nota">A edição da foto real e a imagem criada contam juntas. A franquia é da empresa e é dividida com o Regem.</small>}
               </div>
             )}
+            {criar?.video && (
+              <div className="dg-franquia" data-p54-franquia-video>
+                {criar.video_quota && criar.video_quota.total > 0 ? (
+                  <>
+                    <span className="dg-linha">
+                      <span>Segundos de vídeo {mesDaFranquia(criar.resets_on)}</span>
+                      <b>
+                        {criar.video_quota.used} de {criar.video_quota.total}
+                      </b>
+                    </span>
+                    <span className="dg-barra" aria-hidden="true">
+                      <i style={{ width: `${Math.min(Math.round((criar.video_quota.used / criar.video_quota.total) * 100), 100)}%` }} />
+                    </span>
+                    <small className="dg-nota">Cada vídeo criado conta os segundos dele. Um vídeo por vez na empresa.</small>
+                  </>
+                ) : criar.video_quota ? (
+                  <>
+                    <span className="dg-linha">
+                      <span>Segundos de vídeo {mesDaFranquia(criar.resets_on)}</span>
+                      <b>0</b>
+                    </span>
+                    <small className="dg-nota">A franquia de vídeo ainda não foi liberada para a empresa. Fale com a DMS.</small>
+                  </>
+                ) : null}
+              </div>
+            )}
+            {criar && !(criar.image && criar.video) &&
+              (s.can_connect ? (
+                <>
+                  <div className="dg-acoes">
+                    <button className="btn btn--primary btn--sm" type="button" disabled={indo} onClick={() => disparar(conectar())} data-p54-liberar>
+                      <Icone nome="sparkles" pequeno />
+                      {indo ? 'Indo para o DMS Graph…' : 'Liberar criar imagem e vídeo'}
+                    </button>
+                  </div>
+                  <p className="aut-txt">
+                    Abre a página do DMS Graph, que pede criar imagem e criar vídeo. As duas são pagas pela franquia; a de vídeo começa em zero até a DMS liberar. Editar a
+                    foto real continua como está.
+                  </p>
+                </>
+              ) : (
+                <p className="aut-txt">Só quem conecta contas libera a criação no DMS Graph. Peça para o Dono ou o Administrador abrir esta tela.</p>
+              ))}
             <p className="aut-txt">
               Conectado desde {dia(ligada.connected_at)}
               {ligada.connected_by ? ` por ${ligada.connected_by}` : ''}
@@ -208,15 +278,26 @@ export function CartaoDmsGraph() {
                 <span>O acesso foi tirado no DMS Graph. O Liame parou de editar fotos. Conecte de novo para voltar.</span>
               </p>
             ) : (
-              <div className="dg-recurso">
-                <Icone nome="check-circle" pequeno />
-                <span>
-                  <b>O Liame vai pedir: editar foto</b>
-                  <small>
-                    Necessária. {RECURSO} {PAGO}
-                  </small>
-                </span>
-              </div>
+              <>
+                <div className="dg-recurso">
+                  <Icone nome="check-circle" pequeno />
+                  <span>
+                    <b>O Liame vai pedir: editar foto</b>
+                    <small>
+                      Necessária. {RECURSO} {PAGO}
+                    </small>
+                  </span>
+                </div>
+                {criar && (
+                  <div className="dg-recurso">
+                    <Icone nome="sparkles" pequeno />
+                    <span>
+                      <b>E, se você quiser: criar imagem e criar vídeo</b>
+                      <small>Opcionais e pagas pela franquia da empresa: sem a chave de IA no Google ou na OpenAI, a imagem e o vídeo do zero vão por elas.</small>
+                    </span>
+                  </div>
+                )}
+              </>
             )}
             {!s.can_connect ? (
               <p className="aut-txt">Só quem conecta contas liga o DMS Graph. Peça para o Dono ou o Administrador abrir esta tela.</p>

@@ -44,7 +44,8 @@ const Gravada = z.strictObject({
 
 /** O que o gerador devolveu na rodada paga (nunca a mídia: ela fica no disco da rodada, para a conferência humana). */
 export const SaidaDoGerador = z.strictObject({
-  provider: z.enum(['google', 'openai']),
+  // `dms_graph`: o caminho do Graph (A7, W15g4), sem dólar do Liame (a franquia da conta de teste).
+  provider: z.enum(['google', 'openai', 'dms_graph']),
   model: z.string().min(1).max(100),
   ok: z.boolean(),
   /** `tipo:codigo` da falha (`bloqueada:...`, `pedido:...`); nula quando criou. */

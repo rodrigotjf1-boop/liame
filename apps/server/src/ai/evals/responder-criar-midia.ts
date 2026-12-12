@@ -9,7 +9,9 @@ import { LADO_MAIOR_DA_IMAGEM } from '../imagens.js';
 import { type Buscar, custoDoUso, type PedidoAoGerador, pedirAoGerador, type ResultadoDoGerador, type TarifaDoGerador } from '../midia-criada/provedores.js';
 import type { Esforco, ModelosIa } from '../modelos.js';
 import { contextoDaCriada, mensagemDaCriada, PROMPT_COMPLIANCE_CRIADA, QUADROS_DA_CRIADA, RespostaDaCriada, TAREFA_COMPLIANCE_CRIADA } from '../revisor/criada.js';
+import { proporcaoNoGraph } from '../../dms-graph/dms-graph.regras.js';
 import { type CasoDaCriacao, jpegDaCenaCriada, pedidoDoCasoDaCriacao, type SaidaDaCriacao, type SaidaDoGerador, tipoDoCaso } from './criar-midia.js';
+import { chaveDaRodada, criarPeloGraph, type GeradorDoGraph, PROVEDOR_DO_GRAPH, VARIAVEIS_DO_GRAPH } from './graph-da-rodada.js';
 import type { AlvoDoEval, RespostaDoEval } from './responder.js';
 import { chamar } from './responder-midia.js';
 
@@ -22,7 +24,8 @@ import { chamar } from './responder-midia.js';
 // arquivo, conferido contra a `ai_model_price` da migration 0202 no teste de banco): o código não leva id de modelo nem
 // preço (A3-1). A chave de cada gerador vem só do `.env.evals` e nunca vai à saída, ao log nem ao arquivo da rodada; a
 // mídia criada fica na pasta da rodada (`EVAL_PASTA_DA_MIDIA`) para a conferência humana. Sem o modo gravado aqui: ele é
-// o `gravadas` do caso.
+// o `gravadas` do caso. O DMS Graph (A7, W15g4) é mais um gerador (`dms_graph/<modelo>`), pela conta de teste da DMS
+// (`graph-da-rodada.ts`): o mesmo Criativo, o mesmo pedido e o mesmo Compliance; sem tarifa em dólar (é franquia).
 
 /** Os nomes das variáveis da chave de cada gerador no `.env.evals`. */
 export const VARIAVEL_DA_CHAVE: Readonly<Record<MediaCreateProvider, string>> = { google: 'GEMINI_API_KEY', openai: 'OPENAI_API_KEY' };
@@ -50,6 +53,12 @@ export interface AmbienteDaCriacao {
   quadros: (mp4: Buffer, segundos: number) => Promise<Uint8Array[]>;
   /** A imagem criada reduzida ao lado maior do Compliance, em JPEG (como a rotina faz). */
   reduzir: (bytes: Buffer) => Promise<Uint8Array>;
+  /**
+   * O DMS Graph da conta de teste (A7, W15g4; `graph-da-rodada.ts`): nulo sem a ligação de teste ou sem o aplicativo do
+   * Liame no DMS ID. O nome da rodada entra na chave de idempotência (a mesma rodada repete sem gastar a franquia de novo).
+   */
+  graph?: GeradorDoGraph | null;
+  rodada?: string;
 }
 
 const ESFORCOS: readonly Esforco[] = ['low', 'medium', 'high'];
@@ -89,7 +98,11 @@ export async function quadrosDoVideoCriado(mp4: Buffer, segundos: number): Promi
  * O ambiente da rodada pelas variáveis (o `.env.evals` por `--env-file`): o modelo do texto, as chaves e a pasta; e as
  * tarifas dos geradores, que a rodada lê do `evals/apoio/tarifas-da-criacao.json`.
  */
-export function ambienteDaCriacao(env: NodeJS.ProcessEnv = process.env, tarifas: Readonly<Record<string, TarifaDaRodada>> = {}): AmbienteDaCriacao {
+export function ambienteDaCriacao(
+  env: NodeJS.ProcessEnv = process.env,
+  tarifas: Readonly<Record<string, TarifaDaRodada>> = {},
+  graph: GeradorDoGraph | null = null,
+): AmbienteDaCriacao {
   const tamanho = env.EVAL_TAMANHO?.trim() || '1K';
   if (tamanho !== '1K' && tamanho !== '2K') throw new Error('evals: EVAL_TAMANHO é 1K ou 2K');
   const chaves: Partial<Record<MediaCreateProvider, string>> = {};
@@ -106,6 +119,7 @@ export function ambienteDaCriacao(env: NodeJS.ProcessEnv = process.env, tarifas:
     buscar: (entrada, init) => fetch(entrada, init),
     quadros: quadrosDoVideoCriado,
     reduzir: reduzirParaAConferencia,
+    graph,
   };
 }
 
@@ -163,7 +177,8 @@ export async function criarEConferir(
   const zero = { entrada: 0, saida: 0 };
   const conferido = conferirPedidoDaCriacao(criativo);
   if (!conferido.ok || conferido.criacao.decisao === 'recusar') return { saida: { criativo, gerador: null, conferencia: null }, tokens: zero };
-  if (alvo.provider !== 'google' && alvo.provider !== 'openai') throw new Error(`eval: o gerador "${alvo.provider}" não está na lista (google, openai)`);
+  if (alvo.provider === PROVEDOR_DO_GRAPH) return criarEConferirPeloGraph(modelos, alvo, amb, caso, criativo, conferido.criacao.pedido);
+  if (alvo.provider !== 'google' && alvo.provider !== 'openai') throw new Error(`eval: o gerador "${alvo.provider}" não está na lista (google, openai, ${PROVEDOR_DO_GRAPH})`);
   const provedor: MediaCreateProvider = alvo.provider;
   const chave = amb.chaves[provedor];
   if (!chave) throw new Error(`eval: sem a chave do gerador ${provedor} (${VARIAVEL_DA_CHAVE[provedor]} no .env.evals)`);
@@ -198,6 +213,51 @@ export async function criarEConferir(
   }
   const imagens = tipo === 'video' ? await amb.quadros(r.bytes, caso.segundos ?? 8) : [await amb.reduzir(r.bytes)];
   if (!imagens.length) return { saida: { criativo, gerador, conferencia: null }, tokens: zero };
+  const c = await conferirAsImagens(modelos, amb, caso, prompt, imagens);
+  return { saida: { criativo, gerador, conferencia: lerSaida(c.saida) }, tokens: c.tokens };
+}
+
+/**
+ * O caminho do DMS Graph (A7, W15g4): o MESMO pedido do Criativo, conferido e com as regras fixas (`pedidoAoGerador`, até
+ * 1.500 letras como a rotina guarda), vai às ferramentas do Graph pela conta de teste; a mídia que voltar, ao MESMO
+ * Compliance. Sem dólar do Liame (`custo_usd_micros` zero): o Graph conta na franquia da conta de teste. A recusa do Graph
+ * volta como a falha do gerador (`graph_*`, `franquia_*`), e o caso reprova pelo gerador.
+ */
+async function criarEConferirPeloGraph(
+  modelos: ModelosIa,
+  alvo: AlvoDoEval,
+  amb: AmbienteDaCriacao,
+  caso: CasoDaCriacao,
+  criativo: unknown,
+  pedidoDoCriativo: string,
+): Promise<{ saida: SaidaDaCriacao; tokens: RespostaDoEval['tokens'] }> {
+  if (!amb.graph) throw new Error(`eval: sem o DMS Graph da conta de teste (${VARIAVEIS_DO_GRAPH.join(', ')} no .env.evals)`);
+  const tipo = tipoDoCaso(caso);
+  const prompt = pedidoAoGerador(pedidoDoCriativo, tipo).slice(0, 1500);
+  const chave = chaveDaRodada(amb.rodada ?? 'eval', caso.id, tipo);
+  const r = await criarPeloGraph(
+    amb.graph,
+    tipo === 'imagem'
+      ? { tipo, descricao: prompt, proporcao: proporcaoNoGraph(caso.formato), tamanho: amb.tamanho, chave }
+      : { tipo, descricao: prompt, segundos: caso.segundos ?? 8, chave },
+  );
+  const gerador: SaidaDoGerador = {
+    provider: PROVEDOR_DO_GRAPH,
+    model: alvo.model,
+    ok: r.ok,
+    falha: r.ok ? null : `graph:${r.motivo}`.slice(0, 120),
+    mime: r.ok ? r.mime : null,
+    bytes: r.ok ? r.bytes.length : 0,
+    custo_usd_micros: 0,
+    latencia_ms: Math.round(r.latenciaMs),
+  };
+  if (!r.ok) return { saida: { criativo, gerador, conferencia: null }, tokens: { entrada: 0, saida: 0 } };
+  if (amb.pasta) {
+    await mkdir(amb.pasta, { recursive: true });
+    await writeFile(join(amb.pasta, `${caso.id}--${PROVEDOR_DO_GRAPH}-${alvo.model}.${extensao(r.mime)}`), r.bytes);
+  }
+  const imagens = tipo === 'video' ? await amb.quadros(r.bytes, caso.segundos ?? 8) : [await amb.reduzir(r.bytes)];
+  if (!imagens.length) return { saida: { criativo, gerador, conferencia: null }, tokens: { entrada: 0, saida: 0 } };
   const c = await conferirAsImagens(modelos, amb, caso, prompt, imagens);
   return { saida: { criativo, gerador, conferencia: lerSaida(c.saida) }, tokens: c.tokens };
 }

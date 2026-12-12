@@ -31,10 +31,11 @@ import {
   RedoContentPlanItemMediaRequest,
   RemoveContentPlanItemRequest,
   SetContentPlanItemAiLevelRequest,
+  SetContentPlanItemMediaMarkRequest,
   SwapContentPlanItemRequest,
   UndoContentPlanAcceptsRequest,
 } from '@liame/contracts';
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBody,
@@ -444,7 +445,7 @@ export class PlanoDeConteudoController {
   @ApiOperation({
     summary: 'O que o item pode criar com IA, com a estimativa',
     description:
-      '"Criar a imagem com IA" e "Criar o vídeo com IA" (A7, W15d; P52; funções `criacao_ia` e `chave_ia`): no item sem produto (fora dos pilares do produto), a imagem no feed e no Story e o vídeo no Reels. `state`: `pronto`, `desligada` (`reason`: `criacao_ia` ou `chave_ia`) ou `item_fora` (`item_fora`, `plano_fora`, `com_produto`, `pilar_do_produto`, `formato`). Cada opção é um provedor da rota da tarefa (o Google; na imagem, também a OpenAI), com o modelo, se pode criar agora (`reason`: `em_avaliacao` até os evals passarem, `sem_chave`, `chave_caiu`, `teto`) e a estimativa de cada tamanho (1K, 2K) ou duração (4, 6, 8 s em 720p), pelo preço do provedor lido em 11/12/2026 (Termos 10.2); `exact` falso quando o provedor não dá o preço por imagem (a OpenAI: o teto de uma criação). Com a mídia criada esperando "Usar esta imagem", `preview` traz a miniatura da imagem ou o próprio vídeo por um endereço de 5 minutos, só para quem vê as Fotos (ela fica fora de Fotos). Só lê; nada chama o provedor.',
+      '"Criar a imagem com IA" e "Criar o vídeo com IA" (A7, W15d; P52; funções `criacao_ia` e `chave_ia`): no item sem produto (fora dos pilares do produto), a imagem no feed e no Story e o vídeo no Reels. `state`: `pronto`, `desligada` (`reason`: `criacao_ia` ou `chave_ia`) ou `item_fora` (`item_fora`, `plano_fora`, `com_produto`, `pilar_do_produto`, `formato`). Cada opção é um provedor da rota da tarefa (o Google; na imagem, também a OpenAI), com o modelo, se pode criar agora (`reason`: `em_avaliacao` até os evals passarem, `sem_chave`, `chave_caiu`, `teto`) e a estimativa de cada tamanho (1K, 2K) ou duração (4, 6, 8 s em 720p), pelo preço do provedor lido em 11/12/2026 (Termos 10.2); `exact` falso quando o provedor não dá o preço por imagem (a OpenAI: o teto de uma criação). Com a mídia criada esperando "Usar esta imagem", `preview` traz a miniatura da imagem ou o próprio vídeo por um endereço de 5 minutos, só para quem vê as Fotos (ela fica fora de Fotos); com o símbolo de IA (`preview.mark`), a cópia com ele. A fonte DMS Graph (A7, W15g; P54): `graph` traz o modelo da rota do Graph, se pode pedir agora (`reason`: `em_avaliacao`, `sem_conexao`, `sem_permissao` — a ligação sem `imagens.criar` ou `videos.criar`) e se quem pede pode liberar a criação (`can_release`); nulo quando o Graph não serve a esta empresa. Sem a `chave_ia`, só o Graph aparece. A franquia do mês é lida em `GET /v1/dms-graph` (`create`). `mark_default`: o padrão de Minha marca para o símbolo. Só lê; nada chama o provedor nem o Graph.',
   })
   @ApiOkResponse({ standardSchema: ContentPlanItemMediaCreateResponse })
   @ApiForbiddenResponse({ standardSchema: ProblemDetails })
@@ -464,7 +465,7 @@ export class PlanoDeConteudoController {
   @ApiOperation({
     summary: 'Criar a imagem ou o vídeo do item com IA',
     description:
-      'O pedido entra na fila do item (`ai_create.status`: `na_fila`), e o worker cria pela chave de IA da EMPRESA (A7, W15d; L1 a L6): o Criativo escreve o pedido ao gerador (conferido pelo código), o Google ou a OpenAI criam, e o Compliance da mídia criada olha a imagem (ou 6 quadros do vídeo) antes de ela chegar à pessoa; a mídia fica fora de Fotos até "Usar esta imagem" (`media-create/choice`). O pedido da pessoa (até 200 letras, opcional) é dado. Antes de gastar: 422 `item-sem-criacao`, 422 `tipo-fora-do-formato`, 422 `provedor-fora`, 422 `pedido-com-produto`, `pedido-texto-na-arte` ou `pedido-com-pessoa`, 409 `em-avaliacao` (a rota da tarefa ainda em rascunho), `sem-chave`, `chave-caiu`, `teto-da-chave`, 409 `criacao-em-andamento` (uma por vez), 409 `limite-de-criacoes` (3 por item, reservadas na gravação), 409 `funcao-desligada`, `chave-ia-desligada` e `plano-mudou`. `key` é gerada pela tela a cada pedido: a mesma chave de novo não conta de novo; com outras escolhas, 409 `pedido-repetido`. Na trilha, as escolhas e o tamanho do pedido, nunca o texto.',
+      'O pedido entra na fila do item (`ai_create.status`: `na_fila`), e o worker cria pela chave de IA da EMPRESA (A7, W15d; L1 a L6): o Criativo escreve o pedido ao gerador (conferido pelo código), o Google ou a OpenAI criam, e o Compliance da mídia criada olha a imagem (ou 6 quadros do vídeo) antes de ela chegar à pessoa; a mídia fica fora de Fotos até "Usar esta imagem" (`media-create/choice`). Com `source: graph` (A7, W15g; P54), quem cria é a franquia do DMS Graph (só o Google): a imagem na hora, o vídeo por tarefa (consultada a cada 15 s, até 10 minutos, um vídeo por empresa); a recusa do Graph (a franquia que acabou ou não cabe, a permissão, a regra) fica no item com o motivo, e a fonte nunca troca sozinha pela chave. Antes: 409 `graph-desligado`, `graph-sem-conexao`, `graph-sem-permissao` e `em-avaliacao` (a rota do Graph em rascunho). O pedido da pessoa (até 200 letras, opcional) é dado. Antes de gastar: 422 `item-sem-criacao`, 422 `tipo-fora-do-formato`, 422 `provedor-fora`, 422 `pedido-com-produto`, `pedido-texto-na-arte` ou `pedido-com-pessoa`, 409 `em-avaliacao` (a rota da tarefa ainda em rascunho), `sem-chave`, `chave-caiu`, `teto-da-chave`, 409 `criacao-em-andamento` (uma por vez), 409 `limite-de-criacoes` (3 por item, reservadas na gravação), 409 `funcao-desligada`, `chave-ia-desligada` e `plano-mudou`. `key` é gerada pela tela a cada pedido: a mesma chave de novo não conta de novo; com outras escolhas, 409 `pedido-repetido`. Na trilha, as escolhas e o tamanho do pedido, nunca o texto.',
   })
   @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
   @ApiBadRequestResponse({ standardSchema: ProblemDetails })
@@ -503,6 +504,28 @@ export class PlanoDeConteudoController {
     @Body({ schema: ChooseCreatedContentPlanItemMediaRequest }) body: ChooseCreatedContentPlanItemMediaRequest,
   ): Promise<EditContentPlanItemResponse> {
     return this.criacoes.escolher(auth, id, itemId, body);
+  }
+
+  @Put('content/plans/:id/items/:itemId/media-create/mark')
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.simbolo_de_ia', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Tirar ou pôr o símbolo de IA na mídia criada do item',
+    description:
+      '"Tirar o símbolo de IA" (`mark: false`) e "Pôr o símbolo de volta" (`mark: true`; A7, W15g; D-A7-137; P54): o chip "IA" no canto da imagem ou do vídeo criados do zero (pela chave ou pela franquia do DMS Graph), nunca na foto real ajustada. Só muda qual cópia sai — o original e a cópia com o símbolo ficaram guardados na criação —, sem gastar nada. Vale para a mídia que espera a escolha ou que o item usa; o post já criado guarda o que valia quando nasceu, e a marcação de IA da rede (`is_ai_generated`) fica nos dois casos. O padrão vem de Minha marca (`/v1/brands/ai-mark`). 409 `sem-midia-criada`, `simbolo-indisponivel` (a cópia com o símbolo não ficou pronta), `item-fora`, `funcao-desligada` e `plano-mudou`.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  simboloDaMidiaCriada(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: SetContentPlanItemMediaMarkRequest }) body: SetContentPlanItemMediaMarkRequest,
+  ): Promise<ContentPlanDetailResponse> {
+    return this.criacoes.simbolo(auth, id, itemId, body);
   }
 
   @Post('content/plans/:id/items/:itemId/restore')

@@ -1,13 +1,14 @@
 import { type MediaCreateKind, type MediaCreateProvider, type MediaCreateSize } from '@liame/contracts';
 import { type Database, type Tx, uuidv7, withSystem } from '@liame/database';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { conferirPedidoDaCriacao, contextoDaCriacao, mensagemDaCriacao, PROMPT_CRIATIVO_CRIAR, pedidoAoGerador, RespostaDaCriacao, TAREFA_CRIATIVO_CRIAR, WORKFLOW_DO_CRIATIVO_CRIAR } from '../ai/criativo/criar.js';
 import { CRIATIVO } from '../ai/criativo/prompt.js';
 import { AiError, type AiErrorCode, AiGateway } from '../ai/gateway.js';
 import { LIMITES_DAS_IMAGENS } from '../ai/imagens.js';
-import { GeradorDeMidia } from '../ai/midia-criada/gerador.js';
+import { GeradorDeMidia, rotaDoGraph } from '../ai/midia-criada/gerador.js';
 import { MIDIA_MAX_BYTES } from '../ai/midia-criada/provedores.js';
+import { imagemComSimbolo } from '../ai/midia-criada/simbolo.js';
 import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
 import { registrarRecusa } from '../ai/recusas.js';
 import { funcionarioAtivo } from '../ai/registro/ativacao.js';
@@ -15,11 +16,14 @@ import { type ConferenciaDaCriada, conferirCriada, contextoDaCriada, mensagemDaC
 import { activeTraceId, writeAudit } from '../audit/audit.js';
 import { criacaoLigada } from '../conteudo/criacao-ia.js';
 import { CRIACAO_NO_WORKER, itemForaDaCriacao } from '../conteudo/criar-do-zero.js';
+import { montarChaveIdempotencia } from '../connectors/dms/integracao-dms.js';
 import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
+import { CONSULTA_DO_VIDEO_MS, ESPERA_DO_VIDEO_EM_USO_MS, PRAZO_DO_VIDEO_MS, proporcaoNoGraph } from '../dms-graph/dms-graph.regras.js';
+import { DmsGraphService } from '../dms-graph/dms-graph.service.js';
 import { FlagService } from '../flags/flag.service.js';
 import { lerCabecalhoDoVideo, VideoIlegivel } from '../fotos/cabecalho-do-video.js';
-import { chaveDaFoto, chaveDaMiniatura, chaveDoVideo, conferirVideo } from '../fotos/conferencia.js';
+import { chaveDaFoto, chaveDaMiniatura, chaveDoSimbolo, chaveDoVideo, conferirVideo } from '../fotos/conferencia.js';
 import { carregarSharp, processarFoto, RecusaDaFoto } from '../fotos/processar.js';
 import { copiaAoEntrar } from '../fotos/versao-do-instagram.js';
 import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens, chaveDoQuadroDaCriada } from '../imagens/armazem.js';
@@ -35,6 +39,17 @@ import { type JobScope, tenantFilter } from './outbox-publisher.js';
 // imagem (na hora) ou 6 quadros do vídeo (o serviço `liame-render` os tira: `quadros` → `tirando` → `conferir`) e o código
 // decide. Passou: a mídia fica pronta, conferida (`ai_created_confirmed_at`), e espera a pessoa ("Usar esta imagem" ou
 // "Criar outra"); não passou: sai, com os problemas no item. Nada cai calado: o que impede fica no item, com o motivo.
+//
+// A fonte DMS Graph (A7, W15g; P54; D-A7-128 a D-A7-141): o item pedido com `ai_create_source = 'graph'` cria pela
+// franquia do Graph, nunca pela chave (a fonte que cai não troca sozinha). A ordem: a rota do Graph ativa (senão, "Em
+// avaliação"), a ligação com a permissão do tipo; o Criativo escreve o pedido UMA vez, guardado no item antes de chamar o
+// Graph (`ai_create_prompt`): a nova tentativa manda o MESMO pedido com a MESMA chave de idempotência, e o Graph devolve o
+// mesmo resultado sem gastar de novo. A imagem volta na hora. O vídeo é por tarefa: o número dela fica no item antes de
+// seguir (`ai_create_graph_task`), o worker consulta a cada 15 s até 10 minutos (o que reinicia continua da tarefa), e o MP4
+// pronto é baixado na hora (até 16 MB, só da origem do Graph). Um vídeo do Graph por empresa de cada vez. O Compliance e a
+// escolha são os mesmos das duas fontes. O custo do Graph é a franquia: não soma dólar no item nem em `ai_usage`.
+// O símbolo de IA (D-A7-137): a mídia guarda o original e a cópia com o chip "IA" (a imagem aqui; o vídeo, no serviço de
+// montagem); `ai_mark` nasce do padrão de Minha marca.
 
 /** A reserva de um item; o worker que cai no meio devolve o item à fila quando ela vence. */
 const RESERVA = '15 minutes';
@@ -45,7 +60,8 @@ const ESPERA_MS = 10 * 60_000;
 /** Os erros da IA que passam: o item volta à fila (os outros falham, com o motivo). */
 const DE_NOVO_NA_IA: ReadonlySet<AiErrorCode> = new Set<AiErrorCode>(['indisponivel', 'teto', 'limite-usuario', 'travada']);
 
-export type VezDaCriacao = { status: 'feita' | 'quadros' | 'barrada' | 'falhou' | 'de_novo' | 'ocupada'; motivo?: string };
+/** `esperando`: o vídeo do Graph em curso (a tarefa no item; a próxima consulta em 15 s), sem contar tentativa. */
+export type VezDaCriacao = { status: 'feita' | 'quadros' | 'barrada' | 'falhou' | 'de_novo' | 'ocupada' | 'esperando'; motivo?: string };
 
 /** A etapa do worker: a geração (`fazendo`) ou a conferência dos quadros do vídeo (`conferindo`). */
 type Etapa = 'fazendo' | 'conferindo';
@@ -71,7 +87,17 @@ type ItemLido = {
   ai_create_media_id: string | null;
   ai_create_frames: number;
   brand_name: string | null;
+  ai_create_source: 'chave' | 'graph' | null;
+  ai_create_prompt: string | null;
+  ai_create_request_key: string | null;
+  ai_create_graph_task: string | null;
+  ai_create_graph_at: Date | string | null;
+  ai_create_attempts: number;
+  ai_mark_default: boolean | null;
 };
+
+/** O que guardar da mídia criada: os bytes, de quem veio (a fonte, o provedor gravado e o modelo) e o custo pela chave. */
+type Criada = { bytes: Buffer; mime?: string; provider: string; model: string; custo: bigint; fonte: 'chave' | 'graph' };
 
 type MidiaLida = { id: string; kind: string; status: string; object_key: string; removed_at: Date | null; ai_created_prompt: string | null; width: number | null; bytes: number; duration_ms: number | null };
 
@@ -89,6 +115,7 @@ export class CriarDoZeroService {
     private readonly gateway: AiGateway,
     private readonly flags: FlagService,
     private readonly gerador: GeradorDeMidia,
+    @Optional() private readonly graph?: DmsGraphService,
   ) {}
 
   /** Reserva os itens cuja vez chegou (SKIP LOCKED, a tentativa contada na reserva) e trata cada um, na ordem. */
@@ -137,7 +164,8 @@ export class CriarDoZeroService {
         await tx.execute<ItemLido>(sql`
           select i.id, i.tenant_id, i.plan_id, p.brand_id, i.format, i.pillar, i.product_code, i.idea, i.date_ref, i.status, p.status as plan_status,
                  i.ai_create_kind, i.ai_create_provider, i.ai_create_options, i.ai_create_status, i.ai_create_request, i.ai_create_media_id,
-                 i.ai_create_frames, b.name as brand_name
+                 i.ai_create_frames, b.name as brand_name, i.ai_create_source, i.ai_create_prompt, i.ai_create_request_key::text as ai_create_request_key,
+                 i.ai_create_graph_task::text as ai_create_graph_task, i.ai_create_graph_at, i.ai_create_attempts, b.ai_mark_default
             from liame.content_plan_item i
             join liame.content_plan p on p.id = i.plan_id and p.tenant_id = i.tenant_id
             left join liame.brand b on b.id = p.brand_id
@@ -163,6 +191,9 @@ export class CriarDoZeroService {
     // A vez anterior caiu depois de guardar a mídia: segue dela, sem criar (e sem cobrar) de novo.
     if (guardada) return item.ai_create_kind === 'video' ? this.paraOsQuadros(item, guardada.id, agora) : this.conferirAImagem(item, guardada, await this.armazem.ler(guardada.object_key), agora);
 
+    // A fonte DMS Graph segue o caminho dela (a franquia, nunca a chave da empresa).
+    if (item.ai_create_source === 'graph') return this.peloGraph(item, etapa, agora);
+
     // ---- 2. O gerador pronto, sem gasto: antes do pedido do Criativo, para não gastar IA num pedido que não vai sair.
     const base = {
       tenantId,
@@ -177,21 +208,36 @@ export class CriarDoZeroService {
     if (!pronto.ok) return pronto.definitivo ? final(pronto.motivo) : this.deNovoOuFalhou(tenantId, item.id, etapa, pronto.motivo, agora);
 
     // ---- 3. O pedido do Criativo (L6): conferido pelo código; o fora da regra tenta de novo uma vez.
+    const escrito = await this.escreverOPedido(item, etapa, agora);
+    if (!escrito.ok) return escrito.vez;
+    const explicacao = escrito.explicacao;
+
+    // ---- 4. O gerador cria pela chave da empresa; o custo soma no item e no plano, mesmo na falha com uso.
+    const prompt = pedidoAoGerador(escrito.pedido, item.ai_create_kind);
+    const criada = await this.gerador.criar({ ...base, prompt });
+    await this.somarCusto(item, criada.custo);
+    if (!criada.ok) return criada.definitivo ? final(criada.motivo, explicacao) : this.deNovoOuFalhou(tenantId, item.id, etapa, criada.motivo, agora);
+
+    // ---- 5. A mídia guardada fora de Fotos, e o item já aponta para ela.
+    return this.guardarEConferir(item, { ...criada, fonte: 'chave' }, prompt, explicacao, agora);
+  }
+
+  /** O pedido do Criativo ao gerador (L6), conferido pelo código; o fora da regra tenta de novo uma vez. Igual nas duas fontes. */
+  private async escreverOPedido(item: ItemLido, etapa: Etapa, agora: Date): Promise<{ ok: true; pedido: string; explicacao: string } | { ok: false; vez: VezDaCriacao }> {
     const pedidoDaCriacao = {
       marca: item.brand_name ?? 'a marca',
       tipo: item.ai_create_kind,
-      formato: base.formato,
-      segundos: base.segundos,
+      formato: item.format as 'foto' | 'story' | 'reels',
+      segundos: item.ai_create_options?.seconds ?? null,
       ideia: item.idea,
       data: item.date_ref,
       pedidoDaPessoa: item.ai_create_request,
     };
-    let escrito: { pedido: string; explicacao: string } | null = null;
-    for (let vez = 0; vez < 2 && !escrito; vez++) {
+    for (let vez = 0; vez < 2; vez++) {
       let r: Awaited<ReturnType<AiGateway['structured']>>;
       try {
         r = await this.gateway.structured({
-          tenantId,
+          tenantId: item.tenant_id,
           brandId: item.brand_id,
           userId: null,
           workflow: WORKFLOW_DO_CRIATIVO_CRIAR,
@@ -204,44 +250,156 @@ export class CriarDoZeroService {
         });
       } catch (err) {
         if (!(err instanceof AiError)) throw err;
-        return this.quandoAIaNaoResponde(item, etapa, err, agora);
+        return { ok: false, vez: await this.quandoAIaNaoResponde(item, etapa, err, agora) };
       }
       await this.somarCusto(item, BigInt(Math.max(0, Math.round(r.costUsdMicros))));
       const c = conferirPedidoDaCriacao(r.object);
-      if (c.ok && c.criacao.decisao === 'recusar') return final('criativo_recusou', c.criacao.explicacao);
-      if (c.ok && c.criacao.decisao === 'criar') escrito = { pedido: c.criacao.pedido, explicacao: c.criacao.explicacao };
-      else if (!c.ok) {
-        await registrarRecusa(this.banco(), { tenantId, brandId: item.brand_id, userId: null, usageId: r.usageId, member: CRIATIVO.key, workflow: WORKFLOW_DO_CRIATIVO_CRIAR, kind: c.motivo === 'formato' ? 'formato' : 'regra', rules: [c.motivo] });
+      if (c.ok && c.criacao.decisao === 'recusar') return { ok: false, vez: await this.falhou(item, etapa, 'criativo_recusou', c.criacao.explicacao, agora) };
+      if (c.ok && c.criacao.decisao === 'criar') return { ok: true, pedido: c.criacao.pedido, explicacao: c.criacao.explicacao };
+      if (!c.ok) {
+        await registrarRecusa(this.banco(), { tenantId: item.tenant_id, brandId: item.brand_id, userId: null, usageId: r.usageId, member: CRIATIVO.key, workflow: WORKFLOW_DO_CRIATIVO_CRIAR, kind: c.motivo === 'formato' ? 'formato' : 'regra', rules: [c.motivo] });
       }
     }
-    if (!escrito) return final('pedido_recusado');
-    const explicacao = escrito.explicacao;
+    return { ok: false, vez: await this.falhou(item, etapa, 'pedido_recusado', null, agora) };
+  }
 
-    // ---- 4. O gerador cria pela chave da empresa; o custo soma no item e no plano, mesmo na falha com uso.
-    const prompt = pedidoAoGerador(escrito.pedido, item.ai_create_kind);
-    const criada = await this.gerador.criar({ ...base, prompt });
-    await this.somarCusto(item, criada.custo);
-    if (!criada.ok) return criada.definitivo ? final(criada.motivo, explicacao) : this.deNovoOuFalhou(tenantId, item.id, etapa, criada.motivo, agora);
-
-    // ---- 5. A mídia guardada fora de Fotos, e o item já aponta para ela.
+  /** A mídia guardada fora de Fotos, o item apontando para ela e o passo seguinte (os quadros do vídeo, ou o Compliance da imagem). */
+  private async guardarEConferir(item: ItemLido, criada: Criada, prompt: string, explicacao: string, agora: Date): Promise<VezDaCriacao> {
     const guardou = item.ai_create_kind === 'video' ? await this.guardarOVideo(item, criada, prompt) : await this.guardarAImagem(item, criada, prompt);
-    if (!guardou.ok) return final(guardou.motivo, explicacao);
-    const apontou = await this.naEmpresa(tenantId, () =>
+    if (!guardou.ok) return this.falhou(item, 'fazendo', guardou.motivo, explicacao, agora);
+    const apontou = await this.naEmpresa(item.tenant_id, () =>
       currentTx().execute(sql`
         update liame.content_plan_item set ai_create_media_id = ${guardou.id}, ai_create_explanation = ${explicacao || null}, updated_at = ${agora.toISOString()}::timestamptz
-         where id = ${item.id} and tenant_id = ${tenantId} and ai_create_status = 'fazendo'
+         where id = ${item.id} and tenant_id = ${item.tenant_id} and ai_create_status = 'fazendo'
         returning id`),
     );
     if (!apontou.rows.length) {
-      await this.tirarAMidia(tenantId, guardou.id);
+      await this.tirarAMidia(item.tenant_id, guardou.id);
       return { status: 'ocupada' };
     }
     if (item.ai_create_kind === 'video') return this.paraOsQuadros(item, guardou.id, agora);
     return this.conferirAImagem(item, { id: guardou.id, kind: 'foto_produto', status: 'enviando', object_key: guardou.chave, removed_at: null, ai_created_prompt: prompt, width: null, bytes: 0, duration_ms: null }, guardou.jpeg, agora);
   }
 
-  /** A imagem criada vira a cópia e a miniatura (como a foto enviada), guardada `enviando`, fora de Fotos. */
-  private async guardarAImagem(item: ItemLido, criada: { bytes: Buffer; provider: string; model: string; custo: bigint }, prompt: string): Promise<{ ok: true; id: string; chave: string; jpeg: Buffer } | { ok: false; motivo: string }> {
+  // ---------------------------------------------------------------- a fonte DMS Graph (A7, W15g)
+
+  /** O item volta à vez sem contar a tentativa (a tarefa do vídeo em curso, ou outro vídeo da empresa no Graph). */
+  private async esperar(item: ItemLido, motivo: string | null, ms: number, agora: Date): Promise<VezDaCriacao> {
+    const r = await this.naEmpresa(item.tenant_id, () =>
+      currentTx().execute(sql`
+        update liame.content_plan_item
+           set ai_create_next_at = ${new Date(agora.getTime() + ms).toISOString()}::timestamptz, ai_create_attempts = greatest(ai_create_attempts - 1, 0),
+               ai_create_reason = ${motivo}, updated_at = ${agora.toISOString()}::timestamptz
+         where id = ${item.id} and tenant_id = ${item.tenant_id} and ai_create_status = 'fazendo'
+        returning id`),
+    );
+    return r.rows.length ? { status: 'esperando', ...(motivo ? { motivo } : {}) } : { status: 'ocupada' };
+  }
+
+  /**
+   * A criação pela franquia do Graph: a rota do Graph ativa e a ligação com a permissão (senão, falha com o motivo, sem
+   * tentar a chave); o pedido do Criativo uma vez, guardado no item; a imagem na hora, ou o vídeo por tarefa.
+   */
+  private async peloGraph(item: ItemLido, etapa: Etapa, agora: Date): Promise<VezDaCriacao> {
+    const final = (motivo: string, explicacao: string | null = null) => this.falhou(item, etapa, motivo, explicacao, agora);
+    const tipo = item.ai_create_kind;
+    // O vídeo com a tarefa no item: continua dela (o worker que reiniciou não pede outra).
+    if (tipo === 'video' && item.ai_create_graph_task) return this.acompanharOVideo(item, item.ai_create_graph_task, agora);
+    if (!this.graph) return final('graph_desligado');
+    const rota = await this.naEmpresa(item.tenant_id, () => rotaDoGraph(currentTx(), tipo));
+    if (!rota?.ativa) return final('em_avaliacao');
+    const ligacao = await this.graph.ligacaoDaCriacao(item.tenant_id, tipo);
+    if (!ligacao.ok) return final(ligacao.motivo === 'sem_permissao' ? 'graph_sem_permissao' : ligacao.motivo === 'sem_conexao' ? 'graph_sem_conexao' : 'graph_desligado');
+    // Um vídeo do Graph por empresa de cada vez: o outro item espera a vez, sem contar tentativa (o Graph também recusa).
+    if (tipo === 'video') {
+      const outro = await this.naEmpresa(item.tenant_id, () =>
+        currentTx().execute(sql`
+          select 1 from liame.content_plan_item
+           where tenant_id = ${item.tenant_id} and id <> ${item.id} and ai_create_graph_task is not null and ai_create_status = 'fazendo' limit 1`),
+      );
+      if (outro.rows.length) return this.esperar(item, 'graph_em_uso', ESPERA_DO_VIDEO_EM_USO_MS, agora);
+    }
+
+    // O pedido do Criativo, uma vez: guardado no item ANTES do Graph, para a nova tentativa mandar o mesmo pedido.
+    let prompt = item.ai_create_prompt;
+    if (!prompt) {
+      const escrito = await this.escreverOPedido(item, etapa, agora);
+      if (!escrito.ok) return escrito.vez;
+      prompt = pedidoAoGerador(escrito.pedido, tipo);
+      const gravou = await this.naEmpresa(item.tenant_id, () =>
+        currentTx().execute(sql`
+          update liame.content_plan_item set ai_create_prompt = ${prompt!.slice(0, 1500)}, ai_create_explanation = ${escrito.explicacao || null}, updated_at = ${agora.toISOString()}::timestamptz
+           where id = ${item.id} and tenant_id = ${item.tenant_id} and ai_create_status = 'fazendo'
+          returning id`),
+      );
+      if (!gravou.rows.length) return { status: 'ocupada' };
+      prompt = prompt.slice(0, 1500);
+    }
+    const chave = montarChaveIdempotencia(tipo === 'imagem' ? 'liame-criar-imagem' : 'liame-criar-video', item.tenant_id, item.id, item.ai_create_request_key ?? item.id);
+
+    if (tipo === 'imagem') {
+      const r = await this.graph.criarImagem({ tenantId: item.tenant_id, descricao: prompt, proporcao: proporcaoNoGraph(item.format), tamanho: item.ai_create_options?.size === '2K' ? '2K' : '1K', chave });
+      if (!r.ok) return r.definitivo ? final(r.motivo) : this.deNovoOuFalhou(item.tenant_id, item.id, etapa, r.motivo, agora);
+      return this.guardarEConferir(item, { bytes: r.bytes, provider: 'google', model: rota.model, custo: 0n, fonte: 'graph' }, prompt, await this.explicacaoDoItem(item), agora);
+    }
+    const segundos = item.ai_create_options?.seconds ?? 0;
+    const r = await this.graph.pedirVideo({ tenantId: item.tenant_id, descricao: prompt, proporcao: '9:16', segundos, chave });
+    if (!r.ok) {
+      if (r.motivo === 'graph_em_uso') return this.esperar(item, 'graph_em_uso', ESPERA_DO_VIDEO_EM_USO_MS, agora);
+      return r.definitivo ? final(r.motivo) : this.deNovoOuFalhou(item.tenant_id, item.id, etapa, r.motivo, agora);
+    }
+    // A tarefa fica no item antes de seguir: o worker que cair continua dela.
+    const q = agora.toISOString();
+    const gravou = await this.naEmpresa(item.tenant_id, () =>
+      currentTx().execute(sql`
+        update liame.content_plan_item
+           set ai_create_graph_task = ${r.tarefa}::uuid, ai_create_graph_at = ${q}::timestamptz, ai_create_reason = null,
+               ai_create_next_at = ${new Date(agora.getTime() + CONSULTA_DO_VIDEO_MS).toISOString()}::timestamptz,
+               ai_create_attempts = greatest(ai_create_attempts - 1, 0), updated_at = ${q}::timestamptz
+         where id = ${item.id} and tenant_id = ${item.tenant_id} and ai_create_status = 'fazendo'
+        returning id`),
+    );
+    return gravou.rows.length ? { status: 'esperando' } : { status: 'ocupada' };
+  }
+
+  /** A explicação do Criativo guardada no item (a vez que escreveu o pedido pode ter sido outra). */
+  private async explicacaoDoItem(item: ItemLido): Promise<string> {
+    const r = await this.naEmpresa(item.tenant_id, () =>
+      currentTx().execute<{ e: string | null }>(sql`select ai_create_explanation as e from liame.content_plan_item where id = ${item.id} and tenant_id = ${item.tenant_id}`),
+    );
+    return r.rows[0]?.e ?? '';
+  }
+
+  /**
+   * A tarefa do vídeo no Graph: processando, consulta de novo em 15 s (sem contar tentativa); passou de 10 minutos, falha
+   * (`graph_prazo`); erro, falha com o motivo; pronto, baixa o MP4 na hora (até 16 MB, só da origem do Graph) e segue para
+   * os quadros como o vídeo pela chave. O Graph fora do ar no meio não derruba: a consulta repete até o prazo.
+   */
+  private async acompanharOVideo(item: ItemLido, tarefa: string, agora: Date): Promise<VezDaCriacao> {
+    const final = (motivo: string) => this.falhou(item, 'fazendo', motivo, null, agora);
+    const desde = item.ai_create_graph_at ? new Date(item.ai_create_graph_at).getTime() : agora.getTime();
+    if (agora.getTime() - desde > PRAZO_DO_VIDEO_MS) return final('graph_prazo');
+    if (!this.graph) return final('graph_desligado');
+    const t = await this.graph.consultarVideo({ tenantId: item.tenant_id, tarefa });
+    if (t.situacao === 'processando') return this.esperar(item, null, CONSULTA_DO_VIDEO_MS, agora);
+    if (t.situacao === 'falhou') return t.definitivo ? final(t.motivo) : this.esperar(item, t.motivo, CONSULTA_DO_VIDEO_MS, agora);
+    if (t.situacao === 'erro') return final(t.motivo);
+    if (t.situacao === 'torta') {
+      this.logger.error(`item ${item.id}: a tarefa do vídeo no DMS Graph respondeu fora do contrato`);
+      return this.esperar(item, 'graph_fora', CONSULTA_DO_VIDEO_MS, agora);
+    }
+    const bytes = await this.graph.baixarVideo(t.link);
+    if (!bytes) return final('graph_video_recusado');
+    const rota = await this.naEmpresa(item.tenant_id, () => rotaDoGraph(currentTx(), 'video'));
+    return this.guardarEConferir(item, { bytes, mime: 'video/mp4', provider: 'google', model: rota?.model ?? 'dms-graph', custo: 0n, fonte: 'graph' }, item.ai_create_prompt ?? '', await this.explicacaoDoItem(item), agora);
+  }
+
+  /**
+   * A imagem criada vira a cópia e a miniatura (como a foto enviada), guardada `enviando`, fora de Fotos. Junto, a cópia com
+   * o símbolo de IA (D-A7-137): as duas ficam guardadas, e `ai_mark` nasce do padrão de Minha marca (tirar ou pôr depois
+   * só troca qual sai). A fonte (`chave` ou `graph`) fica na mídia.
+   */
+  private async guardarAImagem(item: ItemLido, criada: Criada, prompt: string): Promise<{ ok: true; id: string; chave: string; jpeg: Buffer } | { ok: false; motivo: string }> {
     let foto;
     try {
       foto = await processarFoto(criada.bytes);
@@ -249,14 +407,18 @@ export class CriarDoZeroService {
       if (e instanceof RecusaDaFoto) return { ok: false, motivo: 'resultado_recusado' };
       throw e;
     }
+    const simbolo = await imagemComSimbolo(foto.copia.bytes);
     const id = uuidv7();
     const chave = chaveDaFoto(item.tenant_id, item.brand_id, id);
+    const chaveComSimbolo = chaveDoSimbolo(chave);
     const inserida = await this.naEmpresa(item.tenant_id, () =>
       currentTx().execute(sql`
         insert into liame.brand_photo (id, tenant_id, brand_id, status, object_key, sha256, bytes, width, height, product, description, uploaded_by,
-                                       ai_created_at, ai_created_provider, ai_created_model, ai_created_prompt, ai_created_cost_usd_micros)
+                                       ai_created_at, ai_created_provider, ai_created_model, ai_created_prompt, ai_created_cost_usd_micros,
+                                       ai_created_source, ai_mark, ai_mark_key, ai_mark_bytes)
         values (${id}, ${item.tenant_id}, ${item.brand_id}, 'enviando', ${chave}, ${foto.sha256}, ${foto.copia.bytes.length}, ${foto.copia.largura}, ${foto.copia.altura},
-                null, '', null, now(), ${criada.provider}, ${criada.model}, ${prompt.slice(0, 1500)}, ${criada.custo.toString()})
+                null, '', null, now(), ${criada.provider}, ${criada.model}, ${prompt.slice(0, 1500)}, ${criada.custo.toString()},
+                ${criada.fonte}, ${item.ai_mark_default ?? true}, ${chaveComSimbolo}, ${simbolo.bytes.length})
         on conflict do nothing
         returning id`),
     );
@@ -264,11 +426,16 @@ export class CriarDoZeroService {
     if (!inserida.rows.length) return { ok: false, motivo: 'imagem_repetida' };
     await this.armazem.gravar(chave, foto.copia.bytes);
     await this.armazem.gravar(chaveDaMiniatura(chave), foto.miniatura.bytes);
+    await this.armazem.gravar(chaveComSimbolo, simbolo.bytes);
     return { ok: true, id, chave, jpeg: foto.copia.bytes };
   }
 
-  /** O vídeo criado, conferido pelo cabeçalho como o vídeo enviado (o mesmo `conferirVideo`), guardado `enviando`, fora de Fotos. */
-  private async guardarOVideo(item: ItemLido, criada: { bytes: Buffer; mime: string; provider: string; model: string; custo: bigint }, prompt: string): Promise<{ ok: true; id: string; chave: string; jpeg: Buffer } | { ok: false; motivo: string }> {
+  /**
+   * O vídeo criado, conferido pelo cabeçalho como o vídeo enviado (o mesmo `conferirVideo`), guardado `enviando`, fora de
+   * Fotos. A cópia com o símbolo sai do serviço de montagem, junto com os quadros (`quadros-da-criada.ts`): até lá, sem a
+   * chave dela.
+   */
+  private async guardarOVideo(item: ItemLido, criada: Criada, prompt: string): Promise<{ ok: true; id: string; chave: string; jpeg: Buffer } | { ok: false; motivo: string }> {
     const bytes = criada.bytes;
     if (criada.mime !== 'video/mp4' || bytes.length > MIDIA_MAX_BYTES.video) return { ok: false, motivo: 'video_recusado' };
     let cabecalho: Awaited<ReturnType<typeof lerCabecalhoDoVideo>>;
@@ -285,9 +452,11 @@ export class CriarDoZeroService {
     await this.naEmpresa(item.tenant_id, () =>
       currentTx().execute(sql`
         insert into liame.brand_photo (id, tenant_id, brand_id, kind, status, object_key, bytes, media_type, width, height, duration_ms, has_audio, uploaded_by,
-                                       ai_created_at, ai_created_provider, ai_created_model, ai_created_prompt, ai_created_cost_usd_micros)
+                                       ai_created_at, ai_created_provider, ai_created_model, ai_created_prompt, ai_created_cost_usd_micros,
+                                       ai_created_source, ai_mark)
         values (${id}, ${item.tenant_id}, ${item.brand_id}, 'video', 'enviando', ${chave}, ${bytes.length}, 'video/mp4', ${cabecalho.largura}, ${cabecalho.altura},
-                ${cabecalho.duracaoMs}, ${cabecalho.temAudio}, null, now(), ${criada.provider}, ${criada.model}, ${prompt.slice(0, 1500)}, ${criada.custo.toString()})`),
+                ${cabecalho.duracaoMs}, ${cabecalho.temAudio}, null, now(), ${criada.provider}, ${criada.model}, ${prompt.slice(0, 1500)}, ${criada.custo.toString()},
+                ${criada.fonte}, ${item.ai_mark_default ?? true})`),
     );
     await this.armazem.gravar(chave, bytes, 'video/mp4');
     return { ok: true, id, chave, jpeg: Buffer.alloc(0) };
@@ -373,7 +542,9 @@ export class CriarDoZeroService {
       // O vídeo que não cabe no Instagram como está entra na fila da cópia reduzida (o mesmo do vídeo enviado).
       const copia = midia.kind === 'video' && midia.width && midia.duration_ms ? copiaAoEntrar({ width: midia.width, bytes: midia.bytes, duration_ms: midia.duration_ms }) : null;
       await tx.execute(sql`
-        update liame.brand_photo set status = 'pronta', ai_created_confirmed_at = coalesce(ai_created_confirmed_at, now()), instagram_status = coalesce(instagram_status, ${copia}), updated_at = now()
+        update liame.brand_photo set status = 'pronta', ai_created_confirmed_at = coalesce(ai_created_confirmed_at, now()), instagram_status = coalesce(instagram_status, ${copia}), updated_at = now(),
+               -- Sem a cópia com o símbolo (a montagem não a fez), a mídia sai sem ele: nunca "com o símbolo" sem o arquivo.
+               ai_mark = case when ai_mark_key is null then false else ai_mark end
          where id = ${midia.id} and tenant_id = ${item.tenant_id} and status = 'enviando' and ai_created_at is not null and removed_at is null`);
       await this.auditar(tx, item, 'conteudo.midia_criada_feita', { midia: midia.id, tipo: item.ai_create_kind, provider: item.ai_create_provider });
       return { status: 'feita' };

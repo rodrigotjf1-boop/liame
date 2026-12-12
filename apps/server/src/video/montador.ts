@@ -17,10 +17,21 @@ export type VideoMontadoNoDisco = {
   temAudio: boolean;
 };
 
+/** O pedido da cópia com o símbolo de IA do vídeo criado do zero (A7, W15g): as medidas e a duração do original. */
+export type PedidoDoSimbolo = { videoUrl: string; largura: number; altura: number; duracaoMs: number; comAudio: boolean };
+
 export interface Montador {
   /** Monta o vídeo em `pasta`; `aoAndar` recebe o andamento de 0 a 1. */
   montar(props: VideoRenderProps, pasta: string, aoAndar: (andamento: number) => void): Promise<VideoMontadoNoDisco>;
+  /**
+   * A cópia do vídeo criado do zero com o símbolo de IA (a composição `simbolo` de `packages/video-modelos`), gravada em
+   * `pasta`; devolve o caminho do MP4. Opcional: quem não monta a cópia deixa a mídia sem o símbolo (nunca "com" sem o arquivo).
+   */
+  porOSimbolo?(p: PedidoDoSimbolo, pasta: string): Promise<string>;
 }
+
+/** O id da composição da cópia com o símbolo (o mesmo de `packages/video-modelos/src/raiz.tsx`). */
+export const COMPOSICAO_DO_SIMBOLO = 'simbolo';
 
 /** O quadro da capa: 86% do vídeo, onde a prévia do P43 para com tudo já na tela. */
 export const QUADRO_DA_CAPA = 0.86;
@@ -49,6 +60,27 @@ export function configDoMontador(env: NodeJS.ProcessEnv = process.env): ConfigDo
 
 export class MontadorRemotion implements Montador {
   constructor(private readonly config: ConfigDoMontador) {}
+
+  async porOSimbolo(p: PedidoDoSimbolo, pasta: string): Promise<string> {
+    const r = await import('@remotion/renderer');
+    const serveUrl = this.config.modelos;
+    const inputProps = { video_url: p.videoUrl, largura: p.largura, altura: p.altura, duracao_ms: p.duracaoMs, com_audio: p.comAudio };
+    const composition = await r.selectComposition({ serveUrl, id: COMPOSICAO_DO_SIMBOLO, inputProps, logLevel: 'warn', timeoutInMilliseconds: ESPERA_DO_QUADRO_MS });
+    const arquivo = join(pasta, 'com-simbolo.mp4');
+    await r.renderMedia({
+      composition,
+      serveUrl,
+      inputProps,
+      codec: 'h264',
+      outputLocation: arquivo,
+      concurrency: this.config.concorrencia,
+      muted: !p.comAudio,
+      timeoutInMilliseconds: ESPERA_DO_QUADRO_MS,
+      licenseKey: this.config.licenca,
+      logLevel: 'warn',
+    });
+    return arquivo;
+  }
 
   async montar(props: VideoRenderProps, pasta: string, aoAndar: (andamento: number) => void): Promise<VideoMontadoNoDisco> {
     const r = await import('@remotion/renderer');

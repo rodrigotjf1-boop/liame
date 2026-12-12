@@ -28,7 +28,9 @@ import { hasDb } from './env.js';
 //     `ai_media`; o estado que a aprovação assina é o mesmo de antes (sem chave nova: o hash não muda);
 //   - o carrossel com UMA foto ajustada: o campo só no contêiner do carrossel, nunca nos itens;
 //   - o Story com a foto ajustada, o Reels com a capa ajustada e o vídeo montado com uma foto ajustada dentro;
-//   - a nova tentativa (o contêiner que venceu antes de publicar) manda o mesmo campo no contêiner novo.
+//   - a nova tentativa (o contêiner que venceu antes de publicar) manda o mesmo campo no contêiner novo;
+//   - a mídia criada do zero com o símbolo de IA (A7, W15g; migration 0203): a cópia com o símbolo sai no Instagram, presa
+//     na hora do post; sem o símbolo, o original; o `is_ai_generated` fica nos dois.
 
 const LEGENDA = 'O smash saindo da chapa na Casa Brasa. Peça pelo link da bio.';
 const NA_PAGINA = 'O smash saindo da chapa, agora, na Casa Brasa.';
@@ -190,7 +192,7 @@ describe.skipIf(!hasDb)('a marca de IA na publicação (PC15, parte 1)', () => {
     const f = await fotoGuardada(e, armazem, { largura: 1080, altura: 1080 });
     // Como o worker a guarda depois da conferência do Compliance (`brand_photo_criada_conferida_check`, migration 0202).
     await ownerQuery(
-      `update liame.brand_photo set ai_created_at = now(), ai_created_provider = 'google', ai_created_model = 'gemini-nano-banana-3',
+      `update liame.brand_photo set ai_created_at = now(), ai_created_source = 'chave', ai_mark = false, ai_created_provider = 'google', ai_created_model = 'gemini-nano-banana-3',
               ai_created_prompt = 'Mesa de madeira com luzes douradas ao fundo, foto realista.', ai_created_cost_usd_micros = 36030,
               ai_created_confirmed_at = now() where id = $1`,
       [f.id],
@@ -202,6 +204,49 @@ describe.skipIf(!hasDb)('a marca de IA na publicação (PC15, parte 1)', () => {
     const [doIg] = criar(e);
     expect(doIg!.corpo).toMatchObject({ caption: LEGENDA, is_ai_generated: 'true' });
     expect(Object.keys(doIg!.corpo ?? {}).sort()).toEqual(['caption', 'image_url', 'is_ai_generated']);
+    expect(ig.defeitos).toEqual([]);
+  }, 120_000);
+
+  it('a mídia criada do zero com o símbolo de IA (A7, W15g): o Instagram recebe a cópia com o símbolo; sem ele, o original; o rótulo fica nos dois', async () => {
+    const e = await empresa('Brasa Rotulo Simbolo');
+    /** A mídia criada pelo Graph, guardada como o worker a guarda: a cópia com o símbolo ao lado do original, e `ai_mark`. */
+    const criada = async (comSimbolo: boolean) => {
+      const f = await fotoGuardada(e, armazem, { largura: 1080, altura: 1080 });
+      const copia = f.chave.replace(/\.jpg$/, '-ia.jpg');
+      const bytes = Buffer.concat([armazem.objetos.get(f.chave)!]);
+      await armazem.gravar(copia, bytes);
+      await ownerQuery(
+        `update liame.brand_photo set ai_created_at = now(), ai_created_source = 'graph', ai_created_provider = 'google', ai_created_model = 'gemini-nano-banana-2.1',
+                ai_created_prompt = 'Mesa de madeira com luzes douradas ao fundo, foto realista.', ai_created_cost_usd_micros = 0, ai_created_confirmed_at = now(),
+                ai_mark = $2, ai_mark_key = $3, ai_mark_bytes = $4 where id = $1`,
+        [f.id, comSimbolo, copia, bytes.length],
+      );
+      return { ...f, copia };
+    };
+    const com = await criada(true);
+    const sem = await criada(false);
+
+    const p1 = await aprovado(e, { photo_id: com.id, channels: [{ channel: 'instagram', text: LEGENDA }] });
+    // O estado que a aprovação assina diz que sai a cópia com o símbolo (a chave só existe com ele).
+    expect(p1.assinado.before_state.simbolo).toBe(true);
+    expect((await ownerQuery<{ ai_mark: boolean | null }>(`select ai_mark from liame.social_post where id = $1`, [p1.post]))[0]!.ai_mark).toBe(true);
+    // Mudar o símbolo na mídia depois do post não muda o que sai (preso na hora do post).
+    await ownerQuery(`update liame.brand_photo set ai_mark = false where id = $1`, [com.id]);
+    await executar(e);
+    expect((await pedidoDe(p1.pedido)).status).toBe('executada');
+    const [primeiro] = criar(e);
+    expect(primeiro!.corpo).toMatchObject({ caption: LEGENDA, is_ai_generated: 'true' });
+    expect(String(primeiro!.corpo?.image_url)).toContain(`/${com.copia}?`);
+
+    const p2 = await aprovado(e, { photo_id: sem.id, channels: [{ channel: 'instagram', text: LEGENDA }] });
+    expect(p2.assinado.before_state.simbolo).toBeUndefined();
+    expect((await ownerQuery<{ ai_mark: boolean | null }>(`select ai_mark from liame.social_post where id = $1`, [p2.post]))[0]!.ai_mark).toBe(false);
+    await executar(e);
+    expect((await pedidoDe(p2.pedido)).status).toBe('executada');
+    const segundo = criar(e)[1]!;
+    expect(segundo.corpo).toMatchObject({ caption: LEGENDA, is_ai_generated: 'true' });
+    expect(String(segundo.corpo?.image_url)).toContain(`/${sem.chave}?`);
+    expect(String(segundo.corpo?.image_url)).not.toContain('-ia.jpg');
     expect(ig.defeitos).toEqual([]);
   }, 120_000);
 

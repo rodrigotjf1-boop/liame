@@ -11,9 +11,11 @@ import { limparTexto } from '../sanitizar.js';
 import { faixaDoTeto } from '../teto.js';
 import { type Buscar, custoDoUso, estimarCriacao, type FalhaDaGeracao, pedirAoGerador, type PedidoAoGerador, type TarifaDoGerador } from './provedores.js';
 
-// O AI Gateway da mídia criada (A7, W15d): o único caminho até um gerador de imagem ou de vídeo. Só pela chave de IA da
-// EMPRESA (o Liame não cria mídia do zero na franquia; sem a chave, a imagem sem produto segue pelo DMS Graph e o vídeo
-// do zero não existe, `plano-a7.md`). Em toda criação, na ordem, antes de gastar:
+// O AI Gateway da mídia criada (A7, W15d): o único caminho até um gerador de imagem ou de vídeo PELA CHAVE de IA da
+// EMPRESA. O outro caminho é a franquia do DMS Graph (A7, W15g; `criar_imagem` e `criar_video` do Graph, pela ligação da
+// empresa, `dms-graph.service.ts`): a pessoa escolhe a fonte em cada item, e a fonte que cai nunca troca sozinha pela outra.
+// As rotas do Graph (`criar_imagem_graph`, `criar_video_graph`) só dizem o modelo e se a fonte já passou nos evals; o custo
+// do Graph é a franquia, não entra em `ai_usage` como dólar do Liame. Na chave, em toda criação, na ordem, antes de gastar:
 // flag `ia` e função `chave_ia` → trava (kill switch do provider `ai`) → a rota ATIVA da tarefa (`criar_imagem` ou
 // `criar_video`; em rascunho até os evals: "Em avaliação") → o provedor escolhido entre os da rota → a chave conferida
 // naquele provedor (a reserva pelo Liame vale só para o texto) → o teto próprio da chave no mês → a estimativa dentro do
@@ -27,6 +29,22 @@ export const TAREFA_CRIAR_VIDEO = 'criar_video';
 export const TAREFA_DA_CRIACAO: Readonly<Record<MediaCreateKind, string>> = { imagem: TAREFA_CRIAR_IMAGEM, video: TAREFA_CRIAR_VIDEO };
 /** O nome, em `ai_usage.workflow`, das criações do item do plano: o custo soma no plano. */
 export const WORKFLOW_DA_CRIACAO = 'conteudo.criar_midia';
+/** As tarefas das rotas da criação pela franquia do DMS Graph (migration 0203): em rascunho até os evals pelo Graph. */
+export const TAREFA_CRIAR_IMAGEM_GRAPH = 'criar_imagem_graph';
+export const TAREFA_CRIAR_VIDEO_GRAPH = 'criar_video_graph';
+export const TAREFA_DO_GRAPH: Readonly<Record<MediaCreateKind, string>> = { imagem: TAREFA_CRIAR_IMAGEM_GRAPH, video: TAREFA_CRIAR_VIDEO_GRAPH };
+
+/**
+ * A rota da criação pelo Graph: o modelo que o Graph usa e se a fonte já passou nos evals (`ativa`). A ativa vence a
+ * rascunho; nula sem nenhuma das duas. Só lê, na transação de quem chama.
+ */
+export async function rotaDoGraph(tx: Tx, tipo: MediaCreateKind): Promise<{ model: string; ativa: boolean } | null> {
+  const r = await tx.execute<{ model: string; ativa: boolean }>(sql`
+    select model, status = 'ativa' as ativa
+      from liame.ai_model_route where task = ${TAREFA_DO_GRAPH[tipo]} and status in ('ativa', 'rascunho')
+     order by (status = 'ativa') desc, version desc limit 1`);
+  return r.rows[0] ?? null;
+}
 
 export type PedidoDeCriacao = {
   tenantId: string;
