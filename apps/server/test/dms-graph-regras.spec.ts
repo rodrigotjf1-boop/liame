@@ -170,7 +170,7 @@ describe('a criação pelo Graph (W15g)', () => {
 
 describe('o download do vídeo pronto (W15g, D-A7-132)', () => {
   const LINK = `${ORIGEM}/v1/criacoes/0190a000-0000-7000-8000-000000000001/video.mp4`;
-  const mp4 = (corpo: BodyInit | null, extra: Record<string, string> = {}, status = 200) =>
+  const mp4 = (corpo: ConstructorParameters<typeof Response>[0], extra: Record<string, string> = {}, status = 200) =>
     new Response(corpo, { status, headers: { 'content-type': 'video/mp4', ...extra } });
   /** O fetch falso: devolve (ou lança) a resposta de cada vez, na ordem, e conta as chamadas. */
   const buscarEm = (...vezes: Array<Response | Error | (() => Response)>) => {
