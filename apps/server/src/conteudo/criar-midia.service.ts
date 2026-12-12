@@ -9,16 +9,19 @@ import {
   MEDIA_CREATE_SECONDS,
   MEDIA_CREATE_SIZES,
   type MediaCreateEstimate,
+  type MediaCreateGraphOption,
   type MediaCreateOption,
   problemaDoPedidoDaCriacao,
+  type SetContentPlanItemMediaMarkRequest,
   tipoDaCriacao,
 } from '@liame/contracts';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { ChavesDaEmpresa } from '../ai/chave-da-empresa.js';
-import { GeradorDeMidia } from '../ai/midia-criada/gerador.js';
+import { GeradorDeMidia, rotaDoGraph } from '../ai/midia-criada/gerador.js';
 import { estimarCriacao } from '../ai/midia-criada/provedores.js';
 import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
+import { DmsGraphService } from '../dms-graph/dms-graph.service.js';
 import { AppProblem } from '../errors/problems.js';
 import { chaveDaMiniatura } from '../fotos/conferencia.js';
 import { VALIDADE_DO_ENDERECO_S } from '../fotos/fotos.service.js';
@@ -31,8 +34,19 @@ import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
 // protótipo P52, a gaveta "Criar a imagem com IA" e "Criar o vídeo com IA"): as rotas do item do plano. As opções com a
 // estimativa antes de criar (Termos 10.2; L5), o pedido (que só entra na fila: quem cria é o worker,
 // `worker/criar-do-zero.service.ts`) e a escolha ("Usar esta imagem", pela mesma edição do "Editar à mão"; ou deixar de
-// lado). Só com as funções `criacao_ia` e `chave_ia`; o Google e a OpenAI só criam com a rota da tarefa ativa (até os evals
-// passarem: "Em avaliação"). Nada aqui chama o gerador nem a IA.
+// lado). Só com a função `criacao_ia` e uma fonte: a `chave_ia` (o Google e a OpenAI pela chave da empresa, com a rota da
+// tarefa ativa — até os evals passarem: "Em avaliação") ou a franquia do DMS Graph (A7, W15g; P54: a ligação com
+// `imagens.criar` ou `videos.criar` e a rota do Graph ativa). A pessoa escolhe a fonte; a que cai não troca pela outra. O
+// símbolo de IA (D-A7-137): a mídia criada guarda as duas cópias, e tirar ou pôr o símbolo no item não gasta nada. Nada aqui
+// chama o gerador, o Graph nem a IA.
+
+/** O motivo de a opção do Graph não poder criar, como a recusa da rota (o código e a frase). */
+const RECUSA_DO_GRAPH: Record<'em_avaliacao' | 'desligado' | 'sem_conexao' | 'sem_permissao', { codigo: string; titulo: string; frase: string }> = {
+  em_avaliacao: { codigo: 'em-avaliacao', titulo: 'Em avaliação', frase: 'Criar pelo DMS Graph ainda está em avaliação no Liame: cria depois de passar nos testes de qualidade.' },
+  desligado: { codigo: 'graph-desligado', titulo: 'DMS Graph desligado', frase: 'O DMS Graph ainda não está ligado para esta empresa.' },
+  sem_conexao: { codigo: 'graph-sem-conexao', titulo: 'Sem o DMS Graph', frase: 'Conecte o DMS Graph em Contas conectadas para criar pela franquia.' },
+  sem_permissao: { codigo: 'graph-sem-permissao', titulo: 'Criar ainda não liberado', frase: 'O Liame ainda não pode criar pelo DMS Graph. Use "Liberar criar imagem e vídeo" em Contas conectadas.' },
+};
 
 function problema(status: number, codigo: string, titulo: string, detalhe: string, campo?: string): AppProblem {
   return new AppProblem(status, codigo, titulo, detalhe, {}, campo ? [{ path: campo, message: detalhe }] : undefined);
@@ -68,7 +82,11 @@ type ItemDaCriacao = {
   ai_create_request_key: string | null;
   ai_create_media_id: string | null;
   ai_create_requests: number;
+  ai_create_source: string | null;
 };
+
+/** A fonte do pedido: a chave da empresa quando o corpo não diz (o pedido de antes da W15g). */
+const fonteDo = (body: Pick<CreateContentPlanItemMediaRequest, 'source'>): 'chave' | 'graph' => body.source ?? 'chave';
 
 @Injectable()
 export class CriarMidiaDoItemService {
@@ -80,6 +98,7 @@ export class CriarMidiaDoItemService {
     private readonly gerador: GeradorDeMidia,
     @Inject(ARMAZEM_DE_IMAGENS) private readonly armazem: ArmazemDeImagens,
     @Optional() private readonly chaves?: ChavesDaEmpresa,
+    @Optional() private readonly graph?: DmsGraphService,
   ) {}
 
   /**
@@ -89,15 +108,18 @@ export class CriarMidiaDoItemService {
   private async previa(auth: AuthContext, i: ItemDaCriacao): Promise<ContentPlanItemMediaCreateResponse['preview']> {
     if (i.ai_create_status !== 'feita' || !i.ai_create_media_id || !auth.permissions.has('fotos.ver')) return null;
     const f = (
-      await currentTx().execute<{ id: string; kind: string; object_key: string }>(sql`
-        select id, kind, object_key from liame.brand_photo
+      await currentTx().execute<{ id: string; kind: string; object_key: string; ai_mark: boolean | null; ai_mark_key: string | null; ai_created_source: string | null }>(sql`
+        select id, kind, object_key, ai_mark, ai_mark_key, ai_created_source from liame.brand_photo
          where id = ${i.ai_create_media_id} and brand_id = ${i.brand_id} and ai_created_at is not null and removed_at is null and status = 'pronta'`)
     ).rows[0];
     if (!f) return null;
     const video = f.kind === 'video';
+    // Com o símbolo, a prévia mostra a cópia com ele (a imagem inteira, que é pequena; o vídeo, o próprio arquivo).
+    const comSimbolo = f.ai_mark === true && f.ai_mark_key !== null;
+    const chave = comSimbolo ? f.ai_mark_key! : video ? f.object_key : chaveDaMiniatura(f.object_key);
     try {
-      const url = await this.armazem.enderecoDeLeitura(video ? f.object_key : chaveDaMiniatura(f.object_key), VALIDADE_DO_ENDERECO_S);
-      return { media_id: f.id, kind: video ? 'video' : 'imagem', url };
+      const url = await this.armazem.enderecoDeLeitura(chave, VALIDADE_DO_ENDERECO_S);
+      return { media_id: f.id, kind: video ? 'video' : 'imagem', url, mark: comSimbolo, source: f.ai_created_source ?? 'chave' };
     } catch (err) {
       this.logger.warn(`criar-midia: a prévia da mídia criada ${f.id} não abriu: ${err instanceof Error ? err.message : String(err)}`);
       return null;
@@ -109,7 +131,7 @@ export class CriarMidiaDoItemService {
       await currentTx().execute<ItemDaCriacao>(sql`
         select i.status, i.format, i.pillar, i.product_code, i.photo_id, p.status as plan_status, p.brand_id,
                i.ai_create_kind, i.ai_create_provider, i.ai_create_options, i.ai_create_status, i.ai_create_request,
-               i.ai_create_request_key::text as ai_create_request_key, i.ai_create_media_id, i.ai_create_requests
+               i.ai_create_request_key::text as ai_create_request_key, i.ai_create_media_id, i.ai_create_requests, i.ai_create_source
           from liame.content_plan_item i join liame.content_plan p on p.id = i.plan_id and p.tenant_id = i.tenant_id
          where i.id = ${itemId} and i.plan_id = ${planId}
          ${travar ? sql`for update of i` : sql``}`)
@@ -118,11 +140,41 @@ export class CriarMidiaDoItemService {
     return i;
   }
 
-  /** As duas funções: a `criacao_ia` (a decisão de cada item) e a `chave_ia` (a chave de IA da empresa). */
-  private async desligada(auth: AuthContext, brandId: string): Promise<'criacao_ia' | 'chave_ia' | null> {
+  /** A função `chave_ia` (a chave de IA da empresa) ligada. */
+  private async comChave(auth: AuthContext): Promise<boolean> {
+    return Boolean(this.chaves) && (await this.chaves!.ligada(empresaDe(auth)));
+  }
+
+  /** O Graph serve a esta empresa (a função do Graph e o servidor com o DMS ID), sem rede, na transação da rota. */
+  private async situacaoDoGraph(auth: AuthContext, kind: 'imagem' | 'video') {
+    return this.graph ? this.graph.situacaoDaCriacao(currentTx(), { tenantId: empresaDe(auth), userId: auth.userId }, kind) : ('desligado' as const);
+  }
+
+  /**
+   * As funções: a `criacao_ia` (a decisão de cada item) e uma fonte — a `chave_ia` (a chave de IA da empresa) ou o DMS Graph
+   * (a função dele, com o DMS ID). Sem nenhuma fonte, a que falta é a `chave_ia` (a tela da W15d).
+   */
+  private async desligada(auth: AuthContext, brandId: string, kind: 'imagem' | 'video' | null): Promise<'criacao_ia' | 'chave_ia' | null> {
     if (!(await this.planos.criacao(auth, brandId))) return 'criacao_ia';
-    if (!this.chaves || !(await this.chaves.ligada(empresaDe(auth)))) return 'chave_ia';
-    return null;
+    if (await this.comChave(auth)) return null;
+    if (kind && (await this.situacaoDoGraph(auth, kind)) !== 'desligado') return null;
+    return 'chave_ia';
+  }
+
+  /** A opção do Graph para a tela (P54): nula quando o Graph não serve a esta empresa. */
+  private async opcaoDoGraph(auth: AuthContext, kind: 'imagem' | 'video'): Promise<MediaCreateGraphOption | null> {
+    const situacao = await this.situacaoDoGraph(auth, kind);
+    if (situacao === 'desligado') return null;
+    const rota = await rotaDoGraph(currentTx(), kind);
+    if (!rota) return null;
+    const reason = !rota.ativa ? 'em_avaliacao' : situacao === 'pronta' ? null : situacao;
+    return { model: rota.model, available: reason === null, reason, can_release: auth.permissions.has('contas.conectar') };
+  }
+
+  /** O padrão de Minha marca (D-A7-137): a mídia criada sai com o símbolo de IA. */
+  private async simboloPadrao(brandId: string): Promise<boolean> {
+    const r = await currentTx().execute<{ ai_mark_default: boolean }>(sql`select ai_mark_default from liame.brand where id = ${brandId}`);
+    return r.rows[0]?.ai_mark_default ?? true;
   }
 
   /**
@@ -133,13 +185,15 @@ export class CriarMidiaDoItemService {
   async opcoes(auth: AuthContext, planId: string, itemId: string): Promise<ContentPlanItemMediaCreateResponse> {
     const i = await this.lerItem(planId, itemId, false);
     const base = { requests_used: Number(i.ai_create_requests), requests_max: MEDIA_CREATE_ITEM_MAX };
-    const desligada = await this.desligada(auth, i.brand_id);
+    const desligada = await this.desligada(auth, i.brand_id, tipoDaCriacao(i.format));
     if (desligada) return { state: 'desligada', reason: desligada, kind: null, options: [], ...base };
     const fora = itemForaDaCriacao(i);
     const kind = tipoDaCriacao(i.format);
     if (fora || !kind) return { state: 'item_fora', reason: fora ?? 'formato', kind, options: [], ...base };
     const options: MediaCreateOption[] = [];
-    for (const provider of MEDIA_CREATE_PROVIDERS_OF[kind]) {
+    // Sem a `chave_ia`, as opções pela chave não aparecem (a fonte é só o Graph).
+    const provedores = (await this.comChave(auth)) ? MEDIA_CREATE_PROVIDERS_OF[kind] : [];
+    for (const provider of provedores) {
       const o = await this.gerador.opcaoParaATela(currentTx(), empresaDe(auth), kind, provider);
       if (!o) continue;
       const estimates: MediaCreateEstimate[] =
@@ -154,15 +208,26 @@ export class CriarMidiaDoItemService {
             });
       options.push({ provider, model: o.model, available: o.available, reason: o.reason, estimates });
     }
-    return { state: 'pronto', reason: null, kind, options, ...base, preview: await this.previa(auth, i) };
+    return {
+      state: 'pronto',
+      reason: null,
+      kind,
+      options,
+      ...base,
+      preview: await this.previa(auth, i),
+      graph: await this.opcaoDoGraph(auth, kind),
+      mark_default: await this.simboloPadrao(i.brand_id),
+    };
   }
 
-  /** O plano travado para decidir, as funções e as situações do item no calendário (como a decisão de cada item). */
-  private async preparar(auth: AuthContext, planId: string): Promise<{ brand_id: string; situacoes: readonly string[] }> {
+  /**
+   * O plano travado para decidir, as funções e as situações do item no calendário (como a decisão de cada item). A fonte
+   * pedida diz qual função conta: a `chave_ia` só na chave (o pedido pelo Graph confere o Graph em `criar`).
+   */
+  private async preparar(auth: AuthContext, planId: string, fonte: 'chave' | 'graph' | null = null): Promise<{ brand_id: string; situacoes: readonly string[] }> {
     const atual = await this.planos.travado(auth, planId);
-    const desligada = await this.desligada(auth, atual.brand_id);
-    if (desligada === 'criacao_ia') throw problema(409, 'funcao-desligada', 'Função desligada', 'A decisão de cada item ainda não está ligada para esta empresa.');
-    if (desligada === 'chave_ia') throw problema(409, 'chave-ia-desligada', 'Função desligada', 'A chave de IA da empresa ainda não está ligada para esta empresa.');
+    if (!(await this.planos.criacao(auth, atual.brand_id))) throw problema(409, 'funcao-desligada', 'Função desligada', 'A decisão de cada item ainda não está ligada para esta empresa.');
+    if (fonte === 'chave' && !(await this.comChave(auth))) throw problema(409, 'chave-ia-desligada', 'Função desligada', 'A chave de IA da empresa ainda não está ligada para esta empresa.');
     const situacoes = NO_CALENDARIO[atual.status];
     if (!situacoes) throw problema(409, 'plano-nao-editavel', 'Não dá para criar', 'Só dá para criar a mídia nos itens do calendário que espera a sua aprovação, ou do aprovado com itens a agendar.');
     return { brand_id: atual.brand_id, situacoes };
@@ -185,7 +250,8 @@ export class CriarMidiaDoItemService {
    * `pedido-repetido` (V149). A mídia criada antes que a pessoa não usou sai ("Criar outra"). Na trilha, as contagens.
    */
   async criar(auth: AuthContext, planId: string, itemId: string, body: CreateContentPlanItemMediaRequest, agora = new Date()): Promise<ContentPlanDetailResponse> {
-    const p = await this.preparar(auth, planId);
+    const fonte = fonteDo(body);
+    const p = await this.preparar(auth, planId, fonte);
     const i = await this.lerItem(planId, itemId, true);
     if (!p.situacoes.includes(i.status)) throw problema(409, 'item-fora', 'O item saiu', 'Este item não está no calendário: volte o item antes de criar a mídia.');
     const pedido = body.prompt.trim();
@@ -194,6 +260,7 @@ export class CriarMidiaDoItemService {
       const mesmo =
         i.ai_create_kind === body.kind &&
         i.ai_create_provider === body.provider &&
+        (i.ai_create_source ?? 'chave') === fonte &&
         (i.ai_create_request ?? '') === pedido &&
         (i.ai_create_options?.size ?? null) === body.size &&
         (i.ai_create_options?.seconds ?? null) === body.seconds;
@@ -221,11 +288,22 @@ export class CriarMidiaDoItemService {
     if (i.ai_create_status !== null && (CRIACAO_EM_CURSO as readonly string[]).includes(i.ai_create_status)) {
       throw problema(409, 'criacao-em-andamento', 'A IA já está criando', 'A IA ainda está criando a mídia anterior deste item. Espere ela chegar e peça de novo.');
     }
-    const opcao = await this.gerador.opcaoParaATela(currentTx(), empresaDe(auth), body.kind, body.provider);
-    if (!opcao) throw problema(422, 'provedor-fora', 'Provedor fora da lista', 'Este provedor não cria este tipo de mídia no Liame.', 'provider');
-    if (opcao.reason) {
-      const r = RECUSA_DA_OPCAO[opcao.reason];
-      throw problema(409, r.codigo, r.titulo, r.frase);
+    if (fonte === 'graph') {
+      // A franquia não se confere aqui (é do Graph, pela rede): a recusa do Graph na hora de criar decide, no item (D-A7-131).
+      const situacao = await this.situacaoDoGraph(auth, body.kind);
+      const rota = situacao === 'desligado' ? null : await rotaDoGraph(currentTx(), body.kind);
+      const motivo = situacao === 'desligado' ? 'desligado' : !rota || !rota.ativa ? 'em_avaliacao' : situacao === 'pronta' ? null : situacao;
+      if (motivo) {
+        const r = RECUSA_DO_GRAPH[motivo];
+        throw problema(409, r.codigo, r.titulo, r.frase);
+      }
+    } else {
+      const opcao = await this.gerador.opcaoParaATela(currentTx(), empresaDe(auth), body.kind, body.provider);
+      if (!opcao) throw problema(422, 'provedor-fora', 'Provedor fora da lista', 'Este provedor não cria este tipo de mídia no Liame.', 'provider');
+      if (opcao.reason) {
+        const r = RECUSA_DA_OPCAO[opcao.reason];
+        throw problema(409, r.codigo, r.titulo, r.frase);
+      }
     }
     if (Number(i.ai_create_requests) >= MEDIA_CREATE_ITEM_MAX) {
       throw problema(409, 'limite-de-criacoes', 'O limite do item acabou', `Este item já usou as ${MEDIA_CREATE_ITEM_MAX} criações com IA.`);
@@ -246,13 +324,14 @@ export class CriarMidiaDoItemService {
            set ai_create_kind = ${body.kind}, ai_create_provider = ${body.provider}, ai_create_options = ${JSON.stringify(opcoes)}::jsonb,
                ai_create_status = 'na_fila', ai_create_reason = null, ai_create_explanation = null, ai_create_compliance = null,
                ai_create_request = ${pedido || null}, ai_create_request_key = ${body.key}::uuid, ai_create_media_id = null,
-               ai_create_requests = ai_create_requests + 1, ai_create_attempts = 0, ai_create_frames = 0, ai_create_next_at = ${quando}, updated_at = ${quando}
+               ai_create_requests = ai_create_requests + 1, ai_create_attempts = 0, ai_create_frames = 0, ai_create_next_at = ${quando}, updated_at = ${quando},
+               ai_create_source = ${fonte}, ai_create_prompt = null, ai_create_graph_task = null, ai_create_graph_at = null
          where id = ${itemId} and plan_id = ${planId} and ai_create_requests < ${MEDIA_CREATE_ITEM_MAX}
         returning ai_create_requests as n`)
     ).rows[0];
     if (!doItem) throw problema(409, 'limite-de-criacoes', 'O limite do item acabou', `Este item já usou as ${MEDIA_CREATE_ITEM_MAX} criações com IA.`);
     auditDetail({
-      after: { item_id: itemId, changed: true, kind: body.kind, provider: body.provider, size: body.size, seconds: body.seconds, requests_used: Number(doItem.n), prompt_length: pedido.length },
+      after: { item_id: itemId, changed: true, kind: body.kind, provider: body.provider, source: fonte, size: body.size, seconds: body.seconds, requests_used: Number(doItem.n), prompt_length: pedido.length },
     });
     return this.planos.detalhe(auth, planId);
   }
@@ -283,5 +362,31 @@ export class CriarMidiaDoItemService {
     const r = await this.decisoes.editar(auth, planId, itemId, { content_hash: body.content_hash, photo_id: midia }, agora);
     auditDetail({ after: { item_id: itemId, keep: 'new', media_id: midia, changed: r.changed, piece: r.piece, unscheduled: r.unscheduled } });
     return r;
+  }
+
+  /**
+   * "Tirar o símbolo de IA" (`mark: false`) e "Pôr o símbolo de volta" (`mark: true`) na mídia criada do item (D-A7-137):
+   * só muda qual cópia sai, sem gastar nada (as duas ficaram guardadas na criação). Vale para a mídia criada do zero que
+   * espera a escolha (`feita`) ou que o item usa (`usada`); o post já criado guarda o que valia quando nasceu. Sem a mídia,
+   * 409 `sem-midia-criada`; sem a cópia com o símbolo (a montagem não a fez), 409 `simbolo-indisponivel`.
+   */
+  async simbolo(auth: AuthContext, planId: string, itemId: string, body: SetContentPlanItemMediaMarkRequest): Promise<ContentPlanDetailResponse> {
+    const p = await this.preparar(auth, planId);
+    const i = await this.lerItem(planId, itemId, true);
+    if (!p.situacoes.includes(i.status)) throw problema(409, 'item-fora', 'O item saiu', 'Este item não está no calendário: volte o item antes de mudar a mídia.');
+    if (!['feita', 'usada'].includes(i.ai_create_status ?? '') || !i.ai_create_media_id) {
+      throw problema(409, 'sem-midia-criada', 'Não há mídia criada', 'Não há mídia criada do zero neste item.');
+    }
+    await this.conferirOVisto(auth, planId, body.content_hash);
+    const r = await currentTx().execute<{ antes: boolean }>(sql`
+      update liame.brand_photo f set ai_mark = ${body.mark}, updated_at = now()
+        from (select id, ai_mark as antes from liame.brand_photo where id = ${i.ai_create_media_id} for update) a
+       where f.id = a.id and f.brand_id = ${i.brand_id} and f.ai_created_at is not null and f.removed_at is null and f.status = 'pronta'
+         and (${body.mark} = false or f.ai_mark_key is not null)
+      returning a.antes`);
+    const l = r.rows[0];
+    if (!l) throw problema(409, 'simbolo-indisponivel', 'O símbolo não está pronto', 'A cópia com o símbolo de IA desta mídia não ficou pronta. Peça a mídia de novo.');
+    auditDetail({ before: { item_id: itemId, media_id: i.ai_create_media_id, mark: l.antes }, after: { item_id: itemId, media_id: i.ai_create_media_id, mark: body.mark, changed: l.antes !== body.mark } });
+    return this.planos.detalhe(auth, planId);
   }
 }

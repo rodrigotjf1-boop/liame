@@ -22,6 +22,7 @@ import { type AuthContext, currentTx } from '../context/request-context.js';
 import { actorLabel, actorTypeOf } from '../context/unit-of-work.interceptor.js';
 import { DATABASE } from '../database/database.module.js';
 import { AppProblem } from '../errors/problems.js';
+import { FLAG_DA_CRIACAO_IA } from '../conteudo/criacao-ia.js';
 import { FlagService } from '../flags/flag.service.js';
 import { chaveDaFoto, chaveDaMiniatura } from '../fotos/conferencia.js';
 import { FotosService, quemPede, RECURSO, VALIDADE_DO_ENDERECO_S } from '../fotos/fotos.service.js';
@@ -33,7 +34,16 @@ import {
   corpoDoPedido,
   FERRAMENTA_CAPACIDADES,
   FERRAMENTA_EDITAR,
+  FERRAMENTA_CONSULTAR_CRIACAO,
+  FERRAMENTA_CRIAR_IMAGEM,
+  FERRAMENTA_CRIAR_VIDEO,
   falhaDoGraph,
+  diaDaVolta,
+  falhaDaCriacao,
+  type FalhaDaCriacaoNoGraph,
+  imagemDoGraph,
+  lerTarefaDoGraph,
+  type TarefaDoGraph,
   FLAG_DMS_GRAPH_FOTOS,
   formatoDoNumero,
   FOTO_MAX_BYTES,
@@ -44,6 +54,10 @@ import {
   ligacaoDaTroca,
   PERMISSAO_EDITAR,
   PERMISSOES_DO_LIAME,
+  PERMISSAO_CRIAR_IMAGEM,
+  PERMISSAO_CRIAR_VIDEO,
+  tarefaDoPedido,
+  VIDEO_DO_GRAPH_MAX_BYTES,
   pedidoLimpo,
   RESULTADO_MAX_BYTES,
   temPedidoDeEdicao,
@@ -136,11 +150,17 @@ export class DmsGraphService {
     return fetch(url, { ...init, redirect: 'error' });
   };
 
-  private clienteMcp(ligacao: string, prazoMs: number): ClienteMcp {
+  /** A criação com IA ligada na empresa (a função `criacao_ia`): o clique pede também as permissões da criação (D-A7-130). */
+  private criacaoNaEmpresa(quem: Quem): Promise<boolean> {
+    return this.flags.isEnabled(FLAG_DA_CRIACAO_IA, this.flags.context({ tenantId: quem.tenantId, userId: quem.userId }));
+  }
+
+  /** O cliente da porta MCP do Graph; o token leva as permissões da ferramenta (a edição, ou a criação: A7, W15g). */
+  private clienteMcp(ligacao: string, prazoMs: number, permissoes: readonly string[] = PERMISSOES_DO_LIAME): ClienteMcp {
     return new ClienteMcp({
       endereco: this.porta,
       recurso: this.porta,
-      permissoes: PERMISSOES_DO_LIAME,
+      permissoes,
       dmsId: clienteDoDmsIdDoProcesso(this.dmsId()),
       ligacao,
       cliente: { nome: 'liame', versao: (process.env.APP_VERSION ?? '').trim() || 'desconhecida' },
@@ -210,9 +230,18 @@ export class DmsGraphService {
       return { temCnpj: /^\d{14}$/.test(org.rows[0]?.cnpj ?? ''), l, segredo: l && !l.revoked_at && l.secret_id ? await this.vault.readSecret(tx, l.secret_id) : null };
     });
     const { l, temCnpj, segredo } = lido;
+    const oferece = await this.criacaoNaEmpresa(quem);
     if (!l || l.revoked_at) {
-      return { ...base, enabled: true, company_has_cnpj: temCnpj, revoked_by_graph_at: l?.revoked_at && l.revoked_source === 'graph' ? iso(l.revoked_at) : null };
+      return {
+        ...base,
+        enabled: true,
+        company_has_cnpj: temCnpj,
+        revoked_by_graph_at: l?.revoked_at && l.revoked_source === 'graph' ? iso(l.revoked_at) : null,
+        create: { offered: oferece, image: false, video: false, video_quota: null, resets_on: null },
+      };
     }
+    const permissoes = l.permissions ?? [];
+    const franquias = segredo ? await this.franquiaAgora(quem, l.id, segredo) : { imagem: null, video: null };
     return {
       ...base,
       enabled: true,
@@ -221,24 +250,181 @@ export class DmsGraphService {
         account_name: l.graph_account_name,
         connected_at: iso(l.created_at),
         connected_by: l.created_by_name,
-        permissions: l.permissions ?? [],
+        permissions: permissoes,
         last_used_at: l.last_used_at ? iso(l.last_used_at) : null,
       },
-      quota: segredo ? await this.franquiaAgora(quem, l.id, segredo) : null,
+      quota: franquias.imagem,
+      create: {
+        offered: oferece,
+        image: permissoes.includes(PERMISSAO_CRIAR_IMAGEM),
+        video: permissoes.includes(PERMISSAO_CRIAR_VIDEO),
+        video_quota: franquias.video,
+        resets_on: diaDaVolta(),
+      },
     };
   }
 
-  /** A franquia pela ferramenta que só lê. Nunca derruba a tela: sem resposta, a franquia vem nula. */
-  private async franquiaAgora(quem: Quem, ligacaoId: string, segredo: string): Promise<DmsGraphQuota | null> {
+  /**
+   * As franquias do mês pela ferramenta que só lê (a de imagem, dividida entre a edição e a criação, e a de vídeo, em
+   * segundos). Nunca derruba a tela: sem resposta, as duas vêm nulas.
+   */
+  private async franquiaAgora(quem: Quem, ligacaoId: string, segredo: string): Promise<{ imagem: DmsGraphQuota | null; video: DmsGraphQuota | null }> {
     try {
-      const r = await this.clienteMcp(segredo, PRAZO_DA_LEITURA_MS).chamar<{ franquias?: { imagem?: unknown } }>(FERRAMENTA_CAPACIDADES, {}, { leitura: true });
-      return franquiaDe(r?.franquias?.imagem);
+      // `capacidades` só lê: o token da edição basta, e o do DMS ID sem as permissões da criação não derruba a franquia.
+      const r = await this.clienteMcp(segredo, PRAZO_DA_LEITURA_MS).chamar<{ franquias?: { imagem?: unknown; video_ia?: unknown } }>(FERRAMENTA_CAPACIDADES, {}, { leitura: true });
+      return { imagem: franquiaDe(r?.franquias?.imagem), video: franquiaDe(r?.franquias?.video_ia) };
     } catch (e) {
       const f = falhaDoGraph(e);
       if (f.ligacaoDesfeita) await this.marcarDesfeita(quem, ligacaoId);
       this.logger.warn(`a franquia não veio do DMS Graph (${f.code})`);
+      return { imagem: null, video: null };
+    }
+  }
+
+  // ---------------------------------------------------------------- a criação do zero pela franquia (A7, W15g)
+
+  /**
+   * A ligação da empresa para criar (D-A7-130), sem rede: a função do Graph e o servidor com o DMS ID (`desligado`), a
+   * ligação viva com o segredo (`sem_conexao`) e a permissão do tipo na ligação (`sem_permissao`). A franquia não entra: a
+   * recusa do Graph na hora de criar decide (D-A7-131).
+   */
+  async ligacaoDaCriacao(tenantId: string, tipo: 'imagem' | 'video'): Promise<{ ok: true; ligacaoId: string; segredo: string } | { ok: false; motivo: 'desligado' | 'sem_conexao' | 'sem_permissao' }> {
+    const quem = { tenantId, userId: null };
+    if (!this.database || !(await this.ligada(quem))) return { ok: false, motivo: 'desligado' };
+    const l = await this.ligacaoViva(quem);
+    if (!l?.segredo) return { ok: false, motivo: 'sem_conexao' };
+    if (!(l.permissions ?? []).includes(tipo === 'imagem' ? PERMISSAO_CRIAR_IMAGEM : PERMISSAO_CRIAR_VIDEO)) return { ok: false, motivo: 'sem_permissao' };
+    return { ok: true, ligacaoId: l.id, segredo: l.segredo };
+  }
+
+  /**
+   * A situação da ligação da criação para a tela (a gaveta da criação, P54), na transação da rota que pede: sem rede e sem
+   * ler o segredo. A mesma régua do `ligacaoDaCriacao` (V74): a função e o DMS ID, a ligação viva com o segredo guardado e a
+   * permissão do tipo.
+   */
+  async situacaoDaCriacao(tx: Tx, quem: Quem, tipo: 'imagem' | 'video'): Promise<'pronta' | 'desligado' | 'sem_conexao' | 'sem_permissao'> {
+    if (!this.database || !(await this.ligada(quem))) return 'desligado';
+    const r = await tx.execute<{ permissions: string[] }>(sql`
+      select permissions from liame.dms_graph_link where tenant_id = ${quem.tenantId} and revoked_at is null and secret_id is not null limit 1`);
+    const l = r.rows[0];
+    if (!l) return 'sem_conexao';
+    return (l.permissions ?? []).includes(tipo === 'imagem' ? PERMISSAO_CRIAR_IMAGEM : PERMISSAO_CRIAR_VIDEO) ? 'pronta' : 'sem_permissao';
+  }
+
+  private async marcarUso(quem: Quem, ligacaoId: string): Promise<void> {
+    await naTransacaoDaEmpresa(this.banco(), quem, () => currentTx().execute(sql`update liame.dms_graph_link set last_used_at = now() where id = ${ligacaoId} and revoked_at is null`));
+  }
+
+  /**
+   * `criar_imagem` (D-A7-126): a imagem volta na hora, em base64. A mesma `chave` devolve o mesmo resultado por 24 horas,
+   * sem gastar de novo: o worker manda o MESMO pedido com a mesma chave quando tenta outra vez. Toda recusa vira um motivo da
+   * lista fechada (`falhaDaCriacao`), e nenhuma gasta a franquia.
+   */
+  async criarImagem(p: { tenantId: string; descricao: string; proporcao: '1:1' | '9:16'; tamanho: '1K' | '2K'; chave: string }): Promise<{ ok: true; bytes: Buffer } | ({ ok: false } & FalhaDaCriacaoNoGraph)> {
+    const quem = { tenantId: p.tenantId, userId: null };
+    const l = await this.ligacaoDaCriacao(p.tenantId, 'imagem');
+    if (!l.ok) return { ok: false, motivo: l.motivo === 'sem_permissao' ? 'graph_sem_permissao' : 'graph_desligado', definitivo: true };
+    let r: unknown;
+    try {
+      r = await this.clienteMcp(l.segredo, PRAZO_DA_EDICAO_MS, [PERMISSAO_CRIAR_IMAGEM]).chamar(FERRAMENTA_CRIAR_IMAGEM, {
+        descricao: p.descricao.slice(0, 4000),
+        proporcao: p.proporcao,
+        tamanho: p.tamanho,
+        chaveIdempotencia: p.chave,
+      });
+    } catch (e) {
+      const f = falhaDaCriacao(e);
+      if (f.ligacaoDesfeita) await this.marcarDesfeita(quem, l.ligacaoId);
+      this.logger.warn(`criar_imagem não deu na empresa ${p.tenantId} (${f.motivo})`);
+      return { ok: false, ...f };
+    }
+    await this.marcarUso(quem, l.ligacaoId);
+    const bytes = imagemDoGraph(r);
+    if (!bytes) {
+      this.logger.error(`criar_imagem respondeu sem a imagem esperada na empresa ${p.tenantId}`);
+      return { ok: false, motivo: 'graph_recusou', definitivo: true };
+    }
+    return { ok: true, bytes };
+  }
+
+  /**
+   * `criar_video` (D-A7-132): devolve o número da tarefa na hora; o vídeo sai pelo `consultarVideo`. A mesma `chave` devolve
+   * a mesma tarefa (o worker que reinicia não pede outra, nem gasta de novo).
+   */
+  async pedirVideo(p: { tenantId: string; descricao: string; proporcao: '9:16'; segundos: number; chave: string }): Promise<{ ok: true; tarefa: string } | ({ ok: false } & FalhaDaCriacaoNoGraph)> {
+    const quem = { tenantId: p.tenantId, userId: null };
+    const l = await this.ligacaoDaCriacao(p.tenantId, 'video');
+    if (!l.ok) return { ok: false, motivo: l.motivo === 'sem_permissao' ? 'graph_sem_permissao' : 'graph_desligado', definitivo: true };
+    let r: unknown;
+    try {
+      r = await this.clienteMcp(l.segredo, PRAZO_DA_LEITURA_MS * 2, [PERMISSAO_CRIAR_VIDEO]).chamar(FERRAMENTA_CRIAR_VIDEO, {
+        descricao: p.descricao.slice(0, 2000),
+        duracaoSegundos: p.segundos,
+        proporcao: p.proporcao,
+        chaveIdempotencia: p.chave,
+      });
+    } catch (e) {
+      const f = falhaDaCriacao(e, p.segundos);
+      if (f.ligacaoDesfeita) await this.marcarDesfeita(quem, l.ligacaoId);
+      this.logger.warn(`criar_video não deu na empresa ${p.tenantId} (${f.motivo})`);
+      return { ok: false, ...f };
+    }
+    await this.marcarUso(quem, l.ligacaoId);
+    const tarefa = tarefaDoPedido(r);
+    if (!tarefa) {
+      this.logger.error(`criar_video respondeu sem o número da tarefa na empresa ${p.tenantId}`);
+      return { ok: false, motivo: 'graph_fora', definitivo: false };
+    }
+    return { ok: true, tarefa };
+  }
+
+  /** `consultar_criacao`: como está a tarefa do vídeo (processando, erro com o motivo, ou pronto com o link de 24 horas). */
+  async consultarVideo(p: { tenantId: string; tarefa: string }): Promise<TarefaDoGraph | ({ situacao: 'falhou' } & FalhaDaCriacaoNoGraph)> {
+    const quem = { tenantId: p.tenantId, userId: null };
+    const l = await this.ligacaoDaCriacao(p.tenantId, 'video');
+    if (!l.ok) return { situacao: 'falhou', motivo: l.motivo === 'sem_permissao' ? 'graph_sem_permissao' : 'graph_desligado', definitivo: true };
+    try {
+      const r = await this.clienteMcp(l.segredo, PRAZO_DA_LEITURA_MS, [PERMISSAO_CRIAR_VIDEO]).chamar(FERRAMENTA_CONSULTAR_CRIACAO, { tarefa: p.tarefa }, { leitura: true });
+      return lerTarefaDoGraph(r);
+    } catch (e) {
+      const f = falhaDaCriacao(e);
+      if (f.ligacaoDesfeita) await this.marcarDesfeita(quem, l.ligacaoId);
+      return { situacao: 'falhou', ...f };
+    }
+  }
+
+  /**
+   * Baixa o MP4 pronto pelo link do Graph (D-A7-132): só da origem do Graph, sem redirecionamento, até 16 MB, lido em
+   * pedaços com o teto conferido ANTES de crescer. Nulo quando o arquivo não serve (a pessoa vê o motivo no item).
+   */
+  async baixarVideo(link: string): Promise<Buffer | null> {
+    let r: Response;
+    try {
+      r = await this.buscarNoGraph(link, { method: 'GET', signal: AbortSignal.timeout(60_000) });
+    } catch (e) {
+      this.logger.warn(`o vídeo do DMS Graph não baixou (${e instanceof Error ? e.message : 'erro'})`);
       return null;
     }
+    const tipo = (r.headers.get('content-type') ?? '').split(';')[0]!.trim();
+    const declarado = Number(r.headers.get('content-length') ?? '0');
+    if (r.status !== 200 || tipo !== 'video/mp4' || declarado > VIDEO_DO_GRAPH_MAX_BYTES || !r.body) {
+      await r.body?.cancel().catch(() => undefined);
+      return null;
+    }
+    const partes: Uint8Array[] = [];
+    let total = 0;
+    const leitor = r.body.getReader();
+    for (;;) {
+      const { done, value } = await leitor.read();
+      if (done) break;
+      total += value.length;
+      if (total > VIDEO_DO_GRAPH_MAX_BYTES) {
+        await leitor.cancel().catch(() => undefined);
+        return null;
+      }
+      partes.push(value);
+    }
+    return total > 0 ? Buffer.concat(partes) : null;
   }
 
   private async marcarDesfeita(quem: Quem, ligacaoId: string): Promise<void> {
@@ -295,7 +481,19 @@ export class DmsGraphService {
     const p = gerarPedido();
     const r = await this.chamarOClique(
       '/v1/dms-id/autorizacao/pedido',
-      corpoDoPedido({ aplicativo: dmsId.aplicativo, volta: this.volta, estado: p.estado, desafio: p.desafio, tenantId: quem.tenantId, empresaNome: org.name, cnpj: org.cnpj!, email: auth.email }),
+      corpoDoPedido({
+        aplicativo: dmsId.aplicativo,
+        volta: this.volta,
+        estado: p.estado,
+        desafio: p.desafio,
+        tenantId: quem.tenantId,
+        empresaNome: org.name,
+        cnpj: org.cnpj!,
+        email: auth.email,
+        // Com a criação ligada, o clique pede também criar (D-A7-130). Na empresa já conectada, é o "pedir mais" do Graph
+        // ("Liberar criar imagem e vídeo"): a mesma ligação fica com o conjunto novo.
+        comCriacao: await this.criacaoNaEmpresa(quem),
+      }),
     );
     const numero = r.corpo?.request_uri;
     if (r.status < 200 || r.status >= 300 || !formatoDoNumero(numero)) {
@@ -533,7 +731,7 @@ export class DmsGraphService {
     const lig = await this.ligacaoViva(quem);
     if (!lig?.segredo) return { ok: false, motivo: 'graph_desligado', definitivo: true };
     if (!lig.permissions.includes(PERMISSAO_EDITAR)) return { ok: false, motivo: 'graph_sem_permissao', definitivo: true };
-    const agora = await this.franquiaAgora(quem, lig.id, lig.segredo);
+    const agora = (await this.franquiaAgora(quem, lig.id, lig.segredo)).imagem;
     if (!agora) return { ok: false, motivo: 'graph_indisponivel', definitivo: false };
     if (agora.used >= agora.total) return { ok: false, motivo: 'franquia_acabou', definitivo: true };
     return { ok: true };
@@ -565,7 +763,7 @@ export class DmsGraphService {
     if (!origem || origem.kind !== 'foto_produto' || origem.edited_at || Number(origem.bytes) > FOTO_MAX_BYTES) return { ok: false, motivo: 'foto_recusada', definitivo: true };
 
     // A franquia antes do gasto: sem leitura agora, tenta mais tarde; acabou (ou ainda não liberada), nada é pedido.
-    const antes = await this.franquiaAgora(quem, lig.id, lig.segredo);
+    const antes = (await this.franquiaAgora(quem, lig.id, lig.segredo)).imagem;
     if (!antes) return { ok: false, motivo: 'graph_indisponivel', definitivo: false };
     if (antes.used >= antes.total) return { ok: false, motivo: 'franquia_acabou', definitivo: true, quota: antes };
 

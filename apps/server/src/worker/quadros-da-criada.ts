@@ -1,14 +1,16 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Database, withSystem } from '@liame/database';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { MIDIA_MAX_BYTES } from '../ai/midia-criada/provedores.js';
 import { QUADROS_DA_CRIADA } from '../ai/revisor/criada.js';
 import { DATABASE } from '../database/database.module.js';
+import { chaveDoSimbolo } from '../fotos/conferencia.js';
 import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens, chaveDoQuadroDaCriada } from '../imagens/armazem.js';
 import { type JobScope, tenantFilter } from './outbox-publisher.js';
+import { MONTADOR, type Montador } from '../video/montador.js';
 import { TIRAR_QUADROS, type TirarQuadros } from './quadros-dos-cortes.js';
 
 // Os quadros do vídeo criado pela IA (A7, W15d), no serviço `liame-render` (o único com o ffmpeg), entre o gerador e o
@@ -31,6 +33,9 @@ type Pedido = {
   media_id: string;
   object_key: string;
   duration_ms: number;
+  width: number | null;
+  height: number | null;
+  has_audio: boolean | null;
   attempts: number;
   /** A marca desta vez (o texto exato de `ai_create_next_at`): só ela termina o item. */
   vez: string;
@@ -57,6 +62,7 @@ export class QuadrosDaCriada {
     @Inject(DATABASE) private readonly database: Database | null,
     @Inject(ARMAZEM_DE_IMAGENS) private readonly armazem: ArmazemDeImagens,
     @Inject(TIRAR_QUADROS) private readonly tirar: TirarQuadros,
+    @Optional() @Inject(MONTADOR) private readonly montador?: Montador,
   ) {}
 
   private db() {
@@ -141,7 +147,7 @@ export class QuadrosDaCriada {
                ai_create_next_at = clock_timestamp() + ${`${QUADROS_DA_CRIADA_PARADOS_MIN} minutes`}::interval, updated_at = now()
           from proximo, liame.content_plan p, liame.brand_photo f
          where c.id = proximo.id and p.id = c.plan_id and p.tenant_id = c.tenant_id and f.id = c.ai_create_media_id and f.tenant_id = c.tenant_id
-        returning c.id, c.tenant_id, p.brand_id, f.id as media_id, f.object_key, coalesce(f.duration_ms, 0) as duration_ms, c.ai_create_attempts as attempts,
+        returning c.id, c.tenant_id, p.brand_id, f.id as media_id, f.object_key, coalesce(f.duration_ms, 0) as duration_ms, f.width, f.height, f.has_audio, c.ai_create_attempts as attempts,
                   c.ai_create_next_at::text as vez`),
     );
     return r.rows[0] ?? null;
@@ -188,6 +194,9 @@ export class QuadrosDaCriada {
         this.logger.warn(`item ${p.id}: nenhum quadro saiu do vídeo criado`);
         return { id: p.id, situacao: (await this.falhou(p, 'sem_quadros', p.vez)) ? 'falhou' : 'devolvido', quadros: 0 };
       }
+      // A cópia com o símbolo de IA (A7, W15g; D-A7-137), ao lado do original. A que não sai não derruba a mídia: ela fica
+      // sem o símbolo (o worker deixa `ai_mark` falso sem a cópia), e o motivo fica no log.
+      await this.porOSimbolo(p, pasta);
       // Só esta vez termina; a tentativa zera para o worker contar as dele.
       const r = await withSystem(this.db(), (tx) =>
         tx.execute<{ id: string }>(sql`
@@ -212,6 +221,31 @@ export class QuadrosDaCriada {
     } finally {
       this.atual = null;
       if (pasta) await rm(pasta, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+
+  /**
+   * Monta a cópia do vídeo com o símbolo (a composição `simbolo` do `liame-render`), grava ao lado do original e anota a
+   * chave e o tamanho na mídia. Sem o montador (ou sem as medidas), não monta; a falha fica no log.
+   */
+  private async porOSimbolo(p: Pedido, pasta: string): Promise<boolean> {
+    if (!this.montador?.porOSimbolo || !p.width || !p.height || !(p.duration_ms > 0)) return false;
+    try {
+      const url = await this.armazem.enderecoDeLeitura(p.object_key, 15 * 60);
+      const arquivo = await this.montador.porOSimbolo({ videoUrl: url, largura: p.width, altura: p.height, duracaoMs: p.duration_ms, comAudio: p.has_audio === true }, pasta);
+      const tamanho = (await stat(arquivo)).size;
+      if (tamanho <= 0 || tamanho > MIDIA_MAX_BYTES.video) throw new Error(`a cópia com o símbolo saiu com ${tamanho} bytes`);
+      const chave = chaveDoSimbolo(p.object_key);
+      await this.armazem.gravar(chave, await readFile(arquivo), 'video/mp4');
+      await withSystem(this.db(), (tx) =>
+        tx.execute(sql`
+          update liame.brand_photo set ai_mark_key = ${chave}, ai_mark_bytes = ${tamanho}, updated_at = now()
+           where id = ${p.media_id} and status = 'enviando' and ai_created_at is not null and removed_at is null`),
+      );
+      return true;
+    } catch (err) {
+      this.logger.warn(`item ${p.id}: a cópia com o símbolo de IA não saiu; a mídia segue sem ele (${mensagem(err)})`);
+      return false;
     }
   }
 

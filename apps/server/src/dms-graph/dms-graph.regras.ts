@@ -4,13 +4,26 @@ import { ErroMcp, lerChave } from '../connectors/dms/integracao-dms.js';
 
 // O DMS Graph no Liame: as peças sem rede nem banco (plano "recursos por produto", F4). O Liame é o APLICATIVO que pede
 // (Padrão DMS §3): empurra o pedido ao Graph com o token do DMS ID, o responsável autoriza na página do Graph e, na volta,
-// o código vira a LIGAÇÃO da empresa. Só pede `imagens.editar`: criar imagem e o resto entram quando houver tela.
+// o código vira a LIGAÇÃO da empresa. Pede `imagens.editar` (necessária) e, com a criação com IA ligada na empresa (A7,
+// W15g; D-A7-130), `imagens.criar` e `videos.criar` (opcionais: o responsável marca na página do Graph). A troca do código
+// continua exigindo só `imagens.editar`. Sem a criação ligada, o pedido fica só com a edição: o DMS ID recusa o pedido
+// inteiro quando o aplicativo do Liame lá não tem uma das permissões, e o cadastro delas no DMS ID é da DMS.
 
 export const FLAG_DMS_GRAPH_FOTOS = 'dms_graph_fotos';
 export const PERMISSAO_EDITAR = 'imagens.editar';
+export const PERMISSAO_CRIAR_IMAGEM = 'imagens.criar';
+export const PERMISSAO_CRIAR_VIDEO = 'videos.criar';
 export const PERMISSOES_DO_LIAME: readonly string[] = [PERMISSAO_EDITAR];
+/** As permissões opcionais da criação do zero (D-A7-130): pagas, com a franquia em zero até a DMS liberar. */
+export const PERMISSOES_DA_CRIACAO: readonly string[] = [PERMISSAO_CRIAR_IMAGEM, PERMISSAO_CRIAR_VIDEO];
 export const FERRAMENTA_EDITAR = 'editar_imagem';
 export const FERRAMENTA_CAPACIDADES = 'capacidades';
+export const FERRAMENTA_CRIAR_IMAGEM = 'criar_imagem';
+export const FERRAMENTA_CRIAR_VIDEO = 'criar_video';
+export const FERRAMENTA_CONSULTAR_CRIACAO = 'consultar_criacao';
+
+/** As permissões do pedido do clique: a edição, e a criação quando ela está ligada na empresa. */
+export const permissoesDoPedido = (comCriacao: boolean): readonly string[] => (comCriacao ? [...PERMISSOES_DO_LIAME, ...PERMISSOES_DA_CRIACAO] : PERMISSOES_DO_LIAME);
 export const VALIDADE_DO_PEDIDO_MS = 10 * 60_000;
 /** A foto que o Graph aceita: até 5 MB. A cópia guardada pelo Liame (JPEG, até 2.048 px) cabe. */
 export const FOTO_MAX_BYTES = 5 * 1024 * 1024;
@@ -40,12 +53,14 @@ export function corpoDoPedido(d: {
   empresaNome: string;
   cnpj: string;
   email: string;
+  /** A criação com IA ligada na empresa: o pedido leva também as duas permissões da criação (D-A7-130). */
+  comCriacao?: boolean;
 }): Record<string, string> {
   return {
     response_type: 'code',
     client_id: d.aplicativo,
     redirect_uri: d.volta,
-    scope: PERMISSOES_DO_LIAME.join(' '),
+    scope: permissoesDoPedido(d.comCriacao === true).join(' '),
     state: d.estado,
     code_challenge: d.desafio,
     code_challenge_method: 'S256',
@@ -181,4 +196,152 @@ export function falhaDoGraph(e: unknown): FalhaDoGraph {
   }
   if (d.codigo === 'parametro-invalido') return { status: 422, code: 'foto-recusada', title: 'Não deu para editar esta foto', detail: 'O DMS Graph não aceitou esta foto. Use outra foto do produto.' };
   return indisponivel;
+}
+
+// ---------------------------------------------------------------- a criação do zero pela franquia (A7, W15g)
+
+/** O vídeo do Graph: até 16 MB (o Graph corta ali), consultado a cada 15 segundos, com o prazo total de 10 minutos (D-A7-132). */
+export const VIDEO_DO_GRAPH_MAX_BYTES = 16 * 1024 * 1024;
+export const CONSULTA_DO_VIDEO_MS = 15_000;
+export const PRAZO_DO_VIDEO_MS = 10 * 60_000;
+/** A espera do item quando a empresa já tem um vídeo sendo criado no Graph (um por vez, D-A7-132). */
+export const ESPERA_DO_VIDEO_EM_USO_MS = 30_000;
+
+/**
+ * Os motivos da criação pelo Graph que o item guarda (`ai_create_reason`; D-A7-133): uma lista fechada, como a da W15d. O
+ * código do Graph nunca vai cru à tela. `definitivo`: tentar de novo não adianta (a pessoa resolve e pede de novo).
+ */
+export const MOTIVOS_DO_GRAPH = {
+  graph_desligado: { definitivo: true },
+  graph_sem_permissao: { definitivo: true },
+  franquia_sem_liberar: { definitivo: true },
+  franquia_acabou: { definitivo: true },
+  franquia_nao_cabe: { definitivo: true },
+  graph_recusou: { definitivo: true },
+  graph_prazo: { definitivo: true },
+  graph_video_recusado: { definitivo: true },
+  graph_chave: { definitivo: true },
+  graph_em_uso: { definitivo: false },
+  graph_ocupado: { definitivo: false },
+  graph_fora: { definitivo: false },
+} as const satisfies Record<string, { definitivo: boolean }>;
+export type MotivoDoGraph = keyof typeof MOTIVOS_DO_GRAPH;
+
+export type FalhaDaCriacaoNoGraph = { motivo: MotivoDoGraph; definitivo: boolean; ligacaoDesfeita?: boolean };
+
+const falha = (motivo: MotivoDoGraph, extra: { ligacaoDesfeita?: boolean } = {}): FalhaDaCriacaoNoGraph => ({ motivo, definitivo: MOTIVOS_DO_GRAPH[motivo].definitivo, ...extra });
+
+/** A franquia de vídeo (`franquia_video`) que não deu: não liberada (total zero), acabou ou não cabe na duração. */
+function franquiaDoVideo(v: unknown, segundos: number | null): MotivoDoGraph {
+  const f = franquiaDe(v);
+  if (f?.total === 0) return 'franquia_sem_liberar';
+  if (f && segundos !== null && f.total - f.used > 0 && f.total - f.used < segundos) return 'franquia_nao_cabe';
+  return 'franquia_acabou';
+}
+
+/**
+ * A recusa do `criar_imagem` ou do `criar_video` vira o motivo do item (D-A7-133). Nenhuma gasta a franquia. O vídeo que a
+ * empresa já tem em curso (`um_video_por_conta`) volta à fila com espera; a ligação tirada no Graph marca a ligação.
+ */
+export function falhaDaCriacao(e: unknown, segundos: number | null = null): FalhaDaCriacaoNoGraph {
+  if (!(e instanceof ErroMcp)) return falha('graph_fora');
+  if (e.tipo === 'ligacao') return falha('graph_desligado', { ligacaoDesfeita: true });
+  if (e.tipo === 'permissao') return falha('graph_sem_permissao');
+  if (e.tipo === 'limite') return falha('graph_ocupado');
+  if (e.tipo !== 'ferramenta') return falha('graph_fora');
+  const d = e.dados && typeof e.dados === 'object' ? (e.dados as Record<string, unknown>) : {};
+  switch (d.codigo) {
+    case 'limite-de-chamadas':
+      if (d.limite === 'franquia_imagem') return falha(franquiaDe(d.franquia)?.total === 0 ? 'franquia_sem_liberar' : 'franquia_acabou');
+      if (d.limite === 'franquia_video') return falha(franquiaDoVideo(d.franquia, segundos));
+      if (d.limite === 'um_video_por_conta') return falha('graph_em_uso');
+      return falha('graph_ocupado');
+    case 'chave-em-uso':
+      return falha('graph_ocupado');
+    case 'chave-reutilizada':
+      return falha('graph_chave');
+    case 'regra-invalida':
+    case 'parametro-invalido':
+      return falha('graph_recusou');
+    default:
+      return falha('graph_fora');
+  }
+}
+
+/** A situação da tarefa do vídeo no Graph (`consultar_criacao`), lida com cuidado: o que não se entende vira `torta`. */
+export type TarefaDoGraph =
+  | { situacao: 'processando' }
+  | { situacao: 'erro'; motivo: MotivoDoGraph; definitivo: boolean }
+  | { situacao: 'pronto'; link: string; bytes: number; mimeType: string }
+  | { situacao: 'torta' };
+
+/**
+ * Os códigos de erro da tarefa (o contrato 1.9.0): o vídeo que o Google não fez ou veio grande demais não adianta repetir; a
+ * franquia que acabou no meio, idem; o resto (o prazo, o modelo, o limite do Google) é do Graph, e a pessoa pede de novo.
+ * A mesma chave devolve a mesma tarefa: a nova tentativa é um pedido novo da pessoa ("Criar outra").
+ */
+function erroDaTarefa(codigo: unknown): MotivoDoGraph {
+  switch (codigo) {
+    case 'video_sem_resultado':
+    case 'video_grande':
+      return 'graph_recusou';
+    case 'franquia':
+      return 'franquia_acabou';
+    case 'em_uso':
+      return 'graph_em_uso';
+    case 'chave':
+      return 'graph_chave';
+    case 'video_prazo':
+      return 'graph_prazo';
+    default:
+      return 'graph_fora';
+  }
+}
+
+export function lerTarefaDoGraph(r: unknown): TarefaDoGraph {
+  const t = r && typeof r === 'object' ? (r as Record<string, unknown>) : {};
+  if (t.situacao === 'processando') return { situacao: 'processando' };
+  if (t.situacao === 'erro') {
+    const motivo = erroDaTarefa(t.codigo);
+    // Sem o resultado, a tarefa terminou: o item mostra o motivo, e a pessoa pede de novo (nada sai calado).
+    return { situacao: 'erro', motivo, definitivo: true };
+  }
+  if (t.situacao === 'pronto') {
+    const res = t.resultado && typeof t.resultado === 'object' ? (t.resultado as Record<string, unknown>) : {};
+    const bytes = res.bytes;
+    if (typeof res.link === 'string' && typeof bytes === 'number' && Number.isSafeInteger(bytes) && bytes > 0 && typeof res.mimeType === 'string') {
+      return { situacao: 'pronto', link: res.link, bytes, mimeType: res.mimeType };
+    }
+  }
+  return { situacao: 'torta' };
+}
+
+/** O número da tarefa que o `criar_video` devolve (um UUID); nulo quando a resposta não traz. */
+export function tarefaDoPedido(r: unknown): string | null {
+  const t = r && typeof r === 'object' ? (r as Record<string, unknown>).tarefa : null;
+  return typeof t === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t) ? t.toLowerCase() : null;
+}
+
+/** A imagem que o `criar_imagem` devolve (base64), com o teto de bytes; nula quando a resposta não é uma imagem. */
+export function imagemDoGraph(r: unknown): Buffer | null {
+  const t = r && typeof r === 'object' ? (r as Record<string, unknown>) : {};
+  if (typeof t.imagemBase64 !== 'string' || typeof t.mimeType !== 'string' || !t.mimeType.startsWith('image/')) return null;
+  if (t.imagemBase64.length > Math.ceil((RESULTADO_MAX_BYTES * 4) / 3) + 4) return null;
+  const bytes = Buffer.from(t.imagemBase64, 'base64');
+  return bytes.length > 0 && bytes.length <= RESULTADO_MAX_BYTES ? bytes : null;
+}
+
+/** A proporção que o Graph aceita para o formato do item: o feed em 1:1; o Story e o Reels em 9:16 (o Graph não tem o 4:5). */
+export function proporcaoNoGraph(formato: string): '1:1' | '9:16' {
+  return formato === 'foto' ? '1:1' : '9:16';
+}
+
+/** O dia em que a franquia volta: o 1º do mês seguinte, no fuso de São Paulo (as franquias do Graph são do mês). */
+export function diaDaVolta(agora: Date = new Date()): string {
+  const [ano, mes] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' })
+    .format(agora)
+    .split('-')
+    .map(Number);
+  const proximo = mes! === 12 ? { a: ano! + 1, m: 1 } : { a: ano!, m: mes! + 1 };
+  return `${proximo.a}-${String(proximo.m).padStart(2, '0')}-01`;
 }

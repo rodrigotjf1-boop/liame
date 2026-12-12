@@ -154,8 +154,12 @@ describe('o item que pode criar (a mesma regra na rota e no worker)', () => {
       ai_create_cost_usd_micros: '50400',
       ai_create_requests: 1,
       ai_create_model: 'gemini-nano-banana-3',
+      ai_create_source: 'graph',
+      ai_create_mark: true,
     };
-    expect(paraACriacao(linha)).toMatchObject({ status: 'feita', kind: 'imagem', provider: 'google', size: '2K', seconds: null, cost_usd_micros: 50_400, compliance: [], requests_used: 1 });
+    expect(paraACriacao(linha)).toMatchObject({ status: 'feita', kind: 'imagem', provider: 'google', size: '2K', seconds: null, cost_usd_micros: 50_400, compliance: [], requests_used: 1, source: 'graph', mark: true });
+    // O item de antes da W15g (sem a fonte nem a mídia com o símbolo): a fonte some e o símbolo vem nulo.
+    expect(paraACriacao({ ...linha, ai_create_source: null, ai_create_mark: null })).toMatchObject({ source: undefined, mark: null });
     expect(paraACriacao({ ...linha, ai_create_status: null })).toBeNull();
     expect(paraACriacao({ ...linha, ai_create_provider: 'outro' })).toBeNull();
   });
