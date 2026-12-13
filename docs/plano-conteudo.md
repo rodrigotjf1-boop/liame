@@ -24,6 +24,14 @@
 > - a decisão item a item: ver, analisar, aceitar, editar, pedir alteração, recusar e excluir.
 >
 > A seção 18 vale sobre o que as seções 2, 7, 12.3 e 14 diziam da IA na imagem e no vídeo (D-A6-82). As decisões novas são a D-PC-66 a D-PC-82. O protótipo P51 (versão 2) foi aprovado pelo dono em 04/12/2026.
+>
+> **Revisão de 12/12/2026 (seção 19): o plano completo.** A pedido do dono, o plano chega o mais completo possível, só para a pessoa aprovar. Passam a valer:
+> - cinco formas de criar as peças, de "Só os originais" a "Tudo pela IA", no lugar dos três níveis da seção 18;
+> - a direção do plano (uma história, um enredo, um modelo de postagens ou as dicas coladas de outra ferramenta), com "O que o Liame entendeu";
+> - "Pedir alteração" do post e do dia;
+> - os Stories só com a função ligada, com a pergunta escrita na imagem.
+>
+> A seção 19 vale sobre o que a seção 18 dizia dos níveis, do pedido para a IA no plano e dos Stories. As decisões novas são a D-PC-83 a D-PC-96. O protótipo P51 (versão 3) espera a aprovação do dono.
 
 ## 1. De onde partimos (código, documentos e dados lidos em 27/11/2026, `origin/main` 6b65be3b)
 
@@ -685,6 +693,7 @@ O plano funciona desde a PC5, mesmo sem as imagens analisadas. A biblioteca inte
 | PC10 · O resumo para o Mister (Liame) | **Feita (01/12/2026; migration 0188; a função `resumo_mister` nasce desligada, além da `plano_conteudo`; D-PC-12 a D-PC-14 e D-PC-40 a D-PC-49; o contrato é o da PC11a do Regem):** os blocos A a I por código, nunca pela IA, cada um pela função da tela que mostra o número (V74): A do calendário e das peças; C dos pedidos e da receita pelo link dos posts do plano (`pedidosDosPosts`) e dos usos do cupom do plano; D do cartão "As campanhas do plano" (D-PC-64), em centavos; F de Fotos (o que entrou, as peças paradas e "A produzir"); G das datas e tendências dos próximos 14 dias; H das regras do "o que mudar" do ajuste que espera a decisão e das sugestões de campanha abertas, cada uma com o número e o link pronto da tela do Liame (D-PC-47); I dos avisos (a conta desconectada, a publicação que falhou, a aprovação vencendo, o plano acabando). **Ficam de fora até haver o número:** B (o Regem pede os seguidores ganhos e as visitas ao perfil, que o Liame não lê) e E (o realizado da meta, D-PC-15, não é calculado em nenhuma tela). O que nunca vai (§9.2) fica fora pelo formato e pela régua do texto do Regem (o nome com telefone, e-mail, @ ou endereço é trocado pelo do código). O envio: o resumo da semana na segunda às 07:00 no fuso da loja (P49), a atualização do dia (A, C e I) e os avisos na hora, abertos e fechados pela chave; uma loja ligada = um resumo (D-PC-42; a loja de referência da marca: a primeira do Regem conectada); a fila durável na própria linha, idempotente pela loja, o tipo e a referência, com a resposta do Regem conferida e gravada (`gravado`/`ignorado`; o 403 `permissao-retirada` para a loja até a credencial mudar, sem alarde; o 409 e o 422, recusa visível para a distribuição). O clique do Regem passa a pedir `marketing.resumo.enviar` (D-PC-40, opcional lá). Detalhes e o que falta da distribuição em `andamento.md`. **O B e o E (07/12/2026; sem migration):** o B vai com o que existe: os seguidores ganhos pela série diária do Instagram da marca (`social_follower_daily`, a leitura do último dia do período menos a do dia anterior a ele) e as visitas ao perfil sempre nulas (a métrica `profile_views` saiu da Graph API em 08/01/2025, base §20.2), cada nulo com o motivo; o E vai com o realizado da meta pela função da tela (`meta-do-plano.ts`, V74) |
 | PC11 · O marketing no Mister (Regem) | **Completa no Regem.** PC11a: #1595 (a permissão `marketing.resumo.enviar`, a rota e a tabela `marketing_resumo`, só na nuvem, migration 541 de lá). PC11b: #1670 (migration 558 de lá). PC11c: #1679, squash 1297062a, de 07/12/2026, sem migration: os cinco avisos do grupo "Marketing (Liame)", que só correm com `MISTER_MARKETING=1` na API do Regem (o dono liga), o cartão no Resumo do Mister e "Parar de receber o resumo" em Aplicativos conectados |
 | Revisão · A IA cria com você (seção 18) | **Proposta em 02/12/2026**, a pedido do dono, com as decisões D-PC-66 a D-PC-82 seguidas na recomendada. O protótipo P51 (versão 2) foi aprovado pelo dono em 04/12/2026. As entregas PC12 a PC16 seguem num ramo só, numa PR (regra do dono de 02/12/2026). O primeiro plano real montado por partes (04/12 a 31/12, 39 itens, US$ 0,22) é a medida de partida: 16 itens viraram "Foto a produzir" e 2 Reels receberam foto (a R8 nova). **PC12, parte 1 (03/12/2026; migration 0190; sem tela e sem mudar prompt):** a R8 por código no calendário (o Reels com foto vale como montagem com a função `video_montado`, a marca `montagem` em `content_plan_item.template`; sem ela, vira "Foto a produzir" com o pedido de vídeo), na troca e no ajuste da semana; a peça do Reels com foto pede o vídeo montado (Z15) com 3 a 8 fotos do produto pela fila que já existe (o modelo "Combo", 9:16, um pedido por item, `video_montage.plan_item_id`, no limite do dia da marca), espera sem gastar tentativa e sai com o vídeo, ou segue o "sem vídeo que sirva" quando não deu; a R4 conta as fotos de dentro do vídeo montado; os vídeos e os Reels da própria conta do Instagram entram em Fotos pelo caminho do vídeo enviado (a capa da Meta, a duração, a análise), e o que vem sem o arquivo fica de fora com o motivo (D-PC-69). **PC12, parte 2 (04/12/2026; migration 0191; sem tela, sem IA e sem mudar prompt):** (a) o Reels com os melhores trechos (Z16) na peça da semana: com `video_montado` e `video_momentos`, o Reels com foto pede primeiro os trechos dos vídeos do mesmo produto (`brand_photo_segment`, 15 s, pela régua `conferirCortes`, o modelo "Os melhores momentos", até 4 vídeos, a R4 de cada vídeo de origem), depois as fotos montadas (a parte 1) e por fim o "sem vídeo que sirva"; o mesmo vale para o "A produzir" de Reels vencido; (b) a conferência do material (18.3) por código: `POST /v1/content/plans/material-check` (só lê, sem auditoria, `campanhas.operar`) conta por formato o que sai com a mídia da marca, o que o Liame monta, as ajustadas com IA (0 até a PC15) e o que falta, com o motivo, e os posts do Instagram que ainda podem vir para Fotos, à parte; no pedido do plano, `material_choice`: `montar_e_pedir` (o padrão, o de antes) ou `montar_com_o_que_tem` (o mix ajustado antes do Estrategista, mantendo o total quando dá, e o "de → para" em `content_plan.mix_changes`). O Story com um trecho fica para depois (o modelo pede de 2 a 6 cortes). Ficam para as partes seguintes: os objetivos múltiplos, as telas, os níveis de IA e o pedido para a IA. **PC13 (05/12/2026; migration 0192; sem tela e sem mudar prompt; D-PC-74 e D-PC-76; tudo atrás da função nova `criacao_ia`, que nasce desligada):** (a) as peças junto do calendário: com o calendário `proposto`, a rotina das peças abre todas as semanas de uma vez, como a da aprovação (`first_week`), com a mesma peça, a mesma ordem, as mesmas esperas, o custo, os limites, o teto de IA e o ledger de sempre; a "Foto a produzir" de cada item vai até a véspera dele às 14h (também no "A produzir"), o pedido da peça espera até a hora do item (nunca encurta) e a peça guarda a versão das regras de texto (`piece_rules_version`); a função desligada depois faz a semana esperar (`criacao_ia_desligada`); a peça do calendário que espera não se aprova sozinha nem no lote (409 `peca-fora-do-calendario`); recusar ou cancelar tira os pedidos de Aprovações e descarta as semanas na mesma transação; tirar, trocar e o ajuste da semana refazem só a peça do item que muda (o ajuste pula a peça aprovada, `peca_aprovada`, e a R4 dele não conta a peça do próprio item como uso de antes). Custo a mais estimado (as peças são as mesmas, só mais cedo): de US$ 0,17 a 0,30 num plano de 28 dias com 40 itens (as peças refeitas pelo ajuste e pelas trocas, cerca de US$ 0,014 cada), e até uns US$ 0,28 no plano recusado depois das peças feitas; os vídeos seguem o limite do dia. (b) "Aprovar e agendar N itens" (`POST /v1/content/plans/{id}/approve-and-schedule`, `acoes.aprovar`): a chave de acesso ou o código pela mesma confirmação do lote, cada item com o `plan_hash` do pedido da peça, conferido numa transação (409 `itens-recusados` com a lista, nada agendado e a confirmação não gasta), o item que espera o material de fora (aprovado depois pela mesma rota), a repetição sem agendar de novo nem pedir o código, uma linha de auditoria (a contagem e os ids) e o que ficou de fora contado por motivo (`left_out`); a função desligada dá 409 `funcao-desligada`. (c) A conferência antes de publicar o post agendado por ela (`piece_approved_at`): o produto à venda (a R7, pela mesma lista; nula enquanto o Liame não lê o cardápio do Regem, e então não barra), a mídia em Fotos, a conta conectada e a versão das regras; o que falhou para o post (o aviso de hoje do post que não sai) e fica na peça (`piece_checked_at`, `piece_check_failed`, `pre_publish_check` nas peças). A mídia e a conta já valem para todo post na hora de sair; o produto à venda e a versão das regras valem só para estes, e a recomendação é seguir assim, só com `criacao_ia` (o post de uma pessoa não guarda a versão das regras nem o código do produto). A migration vai à nuvem pelo executor oficial (`migration-nuvem.sh`), com o CI verde e antes do merge. Jurídico: Termos 2.6 e Política 7.14 (README jurídico, linha de 05/12/2026); o Contrato não muda. **As telas da PC12, parte 2 (05/12/2026; sem migration e sem mudar o servidor; o P51):** na gaveta "Planejar conteúdo", depois do mix, a conferência do material (`material-check`, pedida de novo 350 ms depois de o período ou o mix mudar, e só a leitura mais nova vale): a linha "O material dá para X das Y peças…", a barra de cada formato com o número escrito ao lado e o motivo do que falta, os posts do Instagram que ainda podem vir para Fotos à parte, a marca sem nada em Fotos, e o erro com "Tentar de novo" (o erro não impede pedir o plano); faltando material, "Como seguir" com as três saídas e o selo "Recomendada" (D-PC-70): "Montar e pedir o material" é o padrão marcado (`montar_e_pedir`), "Montar com o que tem" mostra antes o mix ajustado que o servidor devolveu (`montar_com_o_que_tem`) e "Mandar o material agora" vira "Abrir o envio de Fotos" (a página de Fotos da marca em outra aba; na volta, a conferência lê de novo); o 422 `material-insuficiente` mostra a frase do servidor com o botão "Mandar o material agora"; no resumo do calendário ("O plano"), a linha "O plano mudou o mix para caber no material: Reels 8 → 5, Carrossel 4 → 7" e, no pedido, "O material que falta". **As telas da PC13 (05/12/2026; sem migration e sem mudar o servidor; o P51; só com `criacao_ia`):** nenhuma rota diz a função, e a tela a lê pelas peças (no proposto, há peças; no aprovado, alguma agendada por `scheduled_at`); sem ela, a página fica como antes. No calendário de conteúdo, para quem aprova post, "Aprovar e agendar N itens" antes do "Aprovar o calendário" (o um clique fica): os itens com a peça pronta, cada um com o `plan_hash` da peça na tela (`approve-and-schedule`), pela mesma confirmação do lote (a chave de acesso ou o código do app), com o que fica de fora (esperando material, a peça sendo feita); depois, a faixa "N itens agendados" com o `left_out` por motivo (o só já agendado não é erro); o 409 `itens-recusados` com a lista item a item, nada agendado, o código não gasto e as peças lidas de novo. "As peças, semana a semana" e a página da semana no proposto apontam para "Aprovar e agendar" (sem "Ver em Aprovações" e sem o lote, que o servidor recusa por `peca-fora-do-calendario`). O item parado na conferência antes de publicar (§18.7, `pre_publish_check.failed`): na peça da semana e na gaveta do item, o aviso ("o post não sai, e nada muda sozinho", o que conferir e "faça um post novo na Agenda") e os quatro itens da conferência, passou ou falhou; no calendário, a etiqueta no item e a faixa do de hoje com "Ver o item". A nota `video_trechos` ("Vídeo montado com os melhores trechos dos vídeos do produto") vence a `video_montado` ("Vídeo montado com as fotos do produto"). Ficam para a PC14 em diante: decidir item a item (o "Resolver" do item parado: trocar, mudar o dia, tirar), a IA no material e os objetivos múltiplos. **PC14, parte 1: a decisão de cada item, no servidor (05/12/2026; migration 0193, sem `drop`; sem tela, sem IA nova e sem mudar prompt; §18.6 e §18.7; tudo atrás da `criacao_ia`, fora o motivo da recusa):** (a) cada item ganha a decisão (`content_plan_item.decision`: sem decisão, o padrão; `aceito`; `editado`; o recusado é o item tirado). Aceitar e desfazer um item (`POST /v1/content/plans/{id}/items/{itemId}/accept` e `.../unaccept`): só com a peça pronta e o item no calendário (409 `peca-nao-pronta`, `item-fora`); o já agendado não desfaz (409 `item-agendado`) e o editado não volta por aí (409 `edicao-nao-desfaz`). "Aceitar todos" (`.../items/accept-all`): uma instrução sobre o conjunto, só os itens sem decisão, com a peça pronta e ainda não agendados, e devolve os ids aceitos, para o "Desfazer" do aviso; desfazer vários (`.../items/unaccept`, os ids), também numa instrução. A "versão nova esperando" (D-PC-82) ainda não existe no servidor, e nenhum item a tem. Trocar volta o item para sem decisão. O aceite não muda o hash do calendário. A permissão é a `campanhas.operar`, a mesma das outras ações do item (tirar, trocar, a foto que chegou): aceitar, editar e recusar preparam o que a pessoa vai aprovar, e a aprovação de verdade continua no `acoes.aprovar` do "Aprovar e agendar", com a chave de acesso ou o código. O "Aprovar e agendar" (PC13) passa a levar só o item `aceito` ou `editado`: o sem decisão volta no 409 `itens-recusados`, com o motivo novo ("o item ainda não foi aceito nem editado: aceite ou edite antes de aprovar"). (b) Recusar é tirar com o motivo, opcional, com a função ligada ou não: um dos 5 códigos do P51 (`nao_combina_com_a_marca`, `nao_quero_este_produto_agora`, `imagem_nao_ficou_boa`, `dia_ou_hora_nao_servem`, `outro_motivo`) e o "Conte mais", até 300 letras, aparado, guardado no item como dado (não vai a nenhum modelo; na auditoria, só o código e se houve texto). Sem corpo, tudo como antes. Voltar o item apaga o motivo e devolve a decisão que ele tinha. O detalhe mostra o motivo (`removal`). O Estrategista ler os motivos fica para a rodada paga. (c) Editar à mão (`.../items/{itemId}/edit`, com o `content_hash` do calendário que a pessoa viu; 409 `plano-mudou` se ele mudou): o dia, a hora, o formato, outra mídia de Fotos, o texto do post, as hashtags (até 5, no fim do texto) e a capa do Reels (uma foto de Fotos ou um quadro do vídeo do item). Antes de gravar, o item inteiro passa de novo pelas conferências do calendário e da troca: o período do plano e a hora depois de agora, a função do Story e a dos vídeos, a mídia pronta da marca, a R8 (`midiaServe`), a R4 da foto escolhida pela pessoa (sem contar a peça do próprio item, ERR-277), as R1 a R3, R5 e R6 no calendário inteiro (com os outros itens que deixariam de passar), o tamanho do texto, as hashtags, a conferência do texto por canal (`conferirTextoDoPost`, a mesma das peças: o Compliance por código; o revisor de IA não roda aqui) e a capa (uma só, até 8 MB, o quadro dentro do vídeo). Qualquer recusa volta 422 `edicao-barrada`, campo a campo, e nada é salvo. Salvo, a decisão vira `editado` e a peça é refeita: com o texto da pessoa (`person_text`, até 2.200 letras), montada com ele, sem chamar a IA (US$ 0; a IA nunca o sobrescreve); sem ele, pelo Social media, como na troca (cerca de US$ 0,008 a 0,014 por item; o Story sai sem texto e não custa). O item já agendado perde a aprovação: o pedido aprovado é cancelado pelo mesmo caminho do "Cancelar" de Aprovações, sem publicar, e o item volta para "Aprovar e agendar"; a Meta que já recebeu o post dá 409 `post-saindo` e nada muda. Duas edições ao mesmo tempo: a segunda volta 409 `plano-mudou` (a trava do plano); a repetição do mesmo pedido devolve `changed: false`. Não entram nesta parte: o objetivo (os objetivos múltiplos ainda não existem), o link (o link do post é do sistema, D-A6-46; "sem link" pede uma opção no post e uma coluna), o corte do vídeo e a chamada na arte do Story (o Story sai sem arte e sem texto; precisam da montagem, PC15), o "Pedir alteração" e o "Usar o original" (PC15). (d) O detalhe do plano diz se a função vale para a marca (`creation_ai`), e a tela o lê em vez de deduzir pelas peças (sem o campo, deduz como antes). A conferência antes de publicar guarda o produto na falha da R7 (`pre_publish_check.product`: o código e o nome das vendas dos últimos 90 dias, quando há), e a tela o mostra no lugar de "o produto do post"; a hora da pausa o servidor não sabe (a lista do cardápio do Regem ainda não é lida, e a R7 é só a lista). O pedido da peça que sai de Aprovações pelo plano (tirar, trocar, voltar, o ajuste, recusar ou cancelar o plano, e o agendado que a edição cancela) leva o post junto: os canais dele passam a `cancelado`, e ele deixa de prender a foto (R4) e a hora (R2) (ERR-278). Custo: uma edição custa de US$ 0 (com o texto da pessoa, Story, ou o item ainda sem peça) a cerca de US$ 0,014 (a peça refeita pelo Social media); "Aceitar todos", aceitar e recusar não chamam a IA (US$ 0). A migration vai à nuvem pelo executor oficial (`migration-nuvem.sh`), com o CI verde e antes do merge. Jurídico: Política (o item "Uso do produto", 7.14 e 9; README jurídico, linha de 05/12/2026); os Termos e o Contrato não mudam. **PC14, parte 2: as telas de decidir item a item e três ajustes no servidor (06/12/2026; sem migration, sem mudar prompt nem o contexto dos agentes e sem mudar o contrato; §18.6; o P51; tudo atrás da `criacao_ia`, fora o motivo da recusa):** (a) no servidor: voltar um item tirado devolve só o `editado` (o aceito volta sem decisão: a peça é refeita, e o aceite valia para a de antes); o ajuste da semana que refaz a peça zera a decisão, como a troca, e pula a peça aprovada (`peca_aprovada`); o post de uma pessoa recusado, cancelado, vencido ou que falhou em Aprovações deixa de prender a foto (R4) e a hora (R2) do plano: a conta lê o pedido do post (`canalQueConta` e `postQueConta` em `fotos/biblioteca.ts`, a mesma régua de `situacaoDoPost`), o que vale também para os posts que já estão no banco (ERR-280); o 422 da reconferência diz o número que barrou e de onde vem o preço ("O texto traz "R$ 9,90", um preço que não está no item nem em Minha marca. O preço vem do cardápio, em Minha marca (Produtos e Ofertas): escreva o valor de lá ou tire o número."; o desconto e o número qualquer com frases próprias; o mesmo número só uma vez), e a barreira fica. (b) As telas, em Agenda › Calendário de conteúdo: o selo da decisão em cada item ("Sem decisão", "Aceito", "Editado por você", "Recusado"); "Aceitar" (só com a peça pronta) e "Desfazer o aceite" no item e na gaveta; "Aceitar todos (N)" no cabeçalho, com a faixa "N itens aceitos. Os que esperam material ou alteração ficam de fora." e "Desfazer" (manda os ids que o servidor devolveu); "Recusar" abre a gaveta na parte "Recusar e tirar do plano" (os 5 motivos e "Conte mais", até 300 letras, com o contador), e o recusado mostra o motivo e "Desfazer a recusa"; "Editar" num diálogo por cima da gaveta (o Esc fecha só o de cima): o dia e a hora pelo seletor nativo, o formato, o texto com o contador de 2.200, as hashtags, outra mídia de Fotos e a capa do Reels (a do vídeo, um quadro pelo segundo ou uma foto de Fotos); manda só o que mudou, com o `content_hash`; o 422 vira o topo ("A reconferência barrou N pontos; nada foi salvo.") e o erro de cada campo; o 409 `plano-mudou` lê de novo e mantém o que foi digitado; o 409 `post-saindo` diz que o post já está saindo; salvo, o aviso diz o que aconteceu com a peça e, se estava agendado, que ele saiu da agenda e volta para "Aprovar e agendar". "Aprovar e agendar N itens" leva só os aceitos e os editados ("Leva 3 aceitos e 1 editado por você, com a peça pronta"), e o sem decisão e o recusado entram no "fica de fora", contados. Uma ação por vez: o clique duplo não manda duas vezes e o botão espera a resposta. Sem a função, a página fica igual (o teste compara o HTML), com uma exceção: o motivo da recusa (o "Tirar" da gaveta abre a parte do motivo e o motivo guardado aparece no item tirado; o "Tirar" do cartão continua de um clique). Fora desta parte: "Pedir alteração", "Usar o original", "Voltar ao ajuste", o objetivo, o link, o corte e a chamada na arte (as diferenças do P51 em `docs/andamento.md`), "Sem link" (pendência) e ligar a função. Custo: nada novo (as telas usam as rotas da parte 1). Jurídico: nenhuma cláusula muda (README jurídico, linha de 06/12/2026). **PC15, parte 1: a marca de IA, "Usar o original" e "Ver e analisar" por código (06/12/2026; sem migration, sem IA nova, sem prompt novo e sem mudar o contexto dos agentes; L3, D-PC-77 e §18.6; o P51):** (a) a publicação: o post do Instagram cuja mídia a IA mexeu (a foto editada pelo DMS Graph, `brand_photo.edited_at`: a foto do post e do Story, a capa do Reels, qualquer foto do carrossel e uma foto de dentro do vídeo montado) sai com `is_ai_generated=true` no contêiner; no carrossel, só no contêiner dele, nunca nos itens; a nova tentativa manda o mesmo campo; derivado da mídia (`posts/midia-de-ia.ts`, uma regra só para a publicação, a Agenda, Aprovações e os itens do plano), sem coluna nova: o estado que a aprovação assina e o hash não mudam. O Story vai também [confirmar]; a Página não recebe nada novo [confirmar]. O post diz `ai_media` (Agenda e Aprovações), e o item do plano e a peça também (com a original, as opções e o pedido da edição). (b) As telas, com a função ligada ou não: o selo "Ajustado com IA" e "Marcado como IA no Instagram" no item do calendário, na gaveta, nas peças da semana, no "Aprovar e agendar" ("N de M"), no cartão e na gaveta da Agenda e no pedido em Aprovações; em Fotos, a gaveta da foto editada diz que o post com ela sai marcado. (c) Só com a `criacao_ia`: "Usar o original" na gaveta do item, pela mesma edição do "Editar à mão › outra mídia de Fotos" (a reconferência, o 422 sem salvar, a decisão `editado`, a peça refeita), com a recusa própria da original fora de Fotos (`ORIGINAL_SAIU`) e o botão desligado na tela; "O que foi feito" e o original ao lado; "Como vai sair" (a prévia do post da peça), "Por que este item?" com a fonte pelo código, o objetivo e o custo só com o que está gravado; e "O que o plano cobre" no calendário (o objetivo, a origem do material, os formatos, os produtos e as datas, contados pelo código). Ficam de fora: os níveis, a receita do Criativo, o Compliance da imagem, "Pedir alteração", "Refazer esta mídia", "Voltar ao ajuste", o pedido para a IA (na mídia e no plano), os objetivos múltiplos, a fonte de cada número do porquê e ligar a função (as diferenças do P51 em `docs/andamento.md`). Custo: nada novo (nenhuma chamada à IA). Jurídico: Termos 6.3 e Política 7.17 (README jurídico, linha de 06/12/2026, PC15). **PC15, parte 2: a IA no material (07/12/2026; migration 0196, sem `drop`; dois prompts novos aprovados nas rodadas pagas; §18.4, §18.5, §18.6 e §18.8; D-PC-71 e D-PC-82; o P51; tudo atrás da `criacao_ia`):** (a) o nível: "Como a IA pode usar o seu material?" no pedido do plano (`ai_level`: `originais` ou `ajustes`; nenhuma resposta vem marcada e a tela exige a escolha; sem o campo, `originais`, e o nível que mexe na mídia nunca começa sozinho; `ajustes` sem a função dá 409 `funcao-desligada` no campo) e o nível de cada item, na gaveta dele (`POST /v1/content/plans/{id}/items/{itemId}/ai-level`, `campanhas.operar`, com o `content_hash`; nulo volta ao do plano; `ajustes` só na foto do feed e no Story, 422 `nivel-fora-do-formato`; o nível não muda o hash do calendário). "Liberdade de criação" ainda não existe. (b) A rotina (`worker/midia-com-ia.service.ts`), na ordem da §18.5: o item em "Ajustes com IA", com a foto de produto pronta em Fotos, entra na fila; antes de qualquer gasto, a função, o Criativo ativo e o DMS Graph pronto para editar (ligado, conectado, com a permissão de editar e com franquia; sem ele, nada vai à IA nem ao Graph, e o motivo fica no item); o Criativo da mídia escreve a receita (`criativo.midia` v4: a luz, o fundo, o enquadramento do formato e um pedido curto ao editor), o código a confere (`conferirReceita`, L6) e pede de novo uma vez; o DMS Graph edita a foto original; o Compliance da imagem compara o antes e o depois (`compliance.imagem` v2: o produto, a pessoa e o texto novo, L1 e L2); e o código decide. Passou: a foto ajustada entra em Fotos, marcada como editada e com a original guardada, e toma o lugar da original no item ainda sem peça nem decisão (com peça ou decisão, chega ao lado da atual). Barrou: a original fica, e o ajuste não entra em Fotos. Cada passo grava no item o que fez (`ai_work`: a situação, o motivo, a explicação, a receita conferida e o que o Compliance achou); o worker que cai no meio devolve o item à fila; o custo de IA vai ao registro de uso pelo gateway, como toda chamada; a peça da semana espera a vez da IA na foto. (c) "Refazer esta mídia" com o "Pedido para a IA nesta mídia" (`POST .../media-redo`: até 200 letras, conferidas pela mesma régua do pedido da foto antes de gastar; 5 por item e 40 por plano, reservados na gravação; a chave de cada pedido não conta duas vezes; a edição parte sempre da original, e a versão nova chega ao lado da atual) e "Ficar com esta" (`POST .../media-choice`: a nova pela mesma edição do "Editar à mão › outra mídia de Fotos", com a reconferência; a atual fica, e a nova segue em Fotos). Na trilha, só as contagens e o tamanho do pedido, nunca o texto. (d) As telas: a pergunta no pedido do plano, depois da meta (as duas respostas, "Recomendada" em "Ajustes com IA" e o custo de agora, com a franquia do DMS Graph, ou o porquê de a IA não editar) e, na gaveta do item, "A IA nesta foto" (o nível do item em botões, o que a IA fez em cada situação, a receita em palavras no Lite e com a ferramenta no Pro, as duas versões lado a lado com "Ficar com esta" e o pedido com o contador de 200 letras e o porquê de "Refazer" desligado). As rodadas pagas aprovaram as duas rotas duas vezes seguidas, por cerca de US$ 1,31 no total (`evals/README.md`). Custo: perto de US$ 0,014 de IA por foto ajustada (a receita e a conferência), mais a franquia de imagem do DMS Graph (perto de R$ 0,30 por foto). Jurídico: Termos 6.5 e 9.4, Política 7.20 (e as linhas do uso do produto, da guarda e do Google), Contrato de Dados, Anexo I e Anexo III (README jurídico, linha de 07/12/2026, PC15 parte 2). Ficam de fora: a foto ajustada pela R4 (ERR-282); "Liberdade de criação" com o recorte do fundo, a legenda pela fala, a voz, o carrossel e o Reels; o "Pedir alteração" e o pedido para a IA no plano (D-PC-81); o Criativo sugerir a IA no nível "Só os originais"; e ligar a função. **PC16, parte 1: as contas de referência e o padrão do nicho, por código (06/12/2026; migration 0194, sem `drop`; sem IA, sem prompt novo e sem mudar o contexto dos agentes; §18.3, §18.16 e D-PC-68; o P51; tudo atrás da `criacao_ia`):** no pedido do plano, até 5 contas de referência (`reference_accounts`), conferidas campo a campo (422 `contas-de-referencia`, nada salvo; sem a função, 409 `funcao-desligada`); o worker lê cada uma pelo Business Discovery da Meta, sem segurar o Estrategista e nunca com a imagem nem o vídeo, e guarda só a situação, os seguidores, as publicações e o padrão calculado por código (a parte de cada formato, os posts por semana, as faixas de hora no fuso da loja, as medianas por formato e as hashtags), por 90 dias desde a leitura; na tela, o campo na gaveta "Planejar conteúdo", a linha do andamento e o bloco "O padrão do nicho" no resumo do plano. O Pesquisador e o Estrategista ainda não leem os números (a parte 2, com a rodada paga). Jurídico: Política 6.1 e a tabela de guarda, e o Anexo I do Contrato de Dados (README jurídico, linha de 06/12/2026, PC16) |
+| Revisão · O plano completo (seção 19) | **Proposta em 12/12/2026**, a pedido do dono, com as decisões D-PC-83 a D-PC-96 seguidas na recomendada. O protótipo P51 (versão 3) espera a aprovação do dono. As entregas PC17 a PC21 seguem num ramo só, numa PR; a PC17 (os Stories no pedido) corrige um defeito do que está no ar e pode sair antes, numa PR própria |
 
 ## 18. A IA cria com você (revisão do fundamento, 02/12/2026)
 
@@ -1113,3 +1122,350 @@ O **P51 · O plano que cria com você** (`mockups/prototipo-plano-cria-com-ia.ht
 - **A saída (b) (11/12/2026; migration 0201, o uso das contas no plano):** o ramo junto com a main da #661 e a correção do calendário (`correcaoDoCalendario` e `calendarioCorrigido`, em `ai/estrategista/conteudo.ts`; a chamada em `worker/plano-de-conteudo.service.ts`). Quando a conferência tira um item de uma parte e falta item para o mix, o worker faz uma segunda chamada ao Estrategista, com o mesmo prompt e a mesma versão: o contexto do pedido com o mix só do que falta e os itens que ficaram como agendados (com as fotos deles presas), e a mensagem com o dia, a hora, o formato, a foto e o motivo de cada item tirado, em palavras, sem algarismo no texto fixo. A resposta traz só os itens novos; o Liame confere os novos contra os que ficaram e o calendário junto inteiro de novo, e fica com o junto só se ele passar com mais itens que a primeira resposta; senão, fica a primeira, como antes. A falha da IA na correção também deixa a primeira. Sem item tirado, ou sem item faltando (o item a mais do mix só sai), nenhuma chamada a mais. As duas chamadas contam no custo da parte e do plano. A troca de um item não tem correção. O eval faz a mesma correção, com as mesmas funções. **O portão fechou em 11/12/2026**, com o mesmo prompt (v7) e os mesmos arquivos da avaliação: 31 de 32 (0,9688) e 32 de 32 (1,0000). Nenhum caso das duas rodadas precisou da correção (a única falha, um Story a mais do mix, só sai do calendário); ela fica conferida pelos testes, com o modelo simulado e com o banco. As onze rodadas pagas da PC16 somaram **US$ 8,65**, dentro do teto de US$ 9 (`evals/README.md`). A rota de `estrategista_conteudo` segue a da 0182, já ativa: o prompt v7, o padrão no contexto e a correção vão ao ar com o merge do ramo.
 - **A rota** de `pesquisador_legendas` entra na 0200 (finalidade `analise`, o modelo das outras, 1.500 tokens de saída, 60 s, teto de US$ 0,04 por chamada), `ativa` só com duas rodadas do eval aprovadas seguidas: as de 08/12/2026 deram 14 de 14 nas duas, e a rota entra com a nota 1,0000; as rodadas pagas e o custo medido estão em `evals/README.md` e no `andamento.md`.
 - **Na tela** (P51): o bloco "O padrão do nicho" ganha a linha "Temas das legendas" (os temas das contas lidas, juntos, com de quantas contas e legendas), os temas de cada conta (ou por que não há), "Usada no plano" na conta que entrou no calendário e a fonte, que diz que o Liame leu os números e o Pesquisador, os temas, com o uso pela situação do servidor (usado, sem o padrão, esperando); a dica da gaveta diz o custo dos temas e que só eles ficam, por 90 dias; a linha do custo do plano soma os temas. (De 08 a 11/12/2026, a main mostrou que o Estrategista ainda não usava o padrão; "Usada no plano" e o uso pela situação do servidor vêm com a saída (b).)
+
+## 19. O plano completo: as cinco formas de criar e a direção (revisão de 12/12/2026)
+
+**O pedido do dono (12/12/2026, cinco mensagens):**
+- Saber o que falta para o Liame entregar o plano já pronto, só para a pessoa aprovar, e por que os Stories continuam desligados.
+- Na criação, a pessoa escolhe entre:
+  - usar os materiais originais;
+  - usar os originais e incrementar com IA;
+  - mesclar os originais com o que a IA cria;
+  - tudo com IA quando falta material (a opção de quem está começando);
+  - tudo com IA mesmo tendo material, se a pessoa decidir.
+- Um espaço para um texto com uma história, um enredo ou um modelo de postagens. O Liame consulta esse texto, e ele dá a direção da criação ao Criativo e às técnicas de marketing. O texto pode vir de outro agente: o Muse da Meta, por exemplo, dá dicas detalhadas de melhoria depois de analisar uma página.
+- "O importante é o planejamento vir o mais completo possível."
+- Se a pessoa não gostar de algo, ela altera ou pede alteração, de um dia ou de uma postagem específica.
+
+**O que o plano de 14 a 27/12/2026 mostrou** (Mister Burgers, pedido em 12/12/2026 com "Só os originais"; lido na nuvem só para contar):
+- O calendário veio inteiro: 20 itens, US$ 0,14.
+- **Só 4 itens chegaram com a peça pronta:** os 2 carrosséis e as 2 fotos do feed sem produto.
+- **6 itens do feed esperam material:** 2 carrosséis de produto, sem foto livre do produto; 3 Reels sem produto, de bastidor e do salão; e 1 Reels de produto.
+- **Os 10 Stories ficaram fora** (`stories_desligados`). A função `stories` está desligada na empresa, e o pedido aceitou Stories mesmo assim.
+- **A criação do zero na gaveta (W15g) quase não ajuda neste plano:**
+  - ela cabe em 2 itens, as fotos de data de 20/12 e 25/12, que já estão prontas com foto da marca;
+  - nos Reels de bastidor e do salão ela não deve entrar (19.3);
+  - nos itens de produto ela não pode entrar (L1).
+
+### 19.1 O que falta para o plano chegar pronto
+
+| Parte | Hoje | O que falta |
+| --- | --- | --- |
+| A mídia que a marca não tem | Vira "esperando material", nos dois níveis de hoje ("Só os originais" e "Ajustes com IA") | A IA criar o que falta, na forma que a pessoa escolher (19.2 e 19.3), junto do calendário (19.5) |
+| O produto sem foto | Espera a foto | Um post sem produto na vaga e o pedido de uma foto do celular (19.4) |
+| A direção | Só "O que destacar" | O espaço da história, do modelo e das dicas coladas, com "O que o Liame entendeu" (19.6) |
+| Mudar o que veio | "Editar à mão" no ar; "Pedir alteração" do post sem servidor | "Pedir alteração" do post e do dia (19.7) |
+| Os Stories | A função desligada; o pedido aceita Stories, e o Estrategista propõe enquete | O pedido só com a função ligada, a pergunta escrita na imagem, e o dono liga a função (19.8) |
+| A franquia do DMS Graph | O plano não sabe dela | O pedido diz antes quanto o plano usa e o que resta (19.5) |
+
+**Por que os Stories estão desligados:**
+- o Story está pronto no código desde 11/11/2026 (A6·Z13, migration 0136; P41);
+- a função `stories` nasce desligada, como toda função nova, e nenhuma regra a ligou na Mister Burgers;
+- o texto jurídico em vigor já cobre o Story (Termos 2.3 e 2.6; `docs/juridico/README.md`, 07/11/2026);
+- a API publica o Story só com a imagem ou o vídeo: as figurinhas (link, enquete, local) não saem pela API (§4.1), e o `posts.service` recusa o texto do Story;
+- o prompt do Estrategista ainda fala de enquete e de caixa de perguntas (regras 6 e 7), que a API não publica.
+
+O que muda está na 19.8.
+
+### 19.2 As cinco formas de criar (revisa a §18.4, a D-PC-71 e a D-PC-72)
+
+A pergunta "Como a IA pode usar o seu material?" vira **"Como criar as peças?"**. Ela vai no pedido do plano, sem nenhuma resposta marcada, e vale para o plano inteiro. Na gaveta, o item continua com o que já tem: usar o original, refazer a mídia, criar com IA (W15g) e trocar.
+
+| Forma | O seu material | O que falta | Para quem |
+| --- | --- | --- | --- |
+| **1 · Só os originais** (no ar) | Como está. O código só recorta, comprime e monta: o carrossel, o vídeo com fotos, os trechos e a capa | Vira pedido de material | Quem tem material e quer só o de verdade |
+| **2 · Originais com ajustes da IA** (no ar, como "Ajustes com IA") | A IA ajusta a luz, a cor, o fundo e o corte, nunca o produto (L1) | Vira pedido de material | Quem tem material e quer melhorá-lo |
+| **3 · A IA completa o que falta** (nova) | Como está, ou ajustado, se a pessoa marcar "Ajustar também os originais" | A IA cria (19.3) | Quem está começando ou tem pouco material |
+| **4 · Originais e criados pela IA** (nova) | Como está, ou ajustado. A IA cria uma parte mínima do plano, mesmo havendo material, para variar: 1 em 4, metade ou 3 em 4 | A IA cria | Quem tem material e quer variar |
+| **5 · Tudo pela IA** (nova) | Fica de fora. Só a foto real do produto entra, como base da cena (L1) | A IA cria | Quem decide criar tudo, mesmo tendo material |
+
+- **Quem está começando** (D-PC-84). Quando a conferência acha material para menos da metade das peças, a forma 3 ganha a etiqueta "Para quem está começando", com a conta. Exemplo: "Você tem 3 fotos e 1 vídeo para 20 peças". Nada vem marcado.
+- **O custo de cada forma** aparece na própria opção (D-PC-96), pela mesma função que o servidor usa (V74). Exemplos: "Perto de US$ 0,36 de IA"; "6 imagens e 12 s da franquia, e perto de US$ 0,50 de IA".
+- **Quando as formas 3 a 5 aparecem:**
+  - só com a função `criacao_ia` e com uma fonte para criar: a chave de IA da empresa (W15) ou o DMS Graph com a criação liberada e franquia;
+  - sem a fonte, as três aparecem desligadas, com o que resolve: conectar o DMS Graph, liberar a criação no cartão dele ou informar a chave em Contas conectadas;
+  - por onde criar segue a regra da W15g: a chave da empresa conferida primeiro, senão o DMS Graph.
+- **"Liberdade de criação" deixa de ser um nível.** As ferramentas da 18.8 entram nas formas 2 a 5 à medida que ficam prontas: o recorte do fundo, a legenda pela fala, a voz, a música e as transições. A chave "Dar liberdade de criação" do P51 sai.
+- **Para quem implementa:** as formas 3 a 5 são o mesmo caminho, com a parte mínima da IA em 0 (a forma 3), na parte escolhida (a forma 4) e em 100% (a forma 5). No banco, o `ai_level` de hoje (`originais`, `ajustes`) ganha `completar`, `misturar` e `tudo_ia`, e o plano guarda a parte da forma 4 (25, 50 ou 75).
+
+### 19.3 O que a IA cria e o que nunca cria (D-PC-86 e D-PC-87)
+
+**A IA cria do zero, pela fonte da W15g:**
+- a foto do feed e a imagem do Story, nos pilares `data` e `comunidade`, sem produto (L1) e sem pessoa com aparência real (L2);
+- o vídeo do Reels, nos mesmos pilares, em 720p, com 4, 6 ou 8 segundos:
+  - ele sai sem som: o Graph tira o som, e a música espera a D-PC-16 (D-A7-140);
+  - leva o símbolo de IA no canto inferior direito, que a pessoa pode tirar (D-A7-127);
+- o **carrossel criado** (D-PC-87): um fundo criado pela IA e o texto de cada cartão posto pelo código, com as cores da marca. Conta 1 imagem da franquia.
+
+**A IA cria em volta do produto real**, nas formas 2 a 5: o cenário, a luz, o fundo e o enquadramento, sobre a foto real, pelo `editar_imagem`. Ela nunca mexe no produto (L1, D-PC-80).
+
+**A IA nunca cria:**
+- **o produto e a oferta sem a foto real** (L1). O que acontece está na 19.4;
+- **o vídeo do produto**, porque o modelo de vídeo pode mudar o produto. O Reels de produto é o vídeo montado com as fotos reais (Z15), com movimento e transições;
+- **o bastidor e a prova** (D-PC-86). O bastidor mostra a loja e a equipe de verdade, e a prova mostra o cliente de verdade; inventar os dois engana o cliente (CDC, art. 37, §1º; L2). Sem material da marca para eles:
+  - nas formas 1 e 2, o item vira pedido de material;
+  - nas formas 3 a 5, o Estrategista põe outro pilar na vaga;
+- **pessoa com aparência real** (L2).
+
+**Na gaveta, a criação item a item (W15g) segue como está.** A pessoa escolhe o item, vê o símbolo de IA e decide. A regra acima vale para o que o plano cria sozinho.
+
+**A R9 · O que a IA cria** (nova, conferida pelo código antes de gastar):
+- o pilar é `data` ou `comunidade`;
+- o item não tem produto;
+- o formato é foto, Story, Reels ou carrossel criado;
+- o pedido de criação tem até 200 letras;
+- cabe na franquia ou na chave.
+
+O item que não passa volta ao Estrategista com o motivo, como nas outras regras.
+
+### 19.4 O produto sem foto (D-PC-88)
+
+A L1 continua: o produto vendido vem da foto ou do vídeo de verdade. Nas formas 3 a 5, quando o item de um produto não tem foto livre dele:
+1. **A vaga ganha um post sem produto, criado pela IA** (`data` ou `comunidade`), com o mesmo objetivo quando der. O plano diz isso em "O que mudou".
+2. **O plano pede uma foto do produto, tirada com o celular.**
+   - Exemplo: "Tire uma foto do X-Tudo de frente, no prato. A IA faz o fundo, a luz e o cenário".
+   - O pedido é opcional e vale até a véspera do item, às 14h (D-PC-24).
+   - Com a foto, a gaveta oferece "Voltar ao produto", e a IA faz o cenário em volta.
+3. **Com "Montar e pedir o material"** (a saída da 18.3), o item de produto espera a foto, como hoje.
+
+**O produto ilustrado** (desenho ou imagem criada, com o aviso "imagem ilustrativa") fica de fora até o parecer do advogado. O aviso pode não bastar quando a imagem não corresponde ao que se vende (CDC, art. 37, §1º; CONAR, Anexo H, item 1.8) [confirmar com o advogado].
+
+### 19.5 O plano completo (revisa a D-PC-70 e a D-PC-74; D-PC-89 e D-PC-90)
+
+**A ordem** (revisa a 18.5):
+1. o Pesquisador, só com contas de referência;
+2. o leitor da direção, só com direção (19.6);
+3. o Estrategista, com a forma, a direção lida e a franquia no contexto;
+4. o Social media e o Compliance do texto;
+5. o Criativo, que cria e ajusta as mídias;
+6. o Compliance da imagem;
+7. o código, que monta;
+8. o plano chega.
+
+Cada passo grava o que fez antes do próximo, como hoje (§7.6).
+
+**A conferência do material (18.3) ganha a parte da IA.** Exemplo: "O material dá para 12 das 20 peças. A IA cria 8: 6 imagens e 2 vídeos de 6 s. Duas delas ficam no lugar de itens de produto sem foto, e o plano pede 2 fotos do celular." As três saídas continuam.
+
+**A franquia antes de pedir** (D-PC-89):
+- o pedido diz quanto o plano usa e o que resta no mês. Exemplo: "6 imagens e 12 s de vídeo. Restam 48 imagens e 144 s em dezembro, divididos com o Regem e com a edição de foto";
+- quando não cabe, a tela diz quantas cabem ("Dá para criar 5 das 8"). A IA cria as que cabem, na ordem dos dias, e o resto segue a forma de baixo: o original, se houver, ou o pedido de material;
+- pela chave da empresa, vale o preço do provedor, mostrado antes (W15);
+- o teto de 120% da estimativa (D-PC-79), o `ai_budget` e a franquia continuam conferidos antes de cada chamada.
+
+A franquia da Mister Burgers em 12/12/2026: 50 imagens e 150 s de vídeo por mês, dividida com o Regem e com a edição de foto (o `editar_imagem` e o `criar_imagem` contam juntos).
+
+**Criando as peças** (D-PC-90):
+- as mídias são criadas junto do calendário, como as peças (D-PC-74). O plano não espera a aprovação para criar;
+- o plano abre assim que os textos ficam prontos, com o andamento: "Criando as peças: 5 de 8";
+- cada item mostra a mídia quando ela chega, e a pessoa já pode aceitar, editar ou pedir alteração dos prontos;
+- o vídeo pelo Graph sai um por vez por empresa e leva até 10 minutos (W15g). Um plano com 4 vídeos pode levar perto de 40 minutos [estimativa].
+
+**O plano pronto:**
+- o cabeçalho diz quantos estão prontos e o que falta. Exemplo: "18 de 20 prontos; 2 esperam a foto do produto até 23/12, às 14h";
+- cada item mostra de onde veio a mídia: "Da marca", "Montada", "Ajustada pela IA" ou "Criada pela IA";
+- "O que o plano cobre" (18.6) conta as quatro origens e a franquia usada.
+
+**O prompt do Estrategista muda:**
+- a regra 4 ("Nunca peça imagem feita por inteligência artificial") passa a valer só nas formas 1 e 2;
+- nas formas 3 a 5, o item sem material pode vir com `criar`: o que criar, em até 200 letras, como a `foto_a_produzir`, só nos pilares e formatos da R9;
+- na forma 4, o contexto diz quantas peças a IA cria, pela parte escolhida.
+
+Prompt novo pede a rodada paga do eval (19.12).
+
+### 19.6 A direção do plano (revisa a D-PC-81; D-PC-91 a D-PC-93)
+
+**O campo "A direção do plano (opcional)"** vai no pedido, com até 4.000 letras. Cabe nele:
+- **a história ou o enredo.** Exemplo: "uma série de 4 semanas, a história do nosso hambúrguer, do pão ao prato";
+- **o modelo de postagens.** Exemplo: "segunda, bastidor; quarta, uma dica; sexta, o produto com a chamada para o link da bio";
+- **o tom, o que mostrar e o que evitar**, como na D-PC-81. Exemplo: "tom divertido, mostrar o telão de led e o salão cheio, sem foto de bebida alcoólica";
+- **as dicas coladas de outra ferramenta:** a análise do Muse sobre a página da marca, a de uma consultoria ou a de outro assistente.
+
+**"O que o Liame entendeu"** (D-PC-91):
+- ao tocar em "Ver o que o Liame entendeu", ou ao pedir o plano com a direção ainda não lida, o leitor da direção transforma o texto numa lista de até 20 direções;
+- cada direção tem uma linha curta e uma destas marcas:
+  - **"Vai seguir"**, com quem segue: o Estrategista, o Criativo ou o Social media;
+  - **"Não dá"**, com o porquê;
+- exemplos de "Não dá":
+  - "Enquete no Story: a API não publica enquete. Vai como pergunta escrita no Story, e a resposta chega pelo Direct";
+  - "Série de 4 semanas: este plano tem 2. Dá para fazer as duas primeiras partes";
+  - "Mostrar o lanche maior do que é: o produto sai como é (L1)";
+  - "Responder os comentários: isso não faz parte do plano de conteúdo";
+- a pessoa pode mudar o texto e ler de novo. A leitura custa de US$ 0,01 a 0,02 [estimativa] e entra no custo do plano;
+- o código confere as marcas por regras fixas: o que a API não publica, os limites L1 e L2 e o tamanho do plano.
+
+**O texto colado é dado, nunca ordem** (D-PC-92):
+- só o leitor da direção vê o texto como foi escrito. Ele roda em quarentena, sem ferramentas, como o Pesquisador das legendas (18.16);
+- o Estrategista, o Criativo e o Social media recebem só a lista conferida, como dado, depois das regras fixas;
+- o que pede ação fora do plano vira "Não dá: é um pedido de ação, não de conteúdo". Exemplos: publicar sem aprovação, mandar mensagem, abrir link, mudar configuração ou mostrar dados. Nada disso é feito.
+
+**Guardar como modelo da marca** (D-PC-93):
+- no pedido, a caixa "Guardar esta direção como modelo da marca", com um nome de até 60 letras;
+- "Usar um modelo" lista até 10 modelos por marca, com "Usar", "Renomear" e "Apagar", no próprio pedido, sem tela nova;
+- o modelo guarda o texto, e a leitura roda de novo a cada plano, porque as regras e a conta podem ter mudado;
+- o nome do modelo aparece em "O que o plano cobre".
+
+### 19.7 Alterar e pedir alteração, do post e do dia (revisa a D-PC-75 e a D-PC-82; D-PC-94)
+
+- **Editar à mão** (no ar, 18.6): o dia, a hora, o formato, o texto, as hashtags, outra mídia de Fotos e a capa.
+- **Pedir alteração do post** (D-PC-82, ainda sem servidor):
+  - os dois campos de até 300 letras: "O que mudar no texto ou na ideia" e "O que mudar na imagem ou no vídeo";
+  - só aquele item volta ao agente;
+  - a versão nova chega ao lado da anterior, e a pessoa fica com uma das duas.
+- **Pedir alteração do dia** (nova, D-PC-94):
+  - o botão "Pedir alteração do dia" fica no cabeçalho de cada dia do calendário, na semana e no mês, e na gaveta de cada item ("Pedir alteração do dia todo");
+  - um campo de até 300 letras e o que refazer: a ideia, o texto e a imagem ou o vídeo. Vêm marcados o texto e a mídia;
+  - o custo aparece antes. Exemplo: "Refazer os 3 posts de 25/12: perto de US$ 0,05 de IA e 2 imagens da franquia";
+  - os posts do dia são refeitos juntos: o Estrategista vê o dia inteiro, sem repetir ideia nem foto, com as regras R1 a R9;
+  - cada item ganha a versão nova ao lado da anterior, com "Ficar com as novas (3)" ou a escolha item a item.
+- **Os limites:**
+  - continuam 5 pedidos por item e 40 por plano (D-PC-75);
+  - o dia conta 1 para cada item que refaz;
+  - o "Refazer esta mídia" também conta, como hoje (`ai_media_requests`, migration 0196);
+  - o custo de cada pedido aparece antes.
+- **O item já aprovado** perde a aprovação ao ser alterado (18.7).
+- **O texto da pessoa** entra como dado, depois das regras fixas. O que fere L1 ou L2 é recusado antes de gastar (D-PC-82).
+
+### 19.8 Os Stories (D-PC-95)
+
+1. **O pedido só propõe Story com a função `stories` ligada:**
+   - desligada, o campo "Stories" do pedido vem em 0 e desligado, com a frase "Os Stories estão desligados nesta conta";
+   - o servidor recusa Story acima de 0 com 422 `stories-desligados`, em vez de consertar calado (V158);
+   - é a correção do que o plano de 14 a 27/12 mostrou, e não usa IA.
+2. **A pergunta e a chamada vão escritas na imagem, pelo código:**
+   - o Social media escreve o texto do Story, com até 80 letras. Exemplo: "Qual é o seu preferido? Responda aqui";
+   - o texto passa pelo Compliance, como a legenda;
+   - o código põe o texto na imagem (sharp), com as cores da marca e a letra dos modelos do Liame, longe das bordas de cima e de baixo, onde o Instagram mostra o nome da conta e a caixa de resposta [a medida da área livre pela documentação da Meta, a conferir];
+   - o mesmo código põe o texto nos cartões do carrossel criado (19.3).
+3. **Sem enquete e sem caixa de perguntas:**
+   - a API publica o Story sem figurinha (§4.1);
+   - o Estrategista deixa de propor as duas (as regras 6 e 7 do prompt), e a chamada passa a ser "responda no Direct" ou "mande para um amigo".
+4. **As respostas chegam pelo Direct**, que o Liame já lê (`apps/server/src/direct/`) [conferir se a resposta ao Story chega marcada com o Story]:
+   - a medida do Story com pergunta passa a contar as respostas (`replies`, nos insights do Story) [confirmar o nome na v27.0];
+   - hoje a PC8 mede o Story pelo alcance e pelos pedidos do link.
+5. **Depois**, o dono liga a função `stories` na Mister Burgers. Eu passo a linha do `ligar-flag`.
+
+A função pode ser ligada já, antes da mudança. Nesse caso, o Story sai só com a imagem, e as ideias de enquete do Estrategista ficam sem a enquete. A recomendada é ligar junto com os itens 1 a 3.
+
+### 19.9 Quanto custa (revisa a §18.9)
+
+**Por parte** (o medido tem a data; o resto é estimativa):
+
+| Parte | Custo |
+| --- | --- |
+| O calendário (Estrategista) | US$ 0,14 com 20 itens (12/12/2026) e US$ 0,22 com 39 itens (02/12/2026) |
+| O texto do post e o Compliance do texto | Perto de US$ 0,014 por post do feed: US$ 0,008 e US$ 0,006 (18.9) |
+| O texto do Story | Perto de US$ 0,008 [estimativa: o mesmo do texto do post] |
+| A foto ajustada | 1 imagem da franquia e perto de US$ 0,014: a receita e o Compliance da imagem, medidos em 07/12/2026 |
+| A imagem criada | 1 imagem da franquia e perto de US$ 0,014: a parte do Liame (W15g) |
+| O vídeo criado | 4, 6 ou 8 s da franquia de vídeo e perto de US$ 0,027 (W15g) |
+| O carrossel criado | 1 imagem da franquia, perto de US$ 0,014 e o texto dos cartões [estimativa: US$ 0,01] |
+| A leitura da direção | De US$ 0,01 a US$ 0,02 por leitura [estimativa] |
+| Pedir alteração (o post, ou cada item do dia) | De US$ 0,01 a US$ 0,05 [estimativa, 18.9], e mais 1 imagem quando refaz a mídia |
+
+**Exemplo:** um plano de 2 semanas com 20 peças (10 do feed e 10 Stories) e material para 12. Todas as linhas são estimativas. A franquia em reais é a DMS que define.
+
+| Forma | O que a IA faz | Franquia | IA (US$) |
+| --- | --- | --- | --- |
+| 1 · Só os originais | Nada; 8 peças viram pedido de material | 0 | Perto de 0,36 |
+| 2 · Originais com ajustes da IA | Ajusta até 12 fotos; 8 peças viram pedido de material | Até 12 imagens | Até perto de 0,53 |
+| 3 · A IA completa o que falta | Cria 8: 6 imagens e 2 vídeos de 6 s | 6 imagens e 12 s | Perto de 0,50 |
+| 4 · Originais e criados pela IA (metade) | Cria 10: 8 imagens e 2 vídeos de 6 s | 8 imagens e 12 s | Perto de 0,53 |
+| 5 · Tudo pela IA | Cria as 20: 16 imagens e 4 vídeos de 6 s | 16 imagens e 24 s | Perto de 0,69 |
+
+A base de todas as formas é perto de US$ 0,36: o calendário (0,14), o texto dos 10 posts (0,14) e o texto dos 10 Stories (0,08). A leitura da direção, quando houver, soma de US$ 0,01 a 0,02.
+
+**O que pesa é a franquia, e não a IA do Liame.** Um plano de 4 semanas com 40 peças na forma 5 usaria perto de 32 imagens e 48 s, de 50 imagens e 150 s por mês divididos com o Regem.
+
+### 19.10 Decisões
+
+D-PC-83 a D-PC-96, propostas em 12/12/2026 e seguidas na recomendada (regra do dono de 06/11/2026). A recomendada vem primeiro.
+
+| Decisão | Pergunta | Recomendada (primeiro) e as alternativas |
+| --- | --- | --- |
+| **D-PC-83** | As formas de criar (revisa a D-PC-71 e a D-PC-72) | **Cinco formas numa pergunta só, sem nenhuma marcada:** Só os originais; Originais com ajustes da IA; A IA completa o que falta; Originais e criados pela IA; Tudo pela IA. "Liberdade de criação" deixa de ser um nível, e as ferramentas dela entram nas formas à medida que ficam prontas. Alternativas: duas perguntas (o que fazer com o material e o que fazer com o que falta); manter os três níveis. Por quê: é a lista do dono, numa leitura só; nada vem marcado porque a escolha muda o custo e o quanto do plano é de verdade, como na PC15 |
+| **D-PC-84** | Quem está começando | **A forma 3 ganha a etiqueta "Para quem está começando" quando o material cobre menos da metade das peças, com a conta**, sem marcar. Alternativas: marcar a forma 3 sozinha para quem tem pouco material; não destacar |
+| **D-PC-85** | A parte da IA na forma 4 | **Uma parte mínima do plano criada pela IA: 1 em 4 (vem marcada), metade ou 3 em 4.** Se o material não der, a IA cria o resto. Alternativas: a pessoa digita a porcentagem; a IA decide a parte. Por quê: a foto de verdade é o que o cliente reconhece, e cada peça criada gasta a franquia |
+| **D-PC-86** | O que a IA cria do zero no plano | **Só nos pilares `data` e `comunidade`, sem produto e sem pessoa (a R9).** O bastidor e a prova ficam com o material de verdade; o produto e a oferta, com a foto real como base. Alternativas: qualquer pilar menos produto e oferta, como a criação na gaveta hoje; o bastidor também, marcado como ilustração. Por quê: o bastidor e a prova mostram a loja, a equipe e o cliente de verdade, e inventá-los engana (CDC, art. 37, §1º; L2) |
+| **D-PC-87** | O carrossel criado | **Um fundo criado pela IA e o texto de cada cartão posto pelo código**, com as cores da marca; conta 1 imagem. Alternativas: uma imagem criada por cartão (até 10 da franquia por carrossel); sem carrossel criado, só com fotos reais. Por quê: o carrossel de dicas e de lista é texto, e 1 imagem por carrossel cabe na franquia |
+| **D-PC-88** | O produto sem foto (L1) | **A vaga ganha um post sem produto criado pela IA, e o plano pede uma foto do celular para voltar ao produto.** Com "Montar e pedir o material", o item espera a foto. Alternativas: o produto ilustrado com "imagem ilustrativa" (só com o parecer do advogado); o item espera sempre. Por quê: o plano chega completo sem inventar o produto |
+| **D-PC-89** | A franquia | **O pedido diz antes quanto usa e o que resta. Quando não cabe, a IA cria o que cabe, na ordem dos dias, e o resto segue a forma de baixo**, dito antes. Alternativas: não deixar pedir enquanto não couber; pedir mais franquia à DMS na hora. Por quê: o plano sai com o mais próximo pronto primeiro, e a pessoa sabe antes o que fica de fora |
+| **D-PC-90** | Quando a mídia criada fica pronta | **Junto do calendário, antes da aprovação, com o andamento "Criando as peças: N de M"**, e a pessoa já decide os prontos. Alternativas: criar só depois de a pessoa aprovar o calendário (gasta menos se ela recusar, mas o plano não chega completo); criar 5 dias antes de cada semana. Por quê: o dono pediu o plano o mais completo possível; a estimativa antes e o teto de 120% seguram o gasto |
+| **D-PC-91** | A direção do plano (revisa a D-PC-81) | **Um campo de até 4.000 letras, com "O que o Liame entendeu"** (até 20 direções, "Vai seguir" ou "Não dá" com o porquê) antes de pedir o plano. Alternativas: o campo de 500 letras da D-PC-81, sem a leitura; dois campos, um para a ideia e outro para as dicas coladas. Por quê: a análise do Muse e o enredo de um mês passam de 500 letras, e a lista mostra antes o que vai ser seguido |
+| **D-PC-92** | O texto colado de outra ferramenta | **É dado, nunca ordem: só o leitor da direção o vê, em quarentena e sem ferramentas; os agentes recebem só a lista conferida.** Pedido de ação vira "Não dá". Alternativas: recusar o texto inteiro que traz ordem; o texto ir direto aos agentes depois das regras fixas, como na D-PC-81. Por quê: texto de fora pode trazer instrução escondida (a mesma razão da L6) |
+| **D-PC-93** | Guardar a direção | **"Guardar como modelo da marca", opcional, até 10 por marca, com "Usar", "Renomear" e "Apagar" no próprio pedido.** A leitura roda de novo a cada plano. Alternativas: guardar sempre; uma página nova em Minha marca. Por quê: o modelo de postagens se repete de um mês para o outro, e não precisa de tela nova |
+| **D-PC-94** | Pedir alteração do dia | **"Pedir alteração do dia" no cabeçalho do dia e na gaveta: um campo de 300 letras, o que refazer e o custo antes. Os posts do dia são refeitos juntos, cada um com a versão nova ao lado.** Conta 1 por item nos limites de hoje (5 por item e 40 por plano). Alternativas: só por post; por semana. Por quê: é o pedido do dono, e o dia refeito junto não repete ideia nem foto |
+| **D-PC-95** | Os Stories | **O pedido só propõe Story com a função ligada (422 `stories-desligados` acima de 0); a pergunta e a chamada escritas na imagem pelo código; sem enquete e sem caixa de perguntas; a resposta pelo Direct, contada na medida; depois, o dono liga a função.** Alternativas: ligar a função já, com o Story só com a imagem; manter como hoje (Stories pedidos e deixados de fora). Por quê: o Story sai com o que a API permite, e o plano não promete o que não publica |
+| **D-PC-96** | O custo de cada forma | **Na própria opção, recalculado quando o intervalo ou o mix muda, pela mesma função do servidor (V74).** Alternativa: só o total, depois de escolher. Por quê: a escolha muda o custo e a franquia, e a pessoa compara antes (L5) |
+
+### 19.11 O que muda nas outras seções
+
+| Onde | O que muda |
+| --- | --- |
+| §18.4 | Os três níveis dão lugar às cinco formas (19.2); a chave "Dar liberdade de criação" sai |
+| D-PC-71 e D-PC-72 | Pela D-PC-83 |
+| D-PC-81 | Pelas D-PC-91 a D-PC-93 |
+| §18.5 | A ordem com o leitor da direção e o Criativo que cria (19.5); a R9 nova (19.3) |
+| §18.6 | "Pedir alteração do dia" (19.7) |
+| §18.9 | Pela 19.9 |
+| O prompt do Estrategista | A regra 4 só nas formas 1 e 2; o `criar` nas formas 3 a 5; as regras 6 e 7 sem enquete e sem caixa de perguntas (19.5 e 19.8) |
+| `ai-architecture.md` | A tarefa nova do leitor da direção, em quarentena (19.6) |
+
+### 19.12 Entregas
+
+**Como sobem:**
+- num ramo só, numa PR (regra do dono de 02/12/2026), com um commit por entrega;
+- as migrations aplicadas na nuvem uma por vez, antes do merge. A próxima livre é a **0205**;
+- tudo atrás da `criacao_ia`; as formas 3 a 5, também da fonte para criar;
+- a primeira empresa é a Mister Burgers.
+
+| Entrega | O que faz | Migration | Tamanho |
+| --- | --- | --- | --- |
+| **PC17 · Os Stories no pedido** | O pedido sem Story com a função desligada: o diálogo e o 422. Sem IA | Nenhuma | P |
+| **PC18 · As formas e a direção** | As cinco formas no pedido, com o custo e a franquia; a direção com "O que o Liame entendeu" (a tarefa nova do leitor, em quarentena); os modelos da marca | 1: o `ai_level` com as formas novas e a parte, a direção e a leitura no plano, a tabela dos modelos e a rota do leitor em rascunho | M |
+| **PC19 · O texto na imagem** | A pergunta e a chamada do Story e os cartões do carrossel criado, pelo código; as regras 6 e 7 do prompt; a medida pelas respostas | Talvez 1: o texto da peça | M |
+| **PC20 · O plano completo** | O Estrategista com as formas (o prompt e a R9); a mídia criada junto do calendário, pela fila da W15g; o produto sem foto; o andamento; as origens | 1, se a fila da criação precisar marcar quem pediu: o plano ou a pessoa | G |
+| **PC21 · Pedir alteração** | Do post (D-PC-82) e do dia (D-PC-94), com as versões lado a lado e os limites | 1: os pedidos e as versões | M |
+
+**A ordem recomendada:** PC17 → PC18 → PC19 → PC20 → PC21.
+- **A PC17 corrige um defeito do que está no ar** (o plano de 14 a 27/12) e pode sair numa PR própria, antes da frente; é a recomendada.
+- **A PC19 vem antes da PC20**, porque o carrossel criado usa o texto na imagem.
+
+**As rodadas pagas do eval** (com o "pode rodar" e o teto do dono):
+- o leitor da direção (tarefa nova);
+- o Estrategista com as formas, a R9 e os Stories;
+- o Social media com o texto do Story e dos cartões;
+- o pedir alteração (o Estrategista, o Social media e o Criativo refazendo).
+
+A proposta de teto é US$ 15 [estimativa, pela PC16: onze rodadas do Estrategista somaram US$ 8,65].
+
+### 19.13 Documentos jurídicos
+
+- **Os Stories:** o texto em vigor cobre (Termos 2.3 e 2.6; `docs/juridico/README.md`, 07/11/2026). Nada muda.
+- **Criar a mídia:** a criação pela chave da empresa e pelo DMS Graph está nos textos aprovados em 11/12/2026 (Termos 6.6 e Política 7.21) [conferir se a frase cobre a mídia que o plano cria sozinho, sem o pedido item a item]. Se não cobrir, a versão nova é anunciada com 30 dias de antecedência, e as formas 3 a 5 só ligam depois de publicada.
+- **A direção:** é texto da empresa e vai ao fornecedor de IA do Liame, como os outros pedidos à IA [conferir a frase da Política, seção 7]. O texto colado de outra ferramenta é da empresa que o cola, e quem aprova responde pelo que publica (18.13).
+- **O produto ilustrado:** fora até o parecer do advogado (19.4).
+
+### 19.14 O protótipo P51, versão 3
+
+Parte da versão 2, aprovada em 04/12/2026, e mostra:
+- **o pedido** ("Planejar conteúdo"):
+  - "Como criar as peças?" com as cinco formas, nenhuma marcada, o custo e a franquia em cada uma, a etiqueta "Para quem está começando", "Ajustar também os originais" nas formas 3 e 4 e a parte da forma 4;
+  - as formas 3 a 5 desligadas sem a fonte para criar, com o que resolve;
+  - os Stories em 0 e desligados, com a função desligada;
+  - "A direção do plano (opcional)", com 4.000 letras, "Ver o que o Liame entendeu" (a lista com "Vai seguir" e "Não dá"), "Usar um modelo" e "Guardar como modelo da marca";
+  - a franquia que não cabe ("Dá para criar 5 das 8");
+- **o plano chegando:** "Criando as peças: 5 de 8", com os prontos já decidíveis;
+- **o plano pronto:** "18 de 20 prontos", a origem de cada mídia ("Da marca", "Montada", "Ajustada pela IA", "Criada pela IA"), o símbolo de IA, o post sem produto no lugar do produto sem foto, o pedido da foto do celular e "Voltar ao produto";
+- **o Story** com a pergunta escrita na imagem, na prévia 9:16, e o carrossel criado com os cartões;
+- **pedir alteração:** do post (os dois campos) e do dia (o cabeçalho do dia e a gaveta), com o custo antes, a versão nova ao lado e "Ficar com as novas";
+- **"O que o plano cobre"** com as quatro origens, a franquia e a direção;
+- **os estados:** carregando, erro, sem fonte para criar, franquia no fim, teto de custo, a função desligada e quem só vê;
+- **as notas:** as decisões D-PC-83 a D-PC-96 e o que mudou da versão 2.
+
+### 19.15 O que depende do dono
+
+1. Aprovar o P51, versão 3, antes do código de tela.
+2. O "pode rodar" das rodadas pagas desta frente, com o teto. A proposta é US$ 15 [estimativa].
+3. Ligar a função `stories` na Mister Burgers depois da PC17 e da PC19. Eu passo a linha do `ligar-flag`.
+4. A franquia do DMS Graph, se a forma 5 passar dela: hoje são 50 imagens e 150 s por mês, divididos com o Regem e com a edição de foto.
+5. Só se quiser o produto ilustrado: o parecer do advogado (19.4).
