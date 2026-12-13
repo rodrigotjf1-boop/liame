@@ -1467,6 +1467,26 @@ Parte da versão 2, aprovada em 04/12/2026, e mostra:
 - **os estados:** carregando, erro, sem fonte para criar, franquia no fim, teto de custo, a função desligada e quem só vê;
 - **as notas:** as decisões D-PC-83 a D-PC-96 e o que mudou da versão 2.
 
+**Feito em 13/12/2026:** 53 estados (19 novos e 8 ajustados) e 17 fluxos (8 novos), 70 cenários no seletor de revisão. A medida não achou nenhum problema em 494 medições: os 70 cenários em 375 e 1440 px, e os 36 novos ou mudados também em 320 e 768 px, no Lite claro e escuro e no Pro claro. Ela olhou a rolagem para o lado, o elemento fora da borda, o texto vazando a caixa, o erro no console, o id repetido e o campo sem rótulo. O símbolo de IA ficou sempre dentro da peça, com contraste de 8,03:1 sobre o branco e 19,93:1 sobre o preto. Os 44 casos de comportamento passaram.
+
+**O que o protótipo fixa e esta seção não decidia** (as Notas, "Versão 3"; valem com a aprovação do P51):
+1. O custo de cada forma usa a saída que a conferência recomendaria: com até 20% das peças sem material, "Montar com o que tem"; acima disso, "Montar e pedir o material". A franquia arredonda as imagens e conta o vídeo de 6 em 6 s.
+2. O "Restam" do pedido é o saldo do mês antes do plano, e a frase diz o que o plano usa. Sem forma escolhida, o pedido mostra o que já foi usado no mês.
+3. A etiqueta "Para quem está começando" sai da conta da forma 1 (menos da metade das peças com material da marca) e nunca marca a forma.
+4. "Ajustar também os originais" vem desmarcado nas formas 3 e 4 e diz antes o que soma.
+5. Na forma 4, a parte da IA vai primeiro à vaga do bastidor sem material, depois às vagas livres (a data, a pergunta, a comunidade) e por último à vaga do bastidor com material. A vaga do bastidor ganha outro pilar (19.3), e a parte nunca vai ao produto. Quando a parte passa do que cabe, a tela diz "o máximo sem o produto".
+6. Na forma 5, o produto com foto ganha o cenário feito pela IA em volta da foto real (1 imagem por foto), e o Reels de produto continua montado com as fotos reais.
+7. A ordem da criação: primeiro os ajustes feitos pelo código no servidor do Liame, que não gastam franquia; depois as imagens, pela ordem dos dias (os ajustes pelo DMS Graph e as criações, na franquia de imagem); por último os vídeos, pela ordem dos dias, na franquia de vídeo. O que não coube segue a forma de baixo: o original, outra mídia que sirva ou o pedido de material (D-PC-89).
+8. A linha "Nas formas 3 a 5, a IA nunca cria…" aparece sempre embaixo das formas, também nas formas 1 e 2.
+9. A peça criada pela IA não leva a faixa da marca: a marca vem nas cores, e o canto de baixo fica para o símbolo de IA. Na tela, o símbolo aparece na prévia da peça criada, não na miniatura; a foto ajustada não leva o símbolo (W15g); tirar o símbolo não gasta.
+10. A direção ainda não lida, ou mudada depois da leitura: o primeiro "Pedir o plano" lê e mostra a lista, e o segundo segue. Mudar o texto depois da leitura mostra "O texto mudou depois da leitura", sem apagar a lista.
+11. Os modelos: "Renomear" e "Apagar" valem na hora, e o apagar tem "Desfazer". O modelo novo só é guardado ao pedir o plano. O nome repetido é recusado, e com 10 modelos a caixa de guardar fica desligada e diz por quê.
+12. O pedido do dia deixa de fora, com o motivo, o post que já saiu, o recusado, o que espera material, o que a IA ainda cria e o que tem alteração aberta. O agendado que ainda não saiu entra e perde a aprovação. Se o dia tem mais posts do que os pedidos que restam no plano, o pedido vai para a gaveta de cada post.
+13. "Ficar com as novas (N)" aparece na faixa do plano e na gaveta de cada post do dia, e cada post continua com "Ficar com esta". No mês, o pedido do dia é um botão só de ícone, com o nome completo para o leitor de tela.
+14. Durante a criação, o item mostra o texto pronto e "Criando a peça…" e só pode ser aceito quando a mídia chega. "Parar", no teto de custo, deixa as peças que faltam esperando, com "Continuar".
+
+A 15ª nota só descreve os exemplos do protótipo: a forma 3 com o ajuste marcado e "Montar com o que tem"; o item esperando material, na forma 2.
+
 ### 19.15 O que depende do dono
 
 1. Aprovar o P51, versão 3, antes do código de tela.
