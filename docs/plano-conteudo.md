@@ -1416,6 +1416,7 @@ D-PC-83 a D-PC-96, propostas em 12/12/2026 e seguidas na recomendada (regra do d
 - num ramo só, numa PR (regra do dono de 02/12/2026), com um commit por entrega;
 - as migrations aplicadas na nuvem uma por vez, antes do merge. A próxima livre é a **0205**;
 - tudo atrás da `criacao_ia`; as formas 3 a 5, também da fonte para criar;
+- as formas 3 a 5, a direção e o pedir alteração só ligam com o texto novo da Política em vigor (19.13);
 - a primeira empresa é a Mister Burgers.
 
 | Entrega | O que faz | Migration | Tamanho |
@@ -1440,9 +1441,13 @@ A proposta de teto é US$ 15 [estimativa, pela PC16: onze rodadas do Estrategist
 
 ### 19.13 Documentos jurídicos
 
-- **Os Stories:** o texto em vigor cobre (Termos 2.3 e 2.6; `docs/juridico/README.md`, 07/11/2026). Nada muda.
-- **Criar a mídia:** a criação pela chave da empresa e pelo DMS Graph está nos textos aprovados em 11/12/2026 (Termos 6.6 e Política 7.21) [conferir se a frase cobre a mídia que o plano cria sozinho, sem o pedido item a item]. Se não cobrir, a versão nova é anunciada com 30 dias de antecedência, e as formas 3 a 5 só ligam depois de publicada.
-- **A direção:** é texto da empresa e vai ao fornecedor de IA do Liame, como os outros pedidos à IA [conferir a frase da Política, seção 7]. O texto colado de outra ferramenta é da empresa que o cola, e quem aprova responde pelo que publica (18.13).
+- **Os Stories e o texto na imagem:** cabem no texto em vigor (Termos 2.3 e 2.6; `docs/juridico/README.md`, linha de 07/11/2026). Nada muda, e a PC17 e a PC19 não dependem de texto novo.
+- **A Política 7.20 muda.** Hoje ela descreve só os dois níveis ("Só os originais" ou "Ajustes com IA") e o pedido de "Refazer esta mídia" (até 200 letras). A versão nova diz:
+  - as cinco formas e o que vai ao modelo e ao DMS Graph em cada uma. A criação do zero já tem texto: a 7.23 (pelo DMS Graph: a descrição escrita pela IA e o pedido da pessoa, sem dado pessoal) e a 7.21 (pela chave da empresa);
+  - a direção do plano (até 4.000 letras): vai ao fornecedor do modelo de IA da seção 8 (a Anthropic), sem os dados pessoais (item 7.1), fica com o plano pelo prazo dele (seção 9), e o modelo guardado fica até a empresa apagar ou o contrato acabar;
+  - o pedido de alteração do post e do dia (até 300 letras), como o pedido de hoje.
+- **Quando:** na versão seguinte à de 18/01/2027, anunciada com pelo menos 30 dias de antecedência. As formas 3 a 5, a direção e o pedir alteração só ligam depois de ela valer.
+- **O texto colado de outra ferramenta** é da empresa que o cola, e quem aprova responde pelo que publica (18.13). Os Termos não mudam por isso.
 - **O produto ilustrado:** fora até o parecer do advogado (19.4).
 
 ### 19.14 O protótipo P51, versão 3
@@ -1468,4 +1473,5 @@ Parte da versão 2, aprovada em 04/12/2026, e mostra:
 2. O "pode rodar" das rodadas pagas desta frente, com o teto. A proposta é US$ 15 [estimativa].
 3. Ligar a função `stories` na Mister Burgers depois da PC17 e da PC19. Eu passo a linha do `ligar-flag`.
 4. A franquia do DMS Graph, se a forma 5 passar dela: hoje são 50 imagens e 150 s por mês, divididos com o Regem e com a edição de foto.
-5. Só se quiser o produto ilustrado: o parecer do advogado (19.4).
+5. Aprovar o texto novo da Política 7.20 (19.13), que eu proponho junto com o código da PC18, para a versão seguinte à de 18/01/2027.
+6. Só se quiser o produto ilustrado: o parecer do advogado (19.4).
