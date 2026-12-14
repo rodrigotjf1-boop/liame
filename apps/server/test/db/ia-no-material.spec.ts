@@ -274,7 +274,7 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
   // ---------------------------------------------------------------- o pedido do plano
 
   it('o pedido do plano: sem o campo, "Só os originais"; "Ajustes com IA" só com a função (409 no campo, nada salvo)', async () => {
-    const e = await empresa('Brasa Nível Pedido', ['plano_conteudo', 'ia']);
+    const e = await empresa('Brasa Nível Pedido', ['plano_conteudo', 'ia', 'stories']);
     await ownerQuery(`insert into liame.unit (id, tenant_id, brand_id, name) values (gen_random_uuid(), $1, $2, 'Loja Centro')`, [e.tenantId, e.brandId]);
     const corpo = (o: Record<string, unknown> = {}) => ({ brand_id: e.brandId, from: dia(0), to: dia(6), objective: 'engajamento', channels: ['instagram', 'pagina'], mix: { reels: 1, carrossel: 1, foto: 2, story: 2 }, ...o });
     const recusado = await enviar(e.cookie, '/v1/content/plans', corpo({ ai_level: 'ajustes' }));

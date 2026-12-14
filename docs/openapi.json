@@ -154329,6 +154329,9 @@
                     },
                     "creation_ai": {
                       "type": "boolean"
+                    },
+                    "stories_enabled": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -156725,6 +156728,9 @@
                       "additionalProperties": false
                     },
                     "creation_ai": {
+                      "type": "boolean"
+                    },
+                    "stories_enabled": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -159127,6 +159133,9 @@
                       "additionalProperties": false
                     },
                     "creation_ai": {
+                      "type": "boolean"
+                    },
+                    "stories_enabled": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -162107,6 +162116,9 @@
                     "creation_ai": {
                       "type": "boolean"
                     },
+                    "stories_enabled": {
+                      "type": "boolean"
+                    },
                     "niche": {
                       "type": [
                         "object",
@@ -164091,6 +164103,9 @@
                     "creation_ai": {
                       "type": "boolean"
                     },
+                    "stories_enabled": {
+                      "type": "boolean"
+                    },
                     "niche": {
                       "type": [
                         "object",
@@ -166009,6 +166024,9 @@
                       "additionalProperties": false
                     },
                     "creation_ai": {
+                      "type": "boolean"
+                    },
+                    "stories_enabled": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -167933,6 +167951,9 @@
                           "additionalProperties": false
                         },
                         "creation_ai": {
+                          "type": "boolean"
+                        },
+                        "stories_enabled": {
                           "type": "boolean"
                         },
                         "niche": {
@@ -169890,6 +169911,9 @@
                           "additionalProperties": false
                         },
                         "creation_ai": {
+                          "type": "boolean"
+                        },
+                        "stories_enabled": {
                           "type": "boolean"
                         },
                         "niche": {
@@ -171969,6 +171993,9 @@
                           "additionalProperties": false
                         },
                         "creation_ai": {
+                          "type": "boolean"
+                        },
+                        "stories_enabled": {
                           "type": "boolean"
                         },
                         "niche": {
@@ -174060,6 +174087,9 @@
                     "creation_ai": {
                       "type": "boolean"
                     },
+                    "stories_enabled": {
+                      "type": "boolean"
+                    },
                     "niche": {
                       "type": [
                         "object",
@@ -176137,6 +176167,9 @@
                       "additionalProperties": false
                     },
                     "creation_ai": {
+                      "type": "boolean"
+                    },
+                    "stories_enabled": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -178230,6 +178263,9 @@
                           "additionalProperties": false
                         },
                         "creation_ai": {
+                          "type": "boolean"
+                        },
+                        "stories_enabled": {
                           "type": "boolean"
                         },
                         "niche": {
@@ -180744,6 +180780,9 @@
                     "creation_ai": {
                       "type": "boolean"
                     },
+                    "stories_enabled": {
+                      "type": "boolean"
+                    },
                     "niche": {
                       "type": [
                         "object",
@@ -182837,6 +182876,9 @@
                         "creation_ai": {
                           "type": "boolean"
                         },
+                        "stories_enabled": {
+                          "type": "boolean"
+                        },
                         "niche": {
                           "type": [
                             "object",
@@ -184918,6 +184960,9 @@
                     "creation_ai": {
                       "type": "boolean"
                     },
+                    "stories_enabled": {
+                      "type": "boolean"
+                    },
                     "niche": {
                       "type": [
                         "object",
@@ -186902,6 +186947,9 @@
                     "creation_ai": {
                       "type": "boolean"
                     },
+                    "stories_enabled": {
+                      "type": "boolean"
+                    },
                     "niche": {
                       "type": [
                         "object",
@@ -188822,6 +188870,9 @@
                     "creation_ai": {
                       "type": "boolean"
                     },
+                    "stories_enabled": {
+                      "type": "boolean"
+                    },
                     "niche": {
                       "type": [
                         "object",
@@ -190740,6 +190791,9 @@
                       "additionalProperties": false
                     },
                     "creation_ai": {
+                      "type": "boolean"
+                    },
+                    "stories_enabled": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -192681,6 +192735,9 @@
                       "additionalProperties": false
                     },
                     "creation_ai": {
+                      "type": "boolean"
+                    },
+                    "stories_enabled": {
                       "type": "boolean"
                     },
                     "niche": {

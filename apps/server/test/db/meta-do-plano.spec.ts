@@ -94,6 +94,7 @@ describe.skipIf(!hasDb)('a meta do plano por código (D-PC-15) e o bloco E do re
     expect(desligada.status).toBe(409);
     expect(JSON.stringify(desligada.body)).toContain('funcao-desligada');
     await ligarFlagDaEmpresa(api, 'plano_conteudo', e.tenantId, true);
+    await ligarFlagDaEmpresa(api, 'stories', e.tenantId, true);
     const r = await daRota();
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body.proposals).toEqual([

@@ -1603,7 +1603,22 @@ A W3, parte 4 (o fim da assinatura), foi aprovada pelo dono em 03/11/2026, como 
 
 ## Plano de conteúdo (`plano-conteudo.md`, aprovado em 28/11/2026)
 
-**A §19, o plano completo: as cinco formas de criar, a direção e o pedir alteração do dia; o protótipo P51, versão 3 (12/12/2026; só documentos, sem código e sem migration; ramo `docs/p51-v3-plano-completo`; decisões D-PC-83 a D-PC-96, a aprovar).** O dono pediu em 12/12/2026 o plano "o mais completo possível", só para a pessoa aprovar. Ela escolhe como criar as peças e pode dar a direção: uma história, um enredo, um modelo de postagens ou as dicas de outro agente, como o Muse da Meta. Se não gostar de algo, altera ou pede alteração de um post ou do dia. O dono perguntou também por que os Stories continuam desligados. O detalhe está no `plano-conteudo.md` (seção 19):
+**A PC17, os Stories no pedido, e a §19 aprovada (14/12/2026; ramo `feat/pc17-stories-no-pedido`; sem migration e sem IA).** Em 14/12/2026, o dono aprovou o P51, versão 3, com as decisões D-PC-83 a D-PC-96. Ele também autorizou as rodadas pagas da frente, até US$ 15 no total. A PC17 corrige o que o plano de 14 a 27/12 mostrou: o pedido aceitava Stories com a função `stories` desligada, e os 10 Stories ficaram fora.
+- **o servidor:**
+  - o pedido do plano (`POST /v1/content/plans`) com Story acima de 0 e a função desligada é recusado com 422 `stories-desligados`, antes de qualquer gravação e sem tirar os Stories calado (D-PC-95; V158);
+  - a conferência do material segue explicando a falta como `stories_desligados`, sem recusar;
+  - a lista e o detalhe dos planos trazem `stories_enabled`, pela mesma leitura da publicação (`FLAG_DOS_STORIES`);
+- **a gaveta "Planejar conteúdo"** (o P51, estado 9):
+  - sem a função, a linha dos Stories fica em 0, com o − e o + desligados e a frase "Os Stories estão desligados nesta conta";
+  - o objetivo, o "Voltar ao sugerido" e o "Pedir de novo" abrem sem Story;
+  - a conferência antes de pedir e a recusa do servidor caem no mix, com "o plano sai sem Story";
+- **os testes:**
+  - no servidor, a recusa, o pedido sem Story que passa e o `stories_enabled` na lista e no detalhe;
+  - os cinco testes de banco que pedem plano com Story ligam a função;
+  - na web, a linha desligada, o pedido inicial e a conferência;
+- **fica para o dono:** ligar a função `stories` na Mister Burgers depois da PC19. A linha do `ligar-flag` foi passada em 14/12/2026.
+
+**A §19, o plano completo: as cinco formas de criar, a direção e o pedir alteração do dia; o protótipo P51, versão 3 (12/12/2026; só documentos, sem código e sem migration; ramo `docs/p51-v3-plano-completo`; decisões D-PC-83 a D-PC-96, aprovadas pelo dono em 14/12/2026).** O dono pediu em 12/12/2026 o plano "o mais completo possível", só para a pessoa aprovar. Ela escolhe como criar as peças e pode dar a direção: uma história, um enredo, um modelo de postagens ou as dicas de outro agente, como o Muse da Meta. Se não gostar de algo, altera ou pede alteração de um post ou do dia. O dono perguntou também por que os Stories continuam desligados. O detalhe está no `plano-conteudo.md` (seção 19):
 - **o que o plano de 14 a 27/12 mostrou** (Mister Burgers, "Só os originais"; lido na nuvem só para contar): o calendário veio inteiro, com 20 itens e US$ 0,14, mas só 4 itens chegaram com a peça pronta; 6 do feed esperam material, e os 10 Stories ficaram fora (`stories_desligados`), porque a função `stories` está desligada e o pedido aceitou Stories mesmo assim;
 - **as cinco formas** (19.2; D-PC-83 a D-PC-85 e D-PC-96): "Como criar as peças?", sem nenhuma marcada: Só os originais e Originais com ajustes da IA (as duas no ar), A IA completa o que falta, Originais e criados pela IA (1 em 4, metade ou 3 em 4) e Tudo pela IA. A etiqueta "Para quem está começando" aparece quando o material cobre menos da metade das peças. O custo e a franquia vêm na própria opção. As formas 3 a 5 só aparecem com a `criacao_ia` e uma fonte para criar (a chave da empresa ou o DMS Graph), e a chave "Dar liberdade de criação" sai;
 - **o que a IA cria** (19.3; D-PC-86 e D-PC-87; a regra R9, nova): do zero, só nos pilares `data` e `comunidade`, sem produto e sem pessoa; o carrossel criado, com um fundo da IA e os cartões escritos pelo código. Nunca cria o produto sem a foto real, o vídeo do produto, o bastidor nem a prova (CDC, art. 37, §1º);

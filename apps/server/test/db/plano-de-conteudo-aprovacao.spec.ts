@@ -37,10 +37,12 @@ describe.skipIf(!hasDb)('Plano de conteúdo: aprovar, recusar, tirar e voltar it
     tenantId = s.me.active_organization_id as string;
     brandId = (await ownerQuery<{ id: string }>(`select id from liame.brand where tenant_id = $1 limit 1`, [tenantId]))[0]!.id;
     await ligarFlagDaEmpresa(api, 'plano_conteudo', tenantId, true);
+    await ligarFlagDaEmpresa(api, 'stories', tenantId, true);
   }, 120_000);
 
   afterAll(async () => {
     await ligarFlagDaEmpresa(api, 'plano_conteudo', tenantId, false);
+    await ligarFlagDaEmpresa(api, 'stories', tenantId, false);
     await api?.close();
   });
 

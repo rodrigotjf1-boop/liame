@@ -204,6 +204,7 @@ export function CartaoDoPlano({ brandId, hoje, podeOperar, podeAprovar, podeVerM
           podeVerMarca={podeVerMarca}
           podeVerFotos={podeVerFotos}
           criacaoIa={dados?.creation_ai === true}
+          storiesLigados={dados?.stories_enabled === true}
           ultimo={dados?.plans[0] ?? null}
           reserva={reserva}
           aoFechar={() => setPedido(null)}

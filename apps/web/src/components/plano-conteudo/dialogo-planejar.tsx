@@ -27,6 +27,8 @@ import {
   ORDEM_DOS_CAMPOS,
   ORDEM_DOS_OBJETIVOS,
   pedidoInicial,
+  semStoriesSeDesligados,
+  STORIES_DESLIGADOS_NA_LINHA,
   textoDoIntervalo,
   textoDoMix,
 } from './textos';
@@ -77,6 +79,11 @@ type Props = {
   podeVerMarca: boolean;
   /** A função `criacao_ia` (PC16, parte 1): só com ela a gaveta mostra "Contas de referência" e "Como a IA pode usar o seu material?". */
   criacaoIa?: boolean;
+  /**
+   * A função `stories` (D-PC-95, a PC17): sem ela, os Stories ficam em 0 e desligados, com a frase do P51, e o servidor
+   * recusa o pedido com Story (422 `stories-desligados`). Ausente vale ligada (a gaveta de antes).
+   */
+  storiesLigados?: boolean;
   /** Vê Fotos (`fotos.ver`): só então a gaveta lê a situação do DMS Graph (a franquia) para o custo dos ajustes. */
   podeVerFotos?: boolean;
   /** O último plano pedido da marca: o pedido novo começa das contas de referência dele. */
@@ -88,11 +95,11 @@ type Props = {
 
 type Opcoes = { produtos: Array<{ code: string; name: string }> | null; ofertas: string[] | null };
 
-export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, criacaoIa = false, podeVerFotos = false, ultimo = null, reserva, aoFechar, aoPedir }: Props) {
+export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, criacaoIa = false, storiesLigados = true, podeVerFotos = false, ultimo = null, reserva, aoFechar, aoPedir }: Props) {
   const ids = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
   const { ref, fechar, devolverFoco } = useDialogo({ focoInicial: titulo, reserva });
-  const [campos, setCampos] = useState<CamposDoPedido>(() => pedidoInicial(hoje, vigente, base));
+  const [campos, setCampos] = useState<CamposDoPedido>(() => pedidoInicial(hoje, vigente, base, storiesLigados));
   const [erros, setErros] = useState<ErrosDoPedido>({});
   const [erroGeral, setErroGeral] = useState<string | null>(null);
   const [focoEm, setFocoEm] = useState<CampoDoPedido | 'geral' | 'contas' | 'nivel' | null>(null);
@@ -249,7 +256,7 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
     // O objetivo traz o mix sugerido dele (R3) e a meta proposta na métrica dele; "Divulgar um produto" já marca o destaque
     // do produto (o P47).
     const destaque: Destaque = o === 'produto' && temProdutos ? 'produto' : campos.objetivo === 'produto' && campos.destaque === 'produto' ? 'nenhum' : campos.destaque;
-    mudar({ objetivo: o, mix: { ...OBJETIVOS[o].mix }, destaque, meta: valorDaProposta(cargaDaMeta, o) }, ['objetivo', 'mix', 'produto', 'oferta', 'evento', 'meta']);
+    mudar({ objetivo: o, mix: semStoriesSeDesligados({ ...OBJETIVOS[o].mix }, storiesLigados), destaque, meta: valorDaProposta(cargaDaMeta, o) }, ['objetivo', 'mix', 'produto', 'oferta', 'evento', 'meta']);
   }
 
   function lerAMetaDeNovo() {
@@ -277,7 +284,7 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
   async function pedir(e: FormEvent) {
     e.preventDefault();
     if (enviando) return;
-    const problemas = conferirPedido(campos, { hoje, vigente });
+    const problemas = conferirPedido(campos, { hoje, vigente, storiesLigados });
     // Com a função, o nível é escolha obrigatória (D-PC-71): conferido junto com os outros campos; o foco vai ao primeiro
     // na ordem da gaveta (o nível vem depois da meta).
     const semNivel = criacaoIa && !nivel;
@@ -614,44 +621,48 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
               </span>
             </p>
             <ul className="p47-mix" data-campo="mix" tabIndex={-1} aria-describedby={descrito('mix', `${ids}-mix-total`)}>
-              {FORMATOS.map((f) => (
-                <li key={f} className="p47-mix-linha">
-                  <div>
-                    <b>{FORMATO_NO_MIX[f].nome}</b>
-                    <span>{FORMATO_NO_MIX[f].por}</span>
-                  </div>
-                  <div className="p47-passo" role="group" aria-label={`${FORMATO_NO_MIX[f].nome} por semana`}>
-                    <button
-                      className="btn btn--sm btn--icon"
-                      type="button"
-                      aria-label={`Menos um ${FORMATO_NO_MIX[f].nome.toLowerCase()} por semana`}
-                      onClick={() => mudarMix(f, -1)}
-                      disabled={enviando || campos.mix[f] <= 0}
-                    >
-                      <Icone nome="minus" pequeno />
-                    </button>
-                    <output id={`${ids}-mix-${f}`} aria-live="polite">
-                      {campos.mix[f]}
-                    </output>
-                    <button
-                      className="btn btn--sm btn--icon"
-                      type="button"
-                      aria-label={`Mais um ${FORMATO_NO_MIX[f].nome.toLowerCase()} por semana`}
-                      onClick={() => mudarMix(f, 1)}
-                      disabled={enviando || campos.mix[f] >= MAXIMO_POR_SEMANA[f]}
-                    >
-                      <Icone nome="plus" pequeno />
-                    </button>
-                  </div>
-                </li>
-              ))}
+              {FORMATOS.map((f) => {
+                // Os Stories desligados nesta conta (D-PC-95): a linha em 0, o − e o + desligados, com a frase do P51.
+                const desligado = f === 'story' && !storiesLigados;
+                return (
+                  <li key={f} className="p47-mix-linha">
+                    <div>
+                      <b>{FORMATO_NO_MIX[f].nome}</b>
+                      <span>{desligado ? STORIES_DESLIGADOS_NA_LINHA : FORMATO_NO_MIX[f].por}</span>
+                    </div>
+                    <div className="p47-passo" role="group" aria-label={`${FORMATO_NO_MIX[f].nome} por semana`}>
+                      <button
+                        className="btn btn--sm btn--icon"
+                        type="button"
+                        aria-label={`Menos um ${FORMATO_NO_MIX[f].nome.toLowerCase()} por semana`}
+                        onClick={() => mudarMix(f, -1)}
+                        disabled={enviando || desligado || campos.mix[f] <= 0}
+                      >
+                        <Icone nome="minus" pequeno />
+                      </button>
+                      <output id={`${ids}-mix-${f}`} aria-live="polite">
+                        {campos.mix[f]}
+                      </output>
+                      <button
+                        className="btn btn--sm btn--icon"
+                        type="button"
+                        aria-label={`Mais um ${FORMATO_NO_MIX[f].nome.toLowerCase()} por semana`}
+                        onClick={() => mudarMix(f, 1)}
+                        disabled={enviando || desligado || campos.mix[f] >= MAXIMO_POR_SEMANA[f]}
+                      >
+                        <Icone nome="plus" pequeno />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
             {erroDe('mix')}
             <p className="p47-mix-total" id={`${ids}-mix-total`} aria-live="polite">
               Por semana: <b>{mix.feed}</b> e <b>{mix.stories}</b>.{mix.periodo && <> No período ({dias} dias): <b>{mix.periodo}</b>.</>}
             </p>
             <div>
-              <button className="link-bt" type="button" onClick={() => mudar({ mix: { ...OBJETIVOS[campos.objetivo].mix } }, ['mix'])} disabled={enviando}>
+              <button className="link-bt" type="button" onClick={() => mudar({ mix: semStoriesSeDesligados({ ...OBJETIVOS[campos.objetivo].mix }, storiesLigados) }, ['mix'])} disabled={enviando}>
                 Voltar ao sugerido
               </button>
             </div>

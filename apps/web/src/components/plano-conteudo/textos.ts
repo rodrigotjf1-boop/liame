@@ -287,6 +287,13 @@ export const ATALHOS_DO_INTERVALO: ReadonlyArray<{ dias: number; rotulo: string 
 /** A primeira segunda-feira depois de hoje (o plano novo começa numa semana inteira, como o P47). */
 const proximaSegunda = (hoje: string): string => somaDias(inicioDaSemana(hoje), 7);
 
+/** Os Stories desligados nesta conta (D-PC-95, a PC17): a linha do mix em 0 e desligada, com a frase do P51. */
+export const STORIES_DESLIGADOS_NA_LINHA = 'Os Stories estão desligados nesta conta';
+export const STORIES_DESLIGADOS_NO_PEDIDO = 'Os Stories estão desligados nesta conta: o plano sai sem Story.';
+
+/** O mix sem Stories quando a função está desligada (o sugerido do objetivo, o "Pedir de novo"): nunca pede o que não sai. */
+export const semStoriesSeDesligados = (mix: MixPorSemana, storiesLigados: boolean): MixPorSemana => (storiesLigados ? mix : { ...mix, story: 0 });
+
 /** Por semana, a partir do total do plano (o pedido de antes, para "Pedir de novo"). */
 function mixPorSemana(total: ContentPlan['mix'], dias: number): MixPorSemana {
   const d = Math.max(dias, 1);
@@ -296,9 +303,14 @@ function mixPorSemana(total: ContentPlan['mix'], dias: number): MixPorSemana {
 /**
  * O pedido que a gaveta abre: 4 semanas a partir da próxima segunda (ou do dia seguinte ao plano aprovado), Engajamento,
  * o Instagram e a Página. Com `base` ("Pedir de novo" de um plano que falhou), o mesmo pedido, com o período empurrado
- * para o primeiro dia que pode.
+ * para o primeiro dia que pode. Com os Stories desligados nesta conta, o mix abre sem Story (D-PC-95).
  */
-export function pedidoInicial(hoje: string, vigente: Pick<ContentPlan, 'to'> | null, base: ContentPlan | null = null): CamposDoPedido {
+export function pedidoInicial(hoje: string, vigente: Pick<ContentPlan, 'to'> | null, base: ContentPlan | null = null, storiesLigados = true): CamposDoPedido {
+  const campos = pedidoInicialComStories(hoje, vigente, base);
+  return { ...campos, mix: semStoriesSeDesligados(campos.mix, storiesLigados) };
+}
+
+function pedidoInicialComStories(hoje: string, vigente: Pick<ContentPlan, 'to'> | null, base: ContentPlan | null): CamposDoPedido {
   const minimo = inicioMinimo(hoje, vigente);
   if (base) {
     const dias = Math.min(Math.max(diasDoPeriodo(base.from, base.to), 1), CONTENT_PLAN_MAX_DAYS);
@@ -375,7 +387,7 @@ export const fimMaximo = (inicio: string): string => (ehDiaIso(inicio) ? somaDia
  * depois do plano aprovado; de 1 a 31 dias; pelo menos um formato, dentro do teto do dia; o produto, a oferta ou o nome do
  * evento quando o destaque pede.
  */
-export function conferirPedido(c: CamposDoPedido, ctx: { hoje: string; vigente: Pick<ContentPlan, 'to'> | null }): ErrosDoPedido {
+export function conferirPedido(c: CamposDoPedido, ctx: { hoje: string; vigente: Pick<ContentPlan, 'to'> | null; storiesLigados?: boolean }): ErrosDoPedido {
   const e: ErrosDoPedido = {};
   const minimo = inicioMinimo(ctx.hoje, ctx.vigente);
   if (!ehDiaIso(c.inicio)) e.inicio = 'Escolha o primeiro dia do plano.';
@@ -393,6 +405,7 @@ export function conferirPedido(c: CamposDoPedido, ctx: { hoje: string; vigente: 
 
   const feed = feedDe(c.mix);
   if (!totalDe(c.mix)) e.mix = 'Escolha pelo menos um formato.';
+  else if (ctx.storiesLigados === false && c.mix.story > 0) e.mix = STORIES_DESLIGADOS_NO_PEDIDO;
   else if (feed > c.tetoFeed * 7) e.mix = `São ${feed} posts no feed por semana, e o teto é ${c.tetoFeed} por dia (${c.tetoFeed * 7} por semana). Tire algum ou suba o teto.`;
   else if (c.mix.story > c.tetoStories * 7)
     e.mix = c.tetoStories === 0 ? 'O teto de Stories está em 0 por dia. Tire os Stories ou suba o teto.' : `São ${c.mix.story} Stories por semana, e o teto é ${c.tetoStories} por dia. Tire algum ou suba o teto.`;
@@ -460,7 +473,7 @@ const CAMPO_DO_CAMINHO: ReadonlyArray<[string, CampoDoPedido]> = [
 
 /**
  * A recusa do servidor no campo certo: 422 `periodo-invalido` (o começo antes de hoje no fuso da loja, ou mais de 31 dias),
- * `canal-invalido`, `mix-vazio`, `meta-fora-do-objetivo` e `meta-invalida`; 400 pelo caminho do campo; 409 `plano-em-andamento` no começo quando há um plano aprovado
+ * `canal-invalido`, `mix-vazio`, `stories-desligados`, `meta-fora-do-objetivo` e `meta-invalida`; 400 pelo caminho do campo; 409 `plano-em-andamento` no começo quando há um plano aprovado
  * que ainda vai até lá. O resto (outro plano montando, a função desligada, sem permissão, a rede) fica no topo da gaveta.
  */
 export function erroDoPedido(p: Problema, corpo: Pick<CreateContentPlanRequest, 'from' | 'to'>, vigente: Pick<ContentPlan, 'to'> | null): { campo: CampoDoPedido | null; texto: string } {
@@ -470,7 +483,7 @@ export function erroDoPedido(p: Problema, corpo: Pick<CreateContentPlanRequest, 
     return { campo: longo ? 'fim' : 'inicio', texto };
   }
   if (p.code === 'canal-invalido') return { campo: 'canais', texto };
-  if (p.code === 'mix-vazio') return { campo: 'mix', texto };
+  if (p.code === 'mix-vazio' || p.code === 'stories-desligados') return { campo: 'mix', texto };
   if (p.code === 'meta-fora-do-objetivo' || p.code === 'meta-invalida') return { campo: 'meta', texto };
   if (p.code === 'plano-em-andamento' && vigente && corpo.from <= vigente.to) return { campo: 'inicio', texto };
   const caminho = p.errors?.[0]?.path ?? '';
