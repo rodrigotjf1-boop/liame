@@ -976,6 +976,12 @@ export const ContentPlansResponse = z.strictObject({
    * conteúdo" mostra as contas de referência só com ela (PC16, parte 1). Ausente com a função `plano_conteudo` desligada.
    */
   creation_ai: z.boolean().optional(),
+  /**
+   * Os Stories valem para a marca agora (a função `stories`, a mesma leitura da publicação; D-PC-95, a PC17): sem ela, a
+   * gaveta "Planejar conteúdo" deixa os Stories em 0 e desligados, e o pedido com Story é recusado (422
+   * `stories-desligados`). Ausente com a função `plano_conteudo` desligada e na resposta de antes de 14/12/2026.
+   */
+  stories_enabled: z.boolean().optional(),
 });
 export type ContentPlansResponse = z.infer<typeof ContentPlansResponse>;
 
@@ -1052,6 +1058,8 @@ export const ContentPlanDetailResponse = z.strictObject({
    * campo em vez de deduzir pelas peças. Opcional: a resposta de antes de 05/12/2026 não traz.
    */
   creation_ai: z.boolean().optional(),
+  /** Os Stories valem para a marca agora (a função `stories`; D-PC-95, a PC17): o "Pedir de novo" sem eles abre em 0. Opcional: a resposta de antes de 14/12/2026 não traz. */
+  stories_enabled: z.boolean().optional(),
   /**
    * A análise do nicho (PC16, parte 1): as contas de referência do pedido, a situação da leitura de cada uma e o padrão das
    * lidas, calculado pelo código. Ausente no plano sem contas de referência.

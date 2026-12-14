@@ -284,6 +284,7 @@ describe('as contas do pedido', () => {
     expect(erroDoPedido(problema(422, 'periodo-invalido', 'O plano vai de 1 a 31 dias.'), { from: '2026-11-30', to: '2027-01-05' }, null)).toEqual({ campo: 'fim', texto: 'O plano vai de 1 a 31 dias.' });
     expect(erroDoPedido(problema(422, 'canal-invalido', 'O plano sai sempre no Instagram.'), corpo, null).campo).toBe('canais');
     expect(erroDoPedido(problema(422, 'mix-vazio', 'O plano precisa de ao menos um post.'), corpo, null).campo).toBe('mix');
+    expect(erroDoPedido(problema(422, 'stories-desligados', 'Os Stories estão desligados nesta conta: peça o plano sem Story.'), corpo, null)).toEqual({ campo: 'mix', texto: 'Os Stories estão desligados nesta conta: peça o plano sem Story.' });
     expect(erroDoPedido(problema(422, 'meta-fora-do-objetivo', 'A meta deste objetivo é em alcance médio por post. Escolha a meta de novo.'), corpo, null)).toEqual({ campo: 'meta', texto: 'A meta deste objetivo é em alcance médio por post. Escolha a meta de novo.' });
     expect(erroDoPedido(problema(422, 'meta-invalida', 'A meta tem de ser maior que zero.'), corpo, null)).toEqual({ campo: 'meta', texto: 'A meta tem de ser maior que zero.' });
     expect(erroDoPedido(problema(400, 'validacao', 'Pedido inválido', { errors: [{ path: 'goal.target', message: 'Maior que zero.' }] }), corpo, null)).toEqual({ campo: 'meta', texto: 'Maior que zero.' });
@@ -634,6 +635,23 @@ describe('as gavetas', () => {
     const comPlano = sem(renderToStaticMarkup(createElement(DialogoPlanejar, { brandId: MARCA, hoje: HOJE, vigente: plano({ status: 'aprovado' }), base: null, podeVerMarca: false, aoFechar: nada, aoPedir: nada })));
     expect(comPlano).toContain('Já há um plano até dom 27/12');
     expect(comPlano).toContain('Um plano por vez: o próximo começa em seg 28/12.');
+  });
+
+  it('os Stories desligados nesta conta (D-PC-95, a PC17): a linha em 0 com o − e o + desligados, a frase do P51 e a conferência', () => {
+    const html = sem(renderToStaticMarkup(createElement(DialogoPlanejar, { brandId: MARCA, hoje: HOJE, vigente: null, base: null, podeVerMarca: false, storiesLigados: false, aoFechar: nada, aoPedir: nada })));
+    expect(html).toContain('<span>Os Stories estão desligados nesta conta</span>');
+    for (const rotulo of ['Menos um story por semana', 'Mais um story por semana']) expect(new RegExp(`<button[^>]*aria-label="${rotulo}"[^>]*>`).exec(html)?.[0]).toContain('disabled');
+    expect(new RegExp('<button[^>]*aria-label="Mais um reels por semana"[^>]*>').exec(html)?.[0]).not.toContain('disabled');
+    expect(html).toContain('Por semana: <b>5 posts no feed</b> e <b>0 Stories</b>.');
+    // O pedido abre sem Story, também o "Pedir de novo" de um plano que tinha; com a função, como antes.
+    expect(pedidoInicial(HOJE, null, null, false).mix).toEqual({ reels: 2, carrossel: 2, foto: 1, story: 0 });
+    expect(pedidoInicial(HOJE, null, plano({ status: 'falhou', mix: { reels: 4, carrossel: 2, foto: 2, story: 12 } }), false).mix.story).toBe(0);
+    expect(pedidoInicial(HOJE, null, null, true).mix.story).toBe(5);
+    // A conferência antes de pedir: Story acima de 0 sem a função é recusado no mix, com a frase do P51.
+    const ok = { ...pedidoInicial(HOJE, null), meta: '3.6' };
+    expect(conferirPedido(ok, { hoje: HOJE, vigente: null, storiesLigados: false }).mix).toBe('Os Stories estão desligados nesta conta: o plano sai sem Story.');
+    expect(conferirPedido({ ...ok, mix: { ...ok.mix, story: 0 } }, { hoje: HOJE, vigente: null, storiesLigados: false }).mix).toBeUndefined();
+    expect(conferirPedido(ok, { hoje: HOJE, vigente: null, storiesLigados: true }).mix).toBeUndefined();
   });
 });
 

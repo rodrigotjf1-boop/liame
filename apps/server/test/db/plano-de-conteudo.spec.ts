@@ -35,6 +35,7 @@ describe.skipIf(!hasDb)('Plano de conteúdo: pedir, ver e cancelar (PC5, parte 1
 
   afterAll(async () => {
     await ligarFlagDaEmpresa(api, 'plano_conteudo', tenantId, false);
+    await ligarFlagDaEmpresa(api, 'stories', tenantId, false);
     await api?.close();
   });
 
@@ -56,8 +57,24 @@ describe.skipIf(!hasDb)('Plano de conteúdo: pedir, ver e cancelar (PC5, parte 1
     expect((await listar()).body).toMatchObject({ availability: { status: 'desligado_pela_liame' }, plans: [] });
   });
 
+  it('com os Stories desligados (D-PC-95, a PC17): o pedido com Story é 422 stories-desligados, sem Story passa; a lista diz', async () => {
+    await ligarFlagDaEmpresa(api, 'plano_conteudo', tenantId, true);
+    const recusado = await pedir();
+    expect(recusado.status, JSON.stringify(recusado.body)).toBe(422);
+    expect(recusado.body.type ?? recusado.body.code ?? JSON.stringify(recusado.body)).toContain('stories-desligados');
+    expect((await listar()).body).toMatchObject({ availability: { status: 'disponivel' }, plans: [], stories_enabled: false });
+    const semStory = await pedir({ mix: { reels: 1, carrossel: 1, foto: 2, story: 0 } });
+    expect(semStory.status, JSON.stringify(semStory.body)).toBe(201);
+    const detalhe = await api.call('GET', `/v1/content/plans/${semStory.body.id as string}`, { cookie });
+    expect(detalhe.body).toMatchObject({ stories_enabled: false });
+    expect((await api.call('POST', `/v1/content/plans/${semStory.body.id as string}/cancel`, { cookie })).status).toBe(200);
+    await ligarFlagDaEmpresa(api, 'stories', tenantId, true);
+    expect((await listar()).body).toMatchObject({ stories_enabled: true });
+  });
+
   it('pede, vê, recusa o segundo, cancela e pede de novo; os pedidos inválidos', async () => {
     await ligarFlagDaEmpresa(api, 'plano_conteudo', tenantId, true);
+    await ligarFlagDaEmpresa(api, 'stories', tenantId, true);
     const criado = await pedir({ highlight: { kind: 'produto', ref: 'trio-08', label: 'TRIO 08' } });
     expect(criado.status, JSON.stringify(criado.body)).toBe(201);
     expect(criado.body).toMatchObject({

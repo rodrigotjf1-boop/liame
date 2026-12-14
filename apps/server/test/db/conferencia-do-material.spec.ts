@@ -155,8 +155,14 @@ describe.skipIf(!hasDb)('a conferência do material antes do calendário (PC12, 
     // A conferência não grava nada: nem plano nem auditoria (as recusas acima também não).
     expect(await contagens(e)).toEqual(antes);
 
-    // O pedido do plano: a escolha fora da lista é 400; `montar_com_o_que_tem` sem material para nenhum post é 422, sem
-    // gravar; `montar_e_pedir` (o padrão) é o de antes, com o mix pedido e sem "de → para".
+    // O pedido do plano: com Story, só com os Stories ligados (D-PC-95, a PC17: sem a função é 422 `stories-desligados`,
+    // sem gravar); a escolha fora da lista é 400; `montar_com_o_que_tem` sem material para nenhum post é 422, sem gravar;
+    // `montar_e_pedir` (o padrão) é o de antes, com o mix pedido e sem "de → para".
+    const semStories = await pedir(e);
+    expect(semStories.status, JSON.stringify(semStories.body)).toBe(422);
+    expect(JSON.stringify(semStories.body)).toContain('stories-desligados');
+    expect((await contagens(e)).planos).toBe(antes.planos);
+    await ligarFlagDaEmpresa(api, 'stories', e.tenantId, true);
     expect((await pedir(e, { material_choice: 'montar_depois' })).status).toBe(400);
     const sem = await pedir(e, { material_choice: 'montar_com_o_que_tem' });
     expect(sem.status, JSON.stringify(sem.body)).toBe(422);

@@ -187,6 +187,7 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
     const tenantId = s.me.active_organization_id as string;
     const brandId = (await ownerQuery<{ id: string }>(`select id from liame.brand where tenant_id = $1 limit 1`, [tenantId]))[0]!.id;
     await ligarFlagDaEmpresa(api, 'plano_conteudo', tenantId, true);
+    await ligarFlagDaEmpresa(api, 'stories', tenantId, true);
     if (ia) await ligarIa(flags, tenantId);
     return { cookie: s.cookie, tenantId, userId: s.me.user.id as string, brandId };
   };

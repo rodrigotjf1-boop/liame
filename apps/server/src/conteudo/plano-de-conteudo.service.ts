@@ -203,6 +203,14 @@ export class PlanoDeConteudoService {
     return criacaoLigada(this.flags, auth, brandId);
   }
 
+  /**
+   * A função `stories` ligada para a marca (D-PC-95): a mesma leitura da publicação (`FLAG_DOS_STORIES`). O pedido com Story
+   * acima de 0 é recusado sem ela, e a lista e o detalhe dizem à gaveta "Planejar conteúdo" (`stories_enabled`).
+   */
+  private storiesLigados(auth: AuthContext, brandId: string): Promise<boolean> {
+    return this.flags.isEnabled(FLAG_DOS_STORIES, this.flags.context({ tenantId: auth.tenantId, userId: auth.userId, brandId }));
+  }
+
   private async exigirLigada(auth: AuthContext, brandId: string): Promise<void> {
     const ligada = await this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId: auth.tenantId, userId: auth.userId, brandId }));
     if (!ligada) throw problema(409, 'funcao-desligada', 'Função desligada', 'O plano de conteúdo ainda não está ligado para esta empresa.');
@@ -442,6 +450,11 @@ export class PlanoDeConteudoService {
   async pedir(auth: AuthContext, body: CreateContentPlanRequest, agora = new Date()): Promise<ContentPlan> {
     const tx = currentTx();
     const { loja, fuso } = await this.conferirPedido(auth, body, agora);
+    // Os Stories desligados (D-PC-95, a PC17): o plano não promete o que não publica. Recusa antes de qualquer gravação, sem
+    // tirar os Stories calado. A conferência do material segue explicando a falta (`stories_desligados`), sem recusar.
+    if (body.mix.story > 0 && !(await this.storiesLigados(auth, body.brand_id))) {
+      throw problema(422, 'stories-desligados', 'Os Stories estão desligados', 'Os Stories estão desligados nesta conta: peça o plano sem Story.');
+    }
     // As contas de referência (PC16, parte 1; D-PC-68): conferidas antes de qualquer gravação; gravadas com o plano.
     const contas = await this.contasDeReferencia(auth, body);
     // A meta (D-PC-15): a métrica conferida antes de qualquer gravação; a base, guardada com o alvo da pessoa.
@@ -521,7 +534,14 @@ export class PlanoDeConteudoService {
          where p.brand_id = ${brandId} order by p.created_at desc, p.id limit 10`)
     ).rows;
     // `creation_ai` (PC16, parte 1): a gaveta "Planejar conteúdo" da Agenda mostra as contas de referência só com a função.
-    return { ...base, availability: { status: 'disponivel' }, plans: linhas.map(paraResposta), creation_ai: await this.criacao(auth, brandId) };
+    // `stories_enabled` (a PC17): a gaveta deixa os Stories em 0 e desligados sem a função, como o servidor confere.
+    return {
+      ...base,
+      availability: { status: 'disponivel' },
+      plans: linhas.map(paraResposta),
+      creation_ai: await this.criacao(auth, brandId),
+      stories_enabled: await this.storiesLigados(auth, brandId),
+    };
   }
 
   /**
@@ -636,6 +656,7 @@ export class PlanoDeConteudoService {
       items: itens,
       content_hash: hash,
       creation_ai: await this.criacao(auth, plano.brand_id),
+      stories_enabled: await this.storiesLigados(auth, plano.brand_id),
       // A análise do nicho (PC16, parte 1): só no plano com contas de referência.
       ...(nicho ? { niche: nicho } : {}),
     };
