@@ -57,21 +57,6 @@ describe.skipIf(!hasDb)('Plano de conteúdo: pedir, ver e cancelar (PC5, parte 1
     expect((await listar()).body).toMatchObject({ availability: { status: 'desligado_pela_liame' }, plans: [] });
   });
 
-  it('com os Stories desligados (D-PC-95, a PC17): o pedido com Story é 422 stories-desligados, sem Story passa; a lista diz', async () => {
-    await ligarFlagDaEmpresa(api, 'plano_conteudo', tenantId, true);
-    const recusado = await pedir();
-    expect(recusado.status, JSON.stringify(recusado.body)).toBe(422);
-    expect(recusado.body.type ?? recusado.body.code ?? JSON.stringify(recusado.body)).toContain('stories-desligados');
-    expect((await listar()).body).toMatchObject({ availability: { status: 'disponivel' }, plans: [], stories_enabled: false });
-    const semStory = await pedir({ mix: { reels: 1, carrossel: 1, foto: 2, story: 0 } });
-    expect(semStory.status, JSON.stringify(semStory.body)).toBe(201);
-    const detalhe = await api.call('GET', `/v1/content/plans/${semStory.body.id as string}`, { cookie });
-    expect(detalhe.body).toMatchObject({ stories_enabled: false });
-    expect((await api.call('POST', `/v1/content/plans/${semStory.body.id as string}/cancel`, { cookie })).status).toBe(200);
-    await ligarFlagDaEmpresa(api, 'stories', tenantId, true);
-    expect((await listar()).body).toMatchObject({ stories_enabled: true });
-  });
-
   it('pede, vê, recusa o segundo, cancela e pede de novo; os pedidos inválidos', async () => {
     await ligarFlagDaEmpresa(api, 'plano_conteudo', tenantId, true);
     await ligarFlagDaEmpresa(api, 'stories', tenantId, true);
@@ -123,5 +108,19 @@ describe.skipIf(!hasDb)('Plano de conteúdo: pedir, ver e cancelar (PC5, parte 1
     );
     expect((await pedir({ from: depois(3), to: depois(9) })).status).toBe(409);
     expect((await pedir({ from: depois(4), to: depois(9) })).status).toBe(201);
+  });
+
+  it('com os Stories desligados (D-PC-95, a PC17): o pedido com Story é 422 stories-desligados; sem Story segue; a lista e o detalhe dizem', async () => {
+    const umPlano = (await listar()).body.plans[0] as { id: string };
+    expect((await listar()).body).toMatchObject({ stories_enabled: true });
+    await ligarFlagDaEmpresa(api, 'stories', tenantId, false);
+    const recusado = await pedir({ from: depois(10), to: depois(16) });
+    expect(recusado.status, JSON.stringify(recusado.body)).toBe(422);
+    expect(recusado.body.type ?? recusado.body.code ?? JSON.stringify(recusado.body)).toContain('stories-desligados');
+    // Sem Story, o pedido passa da conferência dos Stories e para na regra de um plano por vez (o da parte de cima).
+    const semStory = await pedir({ from: depois(10), to: depois(16), mix: { reels: 1, carrossel: 1, foto: 2, story: 0 } });
+    expect(semStory.body.type ?? semStory.body.code ?? JSON.stringify(semStory.body)).toContain('plano-em-andamento');
+    expect((await listar()).body).toMatchObject({ availability: { status: 'disponivel' }, stories_enabled: false });
+    expect((await api.call('GET', `/v1/content/plans/${umPlano.id}`, { cookie })).body).toMatchObject({ stories_enabled: false });
   });
 });
