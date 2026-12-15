@@ -26,6 +26,11 @@ export type FonteDaCriacao = {
   reason: 'funcao' | 'sem_conexao' | 'sem_permissao' | 'em_avaliacao' | null;
   imagem: (typeof MEDIA_CREATE_PROVIDERS)[number] | null;
   video: (typeof MEDIA_CREATE_PROVIDERS)[number] | null;
+  /**
+   * O que resta da franquia do DMS Graph (D-PC-89), lido junto da fonte: o pedido o guarda no plano, e o worker põe na fila
+   * só as criações que cabem. Ausente ou nulo pela chave e sem leitura.
+   */
+  cota?: { imagens: number; segundos: number } | null;
 };
 
 /** O motivo de o item não poder criar (nulo: pode). A mesma regra na rota e no worker. */

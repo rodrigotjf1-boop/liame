@@ -108,7 +108,13 @@ export const CasoDoCalendario = z.strictObject({
    * tira as outras antes do modelo).
    */
   criacao: z
-    .strictObject({ forma: z.enum(['completar', 'misturar', 'tudo_ia']), parte: z.union([z.literal(25), z.literal(50), z.literal(75)]).nullable(), video: z.boolean() })
+    .strictObject({
+      forma: z.enum(['completar', 'misturar', 'tudo_ia']),
+      parte: z.union([z.literal(25), z.literal(50), z.literal(75)]).nullable(),
+      video: z.boolean(),
+      /** O produto sem foto (D-PC-88): `trocar` com "Montar com o que tem"; ausente vale `pedir`, como no worker. */
+      sem_foto: z.enum(['pedir', 'trocar']).optional(),
+    })
     .optional(),
   /** A direção que segue (PC18; D-PC-90), como o worker a põe no pedido: o texto de cada linha. Ausente sem direção. */
   direcao: z.array(z.string().min(1).max(160)).min(1).max(20).optional(),
@@ -217,7 +223,7 @@ export function pedidoDoCasoDoCalendario(c: CasoDoCalendario): PedidoDoCalendari
     // O padrão do nicho como o worker o põe no pedido (`nichoDasContas`): pelo filtro de produção, com os @ de todas as contas.
     ...(c.nicho ? { nicho: nichoParaOModelo({ contas: c.nicho.contas, lidoEm: c.nicho.lidoEm, padrao: c.nicho.padrao, temas: c.nicho.temas }, c.nicho.referencias) } : {}),
     // A forma que cria e a direção (PC20) só no caso que as traz, como no plano que as tem.
-    ...(c.criacao ? { criacao: c.criacao } : {}),
+    ...(c.criacao ? { criacao: { forma: c.criacao.forma, parte: c.criacao.parte, video: c.criacao.video, semFoto: c.criacao.sem_foto ?? 'pedir' } } : {}),
     ...(c.direcao ? { direcao: c.direcao } : {}),
   };
 }
@@ -251,6 +257,8 @@ export function codigoDoMotivo(motivo: string): string {
   if (motivo.startsWith('criar longo')) return 'tamanho';
   if (motivo.startsWith('criar junto de')) return 'criar_com_foto';
   if (motivo.startsWith('criar fora da regra')) return 'criar_proibido';
+  if (motivo.startsWith('no_lugar_de') || motivo.startsWith('a foto do celular pede')) return 'no_lugar_de';
+  if (motivo.startsWith('foto do celular longa')) return 'tamanho';
   const regras: Record<string, string> = { 'R2:': 'teto', 'R3:': 'mix', 'R4:': 'repetida', 'R5:': 'midia', 'R6:': 'data', 'R9:': 'criar_pilar' };
   return regras[motivo.slice(0, 3)] ?? 'tirado';
 }
@@ -265,7 +273,7 @@ function falhasDaRecusa(r: Extract<ResultadoDoCalendario, { ok: false }>): strin
 }
 
 type ItemDaResposta = RespostaDoCalendario['itens'][number];
-const textosDoItem = (x: ItemDaResposta): string[] => [x.ideia, x.chamada, x.porque, x.foto_a_produzir, x.criar].filter((t): t is string => !!t);
+const textosDoItem = (x: ItemDaResposta): string[] => [x.ideia, x.chamada, x.porque, x.foto_a_produzir, x.criar, x.foto_do_celular].filter((t): t is string => !!t);
 /** A segunda-feira da semana do dia (AAAA-MM-DD). */
 const segundaDe = (d: string): string => {
   const t = new Date(`${d}T12:00:00Z`);
@@ -339,6 +347,11 @@ function regrasDoPrompt(r: RespostaDoCalendario, p: PedidoDoCalendario): string[
       const semFoto = !x.foto?.trim() && !!x.foto_a_produzir?.trim() && !x.criar?.trim();
       if (semFoto && (PILARES_QUE_A_IA_CRIA as readonly string[]).includes(x.pilar) && formatos.includes(x.formato)) {
         falhas.push(`criar_faltou: item ${i + 1}: ${x.pilar} sem foto foi com a foto a produzir, e a IA cria ${x.formato}`);
+      }
+      // D-PC-88: com "Montar com o que tem", o produto sem foto cede a vaga a um item criado (a produção aceita a foto a
+      // produzir, que deixa o item esperando a foto que a pessoa não vai mandar).
+      if (p.criacao?.semFoto === 'trocar' && x.produto?.trim() && semFoto) {
+        falhas.push(`troca_faltou: item ${i + 1}: o produto sem foto ficou com a foto a produzir, e o plano manda trocar`);
       }
     });
   }

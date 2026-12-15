@@ -66,6 +66,8 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
 
   // O que o serviço de conteúdo devolve; cada teste muda o que precisa.
   let raio: ContentInstagramXrayResponse;
+  /** O ranking de produtos do Regem: nulo é a marca sem o Regem (o padrão); o teste do produto sem foto põe um. */
+  let ranking: ContentProductsResponse['ranking'] = null;
   const xrayPronto = (brandId: string): ContentInstagramXrayResponse => ({
     brand_id: brandId,
     availability: { status: 'disponivel' },
@@ -84,7 +86,8 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
   });
   const conteudo = {
     raioXDoInstagram: async () => raio,
-    produtos: async (_q: unknown, brandId: string): Promise<ContentProductsResponse> => ({ brand_id: brandId, unit_id: null, availability: { status: 'sem_regem' }, ranking: null, generated_at: AGORA.toISOString() }),
+    produtos: async (_q: unknown, brandId: string): Promise<ContentProductsResponse> =>
+      ranking ? { brand_id: brandId, unit_id: null, availability: { status: 'disponivel' }, ranking, generated_at: AGORA.toISOString() } : { brand_id: brandId, unit_id: null, availability: { status: 'sem_regem' }, ranking: null, generated_at: AGORA.toISOString() },
     datas: async (_q: unknown, q: { brand_id: string; from?: string; to?: string }): Promise<ContentDatesResponse> => ({
       brand_id: q.brand_id,
       unit_id: null,
@@ -328,7 +331,9 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
     expect(await rodar(comIa)).toEqual([{ id, tenantId: comIa.tenantId, status: 'proposto' }]);
     const prompt = enviado(mock);
     expect(prompt).toContain('Como criar as peças');
-    expect(prompt).toContain('A IA cria só nestes formatos: foto do feed, Stories.');
+    expect(prompt).toContain('A IA cria só nestes formatos: foto do feed; Stories; carrossel');
+    // Sem a escolha "Montar com o que tem", o produto sem foto espera a foto (D-PC-88).
+    expect(prompt).toContain('sem ela, vai com foto_a_produzir (a pessoa vai mandar a foto).');
     // Só a direção que segue vai ao modelo, como dado.
     expect(prompt).toContain('- Mais conversa com quem segue');
     expect(prompt).not.toContain('Prometer entrega grátis');
@@ -361,6 +366,54 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
 
     // A troca nunca cria: as alternativas vão sem a forma (o pedido da troca leva criacao nula).
     expect((await api.call('POST', `/v1/content/plans/${id}/cancel`, { cookie: comIa.cookie })).status).toBe(200);
+  });
+
+  it('o plano com o que tem (PC20, parte 2; D-PC-88 e D-PC-89): o produto sem foto cede a vaga, o item guarda o produto e a foto do celular, e a franquia do pedido limita a fila', async () => {
+    const CENA = 'Balcão de madeira vazio com luz quente de fim de tarde';
+    const MESA = 'Mesa de madeira clara perto da janela, com luz de fim de tarde';
+    const CELULAR = 'O trio na bandeja, de cima, no balcão da loja';
+    // O ranking com um produto, só neste teste (os outros seguem sem o Regem).
+    ranking = {
+      status: 'pronto', from: HOJE, to: HOJE, previous_from: HOJE, previous_to: HOJE, days: 28, minimum_orders: 10, orders: 120,
+      products: [{ rank: 1, code: 'TRIO08', name: 'Trio 08', other_names: [], orders: 120, trend: 'subindo', highlights: ['vende_bem_nunca_apareceu'] }],
+      products_total: 1, without_code: { orders: 0, revenue_micros: 0, names: [] },
+    } as unknown as ContentProductsResponse['ranking'];
+    try {
+      const id = await pedir(comIa);
+      // A forma 3 pelo DMS Graph, com o que tem, e a franquia lida no pedido: 1 imagem (a rota grava; aqui, como ela grava).
+      await ownerQuery(
+        `update liame.content_plan set ai_level = 'completar', ai_create_source = 'graph', ai_create_image_provider = 'google',
+                material_choice = 'montar_com_o_que_tem', ai_create_quota = '{"images": 1, "seconds": 0}'::jsonb where id = $1`,
+        [id],
+      );
+      const mock = responder({
+        resumo: 'Uma conversa com quem pede à noite e uma pergunta para quem gosta do trio.',
+        itens: [
+          { ...calendario().itens[0]!, pilar: 'comunidade', metrica: 'comentarios', foto: null, criar: CENA, ideia: 'De que rua você pede?', porque: 'Stories puxam conversa no objetivo de engajamento.' },
+          { ...calendario().itens[1]!, foto_a_produzir: null, criar: MESA, ideia: 'A pergunta escrita: doce ou salgado depois do lanche?', no_lugar_de: 'TRIO08', foto_do_celular: CELULAR },
+        ],
+      });
+      expect(await rodar(comIa)).toEqual([{ id, tenantId: comIa.tenantId, status: 'proposto' }]);
+      const prompt = enviado(mock);
+      expect(prompt).toContain('nesse item no_lugar_de com o código do produto e foto_do_celular');
+      // A franquia não vai ao modelo: quem limita a fila é o código (D-PC-89).
+      expect(prompt).not.toContain('franquia');
+
+      const linhas = await ownerQuery<Record<string, unknown>>(
+        `select position, photo_to_produce->>'what' as produzir, ai_create_by, ai_create_status, ai_create_source, waiting_product_code, waiting_photo_request
+           from liame.content_plan_item where plan_id = $1 order by position`,
+        [id],
+      );
+      expect(linhas).toEqual([
+        // O primeiro do período cabe na franquia: vai à fila pelo Graph.
+        { position: 0, produzir: CENA, ai_create_by: 'plano', ai_create_status: 'na_fila', ai_create_source: 'graph', waiting_product_code: null, waiting_photo_request: null },
+        // O segundo não cabe: segue com o pedido da cena (a forma de baixo) e guarda o produto e a foto do celular.
+        { position: 1, produzir: MESA, ai_create_by: null, ai_create_status: null, ai_create_source: null, waiting_product_code: 'TRIO08', waiting_photo_request: CELULAR },
+      ]);
+      expect((await api.call('POST', `/v1/content/plans/${id}/cancel`, { cookie: comIa.cookie })).status).toBe(200);
+    } finally {
+      ranking = null;
+    }
   });
 
   it('o calendário recusado conta tentativa com espera; na quinta, o plano falha com o motivo e o custo somado', async () => {

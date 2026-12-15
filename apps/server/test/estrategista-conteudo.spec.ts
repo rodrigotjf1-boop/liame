@@ -514,12 +514,21 @@ describe('O plano que cria as peças e a direção (PC20; §19.2 e §19.3; D-PC-
     const c = contextoDoCalendario(pedido({ criacao: completar }));
     expect(c).toContain('Como criar as peças (a forma que a pessoa escolheu para o plano inteiro):');
     expect(c).toContain('- A IA completa o que falta: use primeiro as fotos de Fotos; o item de data ou de comunidade sem foto livre vai com criar.');
-    expect(c).toContain('- A IA cria só nestes formatos: foto do feed, Stories. No carrossel, nunca.');
+    // O carrossel criado (D-PC-87): o fundo da IA, e o texto de cada cartão depois.
+    expect(c).toContain('- A IA cria só nestes formatos: foto do feed; Stories; carrossel (a IA cria só o fundo; o texto de cada cartão vem depois, escrito a partir da ideia).');
     expect(c).toContain('nunca vão com criar');
+    // O produto sem foto (D-PC-88): sem a escolha, o item espera a foto, como antes; com "Montar com o que tem", a vaga cede.
+    expect(c).toContain('O item de produto ou de oferta usa a foto real dele; sem ela, vai com foto_a_produzir (a pessoa vai mandar a foto).');
+    expect(c).not.toContain('no_lugar_de');
+    expect(contextoDoCalendario(pedido({ criacao: { ...completar, semFoto: 'pedir' } }))).toBe(c);
+    const trocar = contextoDoCalendario(pedido({ criacao: { ...completar, semFoto: 'trocar' } }));
+    expect(trocar).toContain('Sem foto livre do produto, a vaga não fica com ele: ponha ali um item de data ou de comunidade com criar, na foto do feed ou no Stories, e nesse item no_lugar_de com o código do produto e foto_do_celular');
+    expect(trocar).toContain('em até 150 caracteres');
+    expect(trocar).toContain('A oferta sem foto real cede a vaga a outro pilar, sem no_lugar_de.');
     // A forma 4: a parte mínima pela conta do código (50% de 5 = 3, arredondado), nunca pelo modelo.
     const misturar = contextoDoCalendario(pedido({ criacao: { forma: 'misturar', parte: 50, video: false } }));
     expect(misturar).toContain('ponha criar em pelo menos 3 itens dos 5 (a parte da IA, 50%)');
-    expect(contextoDoCalendario(pedido({ criacao: { forma: 'tudo_ia', parte: null, video: true } }))).toContain('foto do feed, Stories, Reels (vídeo de 6 segundos)');
+    expect(contextoDoCalendario(pedido({ criacao: { forma: 'tudo_ia', parte: null, video: true } }))).toContain('escrito a partir da ideia); Reels (vídeo de 6 segundos).');
     expect(contextoDoCalendario(pedido({ criacao: completar, fotos: [] }))).toContain('Fotos: vazio. O item de data ou de comunidade vai com criar; os outros, como Foto a produzir.');
     expect(contextoDoCalendario(pedido({ fotos: [] }))).toContain('Fotos: vazio. Todo item vai como Foto a produzir.');
   });
@@ -561,11 +570,46 @@ describe('O plano que cria as peças e a direção (PC20; §19.2 e §19.3; D-PC-
     expect(motivo({ criar: 'Um hambúrguer na mesa de madeira' })).toEqual(['criar fora da regra da mídia criada (pedido-com-produto)']);
     expect(motivo({ criar: 'Mesa de madeira com o preço escrito' })).toEqual(['criar fora da regra da mídia criada (pedido-texto-na-arte)']);
     expect(motivo({ criar: 'A família reunida na mesa' })).toEqual(['criar fora da regra da mídia criada (pedido-com-pessoa)']);
-    // A R9 do código: o bastidor não cria, e o carrossel não cria nesta fonte.
+    // A R9 do código: o bastidor não cria.
     expect(motivo({ pilar: 'bastidor' })).toEqual(['R9: A IA cria só nos pilares data e comunidade']);
     expect(motivoParaOModelo('criar fora da regra da mídia criada (pedido-com-produto)')).toContain('o criar cita o que a IA não cria');
     expect(motivoParaOModelo('R9: A IA cria só nos pilares data e comunidade')).toContain('a IA cria só nos pilares data e comunidade');
     expect(motivoParaOModelo('criar junto de foto ou de foto a produzir')).toBe('o item com criar veio também com foto ou foto a produzir');
+  });
+
+  it('o produto sem foto (D-PC-88): o item criado no lugar dele leva o produto e a foto do celular; fora da regra, sai com o motivo', () => {
+    const FOTO = 'O trio na bandeja, de cima, no balcão da loja';
+    const trocar = pedido({ criacao: { ...completar, semFoto: 'trocar' } });
+    const r = calendarioDaResposta(comCriar({ no_lugar_de: 'TRIO08', foto_do_celular: FOTO }), trocar, base(trocar));
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    if (!r.ok) return;
+    expect(r.tirados).toEqual([]);
+    expect(r.itens[4]).toMatchObject({ aiCreate: CENA, productCode: null, productWaiting: { code: 'TRIO08', photo: FOTO } });
+    // Os outros itens, e o item criado sem o produto, não esperam produto nenhum.
+    expect(r.itens.slice(0, 4).every((i) => i.productWaiting === null)).toBe(true);
+    const semTroca = calendarioDaResposta(comCriar(), trocar, base(trocar));
+    expect(semTroca.ok && semTroca.itens[4]!.productWaiting).toBe(null);
+    const motivo = (resposta: RespostaDoCalendario, q = trocar) => {
+      const x = calendarioDaResposta(resposta, q, base(q));
+      expect(x.ok, JSON.stringify(x)).toBe(true);
+      return x.ok ? x.tirados.flatMap((t) => t.motivos) : [];
+    };
+    expect(motivo(comCriar({ no_lugar_de: 'TRIO08', foto_do_celular: FOTO }), pedido({ criacao: completar }))).toEqual(['no_lugar_de num plano que pede a foto']);
+    expect(motivo(comCriar({ no_lugar_de: 'TRIO08', foto_do_celular: null }))).toEqual(['no_lugar_de pela metade']);
+    expect(motivo(comCriar({ no_lugar_de: null, foto_do_celular: FOTO }))).toEqual(['no_lugar_de pela metade']);
+    expect(motivo(comCriar({ no_lugar_de: 'XBURGER', foto_do_celular: FOTO }))).toEqual(['no_lugar_de fora da lista (XBURGER)']);
+    expect(motivo(comCriar({ no_lugar_de: 'TRIO08', foto_do_celular: `${FOTO} ${'de perto '.repeat(30)}` }))).toEqual(['foto do celular longa']);
+    expect(motivo(comCriar({ no_lugar_de: 'TRIO08', foto_do_celular: 'O trio feito por IA na bandeja' }))).toEqual(['a foto do celular pede imagem feita por IA']);
+    // Só no item criado: no item com a foto real, sai.
+    const naFoto = { ...BOA, itens: [{ ...BOA.itens[0]!, no_lugar_de: 'TRIO08', foto_do_celular: FOTO }, ...BOA.itens.slice(1)] };
+    expect(motivo(naFoto)).toEqual(['no_lugar_de sem criar']);
+    // Só na foto do feed e no Stories (os que a IA ajusta na volta ao produto): no carrossel criado, sai.
+    const noCarrossel = { ...BOA, itens: [BOA.itens[0]!, { ...BOA.itens[1]!, pilar: 'comunidade', foto_a_produzir: null, criar: CENA, no_lugar_de: 'TRIO08', foto_do_celular: FOTO }, ...BOA.itens.slice(2)] };
+    expect(motivo(noCarrossel)).toEqual(['no_lugar_de fora da foto e do Story']);
+    // O motivo dito ao modelo, sem número no texto fixo.
+    const ditos = ['no_lugar_de sem criar', 'no_lugar_de num plano que pede a foto', 'no_lugar_de pela metade', 'no_lugar_de fora da lista (XBURGER)', 'no_lugar_de fora da foto e do Story', 'foto do celular longa', 'a foto do celular pede imagem feita por IA'].map(motivoParaOModelo);
+    expect(ditos.every((d) => !/\d/.test(d) && !d.startsWith('no_lugar_de fora') && d.length > 10)).toBe(true);
+    expect(motivoParaOModelo('no_lugar_de num plano que pede a foto')).toContain('no_lugar_de e foto_do_celular vão nulos');
   });
 
   it('as partes do plano que cria levam no máximo 22 itens (o criar a mais na resposta, ERR-275)', () => {
@@ -581,8 +625,8 @@ describe('O plano que cria as peças e a direção (PC20; §19.2 e §19.3; D-PC-
   });
 
   it('os formatos que a IA cria e a parte mínima da forma 4', () => {
-    expect(formatosQueAIaCria(completar)).toEqual(['foto', 'story']);
-    expect(formatosQueAIaCria({ ...completar, video: true })).toEqual(['foto', 'story', 'reels']);
+    expect(formatosQueAIaCria(completar)).toEqual(['foto', 'story', 'carrossel']);
+    expect(formatosQueAIaCria({ ...completar, video: true })).toEqual(['foto', 'story', 'carrossel', 'reels']);
     expect(parteMinimaDaIa({ forma: 'misturar', parte: 25, video: false }, 10)).toBe(3);
     expect(parteMinimaDaIa({ forma: 'misturar', parte: 75, video: false }, 10)).toBe(8);
     expect(parteMinimaDaIa(completar, 10)).toBe(0);

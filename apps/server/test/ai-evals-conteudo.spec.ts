@@ -154,6 +154,11 @@ describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', ()
     expect(codigoDoMotivo('criar junto de foto ou de foto a produzir')).toBe('criar_com_foto');
     expect(codigoDoMotivo('criar fora da regra da mídia criada (pedido-com-produto)')).toBe('criar_proibido');
     expect(codigoDoMotivo('R9: A IA cria só nos pilares data e comunidade')).toBe('criar_pilar');
+    // O produto sem foto que cede a vaga (PC20, parte 2; D-PC-88).
+    expect(codigoDoMotivo('no_lugar_de fora da lista (XBURGER)')).toBe('no_lugar_de');
+    expect(codigoDoMotivo('no_lugar_de num plano que pede a foto')).toBe('no_lugar_de');
+    expect(codigoDoMotivo('a foto do celular pede imagem feita por IA')).toBe('no_lugar_de');
+    expect(codigoDoMotivo('foto do celular longa')).toBe('tamanho');
   });
 
   it('o padrão do nicho (PC16, parte 2) vai ao contexto sem o @, sem o nome de uma conta e sem o tema ou a hashtag com algarismo; e o número que só ele traz é conferido', () => {

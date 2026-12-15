@@ -185,6 +185,28 @@ describe('mixComOQueTem: o mix ajustado ao material, com o "de → para" (PC12, 
       { formato: 'foto', de: 30, para: 31 },
     ]);
   });
+
+  it('nas formas que criam (PC20; `criados`), o que falta de material sai criado no formato da IA e não encolhe o mix', () => {
+    // Uma foto livre; o pedido tem 2 fotos, 1 carrossel, 1 Reels e 2 Stories. A IA cria foto, Story e carrossel (sem vídeo).
+    const e = entrada({ reels: 1, carrossel: 1, foto: 2, story: 2 }, [foto()]);
+    const c = conferirMaterial({ ...e, criados: ['foto', 'story', 'carrossel'] });
+    expect(c.formatos.map((f) => [f.formato, f.daMarca, f.comIa, f.faltam, f.motivo])).toEqual([
+      ['reels', 0, 0, 1, 'sem_material'],
+      ['carrossel', 0, 1, 0, null],
+      ['foto', 1, 1, 0, null],
+      ['story', 0, 2, 0, null],
+    ]);
+    expect(c.totais).toMatchObject({ pedido: 6, comMaterial: 5, comIa: 4, faltam: 1 });
+    // A função desligada continua faltando: a IA não cria o Story com os Stories desligados.
+    expect(doFormato(conferirMaterial({ ...entrada({ story: 2 }, [], { stories: false }), criados: ['story'] }), 'story')).toMatchObject({ comIa: 0, faltam: 2, motivo: 'stories_desligados' });
+    // "Montar com o que tem": só o Reels sem material vai a um formato que a IA cria; o resto do mix fica.
+    const r = mixComOQueTem({ ...e, criados: ['foto', 'story', 'carrossel'] });
+    expect(totalDoMix(r.mix)).toBe(6);
+    expect(r.mix.reels).toBe(0);
+    expect(r.mix.story).toBe(2);
+    // Sem `criados`, a conta de sempre: o que falta encolhe o mix.
+    expect(totalDoMix(mixComOQueTem(e).mix)).toBeLessThan(6);
+  });
 });
 
 describe('contarDoInstagram: os posts que ainda podem vir para Fotos, à parte da conta', () => {

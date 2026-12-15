@@ -112,7 +112,9 @@ export class PlanoDeConteudoController {
     // A fonte da criação das formas 3 a 5 (PC20; §19.5): lida aqui, como na conferência do material, e conferida e guardada
     // pelo pedido (sem ela, 409 `sem-fonte-para-criar`). Nas formas 1 e 2 nem se lê.
     const fonte = CONTENT_PLAN_FORMS_THAT_CREATE.includes(body.ai_level ?? 'originais') ? await this.criacoes.fonteDaCriacao(auth, body.brand_id) : null;
-    return this.planos.pedir(auth, body, new Date(), fonte);
+    // Pelo Graph, o que resta da franquia vai junto (D-PC-89): o worker põe na fila só as criações que cabem.
+    const cota = fonte?.source === 'graph' ? await this.criacoes.franquiaDoGraph(auth) : null;
+    return this.planos.pedir(auth, body, new Date(), fonte ? { ...fonte, cota } : null);
   }
 
   @Post('content/plans/material-check')

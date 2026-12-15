@@ -31,7 +31,7 @@ import { uuidv7 } from '@liame/database';
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { ActionService } from '../actions/action.service.js';
-import { TROCAS_POR_PLANO } from '../ai/estrategista/conteudo.js';
+import { formatosQueAIaCria, TROCAS_POR_PLANO } from '../ai/estrategista/conteudo.js';
 import { shaDoTexto } from '../ai/pesquisador/direcao.js';
 import { juntarTemas, type TemasGuardados, temasDoBanco } from '../ai/pesquisador/legendas.js';
 import { SOCIAL } from '../ai/social/prompt.js';
@@ -590,7 +590,10 @@ export class PlanoDeConteudoService {
     let mix = body.mix;
     let mudancas: ContentPlan['mix_changes'] = [];
     if (escolha === 'montar_com_o_que_tem') {
-      const ajuste = mixComOQueTem((await this.entradaDoMaterial(auth, body, fuso)).entrada);
+      // Nas formas que criam (PC20), o que falta nos formatos da IA sai criado: o mix não encolhe neles, e as vagas que
+      // faltam nos outros formatos do feed podem passar a eles (a mesma conta, com a IA como material).
+      const criados = fonte && (nivel === 'completar' || nivel === 'misturar' || nivel === 'tudo_ia') ? formatosQueAIaCria({ forma: nivel, parte, video: fonte.video !== null }) : [];
+      const ajuste = mixComOQueTem({ ...(await this.entradaDoMaterial(auth, body, fuso)).entrada, criados });
       if (totalDoMix(ajuste.mix) === 0) {
         throw problema(
           422,
@@ -607,13 +610,15 @@ export class PlanoDeConteudoService {
       await tx.execute(sql`
         insert into liame.content_plan (id, tenant_id, brand_id, unit_id, status, from_day, to_day, objective, highlight, channels, mix, daily_cap, goal,
                                         material_choice, mix_changes, created_by, ai_level, ai_share, ai_adjust_originals,
-                                        direction, direction_items, direction_model_name, ai_create_source, ai_create_image_provider, ai_create_video_provider)
+                                        direction, direction_items, direction_model_name, ai_create_source, ai_create_image_provider, ai_create_video_provider,
+                                        ai_create_quota)
         values (${id}, ${auth.tenantId}, ${body.brand_id}, ${loja}, 'montando', ${body.from}::date, ${body.to}::date, ${body.objective},
                 ${body.highlight ? JSON.stringify(body.highlight) : null}::jsonb, ${JSON.stringify([...new Set(body.channels)])}::jsonb, ${JSON.stringify(mix)}::jsonb,
                 ${JSON.stringify(body.daily_cap ?? TETO_PADRAO)}::jsonb, ${meta ? JSON.stringify(meta) : null}::jsonb,
                 ${escolha}, ${mudancas.length ? JSON.stringify(mudancas) : null}::jsonb, ${auth.userId}, ${nivel}, ${parte}, ${ajustar},
                 ${direcao?.texto ?? null}, ${direcao ? JSON.stringify(direcao.itens) : null}::jsonb, ${direcao ? (direcao.guardarComo ?? direcao.modelo) : null},
-                ${fonte?.source ?? null}, ${fonte?.imagem ?? null}, ${fonte?.video ?? null})`);
+                ${fonte?.source ?? null}, ${fonte?.imagem ?? null}, ${fonte?.video ?? null},
+                ${fonte?.source === 'graph' && fonte.cota ? JSON.stringify({ images: fonte.cota.imagens, seconds: fonte.cota.segundos }) : null}::jsonb)`);
     } catch (e) {
       if ((e as { code?: string }).code === '23505') throw problema(409, 'plano-em-andamento', 'Já há um plano', 'Há um plano montando ou esperando a sua aprovação.');
       throw e;

@@ -39,7 +39,9 @@ export const FOTOS_NO_PEDIDO = 60;
 export const PRODUTOS_NO_PEDIDO = 15;
 export const DATAS_NO_PEDIDO = 40;
 /** Os textos do item, no máximo (o Social media escreve a peça depois, na PC6). */
-export const TAMANHO = { ideia: 300, chamada: 150, porque: 300, produzir: 200, criar: 200, resumo: 400 } as const;
+export const TAMANHO = { ideia: 300, chamada: 150, porque: 300, produzir: 200, criar: 200, celular: 200, resumo: 400 } as const;
+/** O que o prompt pede da foto do celular (D-PC-88), como a foto a produzir; o código aceita até `TAMANHO.celular`. */
+export const TAMANHO_DA_FOTO_DO_CELULAR = 150;
 /** O calendário que perdeu mais do que isto na conferência volta para o Estrategista (conta como tentativa). */
 export const PARTE_MINIMA_DO_PEDIDO = 0.75;
 
@@ -69,6 +71,13 @@ const ItemDaResposta = z.strictObject({
    * que não cria. Opcional só pelas respostas de antes da versão 8 do prompt (gravadas nos casos de avaliação): ausente vale nulo.
    */
   criar: z.string().nullable().optional(),
+  /**
+   * O produto sem foto livre que ficaria na vaga (D-PC-88; regra 16): o código da lista, só no item com criar e só quando o
+   * contexto manda trocar; nulo nos outros. Opcional pelas respostas de antes (ausente vale nulo), como o `criar`.
+   */
+  no_lugar_de: z.string().nullable().optional(),
+  /** O que fotografar do produto de `no_lugar_de` com o celular (D-PC-88): junto dele, nunca sozinho. */
+  foto_do_celular: z.string().nullable().optional(),
 });
 
 /** A resposta do Estrategista: frouxa de propósito (o código confere cada campo e diz o que falhou). */
@@ -184,15 +193,27 @@ export interface CriacaoDoPedido {
   /** A parte criada pela IA na forma 4 (`ai_share`, de 10 a 90); nula nas outras. */
   parte: number | null;
   video: boolean;
+  /**
+   * O produto sem foto livre (D-PC-88): `pedir` com "Montar e pedir o material" (o item espera a foto, como nas formas 1 e
+   * 2); `trocar` com "Montar com o que tem" (a vaga ganha um post sem produto criado pela IA, com o produto que ficaria nela
+   * e o que fotografar dele com o celular, para voltar ao produto). Ausente vale `pedir` (os casos de antes).
+   */
+  semFoto?: 'pedir' | 'trocar';
 }
 
+/** Os formatos em que a IA cria a peça. */
+export type FormatoCriado = 'foto' | 'story' | 'carrossel' | 'reels';
+
 /**
- * Os formatos em que a IA cria a peça: a foto e o Story; o Reels só com a fonte de vídeo. O carrossel criado fica para o
- * carrossel com os cartões (D-PC-87), que ainda não existe: até lá, o carrossel nunca cria.
+ * Os formatos em que a IA cria a peça: a foto, o Story e o carrossel criado (D-PC-87: um fundo da IA e o texto de cada
+ * cartão posto pelo código; conta 1 imagem); o Reels só com a fonte de vídeo.
  */
-export function formatosQueAIaCria(c: CriacaoDoPedido): Array<'foto' | 'story' | 'reels'> {
-  return c.video ? ['foto', 'story', 'reels'] : ['foto', 'story'];
+export function formatosQueAIaCria(c: CriacaoDoPedido): FormatoCriado[] {
+  return c.video ? ['foto', 'story', 'carrossel', 'reels'] : ['foto', 'story', 'carrossel'];
 }
+
+/** Os formatos em que a vaga do produto sem foto pode virar o post criado (D-PC-88): os que a IA ajusta na volta ao produto. */
+export const FORMATOS_DA_VOLTA_AO_PRODUTO = ['foto', 'story'] as const;
 
 /**
  * Quantas peças, no mínimo, a IA cria na forma 4 (D-PC-84): a parte dela sobre as peças do plano, pela mesma conta do
@@ -560,7 +581,12 @@ export function prazoDaFoto(diaDoItem: string, hoje: string): string {
   return prazo < hoje ? hoje : prazo;
 }
 
-const NOME_DO_FORMATO_CRIADO: Record<'foto' | 'story' | 'reels', string> = { foto: 'foto do feed', story: 'Stories', reels: 'Reels (vídeo de 6 segundos)' };
+const NOME_DO_FORMATO_CRIADO: Record<FormatoCriado, string> = {
+  foto: 'foto do feed',
+  story: 'Stories',
+  carrossel: 'carrossel (a IA cria só o fundo; o texto de cada cartão vem depois, escrito a partir da ideia)',
+  reels: 'Reels (vídeo de 6 segundos)',
+};
 
 /**
  * Como o plano cria as peças (PC20; §19.2 e §19.3; a regra 16 do prompt): a forma escolhida, os formatos que a fonte cria,
@@ -575,11 +601,17 @@ function linhasDaCriacao(c: CriacaoDoPedido, total: number): string[] {
       : c.forma === 'misturar'
         ? `Originais e criados pela IA: use as fotos de Fotos e, mesmo havendo foto livre, ponha criar em pelo menos ${itens(parteMinimaDaIa(c, total))} dos ${total} (a parte da IA, ${c.parte ?? 0}%), só nos de data ou de comunidade.`
         : 'Tudo pela IA: as fotos de Fotos que sobraram são só as dos produtos e entram só no item do produto delas; todo item de data ou de comunidade vai com criar.';
+  // O produto sem foto livre (D-PC-88): com o material pedido, o item espera a foto; com o que tem, a vaga cede a um post
+  // criado, e o item guarda o produto e o pedido da foto do celular, para voltar a ele.
+  const semFoto =
+    (c.semFoto ?? 'pedir') === 'trocar'
+      ? `O item de produto ou de oferta usa a foto real dele. Sem foto livre do produto, a vaga não fica com ele: ponha ali um item de data ou de comunidade com criar, na foto do feed ou no Stories, e nesse item no_lugar_de com o código do produto e foto_do_celular com o que fotografar dele com o celular (o que, o ângulo em palavras e onde, em até ${TAMANHO_DA_FOTO_DO_CELULAR} caracteres), para a pessoa poder voltar ao produto. A oferta sem foto real cede a vaga a outro pilar, sem no_lugar_de.`
+      : 'O item de produto ou de oferta usa a foto real dele; sem ela, vai com foto_a_produzir (a pessoa vai mandar a foto).';
   return [
     'Como criar as peças (a forma que a pessoa escolheu para o plano inteiro):',
     `- ${forma}`,
-    `- A IA cria só nestes formatos: ${formatos.join(', ')}. No carrossel, nunca.`,
-    '- A IA cria só nos pilares data e comunidade, sem produto (produto nulo). O item de produto ou de oferta usa a foto real dele; sem ela, vai com foto_a_produzir.',
+    `- A IA cria só nestes formatos: ${formatos.join('; ')}.`,
+    `- A IA cria só nos pilares data e comunidade, sem produto (produto nulo). ${semFoto}`,
     '- O bastidor e a prova mostram a loja, a equipe e o cliente de verdade: nunca vão com criar. Sem foto livre para eles, ponha outro pilar na vaga.',
     '- No item com criar, foto e foto_a_produzir vão nulas. Onde as linhas das fotos dizem foto_a_produzir, o item de data ou de comunidade vai com criar, no lugar dela.',
   ];
@@ -724,6 +756,11 @@ export interface ItemDoCalendario {
    * da PC20 não têm o campo).
    */
   aiCreate?: string | null;
+  /**
+   * O produto que a vaga esperava e o que fotografar dele com o celular (D-PC-88): só no item criado no lugar do produto sem
+   * foto. Com a foto, a pessoa volta ao produto. Nulo ou ausente nos outros.
+   */
+  productWaiting?: { code: string; photo: string } | null;
   checks: Conferencia[];
 }
 
@@ -849,6 +886,19 @@ function conferirResposta(r: RespostaDoCalendario, p: PedidoDoCalendario, base: 
       const regra = problemaDoPedidoDaCriacao(criar);
       if (regra) motivos.push(`criar fora da regra da mídia criada (${regra.code})`);
     }
+    // O produto sem foto que ficaria na vaga (D-PC-88): os dois campos juntos, só no item criado, só quando o contexto manda
+    // trocar, só na foto e no Story (os que a IA ajusta na volta) e com o código da lista.
+    const noLugarDe = x.no_lugar_de?.trim() || null;
+    const fotoDoCelular = x.foto_do_celular?.trim() || null;
+    if (noLugarDe || fotoDoCelular) {
+      if (!criar) motivos.push('no_lugar_de sem criar');
+      if ((p.criacao?.semFoto ?? 'pedir') !== 'trocar') motivos.push('no_lugar_de num plano que pede a foto');
+      if (!noLugarDe || !fotoDoCelular) motivos.push('no_lugar_de pela metade');
+      if (noLugarDe && !codigos.has(noLugarDe)) motivos.push(`no_lugar_de fora da lista (${noLugarDe})`);
+      if (!(FORMATOS_DA_VOLTA_AO_PRODUTO as readonly string[]).includes(x.formato)) motivos.push('no_lugar_de fora da foto e do Story');
+      if (fotoDoCelular && fotoDoCelular.length > TAMANHO.celular) motivos.push('foto do celular longa');
+      if (fotoDoCelular && IMAGEM_DE_IA.test(fotoDoCelular)) motivos.push('a foto do celular pede imagem feita por IA');
+    }
     const produzir = foto || criar ? null : (x.foto_a_produzir?.trim() ?? '') || null;
     if (produzir && produzir.length > TAMANHO.produzir) motivos.push('foto a produzir longa');
     const ideia = x.ideia.trim();
@@ -864,7 +914,7 @@ function conferirResposta(r: RespostaDoCalendario, p: PedidoDoCalendario, base: 
     const dateRef = x.data ? (data?.chave ?? `?${x.data.trim().slice(0, 20)}`) : null;
     // A data no dia dela ou nos dias antes: depois que ela acabou, o item não fala mais dela.
     if (data && ehDia(x.dia) && x.dia > data.fim) motivos.push(`data depois do dia dela (${data.ref} termina em ${data.fim})`);
-    const textos = [ideia, chamada, porque, produzir, criar].filter((t): t is string => !!t);
+    const textos = [ideia, chamada, porque, produzir, criar, fotoDoCelular].filter((t): t is string => !!t);
     for (const a of conferirTexto(textos, { ignorar: base.nomes, daMarca: base.daMarca })) motivos.push(`compliance: ${a.regra}`);
     // A conta de referência nunca aparece no calendário (PC16, parte 2; regra 15 do prompt).
     if (citaContaDeReferencia(textos, base.contasDeReferencia)) motivos.push(`compliance: ${REGRA_DA_CONTA_DE_REFERENCIA}`);
@@ -910,6 +960,7 @@ function conferirResposta(r: RespostaDoCalendario, p: PedidoDoCalendario, base: 
         // O Reels de teste só no Reels e só no objetivo de seguidores (D-PC-17); nos outros, a marca não vale.
         trialReel: x.reels_de_teste && formato === 'reels' && p.objetivo === 'seguidores',
         aiCreate: criar,
+        productWaiting: noLugarDe && fotoDoCelular ? { code: noLugarDe, photo: fotoDoCelular } : null,
       },
       proposto: {
         day: x.dia,
@@ -1007,6 +1058,13 @@ export function motivoParaOModelo(motivo: string): string {
   if (m.startsWith('criar longo')) return 'o criar ficou longo demais';
   if (m.startsWith('criar junto de')) return 'o item com criar veio também com foto ou foto a produzir';
   if (m.startsWith('criar fora da regra')) return 'o criar cita o que a IA não cria (comida, bebida, produto, texto, número ou pessoa), mesmo para dizer "sem"';
+  if (m.startsWith('no_lugar_de sem criar')) return 'no_lugar_de e foto_do_celular só vão no item com criar';
+  if (m.startsWith('no_lugar_de num plano que pede a foto')) return 'neste plano o produto sem foto vai com foto_a_produzir: no_lugar_de e foto_do_celular vão nulos';
+  if (m.startsWith('no_lugar_de pela metade')) return 'no_lugar_de e foto_do_celular vão juntos, os dois preenchidos';
+  if (m.startsWith('no_lugar_de fora da lista')) return 'o produto de no_lugar_de não está na lista de produtos pelo código copiado exatamente';
+  if (m.startsWith('no_lugar_de fora da foto')) return 'no_lugar_de só vai na foto do feed ou no Stories';
+  if (m.startsWith('foto do celular longa')) return 'a foto do celular ficou longa demais';
+  if (m.startsWith('a foto do celular pede imagem')) return 'a foto do celular pede imagem feita por inteligência artificial';
   if (m.startsWith('número fora dos dados')) {
     const fora = m.slice(m.indexOf(':') + 1).trim();
     return `um número do texto não está no contexto${fora ? ` (${fora})` : ''}`;

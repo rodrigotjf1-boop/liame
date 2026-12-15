@@ -9,6 +9,13 @@
 --     sozinha no item, sem o "Usar esta imagem") ou nulo (a pessoa, na gaveta, como na W15g). O item que o plano pôs para
 --     criar leva também o pedido de material (`photo_to_produce`): se a criação não sair (a franquia acabou, o Compliance
 --     barrou, o gerador falhou), o item segue como "esperando material", a forma de baixo (D-PC-89).
+-- (3) `content_plan.ai_create_quota` (D-PC-89): o que restava da franquia do DMS Graph quando a pessoa pediu o plano, em
+--     imagens e segundos de vídeo. O worker põe na fila só as criações que cabem, na ordem dos dias; as outras seguem a
+--     forma de baixo. Nula pela chave da empresa (o preço do provedor, sem franquia) e sem leitura.
+-- (4) `content_plan_item.waiting_product_code` e `waiting_photo_request` (D-PC-88): no item criado no lugar do produto sem
+--     foto (a forma que cria, com "Montar com o que tem"), o código do produto que ficaria na vaga e o que fotografar dele
+--     com o celular. Com a foto, a pessoa volta ao produto, e as duas colunas voltam a nulo. Valem também no item que ficou
+--     fora da fila da criação (a franquia não cobriu): ele segue com o pedido da cena, e a volta ao produto continua.
 -- Classe: as colunas são da operação do plano e seguem as das tabelas (`content_plan` e `content_plan_item` em
 -- `data-classes.ts`). Nenhuma tabela nova; a segurança por linha não muda. Idempotente; uma transação por arquivo (ADR-018).
 -- Sem `drop`.
@@ -46,18 +53,56 @@ do $$ begin
   end if;
 end $$;
 
+-- ------------------------------------------------------------ (3) a franquia lida no pedido
+
+alter table liame.content_plan add column if not exists ai_create_quota jsonb;
+
+do $$ begin
+  -- Só pelo DMS Graph, com os dois números inteiros e não negativos.
+  if not exists (select 1 from pg_constraint where conrelid = 'liame.content_plan'::regclass and conname = 'content_plan_franquia_do_pedido') then
+    alter table liame.content_plan add constraint content_plan_franquia_do_pedido check (
+      ai_create_quota is null
+      or (ai_create_source = 'graph'
+          and jsonb_typeof(ai_create_quota) = 'object'
+          and jsonb_typeof(ai_create_quota -> 'images') = 'number'
+          and jsonb_typeof(ai_create_quota -> 'seconds') = 'number'
+          and (ai_create_quota ->> 'images')::numeric >= 0
+          and (ai_create_quota ->> 'seconds')::numeric >= 0)
+    );
+  end if;
+end $$;
+
+-- ------------------------------------------------------------ (4) o produto que a vaga esperava
+
+alter table liame.content_plan_item add column if not exists waiting_product_code text;
+alter table liame.content_plan_item add column if not exists waiting_photo_request text;
+
+do $$ begin
+  -- Os dois juntos. Sem exigir a fila da criação: o item que ficou fora dela (a franquia acabou) segue com o pedido da cena e
+  -- ainda volta ao produto com a foto do celular.
+  if not exists (select 1 from pg_constraint where conrelid = 'liame.content_plan_item'::regclass and conname = 'content_plan_item_produto_que_espera') then
+    alter table liame.content_plan_item add constraint content_plan_item_produto_que_espera check (
+      (waiting_product_code is null) = (waiting_photo_request is null)
+      and (waiting_product_code is null
+           or (length(waiting_product_code) between 1 and 200 and length(waiting_photo_request) between 1 and 200))
+    );
+  end if;
+end $$;
+
 -- ------------------------------------------------------------ conferência
 
 do $$ begin
   if (select count(*) from information_schema.columns where table_schema = 'liame' and table_name = 'content_plan'
-       and column_name in ('ai_create_source', 'ai_create_image_provider', 'ai_create_video_provider')) <> 3 then
+       and column_name in ('ai_create_source', 'ai_create_image_provider', 'ai_create_video_provider', 'ai_create_quota')) <> 4 then
     raise exception '0207: as colunas da fonte da criação no plano não entraram';
   end if;
-  if not exists (select 1 from information_schema.columns where table_schema = 'liame' and table_name = 'content_plan_item' and column_name = 'ai_create_by') then
-    raise exception '0207: a coluna de quem pediu a criação do item não entrou';
+  if (select count(*) from information_schema.columns where table_schema = 'liame' and table_name = 'content_plan_item'
+       and column_name in ('ai_create_by', 'waiting_product_code', 'waiting_photo_request')) <> 3 then
+    raise exception '0207: as colunas da criação no item não entraram';
   end if;
-  if (select count(*) from pg_constraint where conname in ('content_plan_fonte_da_criacao', 'content_plan_item_quem_cria')
-       and conrelid in ('liame.content_plan'::regclass, 'liame.content_plan_item'::regclass)) <> 2 then
-    raise exception '0207: as regras da fonte da criação não entraram';
+  if (select count(*) from pg_constraint where conname in ('content_plan_fonte_da_criacao', 'content_plan_item_quem_cria',
+                                                           'content_plan_franquia_do_pedido', 'content_plan_item_produto_que_espera')
+       and conrelid in ('liame.content_plan'::regclass, 'liame.content_plan_item'::regclass)) <> 4 then
+    raise exception '0207: as regras da criação não entraram';
   end if;
 end $$;

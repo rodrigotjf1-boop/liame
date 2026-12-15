@@ -308,6 +308,20 @@ export class DmsGraphService {
   }
 
   /**
+   * O que resta da franquia do mês para o pedido do plano (D-PC-89): as imagens (divididas com a edição da foto) e os
+   * segundos de vídeo, pela ferramenta que só lê. Nulo sem a ligação da criação de imagem ou sem leitura: o plano segue, e
+   * a recusa do Graph na hora de criar decide (D-A7-131).
+   */
+  async franquiaDaCriacao(tenantId: string): Promise<{ imagens: number; segundos: number } | null> {
+    const l = await this.ligacaoDaCriacao(tenantId, 'imagem');
+    if (!l.ok) return null;
+    const f = await this.franquiaAgora({ tenantId, userId: null }, l.ligacaoId, l.segredo);
+    if (!f.imagem) return null;
+    const resta = (q: DmsGraphQuota | null): number => (q ? Math.max(0, q.total - q.used) : 0);
+    return { imagens: resta(f.imagem), segundos: resta(f.video) };
+  }
+
+  /**
    * A situação da ligação da criação para a tela (a gaveta da criação, P54), na transação da rota que pede: sem rede e sem
    * ler o segredo. A mesma régua do `ligacaoDaCriacao` (V74): a função e o DMS ID, a ligação viva com o segredo guardado e a
    * permissão do tipo.

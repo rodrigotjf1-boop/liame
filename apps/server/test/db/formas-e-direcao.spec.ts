@@ -188,20 +188,44 @@ describe.skipIf(!hasDb)('as formas de criar e a direção do plano (PC18)', () =
     expect(await planos(e)).toBe(0);
     // A ligação do Graph e da chave têm os testes delas (W15d e W15g): aqui a fonte vem pronta.
     const fonte = vi.spyOn(api.app.get(CriarMidiaDoItemService), 'fonteDaCriacao').mockResolvedValue({ source: 'graph', reason: null, imagem: 'google', video: null });
+    // A franquia do Graph lida no pedido (D-PC-89): a leitura tem o teste dela (W15d); aqui, o que o pedido grava.
+    const franquia = vi.spyOn(api.app.get(CriarMidiaDoItemService), 'franquiaDoGraph').mockResolvedValue({ imagens: 3, segundos: 0 });
     try {
       // O pedido certo: a forma, a parte e os originais no plano e na resposta; as marcas na auditoria; a fonte guardada.
       const ok = await pedir(e, { ai_level: 'misturar', ai_share: 75, ai_adjust_originals: true });
       expect(ok.status, codigo(ok)).toBe(201);
       expect(ok.body).toMatchObject({ ai_level: 'misturar', ai_share: 75, ai_adjust_originals: true, direction: null });
       const [linha] = await ownerQuery<Record<string, unknown>>(
-        `select ai_level, ai_share, ai_adjust_originals, direction, ai_create_source, ai_create_image_provider, ai_create_video_provider from liame.content_plan where id = $1`,
+        `select ai_level, ai_share, ai_adjust_originals, direction, ai_create_source, ai_create_image_provider, ai_create_video_provider, ai_create_quota from liame.content_plan where id = $1`,
         [ok.body.id],
       );
-      expect(linha).toEqual({ ai_level: 'misturar', ai_share: 75, ai_adjust_originals: true, direction: null, ai_create_source: 'graph', ai_create_image_provider: 'google', ai_create_video_provider: null });
+      expect(linha).toEqual({
+        ai_level: 'misturar',
+        ai_share: 75,
+        ai_adjust_originals: true,
+        direction: null,
+        ai_create_source: 'graph',
+        ai_create_image_provider: 'google',
+        ai_create_video_provider: null,
+        ai_create_quota: { images: 3, seconds: 0 },
+      });
       expect((await trilha(e, 'plano_conteudo.pedir')).at(-1)!.after).toMatchObject({ ai_level: 'misturar', ai_share: 75, ai_adjust_originals: true });
-
-      // "Tudo com IA" (a forma 5), sem a parte e sem os originais.
+      // Pela chave da empresa, sem franquia: nem se lê, e o plano fica sem a cota.
       await cancelar(ok.body.id);
+      franquia.mockClear();
+      fonte.mockResolvedValueOnce({ source: 'chave', reason: null, imagem: 'google', video: null });
+      const pelaChave = await pedir(e, { ai_level: 'completar' });
+      expect(pelaChave.status, codigo(pelaChave)).toBe(201);
+      expect(franquia).not.toHaveBeenCalled();
+      expect((await ownerQuery(`select ai_create_source, ai_create_quota from liame.content_plan where id = $1`, [pelaChave.body.id]))[0]).toEqual({ ai_create_source: 'chave', ai_create_quota: null });
+      await cancelar(pelaChave.body.id);
+      // Sem a leitura da franquia (o Graph não respondeu), o plano segue sem a cota: o Graph decide na hora de criar.
+      franquia.mockResolvedValueOnce(null);
+      const semLeitura = await pedir(e, { ai_level: 'completar' });
+      expect(semLeitura.status, codigo(semLeitura)).toBe(201);
+      expect((await ownerQuery(`select ai_create_quota from liame.content_plan where id = $1`, [semLeitura.body.id]))[0]).toEqual({ ai_create_quota: null });
+      await cancelar(semLeitura.body.id);
+      // "Tudo com IA" (a forma 5), sem a parte e sem os originais.
       const tudo = await pedir(e, { ai_level: 'tudo_ia' });
       expect(tudo.status, codigo(tudo)).toBe(201);
       expect(tudo.body).toMatchObject({ ai_level: 'tudo_ia', ai_adjust_originals: false });
@@ -214,6 +238,7 @@ describe.skipIf(!hasDb)('as formas de criar e a direção do plano (PC18)', () =
       expect((await ownerQuery(`select ai_create_source from liame.content_plan where id = $1`, [ajustes.body.id]))[0]).toEqual({ ai_create_source: null });
     } finally {
       fonte.mockRestore();
+      franquia.mockRestore();
     }
   });
 

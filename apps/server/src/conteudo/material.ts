@@ -51,7 +51,18 @@ export type MidiaDoMaterial = {
   trechos: boolean;
 };
 
-export type EntradaDoMaterial = { de: string; ate: string; mix: MixDoPedido; funcoes: FuncoesDoMaterial; midias: readonly MidiaDoMaterial[] };
+export type EntradaDoMaterial = {
+  de: string;
+  ate: string;
+  mix: MixDoPedido;
+  funcoes: FuncoesDoMaterial;
+  midias: readonly MidiaDoMaterial[];
+  /**
+   * Os formatos em que a IA cria o que falta (PC20; as formas 3 a 5 com a fonte): neles, o que falta de material sai criado
+   * (`comIa`), e "Montar com o que tem" não os encolhe. Ausente ou vazio: a conta de sempre (a tela e as formas 1 e 2).
+   */
+  criados?: readonly Formato[];
+};
 
 export type FormatoConferido = {
   formato: Formato;
@@ -60,8 +71,8 @@ export type FormatoConferido = {
   daMarca: number;
   /** Montadas pelo código do Liame, sem IA. */
   montadas: number;
-  /** Ajustadas com IA: zero até a PC15. */
-  comIa: 0;
+  /** Criadas pela IA no que falta de material (PC20; só com `criados`); zero na conta de sempre. */
+  comIa: number;
   faltam: number;
   motivo: MotivoDaFalta | null;
   fontes: Array<{ fonte: FonteDoMaterial; pecas: number }>;
@@ -201,10 +212,13 @@ export function conferirMaterial(e: EntradaDoMaterial): ConferenciaDoMaterial {
   }
 
   const formatos = FORMATOS.map((f): FormatoConferido => {
-    const faltam = falta(f);
+    const sobra = falta(f);
     const motivo: MotivoDaFalta | null =
-      faltam === 0 ? null : f === 'reels' && !e.funcoes.videos ? 'videos_desligados' : f === 'story' && !e.funcoes.stories ? 'stories_desligados' : 'sem_material';
-    return { formato: f, pedido: e.mix[f], daMarca: daMarca[f], montadas: montadas[f], comIa: 0, faltam, motivo, fontes: fontes[f] };
+      sobra === 0 ? null : f === 'reels' && !e.funcoes.videos ? 'videos_desligados' : f === 'story' && !e.funcoes.stories ? 'stories_desligados' : 'sem_material';
+    // A IA cria só o que falta por material (a função desligada continua faltando): nas formas que criam, no formato dela.
+    const comIa = motivo === 'sem_material' && (e.criados ?? []).includes(f) ? sobra : 0;
+    const faltam = sobra - comIa;
+    return { formato: f, pedido: e.mix[f], daMarca: daMarca[f], montadas: montadas[f], comIa, faltam, motivo: faltam === 0 ? null : motivo, fontes: fontes[f] };
   });
   const soma = (fn: (x: FormatoConferido) => number): number => formatos.reduce((s, x) => s + fn(x), 0);
   const chaves = new Set(unidades.map((u) => u.chave));
@@ -216,7 +230,7 @@ export function conferirMaterial(e: EntradaDoMaterial): ConferenciaDoMaterial {
       comMaterial: soma((x) => x.daMarca + x.montadas + x.comIa),
       daMarca: soma((x) => x.daMarca),
       montadas: soma((x) => x.montadas),
-      comIa: 0,
+      comIa: soma((x) => x.comIa),
       faltam: soma((x) => x.faltam),
     },
     material: {

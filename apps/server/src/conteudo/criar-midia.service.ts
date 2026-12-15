@@ -213,6 +213,14 @@ export class CriarMidiaDoItemService {
     return { source: null, reason, ...nenhum };
   }
 
+  /**
+   * O que resta da franquia do DMS Graph para o pedido do plano (D-PC-89): só o pedido lê (a conferência do material não),
+   * e só quando a fonte é o Graph. Nulo sem o Graph ou sem leitura.
+   */
+  async franquiaDoGraph(auth: AuthContext): Promise<{ imagens: number; segundos: number } | null> {
+    return this.graph ? this.graph.franquiaDaCriacao(empresaDe(auth)) : null;
+  }
+
   /** O padrão de Minha marca (D-A7-137): a mídia criada sai com o símbolo de IA. */
   private async simboloPadrao(brandId: string): Promise<boolean> {
     const r = await currentTx().execute<{ ai_mark_default: boolean }>(sql`select ai_mark_default from liame.brand where id = ${brandId}`);
