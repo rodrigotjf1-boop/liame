@@ -125,16 +125,8 @@ export function ligacaoDaTroca(resposta: unknown): LigacaoDaTroca | null {
   };
 }
 
-/** O pedido escrito, numa linha só e sem caractere de controle, com os marcadores do bloco tirados. */
-export function pedidoLimpo(t: string | undefined): string | null {
-  const limpo = (t ?? '')
-    .normalize('NFC')
-    .replace(/[\p{C}]+/gu, ' ')
-    .replace(/[<>]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return limpo || null;
-}
+/** O pedido escrito, limpo: mora no contrato, a mesma função da tela (V74; ERR-327). */
+export { pedidoLimpo } from '@liame/contracts';
 
 /**
  * A instrução ao Graph. A regra fixa vem primeiro; o pedido da pessoa entra num bloco, como dado, e vale só para luz,

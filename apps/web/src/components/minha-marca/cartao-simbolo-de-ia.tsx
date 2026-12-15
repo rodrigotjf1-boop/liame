@@ -10,8 +10,10 @@ import { disparar } from '@/lib/disparar';
 
 // A mídia criada com IA em Minha marca (A7, W15g; D-A7-137; o P54, aprovado pelo dono em 11/12/2026 com o símbolo em forma
 // de chip): "Pôr o símbolo de IA na mídia criada do zero", ligado de fábrica, para quem edita a marca (`dossie.editar`).
-// Vale para a próxima imagem e o próximo vídeo criados; em cada item, a pessoa tira ou põe sem criar de novo. Só aparece
-// com a criação com IA ligada na empresa (`offered`). A mudança vale na hora (não espera "Salvar"): é um ajuste só.
+// Vale para a próxima imagem e o próximo vídeo criados; enquanto a mídia criada espera "Usar esta imagem" (na foto do feed,
+// no Story e no Reels), a pessoa tira ou põe sem criar de novo. A que já entrou no post, inclusive a que o plano põe
+// sozinho, e o fundo do carrossel ficam com o símbolo de quando nasceram (Termos 6.7; ERR-330). Só aparece com a criação
+// com IA ligada na empresa (`offered`). A mudança vale na hora (não espera "Salvar"): é um ajuste só.
 
 type Estado = { tipo: 'lendo' } | { tipo: 'ok'; dados: BrandAiMarkResponse } | { tipo: 'erro'; texto: string };
 
@@ -89,7 +91,10 @@ export function CartaoSimboloDeIa({
         <input type="checkbox" id={`${ids}-padrao`} checked={d.enabled} disabled={!d.can_edit || salvando} onChange={(e) => disparar(mudar(e.target.checked))} aria-describedby={`${ids}-dica`} />
         <span>
           <b>Pôr o símbolo de IA na mídia criada do zero</b>
-          <span id={`${ids}-dica`}>Vale para a próxima imagem e o próximo vídeo criados. Em cada item, dá para tirar ou pôr de volta, sem criar de novo.</span>
+          <span id={`${ids}-dica`}>
+            Vale para a próxima imagem e o próximo vídeo criados. Enquanto a mídia criada espera “Usar esta imagem”, dá para tirar ou pôr de volta no item, sem criar de
+            novo. A que já entrou no post fica como nasceu.
+          </span>
         </span>
       </label>
       {!d.can_edit && <p className="campo-dica">Quem muda é quem edita a marca (o Dono ou o Administrador).</p>}

@@ -577,8 +577,9 @@ export class CriarDoZeroService {
          where id = ${midia.id} and tenant_id = ${item.tenant_id} and status = 'enviando' and ai_created_at is not null and removed_at is null`);
       await this.auditar(tx, item, 'conteudo.midia_criada_feita', { midia: midia.id, tipo: item.ai_create_kind, provider: item.ai_create_provider });
       // O item que o plano pôs para criar (PC20; D-PC-90): a mídia pronta entra sozinha, sem o "Usar esta imagem", se o item
-      // ainda está no calendário, sem mídia própria e dentro da R9 de agora (V130: o item trocado ou editado no meio fica com
-      // a mídia esperando a pessoa, como na W15g). A peça que esperava a mídia acorda, como na foto a produzir que chega.
+      // ainda está no calendário, sem mídia própria, sem post preparado e dentro da R9 de agora (V130: o item trocado por uma
+      // alternativa, com outra mídia posta no meio ou com o post já preparado fica com a mídia esperando a pessoa, como na
+      // W15g; só o texto editado não segura). A peça que esperava a mídia acorda, como na foto a produzir que chega.
       const usada = (
         await tx.execute<{ day: string; plan_id: string }>(sql`
           update liame.content_plan_item i

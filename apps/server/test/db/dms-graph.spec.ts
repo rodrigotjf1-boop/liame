@@ -288,6 +288,27 @@ describe.skipIf(!hasDb)('DMS Graph: conectar e editar a foto real (F4)', () => {
     expect(instrucao).not.toMatch(/98765|dono@brasa/);
     const gravado = await ownerQuery<{ edit_prompt: string }>(`select edit_prompt from liame.brand_photo where tenant_id = $1 and edit_prompt is not null`, [e.tenantId]);
     expect(gravado.map((g) => g.edit_prompt)).toEqual(['Fundo de madeira clara, luz suave. Contato [telefone] e [email]']);
+    // A prévia mostra o pedido que saiu, o mesmo que quem aprova vê, e não o que a pessoa digitou (ERR-327).
+    expect(BrandPhotoEditPreview.parse(r.body).prompt).toBe('Fundo de madeira clara, luz suave. Contato [telefone] e [email]');
+  }, 60_000);
+
+  it('o corte no limite não parte o emoji (ERR-327): a instrução e o pedido gravado saem sem a metade solta', async () => {
+    const e = await empresa('Brasa Pedido Emoji');
+    await conectar(e);
+    const f = await fotoDe(e);
+    // 200 unidades UTF-16, com o emoji nas duas últimas. Limpo, o e-mail curto alonga o texto em 1: o emoji passa a 199-200,
+    // e o corte em 200 deixaria a metade alta sozinha (o banco grava U+FFFD, e o Graph recebe a metade).
+    const prompt = `${`a@b.co Luz suave, fundo de madeira clara${' bem iluminado'.repeat(20)}`.slice(0, 198)}🔥`;
+    expect(prompt).toHaveLength(200);
+    const r = await pedirEdicao(e, f.id, { prompt });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const metadeSolta = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    expect(metadeSolta.test(String(chamadasDaEdicao[0]!.instrucao))).toBe(false);
+    const esperado = `[email]${prompt.slice(6)}`.slice(0, 199).trim();
+    const gravado = await ownerQuery<{ edit_prompt: string }>(`select edit_prompt from liame.brand_photo where tenant_id = $1 and edit_prompt is not null`, [e.tenantId]);
+    expect(gravado.map((g) => g.edit_prompt)).toEqual([esperado]);
+    expect(gravado[0]!.edit_prompt).not.toContain('�');
+    expect(BrandPhotoEditPreview.parse(r.body).prompt).toBe(esperado);
   }, 60_000);
 
   it('o pedido limpo que passa de 200 letras é cortado no limite, e a prévia é gravada (ERR-323): a marca do e-mail curto é mais comprida que ele', async () => {
@@ -306,9 +327,10 @@ describe.skipIf(!hasDb)('DMS Graph: conectar e editar a foto real (F4)', () => {
     expect(gravado.map((g) => g.edit_prompt)).toEqual([esperado]);
   }, 60_000);
 
-  // A regra confere o pedido como a pessoa escreveu, como a tela (V74; ERR-323): a marca tira o ponto que separava "Mais"
-  // de "queijo" (o e-mail e o telefone com pontos) ou traz a palavra "removido" (o parâmetro do link), e o texto limpo
-  // seria recusado com "Ele muda o produto" depois de a tela deixar passar.
+  // A regra confere o pedido pelo `pedidoLimpo`, a mesma função da tela (V74; ERR-327), ANTES de tirar o dado pessoal
+  // (ERR-323): a marca tira o ponto que separava "Mais" de "queijo" (o e-mail e o telefone com pontos) ou traz a palavra
+  // "removido" (o parâmetro do link), e o texto sem o dado seria recusado com "Ele muda o produto" depois de a tela deixar
+  // passar.
   it.each([
     ['Mais luz, me avise em a@b.co se o queijo ficou bom', 'Mais luz, me avise em [email] se o queijo ficou bom'],
     ['Fundo como na foto loja.com/f?code=x com o queijo em destaque', 'Fundo como na foto loja.com/f?code=[removido] com o queijo em destaque'],
@@ -333,6 +355,7 @@ describe.skipIf(!hasDb)('DMS Graph: conectar e editar a foto real (F4)', () => {
     const a = BrandPhotoEditPreview.parse((await pedirEdicao(e, f.id, { key })).body);
     const b = BrandPhotoEditPreview.parse((await pedirEdicao(e, f.id, { key })).body);
     expect(b.id).toBe(a.id);
+    expect(b.prompt).toBe(a.prompt);
     expect((await api.call('DELETE', `/v1/brand-photos/edits/${a.id}`, { cookie: e.cookie })).status).toBe(204);
     expect((await api.call('POST', `/v1/brand-photos/edits/${a.id}/save`, { cookie: e.cookie, body: { confirmed: true } })).status).toBe(409);
 

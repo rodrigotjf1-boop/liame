@@ -187,7 +187,7 @@ export function CriarComIaDoItem({
 
   const tipo = r.kind;
   const img = tipo === 'imagem';
-  const s = c ? situacaoDaCriacao(c) : null;
+  const s = c ? situacaoDaCriacao(c, item.photo_id ?? null) : null;
   const emCurso = !!s?.emCurso;
   const pronta = c?.status === 'feita' && !!c.media_id;
   const limite = r.requests_used >= r.requests_max;

@@ -730,6 +730,7 @@ export {
   FOTO_EDICAO_ENQUADRAMENTOS,
   FOTO_EDICAO_PEDIDO_MAX,
   FotoEdicaoOpcoes,
+  pedidoLimpo,
   type ProblemaDoPedidoDaFoto,
   problemaDoPedidoDaFoto,
   SaveBrandPhotoEditRequest,

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { CartoesDoCarrossel } from '@/components/plano-conteudo/cartoes-do-carrossel';
 import { CriarComIaDoItem } from '@/components/plano-conteudo/criar-com-ia-do-item';
 import { FotoDoCelularDoItem } from '@/components/plano-conteudo/foto-do-celular-do-item';
-import { avisoDaVolta, erroDaVolta, fraseDoProdutoQueEspera, PRAZO_VENCIDO, prazoDaFoto, prazoPassou } from '@/components/plano-conteudo/foto-do-celular-textos';
+import { avisoDaVolta, erroDaVolta, fraseDoProdutoQueEspera, PRAZO_VENCIDO, prazoDaFoto, prazoPassou, VOLTA_FORA_DO_FORMATO } from '@/components/plano-conteudo/foto-do-celular-textos';
 import {
   andamentoDaCriacaoDoPlano,
   avisoDaCriacao,
@@ -264,7 +264,18 @@ describe('a situação da criação', () => {
       'A imagem não foi criada: o Criativo viu que o pedido não cabe nas regras da mídia criada. O item segue como estava.',
     );
     expect(situacaoDaCriacao(criacao({ status: 'usada' })).frase).toBe('A imagem criada entrou no item e sai marcada como IA no Instagram.');
-    expect(situacaoDaCriacao(criacao({ status: 'deixada', kind: 'video' })).frase).toBe('O item ficou com a mídia de antes, e o vídeo criado saiu.');
+    // ERR-330 (F5): a frase de "No item" só vale enquanto o item tem a mídia criada; outra mídia no lugar (o "Editar", o
+    // "Usar o original") muda a frase. A "deixada" não promete "a mídia de antes": a volta ao produto também a grava.
+    expect(situacaoDaCriacao(criacao({ status: 'usada' }), id(777))).toMatchObject({ rotulo: 'No item', frase: 'A imagem criada entrou no item e sai marcada como IA no Instagram.' });
+    expect(situacaoDaCriacao(criacao({ status: 'usada' }), id(778))).toMatchObject({
+      rotulo: 'Fora do item',
+      frase: 'A imagem criada saiu do item: outra mídia entrou no lugar dela. Ela fica guardada fora de Fotos, e o post sai com a mídia que está no item.',
+    });
+    expect(situacaoDaCriacao(criacao({ status: 'usada', kind: 'video' }), null).frase).toBe(
+      'O vídeo criado saiu do item: outra mídia entrou no lugar dele. Ele fica guardado fora de Fotos, e o post sai com a mídia que está no item.',
+    );
+    expect(situacaoDaCriacao(criacao({ status: 'deixada', kind: 'video' })).frase).toBe('O item segue com a mídia que está nele, e a criação do vídeo ficou de fora.');
+    expect(situacaoDaCriacao(criacao({ status: 'deixada', media_id: null })).frase).toBe('O item segue com a mídia que está nele, e a criação da imagem ficou de fora.');
   });
 
   it('cada motivo que o servidor grava tem a frase (nenhum cai no genérico)', () => {
@@ -487,5 +498,18 @@ describe('"A foto do produto" e "Voltar ao produto" (D-PC-88; PC20, parte 2)', (
     expect(html({ podeDecidir: false })).not.toContain('Escolher a foto que chegou');
     expect(html({ item: item({ product_waiting: undefined }) })).toBe('');
     expect(html({ erro: 'O prazo da foto do celular passou.' })).toContain('role="alert" tabindex="-1">O prazo da foto do celular passou.</p>');
+  });
+
+  it('o item que mudou de formato pelo "Editar" só informa, com a frase da recusa do servidor (ERR-328)', () => {
+    for (const format of ['carrossel', 'reels'] as const) {
+      const h = html({ item: item({ format, pillar: 'comunidade', date_ref: null, photo_id: null, product_waiting: espera }) });
+      expect(h).toContain('data-p51-foto-cel-formato');
+      // O React escreve as aspas do texto como &quot; no HTML.
+      expect(h).toContain(VOLTA_FORA_DO_FORMATO.replaceAll('"', '&quot;'));
+      expect(h).not.toContain('Escolher a foto que chegou');
+      expect(h).not.toContain('href="/fotos"');
+    }
+    expect(html({ item: item({ format: 'story', pillar: 'comunidade', date_ref: null, photo_id: null, product_waiting: espera }) })).toContain('Escolher a foto que chegou');
+    expect(erroDaVolta(problema({ code: 'volta-fora-do-formato' }))).toEqual({ texto: VOLTA_FORA_DO_FORMATO, reler: true });
   });
 });

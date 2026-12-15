@@ -1129,6 +1129,12 @@ export class PlanoDeConteudoService {
              change_request = null, change_to = null, change_previous_text = null,
              decision = null, person_text = null, cover_photo_id = null, cover_offset_ms = null, updated_at = ${quando}::timestamptz,
              -- A criação que o plano pediu para o item de antes deixa de entrar sozinha (PC20): o que chegar espera a pessoa.
+             -- A que ainda não começou sai da fila, sem gasto, como na volta ao produto: ela levava a cena do item de antes, e
+             -- sem a marca do plano escaparia do teto do custo (D-PC-79; a fila só segura no teto a do plano — ERR-331). Os
+             -- lados direitos leem a linha de antes do update (o ai_create_by ainda é o do plano).
+             ai_create_status = case when ai_create_by = 'plano' and ai_create_status = 'na_fila' then 'deixada' else ai_create_status end,
+             ai_create_next_at = case when ai_create_by = 'plano' and ai_create_status = 'na_fila' then null else ai_create_next_at end,
+             ai_create_media_id = case when ai_create_by = 'plano' and ai_create_status = 'na_fila' then null else ai_create_media_id end,
              ai_create_by = null,
              -- O produto que o item de antes esperava (D-PC-88) não vale para a alternativa escolhida.
              waiting_product_code = null, waiting_photo_request = null

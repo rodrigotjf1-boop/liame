@@ -6,6 +6,7 @@ import {
   type DmsGraphQuota,
   FOTO_EDICAO_PEDIDO_MAX,
   type FotoEdicaoOpcoes,
+  pedidoLimpo,
   problemaDoPedidoDaFoto,
 } from '@liame/contracts';
 import { type CSSProperties, type RefObject, useId, useRef, useState } from 'react';
@@ -50,7 +51,9 @@ export function GavetaEditarFoto({ foto, quota: quotaInicial, reserva, aoGuardar
   const sobra = quota ? Math.max(quota.total - quota.used, 0) : null;
   const semFranquia = quota !== null && quota.total === 0;
   const acabou = quota !== null && quota.total > 0 && quota.used >= quota.total;
-  const temAlgo = opcoes.light || opcoes.background || opcoes.framing !== 'original' || pedido.trim() !== '';
+  // "Tem pedido" e a regra leem o texto pelo `pedidoLimpo`, como o servidor: só espaço, só caractere invisível ou só `<` e
+  // `>` não contam como pedido (V74; ERR-327).
+  const temAlgo = opcoes.light || opcoes.background || opcoes.framing !== 'original' || pedidoLimpo(pedido) !== null;
 
   function mudarErro(texto: string) {
     setErro(texto);
@@ -58,7 +61,7 @@ export function GavetaEditarFoto({ foto, quota: quotaInicial, reserva, aoGuardar
   }
 
   async function editar() {
-    const problema = pedido.trim() ? problemaDoPedidoDaFoto(pedido) : null;
+    const problema = problemaDoPedidoDaFoto(pedido);
     if (problema) {
       setErroDoPedido(problema.frase);
       return;
@@ -187,7 +190,7 @@ export function GavetaEditarFoto({ foto, quota: quotaInicial, reserva, aoGuardar
               <p className="ft-nota">
                 <Icone nome="info" pequeno />
                 <span>
-                  Mudou: {oQueMudou(opcoes)}.{pedido.trim() ? ` Pedido: “${pedido.trim()}”.` : ''} A imagem leva a marca invisível do Google, e as redes podem mostrar que
+                  Mudou: {oQueMudou(opcoes)}.{previa.prompt ? ` Pedido: “${previa.prompt}”.` : ''} A imagem leva a marca invisível do Google, e as redes podem mostrar que
                   ela foi editada com IA.
                 </span>
               </p>

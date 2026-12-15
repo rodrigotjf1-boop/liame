@@ -29,9 +29,9 @@ const ALTURA_DA_LINHA = 1.22;
 
 /**
  * O topo mais alto da faixa do Story na foto que cobre a tela com o símbolo de IA (a cópia com o chip "IA" da imagem criada):
- * o pé do símbolo no 1080×1920 (D-A7-135, a borda de baixo a 35% da base: y 1248) e uma folga de 8 px, porque a cópia com o
- * símbolo, ajustada ao 9:16 pelo `cover`, põe o pé dele até 1 px abaixo. A faixa não passa dele, e o símbolo fica à vista
- * (Termos 6.7; Política 7.20; ERR-325).
+ * o pé do símbolo no 1080×1920 (D-A7-135, a borda de baixo a 35% da base: y 1248) e uma folga de 8 px. Na foto de outra
+ * medida, o pé se mede nela (`topoDaFaixaComSimbolo`): a faixa nunca sobe acima deste, e o símbolo fica à vista (Termos
+ * 6.7; Política 7.20; ERR-325).
  */
 export const TOPO_DA_FAIXA_COM_SIMBOLO = (() => {
   const s = lugarDoSimbolo(STORY.largura, STORY.altura);
@@ -159,6 +159,23 @@ const TAMANHOS_DO_CARTAO = [72, 66, 60, 54, 48, 44, 40] as const;
 const PALETA_DA_MEDIDA: PaletaDoTexto = { fundo: '#000000', faixa: '#000000', faixaTinta: '#ffffff' };
 
 /**
+ * O topo da faixa na foto em pé que cobre a tela com o símbolo de IA, medido na foto de verdade: o `cover` ajusta a foto
+ * ao 9:16 pela escala maior e corta o que sobra, no meio. Na base mais alta que 9:16, o corte de cima faz o pé do símbolo
+ * descer (no 1080×2100, de 1248 para 1275), e a faixa desce junto, com 8 px de folga. Nunca acima do topo do 1080×1920
+ * (`TOPO_DA_FAIXA_COM_SIMBOLO`), e nunca tão baixo que a faixa de 3 linhas no menor tamanho deixe de caber: todo texto que
+ * a conferência aceita (`foraDoStory`) continua cabendo — numa base que passe de 2,1 vezes a largura, a faixa encosta no
+ * pé do símbolo antes de cortar o texto (as mídias criadas pelo Liame ficam no 9:16; ERR-325).
+ */
+export function topoDaFaixaComSimbolo(larguraDaFoto: number, alturaDaFoto: number): number {
+  const s = lugarDoSimbolo(larguraDaFoto, alturaDaFoto);
+  const escala = Math.max(STORY.largura / larguraDaFoto, STORY.altura / alturaDaFoto);
+  const pe = (s.topo + s.lado) * escala - Math.max(0, (alturaDaFoto * escala - STORY.altura) / 2);
+  const baseDaFaixa = STORY.altura - STORY.livreEmBaixo;
+  const maisBaixo = baseDaFaixa - alturaDaFaixa(3, TAMANHOS_DO_STORY[TAMANHOS_DO_STORY.length - 1]!);
+  return Math.min(Math.max(TOPO_DA_FAIXA_COM_SIMBOLO, Math.ceil(pe) + 8), maisBaixo);
+}
+
+/**
  * Por que o texto não vai escrito no Story (vazio, caractere que a letra não desenha, não cabe em 3 linhas), ou nulo
  * quando vai: a MESMA faixa do desenho, para a conferência do Social media e o desenho não discordarem (V74).
  */
@@ -210,8 +227,9 @@ export async function storyComTexto(
   // A mesma conta da prévia na tela (ERR-322).
   const emPe = fh / fw >= STORY_COM_TEXTO_EM_PE;
   // A faixa primeiro (a altura dela decide o espaço da foto), medida no topo 0, depois no lugar. Na foto que cobre a tela
-  // com o símbolo, abaixo dele: o texto que cabe em 3 linhas no tamanho 58 ou menor cabe ali (a faixa de 272 px).
-  const alturaMax = emPe && opcoes.comSimbolo ? baseDaFaixa - TOPO_DA_FAIXA_COM_SIMBOLO : Infinity;
+  // com o símbolo, abaixo do pé dele, medido nesta foto (`topoDaFaixaComSimbolo`): no 1080×1920, o texto que cabe em 3
+  // linhas no tamanho 58 ou menor (a faixa de 280 px); na base mais alta, numa letra menor se preciso.
+  const alturaMax = emPe && opcoes.comSimbolo ? baseDaFaixa - topoDaFaixaComSimbolo(fw, fh) : Infinity;
   const medida = alturaMax === Infinity ? livre : faixaDoTexto(texto, larguraDaFaixa, paleta, TAMANHOS_DO_STORY, 3, 0, alturaMax);
   const topoDaFaixa = baseDaFaixa - medida.altura;
   const faixa = faixaDoTexto(texto, larguraDaFaixa, paleta, TAMANHOS_DO_STORY, 3, topoDaFaixa, alturaMax);

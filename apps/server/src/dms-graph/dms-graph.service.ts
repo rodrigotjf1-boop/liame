@@ -615,13 +615,20 @@ export class DmsGraphService {
     // O pedido escrito vai ao DMS Graph e ao Google: o telefone, o e-mail, o CPF, o CNPJ e o CEP saem antes, como de todo
     // texto que vai a um modelo (Política 7.1; ERR-323). A instrução e o pedido gravado levam a marca no lugar do dado,
     // cortados no limite: a marca do e-mail curto ("a@b.co" vira "[email]") alonga o texto, e o banco recusaria o pedido
-    // maior DEPOIS de o Graph já ter editado a foto (a franquia gasta e o erro na tela).
+    // maior DEPOIS de o Graph já ter editado a foto (a franquia gasta e o erro na tela). O corte conta em unidades UTF-16,
+    // como o contrato e o banco: o emoji que ficaria partido no limite sai inteiro, sem a metade solta (ERR-327).
     const escrito = pedidoLimpo(body.prompt);
-    const pedido = escrito === null ? null : limparTexto(escrito).texto.slice(0, FOTO_EDICAO_PEDIDO_MAX).trim() || null;
+    const pedido =
+      escrito === null
+        ? null
+        : limparTexto(escrito)
+            .texto.slice(0, FOTO_EDICAO_PEDIDO_MAX)
+            .replace(/[\uD800-\uDBFF]$/, '')
+            .trim() || null;
     if (!temPedidoDeEdicao(opcoes, pedido)) throw new AppProblem(400, 'edicao-vazia', 'Diga o que melhorar', 'Escolha a luz, o fundo, o enquadramento ou escreva um pedido.');
-    // A regra do pedido lê o texto como a pessoa escreveu, como a tela (V74). No texto limpo, a marca tira o ponto que
-    // separava o verbo da comida ("a@b.co" vira "[email]") e traz a palavra "removido" ("code=[removido]"): o servidor
-    // recusaria o que a tela deixou passar (ERR-323).
+    // A regra do pedido lê o texto pelo `pedidoLimpo`, a mesma função que a tela usa (V74; ERR-327), ANTES de tirar o dado
+    // pessoal: no texto já sem o dado, a marca tira o ponto que separava o verbo da comida ("a@b.co" vira "[email]") e
+    // traz a palavra "removido" ("code=[removido]"), e o servidor recusaria o que a tela deixou passar (ERR-323).
     if (escrito) {
       const p = problemaDoPedidoDaFoto(escrito);
       if (p) throw new AppProblem(422, p.code, 'Este pedido não pode ir', p.frase);
@@ -678,15 +685,25 @@ export class DmsGraphService {
     }
     const expira = new Date(Date.now() + VALIDADE_DO_ENDERECO_S * 1000);
     const repetida = await naTransacaoDaEmpresa(this.banco(), quem, async () => {
-      const r = await currentTx().execute<{ id: string; status: string; object_key: string; width: number; height: number; bytes: number }>(sql`
-        select id, status, object_key, width, height, bytes from liame.brand_photo
+      const r = await currentTx().execute<{ id: string; status: string; object_key: string; width: number; height: number; bytes: number; edit_prompt: string | null }>(sql`
+        select id, status, object_key, width, height, bytes, edit_prompt from liame.brand_photo
          where brand_id = ${origem.brand_id} and sha256 = ${foto.sha256} and removed_at is null`);
       return r.rows[0] ?? null;
     });
     if (repetida) {
-      // A mesma `key` de novo: a prévia que já existe; o que já foi guardado não vira outra.
+      // A mesma `key` de novo: a prévia que já existe; o que já foi guardado não vira outra. O pedido é o gravado nela.
       if (repetida.status === 'pronta') throw new AppProblem(409, 'foto-repetida', 'Essa versão já está em Fotos', 'Essa versão já está em Fotos.');
-      return { id: repetida.id, source_id: fotoId, url: await this.armazem.enderecoDeLeitura(repetida.object_key, VALIDADE_DO_ENDERECO_S), width: repetida.width, height: repetida.height, bytes: repetida.bytes, urls_expire_at: expira.toISOString(), quota };
+      return {
+        id: repetida.id,
+        source_id: fotoId,
+        url: await this.armazem.enderecoDeLeitura(repetida.object_key, VALIDADE_DO_ENDERECO_S),
+        width: repetida.width,
+        height: repetida.height,
+        bytes: repetida.bytes,
+        urls_expire_at: expira.toISOString(),
+        quota,
+        prompt: repetida.edit_prompt,
+      };
     }
     const id = uuidv7();
     const chave = chaveDaFoto(quem.tenantId, origem.brand_id, id);
@@ -711,6 +728,8 @@ export class DmsGraphService {
       bytes: foto.copia.bytes.length,
       urls_expire_at: expira.toISOString(),
       quota,
+      // O que foi ao Graph e ficou gravado: a prévia mostra este, o mesmo que quem aprova vai ver (ERR-327).
+      prompt: pedido,
     };
   }
 

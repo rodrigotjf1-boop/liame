@@ -31,6 +31,28 @@ describe('o pedido escrito', () => {
     expect(pedidoLimpo('   ')).toBeNull();
     expect(pedidoLimpo(undefined)).toBeNull();
   });
+
+  // A tela confere o texto cru da caixa; o servidor, o que sai do `pedidoLimpo`. A regra lê pelo `pedidoLimpo` por dentro:
+  // o espaço repetido, o Enter, o acento colado separado (NFD) e a letra que o NFC alonga dão a mesma resposta nos dois
+  // lados (V74; ERR-327). No código antigo, a tela deixava ir e o servidor recusava (ou o contrário, na última linha).
+  it.each([
+    ['espaço repetido', 'Mais  luz  e  sombra  suave  no  fundo  claro,  queijo  em  destaque', 'pedido-muda-produto'],
+    ['Enter repetido', `Mais luz no fundo, sem sombras,${'\n'.repeat(14)}queijo em destaque`, 'pedido-muda-produto'],
+    ['acento separado no verbo', 'Põe o fundo de madeira atrás do lanche'.normalize('NFD'), 'pedido-muda-produto'],
+    ['acento separado na comida', 'Tire o guardanapo de perto do pão'.normalize('NFD'), 'pedido-muda-produto'],
+    ['acento separado no preço', 'Fundo sem a etiqueta de preço'.normalize('NFD'), 'pedido-texto-na-foto'],
+    ['letra que o NFC alonga', `Mais ${'x'.repeat(37)}क़ queijo`, undefined],
+  ])('%s: a mesma resposta no texto cru e no limpo (ERR-327)', (_nome, cru, code) => {
+    expect(problemaDoPedidoDaFoto(cru)?.code).toBe(code);
+    expect(problemaDoPedidoDaFoto(pedidoLimpo(cru) ?? '')?.code).toBe(code);
+  });
+
+  it('só espaço, só caractere invisível ou só os marcadores não é pedido, na tela e no servidor (ERR-327)', () => {
+    for (const t of ['​', '​​​', '<<<>>>', ' \n\t ']) {
+      expect(pedidoLimpo(t)).toBeNull();
+      expect(problemaDoPedidoDaFoto(t)).toBeNull();
+    }
+  });
 });
 
 describe('a instrução ao Graph', () => {
