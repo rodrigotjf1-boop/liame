@@ -605,7 +605,7 @@ function linhasDaCriacao(c: CriacaoDoPedido, total: number): string[] {
   // criado, e o item guarda o produto e o pedido da foto do celular, para voltar a ele.
   const semFoto =
     (c.semFoto ?? 'pedir') === 'trocar'
-      ? `O item de produto ou de oferta usa a foto real dele. Sem foto livre do produto, a vaga não fica com ele: ponha ali um item de data ou de comunidade com criar, na foto do feed ou no Stories, e nesse item no_lugar_de com o código do produto e foto_do_celular com o que fotografar dele com o celular (o que, o ângulo em palavras e onde, em até ${TAMANHO_DA_FOTO_DO_CELULAR} caracteres), para a pessoa poder voltar ao produto. A oferta sem foto real cede a vaga a outro pilar, sem no_lugar_de.`
+      ? `O item de produto ou de oferta usa a foto real dele, e com esta escolha nenhum item leva foto_a_produzir. Sem foto livre do produto, a vaga não fica com ele: ponha ali um item de data ou de comunidade com criar, na foto do feed ou no Stories, e nesse item no_lugar_de com o código do produto e foto_do_celular com o que fotografar dele com o celular (o que, o ângulo em palavras e onde, em até ${TAMANHO_DA_FOTO_DO_CELULAR} caracteres), para a pessoa poder voltar ao produto. Vale também para o produto do destaque pedido: sem foto livre, ele fica no no_lugar_de, e o resumo diz que ele volta com a foto do celular. A oferta sem foto real cede a vaga a outro pilar, sem no_lugar_de.`
       : 'O item de produto ou de oferta usa a foto real dele; sem ela, vai com foto_a_produzir (a pessoa vai mandar a foto).';
   return [
     'Como criar as peças (a forma que a pessoa escolheu para o plano inteiro):',

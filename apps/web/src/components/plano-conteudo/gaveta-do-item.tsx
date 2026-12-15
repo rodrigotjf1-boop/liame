@@ -9,6 +9,7 @@ import { disparar } from '@/lib/disparar';
 import { ComoVaiSair } from './como-vai-sair';
 import { corpoDaRecusa, MOTIVOS_DA_RECUSA, motivoDaRecusa, NOME_DO_MOTIVO, NOTA_DA_RECUSA_MAX, seloDaDecisao } from './decisao-textos';
 import { CriarComIaDoItem } from './criar-com-ia-do-item';
+import { FotoDoCelularDoItem } from './foto-do-celular-do-item';
 import { IaNaMidiaDoItem } from './ia-na-midia-do-item';
 import { ajustadaPeloPlano } from './ia-na-midia-textos';
 import { ParadoNaConferencia } from './parado-na-conferencia';
@@ -38,6 +39,8 @@ import { custoDoItem, fonteDoPorque, fraseDoOriginal, midiaDeIaDoItem, objetivoD
 // feito" diz que quem conferiu foi o Compliance da imagem.
 // Criar do zero com IA (A7, W15d; P52; com as funções `criacao_ia` e `chave_ia`): "Criar a imagem com IA" ou "Criar o
 // vídeo com IA" (`CriarComIaDoItem`), no item sem produto, pela chave da empresa, com o preço antes e "Usar esta imagem".
+// O produto sem foto (D-PC-88; PC20, parte 2): no item criado no lugar dele, "A foto do produto (opcional)"
+// (`FotoDoCelularDoItem`), com o que fotografar, o prazo e "Voltar ao produto" com a foto do celular escolhida em Fotos.
 
 /** A recusa que a tela faz: devolve nulo quando deu certo, ou a frase do erro (fica na parte da recusa). */
 export type Recusar = (id: string, corpo: ReturnType<typeof corpoDaRecusa>) => Promise<string | null>;
@@ -46,6 +49,8 @@ export type Recusar = (id: string, corpo: ReturnType<typeof corpoDaRecusa>) => P
 export type IaNaMidiaDaGaveta = Omit<ComponentProps<typeof IaNaMidiaDoItem>, 'item' | 'podeDecidir' | 'podeVerFotos' | 'algumIndo' | 'idBase'>;
 /** O que a tela passa para "Criar do zero com IA" (A7, W15d; o resto vem da gaveta). */
 export type CriarComIaDaGaveta = Omit<ComponentProps<typeof CriarComIaDoItem>, 'item' | 'podeDecidir' | 'podeVerFotos' | 'algumIndo' | 'idBase'>;
+/** O que a tela passa para "A foto do produto" (D-PC-88; PC20, parte 2; o resto vem da gaveta). */
+export type FotoDoCelularDaGaveta = Omit<ComponentProps<typeof FotoDoCelularDoItem>, 'item' | 'podeDecidir' | 'podeVerFotos' | 'algumIndo' | 'idBase' | 'hoje' | 'nomeDoProduto' | 'marca'>;
 
 type Props = {
   item: ContentPlanItem;
@@ -92,6 +97,8 @@ type Props = {
   iaNaMidia?: IaNaMidiaDaGaveta | null;
   /** Criar a imagem ou o vídeo do zero com IA (A7, W15d): só com as funções `criacao_ia` e `chave_ia` (o servidor diz). */
   criarComIa?: CriarComIaDaGaveta | null;
+  /** "A foto do produto" e "Voltar ao produto" (D-PC-88): no item criado no lugar do produto sem foto. */
+  fotoDoCelular?: FotoDoCelularDaGaveta | null;
 };
 
 /** O que o item é agora, na frase do topo da gaveta. */
@@ -134,6 +141,7 @@ export function GavetaDoItem({
   erroDoOriginal = null,
   iaNaMidia = null,
   criarComIa = null,
+  fotoDoCelular = null,
 }: Props) {
   const ids = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -299,6 +307,19 @@ export function GavetaDoItem({
           )}
           {ver && iaNaMidia && <IaNaMidiaDoItem item={item} podeDecidir={decidir} podeVerFotos={podeVerFotos} algumIndo={algumIndo} idBase={`${ids}-ia`} {...iaNaMidia} />}
           {ver && criarComIa && <CriarComIaDoItem item={item} podeDecidir={decidir} podeVerFotos={podeVerFotos} algumIndo={algumIndo} idBase={`${ids}-criar`} {...criarComIa} />}
+          {ver && fotoDoCelular && item.product_waiting && (
+            <FotoDoCelularDoItem
+              item={item}
+              marca={plano.brand_id ?? null}
+              hoje={hoje}
+              nomeDoProduto={nomesDosProdutos.get(item.product_waiting.product_code) ?? `o produto de código ${item.product_waiting.product_code}`}
+              podeDecidir={decidir}
+              podeVerFotos={podeVerFotos}
+              algumIndo={algumIndo}
+              idBase={`${ids}-cel`}
+              {...fotoDoCelular}
+            />
+          )}
           {item.trial_reel && (
             <p className="p47-nota">
               <Icone nome="flask" pequeno />

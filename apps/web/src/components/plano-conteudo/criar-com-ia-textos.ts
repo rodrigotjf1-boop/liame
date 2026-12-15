@@ -1,5 +1,6 @@
 import {
   type CabeNaFranquia,
+  type ContentPlan,
   type ContentPlanItem,
   type ContentPlanItemMediaCreateResponse,
   type DmsGraphSituation,
@@ -39,6 +40,47 @@ export function andamentoDaCriacaoDoPlano(itens: ReadonlyArray<Pick<ContentPlanI
   if (!doPlano.some((i) => CRIACAO_EM_CURSO.includes(i.ai_create!.status))) return null;
   const prontas = doPlano.filter((i) => i.ai_create!.status === 'usada' || i.ai_create!.status === 'feita').length;
   return `Criando as peças: ${prontas} de ${doPlano.length}. Cada uma aparece no item quando fica pronta; a que não der fica esperando o material.`;
+}
+
+/** Quanto o "Continuar" sobe o teto (o mesmo do servidor, `conteudo/teto-do-plano.ts`): US$ 0,30. */
+export const MAIS_AO_CONTINUAR_USD_MICROS = 300_000;
+
+/**
+ * "A criação parou em 120% da estimativa" (D-PC-79; P51 v3): o plano chegou ao teto do custo e as peças da IA que ainda não
+ * começaram (a criação e os ajustes) esperam. Nula sem o teto, abaixo dele ou sem peça esperando. As que esperam não
+ * seguram a peça da semana: ela segue com a original ou com o pedido de material, e a mídia chega depois do "Continuar".
+ */
+export function faixaDoTeto(
+  plano: Pick<ContentPlan, 'cost_cap' | 'ai_cost_usd'>,
+  itens: ReadonlyArray<Pick<ContentPlanItem, 'status' | 'ai_create' | 'ai_work'>>,
+): { titulo: string; texto: string } | null {
+  const teto = plano.cost_cap;
+  if (!teto?.reached) return null;
+  const vivos = itens.filter((i) => i.status !== 'tirado');
+  const esperam = vivos.filter((i) => (i.ai_create?.by === 'plano' && i.ai_create.status === 'na_fila') || i.ai_work?.status === 'na_fila').length;
+  if (!esperam) return null;
+  const gasto = Math.round((plano.ai_cost_usd ?? 0) * 1_000_000);
+  const pecas = esperam === 1 ? 'A peça da IA que falta espera' : `As ${esperam} peças da IA que faltam esperam`;
+  return {
+    titulo: 'A criação parou em 120% da estimativa',
+    texto: `Gastou ${usdEstimado(gasto)}; a estimativa era ${usdEstimado(teto.estimate_usd_micros)}, e o teto, ${usdEstimado(teto.cap_usd_micros)}. Antes de gastar mais, o Liame pergunta. ${pecas} no plano; o resto já pode ser decidido, e o post segue com a original ou com o pedido de material até a peça ficar pronta. Nada foi publicado.`,
+  };
+}
+
+/** A estimativa ao lado do "Custo de IA até aqui" (D-PC-79): o que a pessoa viu ao pedir e o teto. Nula sem o teto. */
+export function linhaDaEstimativa(plano: Pick<ContentPlan, 'cost_cap'>): string | null {
+  const t = plano.cost_cap;
+  if (!t) return null;
+  return `estimativa de ${usdEstimado(t.estimate_usd_micros)}; a IA para em ${usdEstimado(t.cap_usd_micros)} e pergunta antes de continuar`;
+}
+
+/** O botão da faixa do teto. */
+export const CONTINUAR_A_CRIACAO = 'Continuar, até mais US$ 0,30';
+
+/** A recusa do "Continuar": o teto que já mudou e o plano que não parou pedem a leitura de novo. */
+export function erroDoContinuar(p: Problema): { texto: string; reler: boolean } {
+  if (p.status === 409 && (p.code === 'teto-mudou' || p.code === 'nao-parou' || p.code === 'plano-nao-editavel')) return { texto: p.detail ?? p.title, reler: true };
+  return { texto: p.detail ?? 'Não deu para continuar a criação. Tente de novo.', reler: false };
 }
 
 export const NOME_DO_PROVEDOR: Readonly<Record<MediaCreateProvider, string>> = { google: 'Google', openai: 'OpenAI' };

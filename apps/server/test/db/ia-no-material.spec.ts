@@ -3,7 +3,8 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import type { ContentPlanItem } from '@liame/contracts';
-import { createDatabase, type Database, runMigrations } from '@liame/database';
+import { createDatabase, type Database, runMigrations, withSystem } from '@liame/database';
+import { sql } from 'drizzle-orm';
 import { MockLanguageModelV4 } from 'ai/test';
 import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -11,6 +12,7 @@ import { AiGateway } from '../../src/ai/gateway.js';
 import { ModelosIa } from '../../src/ai/modelos.js';
 import { loadConfig } from '../../src/config.js';
 import { gerarChave } from '../../src/connectors/dms/integracao-dms.js';
+import { esperaAIaNaMidia } from '../../src/conteudo/ia-na-midia.js';
 import { diaNoFuso, somarDias } from '../../src/conteudo/pecas.js';
 import { DmsGraphService } from '../../src/dms-graph/dms-graph.service.js';
 import { FlagService } from '../../src/flags/flag.service.js';
@@ -31,7 +33,12 @@ import { APP_URL, hasDb, OWNER_URL } from './env.js';
 //     foto fica), a foto ajustada que toma o lugar da original no item sem peça, o custo no plano e a trilha; a receita
 //     "manter" não chama o Graph; a função desligada não chama a IA; a peça espera a vez da IA;
 //   - o nível do item, "Refazer esta mídia" e "Ficar com esta": as recusas antes de gastar, os limites, a mesma chave, a
-//     versão nova ao lado, a escolha pela edição do item, e o "Aceitar todos" que deixa de fora o item que espera.
+//     versão nova ao lado, a escolha pela edição do item, e o "Aceitar todos" que deixa de fora o item que espera;
+//   - "Voltar ao produto" (D-PC-88; PC20, parte 2): as recusas (sem o produto que espera, o prazo da véspera às 14h, o hash,
+//     a criação no meio), o item que vira o produto pela edição, a criação do plano que sai da fila, a R9 que sai das
+//     conferências e a vez da IA na foto do celular;
+//   - o teto do custo (D-PC-79): a estimativa e o teto no pedido, a fila que não começa o ajuste no plano em 120% da
+//     estimativa (e a peça que não espera por ele), e o "Continuar" que sobe o teto uma vez, com a trilha.
 
 const SP = 'America/Sao_Paulo';
 const HOJE = diaNoFuso(new Date(), SP);
@@ -285,6 +292,12 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
     const semCampo = await enviar(e.cookie, '/v1/content/plans', corpo());
     expect(semCampo.status, JSON.stringify(semCampo.body)).toBe(201);
     expect(semCampo.body).toMatchObject({ ai_level: 'originais', ai_media_requests_used: 0 });
+    // O teto do custo (D-PC-79): a estimativa da conta da gaveta, refeita no pedido, e o teto, 120% dela.
+    const teto = semCampo.body.cost_cap as { estimate_usd_micros: number; cap_usd_micros: number; reached: boolean };
+    expect(teto.reached).toBe(false);
+    expect(teto.estimate_usd_micros).toBeGreaterThan(0);
+    expect(teto.cap_usd_micros).toBeGreaterThanOrEqual(Math.floor(teto.estimate_usd_micros * 1.2));
+    expect(teto.cap_usd_micros).toBeLessThanOrEqual(Math.ceil(teto.estimate_usd_micros * 1.2) + 1);
     expect((await ownerQuery<{ ai_level: string }>(`select ai_level from liame.content_plan where id = $1`, [semCampo.body.id]))[0]!.ai_level).toBe('originais');
     // O nível fora da lista é recusado pelo contrato.
     expect((await enviar(e.cookie, '/v1/content/plans', corpo({ ai_level: 'liberdade' }))).status).toBe(400);
@@ -502,6 +515,125 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
     const outro = await enviar(e.cookie, caminho(id, `items/${itens[1]}/media-redo`), { content_hash: d.content_hash, key: randomUUID(), prompt: 'Fundo liso' });
     expect([outro.status, outro.body.code]).toEqual([409, 'limite-de-pedidos']);
     expect((await item(itens[1]!)).ai_media_requests).toBe(0);
+  }, 180_000);
+
+  it('"Voltar ao produto" (D-PC-88; PC20, parte 2): as recusas, o item que volta ao produto pela edição, a criação do plano que sai, a vez da IA na foto do celular e a trilha', async () => {
+    const e = await empresa('Brasa Volta Produto');
+    const celular = await foto(e, 'Milk-shake');
+    const outra = await foto(e, 'Smash Clássico');
+    const { id, itens } = await proposto(e, [
+      { day: dia(1), format: 'foto' },
+      { day: dia(3), format: 'foto', foto: outra },
+      { day: HOJE, format: 'foto' },
+    ]);
+    // O item criado no lugar do produto sem foto, como o Estrategista grava (a criação do plano na fila, a R9 nas conferências).
+    const PEDIDO = 'O milk-shake de 400 ml no copo, de frente, no balcão, com luz natural';
+    for (const itemId of [itens[0], itens[2]]) {
+      await ownerQuery(
+        `update liame.content_plan_item
+            set pillar = 'comunidade', idea = 'A pergunta da semana: o que você pede no sábado?', waiting_product_code = 'SHAKE03', waiting_photo_request = $2,
+                ai_create_by = 'plano', ai_create_kind = 'imagem', ai_create_provider = 'google', ai_create_options = '{}'::jsonb, ai_create_source = 'graph',
+                ai_create_status = 'na_fila', ai_create_next_at = now() + interval '1 hour',
+                checks = '[{"rule": "R5", "ok": true, "note": "Foto a produzir"}, {"rule": "R9", "ok": true, "note": "Criada pela IA (data ou comunidade, sem produto)"}]'::jsonb
+          where id = $1`,
+        [itemId, PEDIDO],
+      );
+    }
+    let d = await detalhe(e, id);
+    expect(d.items.find((i) => i.id === itens[0])!.product_waiting).toEqual({ product_code: 'SHAKE03', photo_request: PEDIDO, due: dia(0) });
+    expect(d.items.find((i) => i.id === itens[1])!.product_waiting).toBeUndefined();
+    const voltar = (itemId: string, body: Record<string, unknown> = {}) =>
+      enviar(e.cookie, caminho(id, `items/${itemId}/back-to-product`), { content_hash: d.content_hash, photo_id: celular, ...body });
+
+    // As recusas: nada muda.
+    expect((await voltar(itens[1]!)).body.code).toBe('sem-produto-esperando');
+    expect((await voltar(itens[2]!)).body.code).toBe('prazo-da-foto');
+    expect((await voltar(itens[0]!, { content_hash: 'a'.repeat(64) })).body.code).toBe('plano-mudou');
+    await ownerQuery(`update liame.content_plan_item set ai_create_status = 'fazendo' where id = $1`, [itens[0]]);
+    expect((await voltar(itens[0]!)).body.code).toBe('criacao-em-curso');
+    await ownerQuery(`update liame.content_plan_item set ai_create_status = 'na_fila' where id = $1`, [itens[0]]);
+    expect((await voltar(itens[0]!, { photo_id: 'nao-e-um-id' })).status).toBe(400);
+    expect((await ownerQuery<{ pillar: string }>(`select pillar from liame.content_plan_item where id = $1`, [itens[0]]))[0]!.pillar).toBe('comunidade');
+
+    // A volta: o item vira o produto pela edição, a criação do plano sai da fila e a IA ajusta a foto do celular.
+    d = await detalhe(e, id);
+    const r = await voltar(itens[0]!);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body).toMatchObject({ changed: true, unscheduled: false });
+    const depois = (
+      await ownerQuery<Record<string, unknown>>(
+        `select pillar, product_code, date_ref, idea, cta, why, waiting_product_code, waiting_photo_request, photo_id, decision, ai_level, ai_media_status,
+                ai_create_status, ai_create_next_at, checks
+           from liame.content_plan_item where id = $1`,
+        [itens[0]],
+      )
+    )[0]!;
+    expect(depois).toMatchObject({
+      pillar: 'produto',
+      product_code: 'SHAKE03',
+      date_ref: null,
+      cta: null,
+      why: 'A foto do celular chegou, e o item voltou ao produto.',
+      waiting_product_code: null,
+      waiting_photo_request: null,
+      photo_id: celular,
+      decision: 'editado',
+      ai_level: 'ajustes',
+      ai_media_status: 'na_fila',
+      ai_create_status: 'deixada',
+      ai_create_next_at: null,
+      checks: [{ rule: 'R5', ok: true, note: 'Foto a produzir' }],
+    });
+    expect(String(depois.idea)).toBe(`O produto, na foto do celular: ${PEDIDO}`);
+    expect((r.body.detail.items as ContentPlanItem[]).find((i) => i.id === itens[0])!.product_waiting).toBeUndefined();
+    // A rotina do ajuste pega a foto do celular (a criação do plano não volta à fila). O item foi editado pela pessoa (a
+    // volta é a edição dela): a foto ajustada chega ao lado, para "Ficar com esta", e a do celular fica no item.
+    expect((await rotina.executarLote(10, escopo(e))).map((x) => x.feito.status)).toEqual(['feita']);
+    const ajustado = await item(itens[0]!);
+    expect(ajustado.photo_id).toBe(celular);
+    expect(ajustado.ai_media_candidate_id).toBeTruthy();
+    expect(await fotoDoBanco(ajustado.ai_media_candidate_id!)).toMatchObject({ status: 'pronta', edited_from_id: celular });
+    // De novo: o item não espera mais o produto.
+    d = await detalhe(e, id);
+    expect((await voltar(itens[0]!)).body.code).toBe('sem-produto-esperando');
+    const t = await trilha(e, 'plano_conteudo.voltar_ao_produto');
+    expect(t).toHaveLength(1);
+    expect(t[0]!.after).toMatchObject({ item_id: itens[0], back_to_product: true, product_code: 'SHAKE03', photo_id: celular, creation_left: true });
+  }, 180_000);
+
+  it('o teto do custo (D-PC-79; PC20, parte 2): no plano em 120% da estimativa, o ajuste que não começou espera e não segura a peça; "Continuar" sobe o teto uma vez', async () => {
+    const e = await empresa('Brasa Teto do Custo');
+    const f = await foto(e, 'Smash Clássico');
+    const { id, itens } = await proposto(e, [{ day: dia(1), format: 'foto', foto: f }]);
+    await rotina.abrir(200, escopo(e));
+    expect((await item(itens[0]!)).ai_media_status).toBe('na_fila');
+    // O plano no teto: gastou US$ 0,40, o teto (a estimativa de US$ 0,333 mais 20%).
+    await ownerQuery(`update liame.content_plan set ai_cost_estimate_usd_micros = 333000, ai_cost_cap_usd_micros = 400000, ai_cost_usd_micros = 400000 where id = $1`, [id]);
+    expect((await detalhe(e, id)).plan).toMatchObject({ cost_cap: { estimate_usd_micros: 333000, cap_usd_micros: 400000, reached: true } });
+    const espera = async () =>
+      (await withSystem(database.db, (tx) => tx.execute<{ espera: boolean }>(sql`select ${esperaAIaNaMidia(sql`i`)} as espera from liame.content_plan_item i where i.id = ${itens[0]!}`))).rows[0]!
+        .espera;
+    // A fila não começa o ajuste (nada vai à IA), e a peça da semana não espera por ele.
+    expect(await rotina.executarLote(10, escopo(e))).toEqual([]);
+    expect(criativo.doGenerateCalls).toHaveLength(0);
+    expect((await item(itens[0]!)).ai_media_status).toBe('na_fila');
+    expect(await espera()).toBe(false);
+
+    // "Continuar": o teto que a tela mostrou; o segundo toque não sobe de novo.
+    const continuar = (teto: number) => enviar(e.cookie, caminho(id, 'raise-cost-cap'), { cap_usd_micros: teto });
+    expect((await continuar(300000)).body.code).toBe('teto-mudou');
+    expect((await enviar(e.cookie, caminho(id, 'raise-cost-cap'), { cap_usd_micros: '400000' })).status).toBe(400);
+    const r = await continuar(400000);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.plan.cost_cap).toEqual({ estimate_usd_micros: 333000, cap_usd_micros: 700000, reached: false });
+    expect((await continuar(400000)).body.code).toBe('teto-mudou');
+    expect((await continuar(700000)).body.code).toBe('nao-parou');
+    expect(await espera()).toBe(true);
+    // A fila anda de novo.
+    expect((await rotina.executarLote(10, escopo(e))).map((x) => x.feito.status)).toEqual(['feita']);
+    const t = await trilha(e, 'plano_conteudo.continuar_criacao');
+    expect(t).toHaveLength(1);
+    expect(t[0]!.after).toMatchObject({ cap_before_usd_micros: 400000, cap_usd_micros: 700000, spent_usd_micros: 400000 });
   }, 180_000);
 
   it('o "Aceitar todos" deixa de fora o item que espera a IA ou a versão nova; o item com os originais não pede a IA', async () => {

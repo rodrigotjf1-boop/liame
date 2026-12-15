@@ -19,7 +19,7 @@ import { linhaDoPlano } from './campanhas-do-plano-textos';
 import { aceitaveis, contaDaDecisao, foraPelaDecisao, itensDecididos, linhaDoQueLeva, podeAceitar, podeDesfazerAceite } from './decisao-textos';
 import { ArrobaDaConta } from './arroba-da-conta';
 import { andamentoDasContas, oQueOCustoSoma } from './contas-de-referencia-textos';
-import { andamentoDaCriacaoDoPlano } from './criar-com-ia-textos';
+import { andamentoDaCriacaoDoPlano, CONTINUAR_A_CRIACAO, faixaDoTeto, linhaDaEstimativa } from './criar-com-ia-textos';
 import { ItemDoCalendario } from './item-do-calendario';
 import { type CargaDasPecas, LotesDoPlano } from './lotes-do-plano';
 import { escolhaEmPalavras, linhaDoMixAjustado } from './material-textos';
@@ -153,6 +153,11 @@ type Props = {
   aoAceitarTodos?: () => void;
   /** A faixa do "Aceitar todos", com o "Desfazer" que manda os ids que o servidor devolveu. */
   desfazerAceites?: { titulo: string; texto: string; aoDesfazer: () => void } | null;
+  /**
+   * O teto do custo (D-PC-79): "Continuar, até mais US$ 0,30" na faixa "A criação parou em 120% da estimativa". Nulo para quem
+   * não decide (a faixa aparece sem o botão).
+   */
+  teto?: { continuando: boolean; erro: string | null; aoContinuar: () => void } | null;
 };
 
 export function CalendarioConteudo(props: Props) {
@@ -397,7 +402,16 @@ export function CalendarioConteudo(props: Props) {
             </span>
           </p>
         )}
-        <ResumoDoPlano d={d} agora={agora} valem={valem.length} contagem={contagemDosFormatos(valem)} produzir={produzir.length} custo={custo} campanhas={campanhas?.campaigns ?? null} />
+        <ResumoDoPlano
+          d={d}
+          agora={agora}
+          valem={valem.length}
+          contagem={contagemDosFormatos(valem)}
+          produzir={produzir.length}
+          custo={custo}
+          campanhas={campanhas?.campaigns ?? null}
+          teto={props.teto ?? null}
+        />
         {campanhas && (campanhas.campaigns.count > 0 || hoje >= p.from) && <CartaoCampanhasDoPlano s={campanhas.campaigns} fuso={campanhas.timezone} de={p.from} />}
         {props.sugestoes}
         {pecas && <LotesDoPlano plano={p} carga={pecas} podeAprovar={podeAprovar} agora={agora} aoTentar={props.aoTentarPecas ?? (() => {})} aprovacaoUnica={unica} />}
@@ -667,6 +681,7 @@ function ResumoDoPlano({
   produzir,
   custo,
   campanhas,
+  teto,
 }: {
   d: ContentPlanDetailResponse;
   agora: Date;
@@ -676,9 +691,14 @@ function ResumoDoPlano({
   custo: string | null;
   /** As campanhas do plano (PC9, parte 3; D-PC-64): a linha "Campanhas do plano"; nulas sem a leitura. */
   campanhas: ContentPlanCampaignsSummary | null;
+  /** O "Continuar" do teto do custo (D-PC-79); nulo para quem não decide. */
+  teto: { continuando: boolean; erro: string | null; aoContinuar: () => void } | null;
 }) {
   const { pro, aberto, mostraPro, alternar } = useDetalhes();
   const p = d.plan;
+  // O teto do custo (D-PC-79): a estimativa ao lado do custo, e a faixa quando a criação parou nele.
+  const parou = faixaDoTeto(p, d.items);
+  const estimativa = linhaDaEstimativa(p);
   const linhaDasCampanhas = campanhas ? linhaDoPlano(campanhas) : null;
   // A meta (D-PC-15; P47): o alvo, a média de antes e, no aprovado e no encerrado, o realizado que o servidor contou (V74).
   const meta = p.goal ? linhaDaMeta(p.goal, d.goal_progress) : null;
@@ -754,6 +774,7 @@ function ResumoDoPlano({
             <span className="p47-num-v">{custo ?? '—'}</span>
             {/* Com contas de referência, a leitura dos temas soma no custo do plano (PC16, parte 2). */}
             <span className="p47-num-o">{custo ? oQueOCustoSoma(p.reference_accounts) : 'o Estrategista ainda não foi chamado'}</span>
+            {estimativa && <span className="p47-num-o">{estimativa}</span>}
           </li>
           {linhaDasCampanhas && (
             <li className="p47-num">
@@ -781,11 +802,34 @@ function ResumoDoPlano({
         </p>
       )}
       {/* As mídias que o plano pôs para a IA criar (PC20; D-PC-90): o andamento, enquanto alguma ainda está sendo criada. */}
-      {criando && (
+      {criando && !parou && (
         <p className="p47-porque" role="status">
           <Icone nome="sparkles" pequeno />
           <span>{criando}</span>
         </p>
+      )}
+      {/* O teto do custo (D-PC-79; P51 v3): a criação parou em 120% da estimativa e pergunta antes de gastar mais. */}
+      {parou && (
+        <div data-p51-teto>
+          <p className="p47-item-aviso" role="status">
+            <Icone nome="wallet" pequeno />
+            <span>
+              <b>{parou.titulo}.</b> {parou.texto}
+            </span>
+          </p>
+          {teto && (
+            <div className="p47-acoes">
+              <button className="btn btn--primary btn--sm" type="button" disabled={teto.continuando} aria-busy={teto.continuando || undefined} onClick={teto.aoContinuar} data-p51-continuar>
+                {teto.continuando ? 'Continuando…' : CONTINUAR_A_CRIACAO}
+              </button>
+            </div>
+          )}
+          {teto?.erro && (
+            <p className="campo-erro" role="alert">
+              {teto.erro}
+            </p>
+          )}
+        </div>
       )}
       {/* O padrão do nicho (PC16): só no plano pedido com contas de referência. */}
       {d.niche && <PadraoDoNicho nicho={d.niche} agora={agora} />}

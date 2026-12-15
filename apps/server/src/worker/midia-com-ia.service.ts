@@ -11,7 +11,7 @@ import { funcionarioAtivo } from '../ai/registro/ativacao.js';
 import { conferirImagem, contextoDaImagem, mensagemDaImagem, oQueOAjustePediu, PROMPT_COMPLIANCE_IMAGEM, RespostaDaImagem, TAREFA_COMPLIANCE_IMAGEM, WORKFLOW_DO_COMPLIANCE_IMAGEM } from '../ai/revisor/imagem.js';
 import { activeTraceId, writeAudit } from '../audit/audit.js';
 import { ITENS_NO_CALENDARIO, criacaoLigada } from '../conteudo/criacao-ia.js';
-import { FORMATOS_COM_AJUSTE, fotoCriadaPelaIa, IA_NA_MIDIA_EM_CURSO, nivelQueVale } from '../conteudo/ia-na-midia.js';
+import { FORMATOS_COM_AJUSTE, fotoCriadaPelaIa, IA_NA_MIDIA_EM_CURSO, nivelQueVale, planoDoItemNoTeto } from '../conteudo/ia-na-midia.js';
 import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
 import { DmsGraphService } from '../dms-graph/dms-graph.service.js';
@@ -118,6 +118,9 @@ export class MidiaComIaService {
           with devidos as materialized (
             select i.id from liame.content_plan_item i
              where i.ai_media_status in ${[...IA_NA_MIDIA_EM_CURSO]} and i.ai_media_next_at <= ${quando}::timestamptz
+               -- O teto do plano (D-PC-79): no plano que chegou a 120% da estimativa, o ajuste que ainda não começou espera o
+               -- "Continuar" (no where, antes do limit: V84). O que já começou termina.
+               and not (i.ai_media_status = 'na_fila' and ${planoDoItemNoTeto(sql`i`)})
                ${tenantFilter(scope, sql`i.tenant_id`)}
              order by i.ai_media_next_at, i.id
              limit ${limite}

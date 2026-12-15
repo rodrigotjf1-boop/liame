@@ -4,6 +4,8 @@ import {
   ApproveAndScheduleContentPlanResponse,
   ApproveContentPlanAdjustmentRequest,
   ApproveContentPlanRequest,
+  BackToProductContentPlanItemRequest,
+  RaiseContentPlanCostCapRequest,
   ChooseContentPlanItemMediaRequest,
   ChooseCreatedContentPlanItemMediaRequest,
   ContentPlan,
@@ -199,6 +201,28 @@ export class PlanoDeConteudoController {
   @ApiConflictResponse({ standardSchema: ProblemDetails })
   cancelar(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string): Promise<ContentPlan> {
     return this.planos.cancelar(auth, id);
+  }
+
+  @Post('content/plans/:id/raise-cost-cap')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.continuar_criacao', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Continuar a criação do plano depois do teto do custo',
+    description:
+      '"Continuar, até mais US$ 0,30" (D-PC-79; P51 v3): o plano para de começar peça nova da IA (a criação e os ajustes) quando o gasto de IA chega a 120% da estimativa que a pessoa viu ao pedir (`cost_cap` no plano). Esta rota sobe o teto em US$ 0,30, e as peças que esperavam voltam à fila. A tela manda o teto que mostrou (`cap_usd_micros`): se ele já mudou (o segundo toque, outra pessoa), volta 409 `teto-mudou`; se o plano não parou nele, 409 `nao-parou`. Só no plano esperando a aprovação ou aprovado (409 `plano-nao-editavel`). O `ai_budget` da empresa e a franquia do DMS Graph continuam conferidos antes de cada chamada.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  continuarCriacao(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body({ schema: RaiseContentPlanCostCapRequest }) body: RaiseContentPlanCostCapRequest,
+  ): Promise<ContentPlanDetailResponse> {
+    return this.planos.continuarCriacao(auth, id, body);
   }
 
   @Post('content/plans/:id/approve')
@@ -448,6 +472,30 @@ export class PlanoDeConteudoController {
     @Body({ schema: ChooseContentPlanItemMediaRequest }) body: ChooseContentPlanItemMediaRequest,
   ): Promise<EditContentPlanItemResponse> {
     return this.decisoes.escolherMidia(auth, id, itemId, body);
+  }
+
+  @Post('content/plans/:id/items/:itemId/back-to-product')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.voltar_ao_produto', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Voltar ao produto com a foto do celular',
+    description:
+      '"Voltar ao produto" (D-PC-88; PC20, parte 2; função `criacao_ia`): o item criado no lugar do produto sem foto (o plano "Montar com o que tem", `product_waiting` no item) volta ao produto com a foto do celular que chegou em Fotos. O item vira o produto pelo código (o pilar, o código, a ideia e o porquê, sem IA); a criação do plano que ainda não entrou sai da fila, e a mídia criada que não foi usada sai de Fotos; a foto entra pela mesma edição do `edit` (a reconferência e o 422 `edicao-barrada` sem salvar, a decisão `editado`, a peça refeita e o item agendado que perde a aprovação); depois, a IA ajusta a foto em volta do produto, sem mexer nele (L1): o nível do item vira "Ajustes com IA" e a vez abre na fila (uma imagem da franquia). 409 `sem-produto-esperando`, `prazo-da-foto` (passou da véspera do item às 14h, no fuso da loja), `criacao-em-curso` (a IA criando a mídia agora), `item-fora`, `funcao-desligada` e `plano-mudou` (o `content_hash` do calendário que a pessoa viu, conferido uma vez antes de o item mudar).',
+  })
+  @ApiOkResponse({ standardSchema: EditContentPlanItemResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  voltarAoProduto(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: BackToProductContentPlanItemRequest }) body: BackToProductContentPlanItemRequest,
+  ): Promise<EditContentPlanItemResponse> {
+    return this.decisoes.voltarAoProduto(auth, id, itemId, body);
   }
 
   @Get('content/plans/:id/items/:itemId/media-create')

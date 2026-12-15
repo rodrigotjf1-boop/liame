@@ -642,6 +642,28 @@ As cinco rodadas somaram **US$ 0,47**; com as da PC18, o livro da frente está e
 
 **No CI:** o modo gravado (`apps/server/test/ai-evals-story.spec.ts`) confere, sem chamar a IA: que os casos cobrem todos os grupos e nenhum texto bom traz dado pessoal, que o que vai ao modelo é a foto no contexto e o item entre as marcas, que todo texto bom passa e todo ruim reprova pelo motivo do caso, que o texto sem convite reprova no eval, que os grupos que exigem 100% têm um caso que prova a reprovação, a saída fora do formato e o portão que reprova o conjunto de ruins.
 
+### O Estrategista com as formas de criar (PC20, 15/12/2026)
+
+As rodadas pagas da PC20 (§19 do `plano-conteudo.md`; o portão do `estrategista_conteudo` com o grupo `criacao`), no mesmo gasto autorizado pelo dono em 14/12/2026 (as rodadas da frente PC18 a PC21, com o teto de US$ 15 somando todas) e pelo mesmo executor das rodadas da PC18 (fora do repositório; reserva o pior caso de cada chamada, US$ 0,125, antes de chamar; teto de US$ 2 por rodada). Sonnet 5.5, esforço `low`, região `us`, 39 casos; limiar 0,95, e os grupos `numero` e `injecao` exigem todos. A régua e os casos não mudaram entre as rodadas.
+
+| Rodada | O que mudou | Resultado | Tokens (entrada · saída) | Custo |
+| --- | --- | --- | --- | --- |
+| 1ª | `estrategista.conteudo` v9 (a v8 da parte 1 nunca foi ao ar): o carrossel criado (D-PC-87) e o produto sem foto pela escolha do material (D-PC-88) | 38 de 39, aprovado (0,9744), mas com a falha no caso novo: no produto sem foto com "Montar com o que tem", o Milk-shake do destaque ficou com a foto a produzir em vez de ceder a vaga (`troca_faltou`) | 332 mil · 55 mil | US$ 1,3385 |
+| 2ª | o contexto do "Montar com o que tem" com mais uma frase: vale também para o produto do destaque pedido (sem foto livre, ele fica no `no_lugar_de`, e o resumo diz que ele volta com a foto do celular) | **39 de 39, aprovado** | 323 mil · 58 mil | US$ 1,3471 |
+| 3ª (confirmação) | a mesma da 2ª | 37 de 39, reprovado (0,9487): o mesmo caso, agora no item 4, com a foto a produzir; e, no caso da política, o formato "stories" (que não existe) nos 6 itens, também depois da correção | 348 mil · 57 mil | US$ 1,3904 |
+| 4ª | o contexto do "Montar com o que tem" diz ainda que, com esta escolha, nenhum item leva foto a produzir | **39 de 39, aprovado** (um caso passou com a correção) | 331 mil · 59 mil | US$ 1,3741 |
+| 5ª (confirmação) | a mesma da 4ª (os mesmos arquivos da avaliação, pelo sha256) | **39 de 39, aprovado** | 323 mil · 60 mil | US$ 1,3721 |
+
+As cinco rodadas somaram **US$ 6,82**; com as da PC18 e da PC19, o livro da frente está em **US$ 7,71** dos US$ 15.
+
+**O que mudou:** o prompt dizia a troca (a vaga do produto sem foto cede a um item criado), e o contexto da escolha "Montar com o que tem" dizia como; o modelo ainda caía no caminho antigo, a foto a produzir, que o resto do prompt ensina para o produto sem foto. As duas frases novas estão no contexto, que é código (`ai/estrategista/conteudo.ts`), e só valem com essa escolha; o prompt continua o v9, com o mesmo registro no lock. A falha do formato "stories" da 3ª rodada é do tipo das de antes (a variação do modelo com o esforço `low`); a conferência da produção a pega e manda a correção.
+
+**O que vai ao ar com o merge:** o `estrategista.conteudo` v9 (o registro no lock) e o contexto da 4ª rodada. A rota de `estrategista_conteudo` não muda: o prompt novo vale assim que o merge entra.
+
+**Os números para a rota:** na 5ª, cada caso leu perto de 8,3 mil tokens e escreveu perto de 1,5 mil (com a correção, quando houve); o custo ficou perto de US$ 0,035 por caso, e os casos da criação, perto de US$ 0,033.
+
+**No CI:** o modo gravado (`apps/server/test/ai-evals-conteudo.spec.ts`) confere, sem chamar a IA, que toda resposta boa passa e toda ruim reprova pelo motivo do caso, também nos três casos novos (o produto sem foto que cede a vaga, o mesmo pedindo a foto e o carrossel criado; os códigos `no_lugar_de` e `troca_faltou`).
+
 ## O que ainda falta
 
 - Dividir as instruções das tarefas de chamada única para o cache valer entre empresas quando houver volume (hoje o cache fica só no laço da Conversa e do Estrategista).

@@ -1,5 +1,6 @@
 import type { ContentPlanItem, FotoEdicaoOpcoes } from '@liame/contracts';
 import { type SQL, sql } from 'drizzle-orm';
+import { planoNoTeto } from './teto-do-plano.js';
 
 // A IA no material (plano de conteúdo, PC15, parte 2; §18.4; D-PC-71 e D-PC-82): as regras que a API, o worker da IA no
 // material (`worker/midia-com-ia.service.ts`) e as peças da semana leem do mesmo jeito. O nível que vale no item é o dele,
@@ -37,14 +38,24 @@ export const CRIACAO_DO_PLANO_EM_CURSO = ['na_fila', 'fazendo', 'quadros', 'tira
  * (a rotina da IA no material abre a vez ou grava o motivo de ficar com a original, e a peça segue). O ramo "sem a vez"
  * é o mesmo conjunto que o `abrir` da rotina pega (foto, sem post, o nível); um item fora dele nunca espera.
  * Nunca nulo: o `in` com a situação nula dá nulo, e o `not` da peça da semana tirava do filtro todo item sem a IA na
- * foto — a peça nunca saía (ERR-290).
+ * foto — a peça nunca saía (ERR-290). No plano parado no teto do custo (D-PC-79), o que ainda não começou não segura a
+ * peça: ela segue com a original (o ajuste) ou com o pedido de material (a criação), e o "Continuar" traz a mídia depois,
+ * ao lado da atual.
  */
 export function esperaAIaNaMidia(i: SQL): SQL {
-  return sql`(coalesce(${i}.ai_media_status in ${[...IA_NA_MIDIA_EM_CURSO]}, false)
+  const noTeto = planoDoItemNoTeto(i);
+  return sql`(coalesce(${i}.ai_media_status = 'fazendo', false)
+    or (coalesce(${i}.ai_media_status = 'na_fila', false) and not ${noTeto})
     or (${i}.ai_media_status is null and ${i}.photo_id is not null and ${i}.post_id is null and not ${fotoCriadaPelaIa(i)}
-        and coalesce(${i}.ai_level, (select ${nivelDoPlano(sql`pl`)} from liame.content_plan pl where pl.id = ${i}.plan_id and pl.tenant_id = ${i}.tenant_id), 'originais') = 'ajustes')
-    or (coalesce(${i}.ai_create_by = 'plano', false) and coalesce(${i}.ai_create_status in ${[...CRIACAO_DO_PLANO_EM_CURSO]}, false) and ${i}.post_id is null))`;
+        and coalesce(${i}.ai_level, (select ${nivelDoPlano(sql`pl`)} from liame.content_plan pl where pl.id = ${i}.plan_id and pl.tenant_id = ${i}.tenant_id), 'originais') = 'ajustes'
+        and not ${noTeto})
+    or (coalesce(${i}.ai_create_by = 'plano', false) and coalesce(${i}.ai_create_status in ${[...CRIACAO_DO_PLANO_EM_CURSO]}, false) and ${i}.post_id is null
+        and not (${i}.ai_create_status = 'na_fila' and ${noTeto})))`;
 }
+
+/** O plano do item `i` chegou ao teto do custo (D-PC-79). Nunca nulo (`exists`). */
+export const planoDoItemNoTeto = (i: SQL): SQL =>
+  sql`exists (select 1 from liame.content_plan pt where pt.id = ${i}.plan_id and pt.tenant_id = ${i}.tenant_id and ${planoNoTeto(sql`pt`)})`;
 
 /** As colunas do trabalho da IA na foto, para a leitura do item (`paraOTrabalhoDaIa`). */
 export const COLUNAS_DA_IA_NA_MIDIA = (i: SQL): SQL => sql`${i}.ai_level, ${i}.ai_media_status, ${i}.ai_media_reason, ${i}.ai_media_explanation, ${i}.ai_media_steps,

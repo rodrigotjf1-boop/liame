@@ -16,6 +16,10 @@
 --     foto (a forma que cria, com "Montar com o que tem"), o código do produto que ficaria na vaga e o que fotografar dele
 --     com o celular. Com a foto, a pessoa volta ao produto, e as duas colunas voltam a nulo. Valem também no item que ficou
 --     fora da fila da criação (a franquia não cobriu): ele segue com o pedido da cena, e a volta ao produto continua.
+-- (5) `content_plan.ai_cost_estimate_usd_micros` e `ai_cost_cap_usd_micros` (D-PC-79): a estimativa do custo de IA que a
+--     pessoa viu ao pedir (a conta de `custoDasFormas`, refeita no servidor) e o teto, 120% dela. Quando o gasto do plano
+--     (`ai_cost_usd_micros`) chega ao teto, as filas da criação e dos ajustes não começam peça nova; "Continuar" sobe o
+--     teto em US$ 0,30. Nulas nos planos de antes (sem teto além do `ai_budget`).
 -- Classe: as colunas são da operação do plano e seguem as das tabelas (`content_plan` e `content_plan_item` em
 -- `data-classes.ts`). Nenhuma tabela nova; a segurança por linha não muda. Idempotente; uma transação por arquivo (ADR-018).
 -- Sem `drop`.
@@ -89,11 +93,28 @@ do $$ begin
   end if;
 end $$;
 
+-- ------------------------------------------------------------ (5) a estimativa e o teto do custo do plano
+
+alter table liame.content_plan add column if not exists ai_cost_estimate_usd_micros bigint;
+alter table liame.content_plan add column if not exists ai_cost_cap_usd_micros bigint;
+
+do $$ begin
+  -- As duas juntas; o teto nunca abaixo da estimativa.
+  if not exists (select 1 from pg_constraint where conrelid = 'liame.content_plan'::regclass and conname = 'content_plan_teto_do_custo') then
+    alter table liame.content_plan add constraint content_plan_teto_do_custo check (
+      (ai_cost_estimate_usd_micros is null) = (ai_cost_cap_usd_micros is null)
+      and (ai_cost_estimate_usd_micros is null
+           or (ai_cost_estimate_usd_micros > 0 and ai_cost_cap_usd_micros >= ai_cost_estimate_usd_micros))
+    );
+  end if;
+end $$;
+
 -- ------------------------------------------------------------ conferência
 
 do $$ begin
   if (select count(*) from information_schema.columns where table_schema = 'liame' and table_name = 'content_plan'
-       and column_name in ('ai_create_source', 'ai_create_image_provider', 'ai_create_video_provider', 'ai_create_quota')) <> 4 then
+       and column_name in ('ai_create_source', 'ai_create_image_provider', 'ai_create_video_provider', 'ai_create_quota',
+                           'ai_cost_estimate_usd_micros', 'ai_cost_cap_usd_micros')) <> 6 then
     raise exception '0207: as colunas da fonte da criação no plano não entraram';
   end if;
   if (select count(*) from information_schema.columns where table_schema = 'liame' and table_name = 'content_plan_item'
@@ -101,8 +122,9 @@ do $$ begin
     raise exception '0207: as colunas da criação no item não entraram';
   end if;
   if (select count(*) from pg_constraint where conname in ('content_plan_fonte_da_criacao', 'content_plan_item_quem_cria',
-                                                           'content_plan_franquia_do_pedido', 'content_plan_item_produto_que_espera')
-       and conrelid in ('liame.content_plan'::regclass, 'liame.content_plan_item'::regclass)) <> 4 then
+                                                           'content_plan_franquia_do_pedido', 'content_plan_item_produto_que_espera',
+                                                           'content_plan_teto_do_custo')
+       and conrelid in ('liame.content_plan'::regclass, 'liame.content_plan_item'::regclass)) <> 5 then
     raise exception '0207: as regras da criação não entraram';
   end if;
 end $$;

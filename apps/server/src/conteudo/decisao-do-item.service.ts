@@ -1,4 +1,5 @@
 import {
+  type BackToProductContentPlanItemRequest,
   type ChooseContentPlanItemMediaRequest,
   CONTENT_MEDIA_REDO_LIMITS,
   type ContentAiLevel,
@@ -25,11 +26,12 @@ import { aindaConferindo, usoQuePrendeAFoto } from '../fotos/biblioteca.js';
 import { FLAG_VIDEOS } from '../fotos/fotos.service.js';
 import type { CanalDaMeta } from '../posts/post-plano.js';
 import { destinoDoPost } from '../posts/link-do-post.js';
+import { diasAntes } from '../regiao/demanda.js';
 import { diaParaOModelo } from '../worker/posts-sugeridos.service.js';
 import { type ItemDoAjuste, type Mix, mixComOFormato } from './ajuste.js';
 import { lerItensDoAjuste, lerPlanoParaOAjuste } from './ajuste-leitura.js';
 import { pecaAprovadaNoBanco } from './criacao-ia.js';
-import { FORMATOS_COM_AJUSTE, IA_NA_MIDIA_EM_CURSO, nivelDoPlano } from './ia-na-midia.js';
+import { CRIACAO_DO_PLANO_EM_CURSO, FORMATOS_COM_AJUSTE, IA_NA_MIDIA_EM_CURSO, nivelDoPlano } from './ia-na-midia.js';
 import { limitesDoTexto, recusasDasRegras, recusasDoTexto, textoDaEdicao } from './edicao.js';
 import { instanteLocal, itemParaOSocial, midiaServe, modeloDoItemNoBanco, nomeDaData, nomeDoProdutoNoBanco } from './pecas.js';
 import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
@@ -222,7 +224,16 @@ export class DecisaoDoItemService {
    * recebeu o post dá 409 `post-saindo` e nada muda); o pedido que esperava sai de Aprovações (como no tirar) e a peça é
    * refeita pela rotina das peças: com o texto da pessoa, sem IA; sem ele, pelo Social media, como na troca.
    */
-  async editar(auth: AuthContext, planId: string, itemId: string, body: EditContentPlanItemRequest, agora = new Date()): Promise<EditContentPlanItemResponse> {
+  async editar(
+    auth: AuthContext,
+    planId: string,
+    itemId: string,
+    body: EditContentPlanItemRequest,
+    agora = new Date(),
+    // A volta ao produto (D-PC-88): o calendário que a pessoa viu já foi conferido antes de o item mudar de pilar, e a peça
+    // se refaz mesmo com a mesma mídia (o pilar, o produto e a ideia mudaram).
+    volta: { vistoConferido: boolean } | null = null,
+  ): Promise<EditContentPlanItemResponse> {
     const tx = currentTx();
     const p = await this.preparar(auth, planId);
     const plano = await lerPlanoParaOAjuste(planId);
@@ -273,22 +284,24 @@ export class DecisaoDoItemService {
       .filter(([, m]) => m)
       .map(([c]) => c);
     // A repetição do pedido já feito (ou o pedido que não muda nada): nada a mais, sem a conferência do hash.
-    if (!campos.length && !erros.length) {
+    if (!campos.length && !erros.length && !volta) {
       auditDetail({ after: { item_id: itemId, changed: false } });
       return { changed: false, piece: null, unscheduled: false, detail: await this.planos.detalhe(auth, planId) };
     }
 
     // ---- 2. O calendário que a pessoa viu (a trava do plano já segura a outra edição até esta acabar).
-    const visto = await this.planos.detalhe(auth, planId);
-    // O hash do calendário que a pessoa viu, não um segredo: comparar direto não vaza nada.
-    // nosemgrep: ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack
-    if (visto.content_hash !== body.content_hash) throw problema(409, 'plano-mudou', 'O calendário mudou', 'O calendário mudou desde que você abriu. Confira o item de novo e edite.');
+    if (!volta?.vistoConferido) {
+      const visto = await this.planos.detalhe(auth, planId);
+      // O hash do calendário que a pessoa viu, não um segredo: comparar direto não vaza nada.
+      // nosemgrep: ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack
+      if (visto.content_hash !== body.content_hash) throw problema(409, 'plano-mudou', 'O calendário mudou', 'O calendário mudou desde que você abriu. Confira o item de novo e edite.');
+    }
     if (i.action_status === 'executando' || i.action_status === 'executada') {
       throw problema(409, 'post-saindo', 'O post já está saindo', 'O post deste item já está saindo ou já saiu: a edição não muda mais nada.');
     }
 
     // ---- 3. A reconferência do item inteiro: nada é salvo se algo barrar.
-    erros.push(...(await this.reconferir(auth, p.brand_id, plano, i, novo, mudou, body, agora)));
+    erros.push(...(await this.reconferir(auth, p.brand_id, plano, i, novo, mudou, body, agora, volta !== null)));
     if (erros.length) {
       const n = erros.length;
       throw new AppProblem(422, 'edicao-barrada', 'A reconferência barrou', `A reconferência barrou ${n} ${n === 1 ? 'ponto' : 'pontos'}; nada foi salvo.`, {}, erros);
@@ -480,6 +493,89 @@ export class DecisaoDoItemService {
   }
 
   /**
+   * "Voltar ao produto" (D-PC-88; PC20, parte 2): o item criado no lugar do produto sem foto (o plano "Montar com o que
+   * tem") volta ao produto com a foto do celular que chegou em Fotos. Só no item que guarda o produto que espera (409
+   * `sem-produto-esperando`), até a véspera do item às 14h, no fuso da loja (409 `prazo-da-foto`), e sem a criação da IA
+   * no meio (409 `criacao-em-curso`). Com o `content_hash` do calendário que a pessoa viu (409 `plano-mudou`), conferido
+   * uma vez antes de o item mudar. O item vira o produto (o pilar, o código, a ideia e o porquê pelo código, sem IA), a
+   * criação do plano que não chegou a entrar sai (a mídia criada que não foi usada sai de Fotos), e a foto do celular entra
+   * pela mesma edição do "Editar à mão › outra mídia de Fotos" (a reconferência, o 422 sem salvar, a decisão `editado`, a
+   * peça refeita e o agendado que perde a aprovação). Depois, a IA ajusta a foto em volta do produto, sem mexer nele (L1):
+   * o nível do item vira "Ajustes com IA" e a vez dele abre na fila do ajuste.
+   */
+  async voltarAoProduto(auth: AuthContext, planId: string, itemId: string, body: BackToProductContentPlanItemRequest, agora = new Date()): Promise<EditContentPlanItemResponse> {
+    const tx = currentTx();
+    const p = await this.preparar(auth, planId);
+    const plano = await lerPlanoParaOAjuste(planId);
+    if (!plano) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Plano não encontrado nesta empresa.');
+    const i = (
+      await tx.execute<{
+        status: string;
+        day: string;
+        format: string;
+        waiting_product_code: string | null;
+        waiting_photo_request: string | null;
+        ai_create_status: string | null;
+        ai_create_media_id: string | null;
+        photo_id: string | null;
+      }>(sql`
+        select i.status, to_char(i.day, 'YYYY-MM-DD') as day, i.format, i.waiting_product_code, i.waiting_photo_request, i.ai_create_status,
+               i.ai_create_media_id, i.photo_id
+          from liame.content_plan_item i where i.id = ${itemId} and i.plan_id = ${planId} for update of i`)
+    ).rows[0];
+    if (!i) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
+    if (!p.situacoes.includes(i.status)) throw problema(409, 'item-fora', 'O item saiu', 'Este item não está no calendário: volte o item antes de mudar a mídia.');
+    if (!i.waiting_product_code || !i.waiting_photo_request) {
+      throw problema(409, 'sem-produto-esperando', 'O item não espera um produto', 'Este item não ficou no lugar de um produto sem foto: troque a mídia pelo "Editar à mão".');
+    }
+    const prazo = instanteLocal(diasAntes(i.day, 1), '14:00', plano.fuso);
+    if (agora.getTime() > prazo.getTime()) {
+      throw problema(409, 'prazo-da-foto', 'O prazo da foto passou', `A foto do celular valia até a véspera do item, às 14h (${ddmm(diasAntes(i.day, 1))}). O post sem produto sai como está.`);
+    }
+    if (i.ai_create_status !== null && (CRIACAO_DO_PLANO_EM_CURSO as readonly string[]).includes(i.ai_create_status) && i.ai_create_status !== 'na_fila') {
+      throw problema(409, 'criacao-em-curso', 'A IA está criando a mídia', 'A IA está criando a mídia deste item agora. Espere ela chegar e volte ao produto.');
+    }
+    await this.conferirOVisto(auth, planId, body.content_hash);
+
+    // O item vira o produto: tudo pelo código, sem IA; a peça nova o Social media escreve pela rotina das peças.
+    const quando = sql`${agora.toISOString()}::timestamptz`;
+    const codigo = i.waiting_product_code;
+    // O nome do produto pelas vendas; sem venda lida, "O produto" (o código não vai à ideia que a pessoa lê).
+    const nome = (await nomeDoProdutoNoBanco(tx, p.brand_id, codigo, agora)) ?? 'O produto';
+    const ideia = `${nome}, na foto do celular: ${i.waiting_photo_request}`.slice(0, 600);
+    // A criação do plano que ainda não entrou sai da fila; a que chegou e não foi usada sai de Fotos (como o "Ficar com a de antes").
+    const largarCriacao = i.ai_create_status === 'na_fila' || i.ai_create_status === 'feita' || i.ai_create_status === 'usada';
+    const midiaSemUso = i.ai_create_status === 'feita' && i.ai_create_media_id && i.ai_create_media_id !== i.photo_id ? i.ai_create_media_id : null;
+    await tx.execute(sql`
+      update liame.content_plan_item
+         set pillar = 'produto', product_code = ${codigo}, date_ref = null, idea = ${ideia}, cta = null,
+             why = 'A foto do celular chegou, e o item voltou ao produto.',
+             waiting_product_code = null, waiting_photo_request = null,
+             checks = coalesce((select jsonb_agg(c) from jsonb_array_elements(checks) c where c ->> 'rule' <> 'R9'), '[]'::jsonb),
+             ${largarCriacao ? sql`ai_create_status = 'deixada', ai_create_next_at = null, ai_create_media_id = null,` : sql``}
+             updated_at = ${quando}
+       where id = ${itemId} and plan_id = ${planId}`);
+    if (midiaSemUso) {
+      await tx.execute(sql`update liame.brand_photo set removed_at = ${quando}, updated_at = ${quando} where id = ${midiaSemUso} and ai_created_at is not null and removed_at is null`);
+    }
+
+    // A foto do celular entra pela edição de sempre; a peça se refaz mesmo se a pessoa já tinha posto a foto à mão.
+    const r = await this.editar(auth, planId, itemId, { content_hash: body.content_hash, photo_id: body.photo_id }, agora, { vistoConferido: true });
+
+    // A IA ajusta a foto em volta do produto (a vez abre na hora, como no "Ajustes com IA" do item).
+    await tx.execute(sql`
+      update liame.content_plan_item
+         set ai_level = 'ajustes', ai_media_status = 'na_fila', ai_media_reason = null, ai_media_explanation = null, ai_media_steps = null,
+             ai_media_compliance = null, ai_media_request = null, ai_media_request_key = null, ai_media_candidate_id = null,
+             ai_media_attempts = 0, ai_media_next_at = ${quando}, updated_at = ${quando}
+       where id = ${itemId} and plan_id = ${planId} and format in ${[...FORMATOS_COM_AJUSTE]}`);
+    auditDetail({
+      after: { item_id: itemId, back_to_product: true, product_code: codigo, photo_id: body.photo_id, creation_left: largarCriacao, removed_media_id: midiaSemUso, piece: r.piece, unscheduled: r.unscheduled },
+    });
+    return { ...r, changed: true, detail: await this.planos.detalhe(auth, planId) };
+  }
+
+  /**
    * As conferências do item editado, campo a campo, com as mesmas funções do calendário e da troca: o período do plano e a
    * hora depois de agora (no fuso da loja), o formato com a função dele (Story e Reels), a mídia pronta em Fotos e da
    * mesma marca (já conferida na entrada), a R8 (`midiaServe`, com o formato novo), a R4 com a mídia e o dia novos (a regra
@@ -496,6 +592,8 @@ export class DecisaoDoItemService {
     mudou: Record<'day' | 'time' | 'format' | 'photo' | 'texto' | 'capa', boolean>,
     body: EditContentPlanItemRequest,
     agora: Date,
+    // A volta ao produto: o item mudou de pilar e de produto, e as regras do calendário passam de novo mesmo sem mídia nova.
+    voltaAoProduto = false,
   ): Promise<FieldError[]> {
     const tx = currentTx();
     const erros: FieldError[] = [];
@@ -540,7 +638,7 @@ export class DecisaoDoItemService {
     }
 
     // As R1 a R3, R5 e R6 sobre o calendário inteiro, com o item editado (o mix acompanha o formato novo).
-    if (mudou.day || mudou.time || mudou.format || mudou.photo) {
+    if (mudou.day || mudou.time || mudou.format || mudou.photo || voltaAoProduto) {
       const lido = await lerItensDoAjuste(plano, { refazerPecas: true, situacoes: NO_CALENDARIO[plano.status] ?? ['aprovado'] });
       const editado = (x: ItemDoAjuste): ItemDoAjuste =>
         x.id !== i.id ? x : { ...x, day: novo.day, time: novo.time, format: novo.format, photoId: novo.photoId, photoKind: tipo, photoToProduce: mudou.photo && novo.photoId ? null : x.photoToProduce };

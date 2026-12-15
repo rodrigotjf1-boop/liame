@@ -24,6 +24,7 @@ import {
   type CreateContentPlanRequest,
   INSTAGRAM_MEDIA_LIMIT,
   type MarkContentPlanItemPhotoRequest,
+  type RaiseContentPlanCostCapRequest,
   type RemoveContentPlanItemRequest,
   type SwapContentPlanItemRequest,
 } from '@liame/contracts';
@@ -80,6 +81,7 @@ import { criacaoLigada } from './criacao-ia.js';
 import { conferirModeloNovo, custoDaLeituraNoPlano, formasLigadas, gravarModelo, itensDoBanco, leituraDoPedido, nomeDoModelo, nomeLimpo } from './direcao-do-plano.js';
 import { camposDaCriacao, COLUNAS_DA_CRIACAO, type FonteDaCriacao, type LinhaDaCriacao } from './criar-do-zero.js';
 import { camposDaIaNaMidia, COLUNAS_DA_IA_NA_MIDIA, type LinhaDaIaNaMidia } from './ia-na-midia.js';
+import { MAIS_AO_CONTINUAR_USD_MICROS, tetoDoPedido, tetoParaResposta } from './teto-do-plano.js';
 import { conferirContas, FONTE_DO_NICHO, juntarPadroes, normalizarConta, type PadraoGuardado, padraoParaResposta } from './padrao-do-nicho.js';
 import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
 import type { FieldError } from '../errors/problems.js';
@@ -151,7 +153,24 @@ type LinhaDoPlano = {
   direction: string | null;
   direction_items: unknown;
   direction_model_name: string | null;
+  /** A estimativa e o teto do custo (D-PC-79; 0207, parte 5): nulos nos planos de antes. */
+  ai_cost_estimate_usd_micros: string | null;
+  ai_cost_cap_usd_micros: string | null;
 };
+
+/** Os formatos da conferência do material, como o contrato os mostra (a mesma lista na rota e na estimativa do pedido). */
+function formatosDaConferencia(conta: ReturnType<typeof conferirMaterial>): ContentPlanMaterialCheck['formats'] {
+  return conta.formatos.map((f) => ({
+    format: f.formato,
+    requested: f.pedido,
+    from_brand: f.daMarca,
+    assembled: f.montadas,
+    ai_adjusted: f.comIa,
+    missing: f.faltam,
+    reason: f.motivo,
+    sources: f.fontes.map((x) => ({ kind: x.fonte, count: x.pecas })),
+  }));
+}
 
 function problema(status: number, codigo: string, titulo: string, detalhe: string): AppProblem {
   return new AppProblem(status, codigo, titulo, detalhe);
@@ -166,9 +185,11 @@ const COLUNAS = sql`
   p.ai_cost_usd_micros::text as ai_cost_usd_micros, p.error, u.name as requested_by, p.approved_at, p.created_at,
   (select coalesce(jsonb_agg(r.username order by r.position), '[]'::jsonb) from liame.content_plan_reference r
     where r.plan_id = p.id and r.tenant_id = p.tenant_id) as reference_accounts, p.ai_level, p.ai_media_requests,
-  p.ai_share, p.ai_adjust_originals, p.direction, p.direction_items, p.direction_model_name`;
+  p.ai_share, p.ai_adjust_originals, p.direction, p.direction_items, p.direction_model_name,
+  p.ai_cost_estimate_usd_micros::text as ai_cost_estimate_usd_micros, p.ai_cost_cap_usd_micros::text as ai_cost_cap_usd_micros`;
 
 function paraResposta(l: LinhaDoPlano): ContentPlan {
+  const teto = tetoParaResposta(l);
   return {
     id: l.id,
     brand_id: l.brand_id,
@@ -200,6 +221,8 @@ function paraResposta(l: LinhaDoPlano): ContentPlan {
     ai_share: l.ai_share,
     ai_adjust_originals: l.ai_adjust_originals,
     direction: l.direction ? { text: l.direction, items: itensDoBanco(l.direction_items), model_name: l.direction_model_name } : null,
+    // O teto do custo (D-PC-79): só no plano que tem (os de antes ficam só com o `ai_budget`).
+    ...(teto ? { cost_cap: teto } : {}),
   };
 }
 
@@ -361,16 +384,7 @@ export class PlanoDeConteudoService {
         ai_adjusted: conta.totais.comIa,
         missing: conta.totais.faltam,
       },
-      formats: conta.formatos.map((f) => ({
-        format: f.formato,
-        requested: f.pedido,
-        from_brand: f.daMarca,
-        assembled: f.montadas,
-        ai_adjusted: f.comIa,
-        missing: f.faltam,
-        reason: f.motivo,
-        sources: f.fontes.map((x) => ({ kind: x.fonte, count: x.pecas })),
-      })),
+      formats: formatosDaConferencia(conta),
       material: { photos: conta.material.fotos, videos: conta.material.videos, videos_with_segments: conta.material.videosComTrechos },
       instagram: await this.doInstagram(auth, body.brand_id),
       adjusted_mix: ajuste.mix,
@@ -587,13 +601,18 @@ export class PlanoDeConteudoService {
     // A escolha do material (PC12, parte 2; §18.3): com `montar_com_o_que_tem`, o mix que o Estrategista recebe é o ajustado
     // ao material (pelos mesmos números de hoje: nem o prompt nem a forma do contexto mudam), e o plano guarda o "de → para".
     const escolha = body.material_choice ?? 'montar_e_pedir';
+    // A conferência do material do pedido, lida uma vez: a escolha do material e a estimativa do custo (D-PC-79) saem dela.
+    const { entrada } = await this.entradaDoMaterial(auth, body, fuso);
+    // A estimativa que a pessoa viu (a conta da gaveta, `custoDasFormas`, sobre a mesma conferência e o mesmo mix pedido) e o
+    // teto, 120% dela: as filas da criação e dos ajustes param nele e perguntam antes de continuar.
+    const custo = tetoDoPedido({ conferencia: { formats: formatosDaConferencia(conferirMaterial(entrada)) }, nivel, parte, ajustar, fonte, direcao: direcao !== null });
     let mix = body.mix;
     let mudancas: ContentPlan['mix_changes'] = [];
     if (escolha === 'montar_com_o_que_tem') {
       // Nas formas que criam (PC20), o que falta nos formatos da IA sai criado: o mix não encolhe neles, e as vagas que
       // faltam nos outros formatos do feed podem passar a eles (a mesma conta, com a IA como material).
       const criados = fonte && (nivel === 'completar' || nivel === 'misturar' || nivel === 'tudo_ia') ? formatosQueAIaCria({ forma: nivel, parte, video: fonte.video !== null }) : [];
-      const ajuste = mixComOQueTem({ ...(await this.entradaDoMaterial(auth, body, fuso)).entrada, criados });
+      const ajuste = mixComOQueTem({ ...entrada, criados });
       if (totalDoMix(ajuste.mix) === 0) {
         throw problema(
           422,
@@ -611,14 +630,15 @@ export class PlanoDeConteudoService {
         insert into liame.content_plan (id, tenant_id, brand_id, unit_id, status, from_day, to_day, objective, highlight, channels, mix, daily_cap, goal,
                                         material_choice, mix_changes, created_by, ai_level, ai_share, ai_adjust_originals,
                                         direction, direction_items, direction_model_name, ai_create_source, ai_create_image_provider, ai_create_video_provider,
-                                        ai_create_quota)
+                                        ai_create_quota, ai_cost_estimate_usd_micros, ai_cost_cap_usd_micros)
         values (${id}, ${auth.tenantId}, ${body.brand_id}, ${loja}, 'montando', ${body.from}::date, ${body.to}::date, ${body.objective},
                 ${body.highlight ? JSON.stringify(body.highlight) : null}::jsonb, ${JSON.stringify([...new Set(body.channels)])}::jsonb, ${JSON.stringify(mix)}::jsonb,
                 ${JSON.stringify(body.daily_cap ?? TETO_PADRAO)}::jsonb, ${meta ? JSON.stringify(meta) : null}::jsonb,
                 ${escolha}, ${mudancas.length ? JSON.stringify(mudancas) : null}::jsonb, ${auth.userId}, ${nivel}, ${parte}, ${ajustar},
                 ${direcao?.texto ?? null}, ${direcao ? JSON.stringify(direcao.itens) : null}::jsonb, ${direcao ? (direcao.guardarComo ?? direcao.modelo) : null},
                 ${fonte?.source ?? null}, ${fonte?.imagem ?? null}, ${fonte?.video ?? null},
-                ${fonte?.source === 'graph' && fonte.cota ? JSON.stringify({ images: fonte.cota.imagens, seconds: fonte.cota.segundos }) : null}::jsonb)`);
+                ${fonte?.source === 'graph' && fonte.cota ? JSON.stringify({ images: fonte.cota.imagens, seconds: fonte.cota.segundos }) : null}::jsonb,
+                ${custo ? custo.estimativa.toString() : null}::bigint, ${custo ? custo.teto.toString() : null}::bigint)`);
     } catch (e) {
       if ((e as { code?: string }).code === '23505') throw problema(409, 'plano-em-andamento', 'Já há um plano', 'Há um plano montando ou esperando a sua aprovação.');
       throw e;
@@ -740,13 +760,21 @@ export class PlanoDeConteudoService {
    * o `text_by_person`), e entra no hash pelo resumo.
    */
   private async itensDoPlano(id: string): Promise<{ itens: ContentPlanItem[]; hash: string }> {
-    type Linha = Omit<ContentPlanItem, 'removal' | 'text_by_person' | 'ai_level' | 'ai_work' | 'ai_create'> & { removal_reason: string | null; removal_note: string | null; text_sha: string | null } & LinhaDaIaNaMidia & LinhaDaCriacao;
+    type Linha = Omit<ContentPlanItem, 'removal' | 'text_by_person' | 'ai_level' | 'ai_work' | 'ai_create' | 'product_waiting'> & {
+      removal_reason: string | null;
+      removal_note: string | null;
+      text_sha: string | null;
+      waiting_product_code: string | null;
+      waiting_photo_request: string | null;
+      waiting_due: string | null;
+    } & LinhaDaIaNaMidia & LinhaDaCriacao;
     const linhas = (
       await currentTx().execute<Linha>(sql`
         select id, position, to_char(day, 'YYYY-MM-DD') as day, to_char(time_local, 'HH24:MI') as time, format, pillar, metric, photo_id, photo_to_produce,
                template, idea, cta, link_url, product_code, date_ref, why, trial_reel, collaborators, status, checks,
                alternatives_status, alternatives, alternatives_error, decision, removal_reason, removal_note, cover_photo_id, cover_offset_ms,
                case when person_text is null then null else encode(sha256(convert_to(person_text, 'UTF8')), 'hex') end as text_sha,
+               waiting_product_code, waiting_photo_request, case when waiting_product_code is null then null else to_char(day - 1, 'YYYY-MM-DD') end as waiting_due,
                ${midiaDeIaDoItem(sql`i`)} as ai_media, ${COLUNAS_DA_IA_NA_MIDIA(sql`i`)}, ${COLUNAS_DA_CRIACAO(sql`i`)}
           from liame.content_plan_item i where i.plan_id = ${id} order by day, time_local, position limit 200`)
     ).rows;
@@ -754,7 +782,7 @@ export class PlanoDeConteudoService {
     const itens = linhas.map((linha): ContentPlanItem => {
       const { resto: semACriacao, ai_create } = camposDaCriacao(linha);
       const { resto, campos } = camposDaIaNaMidia(semACriacao);
-      const { removal_reason, removal_note, text_sha, ai_media, ...i } = resto;
+      const { removal_reason, removal_note, text_sha, ai_media, waiting_product_code, waiting_photo_request, waiting_due, ...i } = resto;
       if (text_sha) textos.set(i.id, text_sha);
       return {
         ...i,
@@ -767,6 +795,10 @@ export class PlanoDeConteudoService {
         ...(campos.ai_work ? { ai_work: campos.ai_work } : {}),
         // A mídia criada do zero pela chave da empresa (A7, W15d): só no item que a pediu (fora do hash).
         ...(ai_create ? { ai_create } : {}),
+        // O produto sem foto que ficaria na vaga (PC20; D-PC-88): só no item criado no lugar dele (fora do hash).
+        ...(waiting_product_code && waiting_photo_request && waiting_due
+          ? { product_waiting: { product_code: waiting_product_code, photo_request: waiting_photo_request, due: waiting_due } }
+          : {}),
       };
     });
     return { itens, hash: hashDosItens(itens, textos) };
@@ -951,6 +983,32 @@ export class PlanoDeConteudoService {
   }
 
   /**
+   * "Continuar, até mais US$ 0,30" (D-PC-79; P51 v3, "O plano parou em 120% da estimativa"): a pessoa deixa a IA seguir
+   * depois do teto. Sobe o teto em US$ 0,30 só se ele ainda é o que a tela mostrou (409 `teto-mudou`: o segundo toque não
+   * sobe duas vezes) e se o plano parou nele (409 `nao-parou`). Só no plano vivo (esperando a aprovação ou aprovado). As
+   * peças que esperavam voltam sozinhas: a condição do teto sai do `where` das filas da criação e dos ajustes.
+   */
+  async continuarCriacao(auth: AuthContext, id: string, body: RaiseContentPlanCostCapRequest, agora = new Date()): Promise<ContentPlanDetailResponse> {
+    const tx = currentTx();
+    const atual = await this.travado(auth, id);
+    if (atual.status !== 'proposto' && atual.status !== 'aprovado') {
+      throw problema(409, 'plano-nao-editavel', 'Não dá para continuar', 'Só dá para continuar a criação de um plano esperando a sua aprovação ou já aprovado.');
+    }
+    const custo = (
+      await tx.execute<{ teto: string | null; gasto: string }>(sql`
+        select ai_cost_cap_usd_micros::text as teto, coalesce(ai_cost_usd_micros, 0)::text as gasto from liame.content_plan where id = ${id}`)
+    ).rows[0]!;
+    if (custo.teto === null || BigInt(custo.teto) !== BigInt(body.cap_usd_micros)) {
+      throw problema(409, 'teto-mudou', 'O teto já mudou', 'A criação deste plano já foi continuada. Confira o que está pronto.');
+    }
+    if (BigInt(custo.gasto) < BigInt(custo.teto)) throw problema(409, 'nao-parou', 'A criação não parou', 'A criação deste plano não parou no teto do custo.');
+    const novo = BigInt(custo.teto) + MAIS_AO_CONTINUAR_USD_MICROS;
+    await tx.execute(sql`update liame.content_plan set ai_cost_cap_usd_micros = ${novo.toString()}::bigint, updated_at = ${agora.toISOString()}::timestamptz where id = ${id}`);
+    auditDetail({ after: { cap_before_usd_micros: Number(custo.teto), cap_usd_micros: Number(novo), spent_usd_micros: Number(custo.gasto) } });
+    return this.detalhe(auth, id, agora);
+  }
+
+  /**
    * Pede ao Estrategista 3 alternativas para um item (D-PC-23): até 20 por plano, só no calendário que espera a
    * aprovação. A fila do worker monta e confere as alternativas; o detalhe mostra `alternatives_status` até ficarem prontas.
    */
@@ -1034,7 +1092,9 @@ export class PlanoDeConteudoService {
              alternatives_status = null, alternatives = null, alternatives_error = null, alternatives_requested_at = null,
              decision = null, person_text = null, cover_photo_id = null, cover_offset_ms = null, updated_at = ${quando}::timestamptz,
              -- A criação que o plano pediu para o item de antes deixa de entrar sozinha (PC20): o que chegar espera a pessoa.
-             ai_create_by = null
+             ai_create_by = null,
+             -- O produto que o item de antes esperava (D-PC-88) não vale para a alternativa escolhida.
+             waiting_product_code = null, waiting_photo_request = null
        where id = ${itemId} and plan_id = ${id}`);
     await tx.execute(sql`update liame.content_plan set updated_at = ${quando}::timestamptz where id = ${id}`);
     // A peça já feita com o item de antes (PC13): o pedido dela sai de Aprovações e a peça se refaz com o item novo; as

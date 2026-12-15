@@ -29,15 +29,27 @@ import { uuidv7 } from '@/lib/uuid';
 import { ajusteQueEspera } from './ajuste-textos';
 import { CalendarioConteudo } from './calendario-conteudo';
 import type { AcaoDaCriacao, PedidoDaCriacaoNaTela } from './criar-com-ia-do-item';
-import { avisoDaCriacao, avisoDaEscolhaCriada, avisoDoSimbolo, CRIACAO_EM_CURSO, erroDaCriacao } from './criar-com-ia-textos';
+import { avisoDaCriacao, avisoDaEscolhaCriada, avisoDoSimbolo, CRIACAO_EM_CURSO, erroDaCriacao, erroDoContinuar } from './criar-com-ia-textos';
 import { avisoDaEdicao, avisoDoAceitarTodos, erroDaEdicao, itensDecididos, podeAceitar, podeDesfazerAceite } from './decisao-textos';
 import { DialogoEditar, type ResultadoDaEdicao } from './dialogo-editar';
 import { DialogoPlanejar } from './dialogo-planejar';
 import { GavetaFotoQueChegou, useFotoQueChegou } from './foto-que-chegou';
-import { type CriarComIaDaGaveta, GavetaDoItem, type IaNaMidiaDaGaveta, type Recusar } from './gaveta-do-item';
+import { avisoDaVolta, erroDaVolta } from './foto-do-celular-textos';
+import { type CriarComIaDaGaveta, type FotoDoCelularDaGaveta, GavetaDoItem, type IaNaMidiaDaGaveta, type Recusar } from './gaveta-do-item';
 import { GavetaTrocar } from './gaveta-trocar';
 import type { AcaoDaIa } from './ia-na-midia-do-item';
-import { AVISO_DO_REFAZER, avisoDaEscolha, avisoDoNivel, erroDaIaNaMidia, FORMATOS_COM_AJUSTE, fotoCriadaPelaIa, IA_EM_CURSO, nivelQueVale, type SituacaoDoGraph } from './ia-na-midia-textos';
+import {
+  AVISO_DO_REFAZER,
+  avisoDaEscolha,
+  avisoDoNivel,
+  custoDosAjustes,
+  erroDaIaNaMidia,
+  FORMATOS_COM_AJUSTE,
+  fotoCriadaPelaIa,
+  IA_EM_CURSO,
+  nivelQueVale,
+  type SituacaoDoGraph,
+} from './ia-na-midia-textos';
 import type { CargaDasPecas } from './lotes-do-plano';
 import { avisoDoOriginal, erroDoUsarOriginal } from './ver-e-analisar';
 import {
@@ -150,6 +162,9 @@ export function CalendarioTela() {
   const [aceitouTodos, setAceitouTodos] = useState<{ titulo: string; texto: string; ids: string[] } | null>(null);
   /** A recusa do "Usar o original" (PC15, parte 1), na gaveta do item. */
   const [erroDoOriginal, setErroDoOriginal] = useState<{ id: string; texto: string } | null>(null);
+  const [erroDaVoltaNoItem, setErroDaVoltaNoItem] = useState<{ id: string; texto: string } | null>(null);
+  /** A recusa do "Continuar" do teto do custo (D-PC-79), na faixa do resumo. */
+  const [erroDoTeto, setErroDoTeto] = useState<string | null>(null);
   /** A IA no material (PC15, parte 2): a situação do DMS Graph e a recusa da última ação da IA, na gaveta do item. */
   const [graph, setGraph] = useState<{ marca: string; s: SituacaoDoGraph } | null>(null);
   const [erroDaIa, setErroDaIa] = useState<{ id: string; texto: string; noCampo: boolean } | null>(null);
@@ -277,10 +292,12 @@ export function CalendarioTela() {
 
   // Enquanto a IA está numa foto, o plano é lido de novo; o item que espera a vez abrir, por até 3 minutos desde a última
   // vez que algo estava em curso.
-  // A mídia criada do zero (A7, W15d) também: da fila até o Compliance conferir.
+  // A mídia criada do zero (A7, W15d) também: da fila até o Compliance conferir. No plano parado no teto do custo (D-PC-79),
+  // o que está na fila não anda até o "Continuar": não conta.
+  const noTeto = !!d?.plan.cost_cap?.reached;
+  const anda = (s: string, lista: readonly string[]) => lista.includes(s) && !(noTeto && s === 'na_fila');
   const iaEmCurso =
-    decide &&
-    !!d?.items.some((i) => i.status !== 'tirado' && ((!!i.ai_work && IA_EM_CURSO.includes(i.ai_work.status)) || (!!i.ai_create && CRIACAO_EM_CURSO.includes(i.ai_create.status))));
+    decide && !!d?.items.some((i) => i.status !== 'tirado' && ((!!i.ai_work && anda(i.ai_work.status, IA_EM_CURSO)) || (!!i.ai_create && anda(i.ai_create.status, CRIACAO_EM_CURSO))));
   const iaPorAbrir =
     decide && !!d && d.items.some((i) => i.status !== 'tirado' && !i.ai_work && !!i.photo_id && !fotoCriadaPelaIa(i) && FORMATOS_COM_AJUSTE.includes(i.format) && nivelQueVale(i, d.plan) === 'ajustes');
   const esperaDesde = useRef<{ plano: string; desde: number } | null>(null);
@@ -716,6 +733,56 @@ export function CalendarioTela() {
     recusaDaCriacao(id, planId, e);
   }
 
+  // "Voltar ao produto" (D-PC-88; PC20, parte 2): o item criado no lugar do produto sem foto volta a ele com a foto do
+  // celular escolhida em Fotos, com o `content_hash` da tela; a resposta vale como a leitura mais nova, e a recusa (o prazo,
+  // a reconferência…) fica na parte "A foto do produto".
+  async function voltarAoProduto(id: string, fotoId: string) {
+    if (!d || ocupado || decisaoIndo.current) return;
+    decisaoIndo.current = true;
+    setOcupado(`produto:${id}`);
+    setErroDaVoltaNoItem(null);
+    const planId = d.plan.id;
+    const r = await chamar(() =>
+      api.POST('/v1/content/plans/{id}/items/{itemId}/back-to-product', { params: { path: { id: planId, itemId: id } }, body: { content_hash: d.content_hash, photo_id: fotoId } }),
+    );
+    decisaoIndo.current = false;
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data.detail);
+      setMudou(false);
+      if (unica) disparar(lerPecas(planId, true));
+      avisar(avisoDaVolta(r.data));
+      return;
+    }
+    const e = erroDaVolta(r.problema);
+    setErroDaVoltaNoItem({ id, texto: e.texto });
+    if (e.reler) {
+      disparar(ler(planId, true));
+      if (unica) disparar(lerPecas(planId, true));
+    }
+  }
+
+  // "Continuar, até mais US$ 0,30" (D-PC-79): manda o teto que a faixa mostrou; o segundo toque não sobe duas vezes (409).
+  async function continuarCriacao() {
+    const teto = d?.plan.cost_cap;
+    if (!d || !teto || ocupado || decisaoIndo.current) return;
+    decisaoIndo.current = true;
+    setOcupado('teto');
+    setErroDoTeto(null);
+    const planId = d.plan.id;
+    const r = await chamar(() => api.POST('/v1/content/plans/{id}/raise-cost-cap', { params: { path: { id: planId } }, body: { cap_usd_micros: teto.cap_usd_micros } }));
+    decisaoIndo.current = false;
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data);
+      avisar('A criação continua: as peças que esperavam voltaram à fila.');
+      return;
+    }
+    const e = erroDoContinuar(r.problema);
+    setErroDoTeto(e.texto);
+    if (e.reler) disparar(ler(planId, true));
+  }
+
   // "Tirar o símbolo de IA" e "Pôr o símbolo de volta" (A7, W15g; D-A7-137): troca só qual cópia vai ao post, sem gastar.
   async function mudarSimbolo(id: string, mark: boolean) {
     if (!d || ocupado || decisaoIndo.current) return;
@@ -1009,6 +1076,7 @@ export function CalendarioTela() {
               desfazerAceites: aceitouTodos ? { titulo: aceitouTodos.titulo, texto: aceitouTodos.texto, aoDesfazer: () => disparar(desfazerAceites()) } : null,
             }
           : {})}
+        teto={podeOperar && (d.plan.status === 'proposto' || d.plan.status === 'aprovado') ? { continuando: ocupado === 'teto', erro: erroDoTeto, aoContinuar: () => disparar(continuarCriacao()) } : null}
       />
     );
   }
@@ -1028,7 +1096,7 @@ export function CalendarioTela() {
   };
   const ocupadoNaGaveta = (id: string): 'aceitar' | 'desfazer' | 'recusar' | 'voltar' | 'original' | 'ia' | null => {
     for (const a of ['aceitar', 'desfazer', 'recusar', 'voltar', 'original'] as const) if (ocupado === `${a}:${id}`) return a;
-    return acaoDaIa(id) || acaoDaCriacao(id) ? 'ia' : null;
+    return acaoDaIa(id) || acaoDaCriacao(id) || ocupado === `produto:${id}` ? 'ia' : null;
   };
   const acaoDaCriacao = (id: string): AcaoDaCriacao | null => {
     if (ocupado === `criar:${id}`) return 'criar';
@@ -1046,6 +1114,15 @@ export function CalendarioTela() {
           aoCriar: (pedido) => criarMidia(id, pedido),
           aoEscolher: (keep) => disparar(escolherMidiaCriada(id, keep)),
           aoSimbolo: (mark) => disparar(mudarSimbolo(id, mark)),
+        }
+      : null;
+  const fotoDaGaveta = (id: string): FotoDoCelularDaGaveta | null =>
+    d && decide
+      ? {
+          custo: custoDosAjustes(graphDaMarca),
+          voltando: ocupado === `produto:${id}`,
+          erro: erroDaVoltaNoItem?.id === id ? erroDaVoltaNoItem.texto : null,
+          aoVoltar: (fotoId) => disparar(voltarAoProduto(id, fotoId)),
         }
       : null;
   const iaDaGaveta = (id: string): IaNaMidiaDaGaveta | null =>
@@ -1086,11 +1163,13 @@ export function CalendarioTela() {
             setErroDoOriginal(null);
             setErroDaIa(null);
             setErroDaCriacaoNoItem(null);
+            setErroDaVoltaNoItem(null);
           }}
           podeVerFotos={podeVerFotos}
           erroDoOriginal={erroDoOriginal?.id === itemAberto.id ? erroDoOriginal.texto : null}
           iaNaMidia={iaDaGaveta(itemAberto.id)}
           criarComIa={criarDaGaveta(itemAberto.id)}
+          fotoDoCelular={fotoDaGaveta(itemAberto.id)}
           aoTrocar={abrirTroca}
           aoTirar={(id) => disparar(mudarItem(id, 'tirar'))}
           aoVoltar={(id) => disparar(mudarItem(id, 'voltar'))}

@@ -418,6 +418,8 @@ export {
   SetContentPlanItemAiLevelRequest,
   RedoContentPlanItemMediaRequest,
   ChooseContentPlanItemMediaRequest,
+  BackToProductContentPlanItemRequest,
+  RaiseContentPlanCostCapRequest,
   CreateContentPlanItemMediaRequest,
   ChooseCreatedContentPlanItemMediaRequest,
   SetContentPlanItemMediaMarkRequest,

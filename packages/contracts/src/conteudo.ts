@@ -1051,6 +1051,14 @@ export const ContentPlanItem = z.strictObject({
     })
     .nullable()
     .optional(),
+  /**
+   * O produto sem foto que ficaria na vaga (PC20; D-PC-88): no item criado pela IA no lugar dele, com "Montar com o que
+   * tem", o código do produto, o que fotografar dele com o celular e o prazo (a véspera do item, às 14h, no fuso da loja;
+   * a foto é opcional). Com a foto em Fotos, "Voltar ao produto". Só no item com ele (fora do `content_hash`).
+   */
+  product_waiting: z
+    .strictObject({ product_code: z.string().min(1).max(200), photo_request: z.string().min(1).max(200), due: Dia })
+    .optional(),
 });
 export type ContentPlanItem = z.infer<typeof ContentPlanItem>;
 
@@ -1116,8 +1124,27 @@ export const ContentPlan = z.strictObject({
     })
     .nullable()
     .optional(),
+  /**
+   * O teto do custo do plano (D-PC-79): a estimativa que a pessoa viu ao pedir, o teto (120% dela, mais US$ 0,30 a cada
+   * "Continuar") e se o gasto chegou a ele (as filas da criação e dos ajustes não começam peça nova). Em micros de dólar.
+   * Ausente nos planos de antes da PC20.
+   */
+  cost_cap: z
+    .strictObject({
+      estimate_usd_micros: z.int().min(1),
+      cap_usd_micros: z.int().min(1),
+      reached: z.boolean(),
+    })
+    .optional(),
 });
 export type ContentPlan = z.infer<typeof ContentPlan>;
+
+/**
+ * "Continuar, até mais US$ 0,30" (D-PC-79): o teto que a tela mostrou. O servidor sobe o teto só se ainda é esse e se o plano
+ * parou nele (409 `teto-mudou` ou `nao-parou`, com o plano de agora).
+ */
+export const RaiseContentPlanCostCapRequest = z.strictObject({ cap_usd_micros: z.int().min(1) });
+export type RaiseContentPlanCostCapRequest = z.infer<typeof RaiseContentPlanCostCapRequest>;
 
 export const ContentPlansQuery = z.strictObject({ brand_id: z.uuid() });
 export type ContentPlansQuery = z.infer<typeof ContentPlansQuery>;
@@ -1456,6 +1483,15 @@ export const EditContentPlanItemRequest = z.strictObject({
   cover_offset_ms: z.int().min(0).max(900_000).nullable().optional(),
 });
 export type EditContentPlanItemRequest = z.infer<typeof EditContentPlanItemRequest>;
+
+/**
+ * "Voltar ao produto" (PC20; D-PC-88): a foto do celular, já em Fotos, com o `content_hash` do calendário que a pessoa viu.
+ */
+export const BackToProductContentPlanItemRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  photo_id: z.uuid(),
+});
+export type BackToProductContentPlanItemRequest = z.infer<typeof BackToProductContentPlanItemRequest>;
 
 export const EditContentPlanItemResponse = z.strictObject({
   /** Se a edição mudou alguma coisa (a repetição do mesmo pedido não muda nada a mais). */

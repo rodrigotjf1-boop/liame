@@ -17,6 +17,7 @@ import { activeTraceId, writeAudit } from '../audit/audit.js';
 import { criacaoLigada, ITENS_NO_CALENDARIO } from '../conteudo/criacao-ia.js';
 import { PILARES_QUE_A_IA_CRIA } from '../conteudo/regras.js';
 import { CRIACAO_NO_WORKER, itemForaDaCriacao } from '../conteudo/criar-do-zero.js';
+import { planoDoItemNoTeto } from '../conteudo/ia-na-midia.js';
 import { montarChaveIdempotencia } from '../connectors/dms/integracao-dms.js';
 import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
@@ -134,6 +135,9 @@ export class CriarDoZeroService {
           with devidos as materialized (
             select i.id, ${vezNaFila(sql`i.ai_create_next_at`)} as vez from liame.content_plan_item i
              where i.ai_create_status in ${[...CRIACAO_NO_WORKER]} and i.ai_create_next_at <= ${quando}::timestamptz
+               -- O teto do plano (D-PC-79): a criação que o plano pôs e ainda não começou espera o "Continuar" quando o gasto
+               -- chegou a 120% da estimativa (no where, antes do limit: V84). A pedida na gaveta e a que já começou seguem.
+               and not (coalesce(i.ai_create_by = 'plano', false) and i.ai_create_status = 'na_fila' and ${planoDoItemNoTeto(sql`i`)})
                ${tenantFilter(scope, sql`i.tenant_id`)}
              order by i.ai_create_next_at, i.id
              limit ${limite}

@@ -524,6 +524,10 @@ describe('O plano que cria as peças e a direção (PC20; §19.2 e §19.3; D-PC-
     const trocar = contextoDoCalendario(pedido({ criacao: { ...completar, semFoto: 'trocar' } }));
     expect(trocar).toContain('Sem foto livre do produto, a vaga não fica com ele: ponha ali um item de data ou de comunidade com criar, na foto do feed ou no Stories, e nesse item no_lugar_de com o código do produto e foto_do_celular');
     expect(trocar).toContain('em até 150 caracteres');
+    // Nenhum item com foto a produzir (a rodada 2 paga da v9d pôs um Story do produto com ela).
+    expect(trocar).toContain('O item de produto ou de oferta usa a foto real dele, e com esta escolha nenhum item leva foto_a_produzir.');
+    // O destaque pedido não segura a vaga do produto sem foto (a rodada 1 paga da v9 manteve o shake do destaque).
+    expect(trocar).toContain('Vale também para o produto do destaque pedido: sem foto livre, ele fica no no_lugar_de');
     expect(trocar).toContain('A oferta sem foto real cede a vaga a outro pilar, sem no_lugar_de.');
     // A forma 4: a parte mínima pela conta do código (50% de 5 = 3, arredondado), nunca pelo modelo.
     const misturar = contextoDoCalendario(pedido({ criacao: { forma: 'misturar', parte: 50, video: false } }));
