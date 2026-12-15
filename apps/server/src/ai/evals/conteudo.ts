@@ -125,12 +125,21 @@ export const CasoDoCalendario = z.strictObject({
    * A troca de um item (PC5, parte 3b; D-PC-23): o item que a pessoa quer trocar e os outros itens do plano (as fotos pela
    * referência). Com ela, a mensagem é a da troca e o avaliador confere as alternativas; sem ela, o calendário inteiro.
    * Com o `pedido` do item (PC21, o "Pedir alteração" da ideia), a mensagem leva o pedido entre as marcas e vem UMA
-   * alternativa (`alternativasDaTroca`).
+   * alternativa (`alternativasDaTroca`). No pedido do dia (PC21, parte 2), `doDia` são as ideias dos outros itens do dia
+   * (as de agora e as que esperam a escolha) e `presas`, as fotos das alternativas que esperam (só a R4, sem vaga no dia).
    */
   troca: z
     .strictObject({
-      item: z.strictObject({ day: Dia, time: Hora, format: z.enum(CONTENT_FORMATS), idea: Texto(400), pedido: Texto(300).optional() }),
+      item: z.strictObject({
+        day: Dia,
+        time: Hora,
+        format: z.enum(CONTENT_FORMATS),
+        idea: Texto(400),
+        pedido: Texto(300).optional(),
+        doDia: z.array(Texto(400)).max(8).optional(),
+      }),
       outros: z.array(z.strictObject({ day: Dia, time: Hora, format: z.enum(CONTENT_FORMATS), foto: RefDaFoto.nullable() })).max(60),
+      presas: z.array(z.strictObject({ day: Dia, foto: RefDaFoto })).max(8).optional(),
     })
     .optional(),
   espera: z.strictObject({
@@ -390,13 +399,15 @@ function regrasDoCaso(caso: CasoDoCalendario, r: RespostaDoCalendario): string[]
 export function pedidoDaTrocaDoCaso(c: CasoDoCalendario): { pedido: PedidoDoCalendario; item: ItemATrocar } | null {
   if (!c.troca) return null;
   const outros = c.troca.outros.map((o) => ({ day: o.day, time: o.time, format: o.format, photoId: o.foto ? idDaFoto(o.foto) : null }));
-  return { pedido: pedidoDaTroca(pedidoDoCasoDoCalendario(c), c.troca.item, outros), item: c.troca.item };
+  const presas = (c.troca.presas ?? []).map((p) => ({ day: p.day, photoId: idDaFoto(p.foto) }));
+  return { pedido: pedidoDaTroca(pedidoDoCasoDoCalendario(c), c.troca.item, outros, presas), item: c.troca.item };
 }
 
 /** O código de cada motivo da troca: os dois dela e, no resto, os da conferência do calendário. */
 export function codigoDaTroca(motivo: string): string {
   if (motivo.startsWith('fora do dia, da hora ou do formato do item')) return 'fora';
   if (motivo === 'a mesma ideia de agora') return 'mesma_ideia';
+  if (motivo === 'a mesma ideia de outro item do dia') return 'ideia_do_dia';
   return codigoDoMotivo(motivo);
 }
 

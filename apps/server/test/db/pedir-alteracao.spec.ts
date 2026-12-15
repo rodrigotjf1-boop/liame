@@ -38,6 +38,14 @@ import { APP_URL, hasDb, OWNER_URL } from './env.js';
 //     nova ao lado da anterior; "Ficar com esta" (a nova aceita o item, a anterior volta pelo "Editar"); o item agendado que
 //     perde a aprovação; a ideia só no calendário proposto;
 //   - a imagem ao Criativo, como o "Refazer esta mídia" (o nível, a fila, a chave); os limites de 5 e 40 divididos.
+// PC21, parte 2 (D-PC-94, sem migration): o "Pedir alteração do dia" e o "Ficar com as novas (N)":
+//   - as recusas antes de gastar e de gravar (422 no campo, 409 do plano que mudou, do dia que não cabe nos 40 e do dia sem
+//     post para refazer); quem entra e quem fica de fora, com o motivo, na ordem da hora; o outro dia fica como está;
+//   - o texto e a imagem: o post do feed aos dois, o Story só à imagem, 1 pedido por post; a mesma chave (V149);
+//   - "Ficar com as novas" só com o que chegou inteiro: o post com o texto e a foto novos fica com a foto e com o texto como
+//     o da pessoa, sem chamar a IA de novo;
+//   - a ideia: uma troca por post, em sequência, cada uma vendo as ideias e as fotos novas dos outros do dia (sem ocupar a
+//     vaga deles no teto do dia); "Ficar com as novas" troca todos sem gastar troca.
 // O relógio das peças é o da PC13 (a quinta-feira que vem às 10h no fuso da loja); as rotas e a fila das trocas usam o
 // relógio de verdade, e os dias do plano ficam todos depois dele.
 
@@ -61,6 +69,7 @@ type ItemDoBanco = {
   status: string;
   decision: string | null;
   idea: string;
+  photo_id: string | null;
   piece_status: string | null;
   post_id: string | null;
   person_text: string | null;
@@ -183,8 +192,8 @@ describe.skipIf(!hasDb)('"Pedir alteração" de um item (PC21, parte 1): o texto
     for (const flag of CHAVES) await ligarFlagDaEmpresa(api, flag, e.tenantId, true);
     return e;
   }
-  type ItemDoTeste = { day: string; format: 'foto' | 'story'; foto?: string; idea?: string };
-  /** O calendário proposto, como o Estrategista grava (todos às 18h). */
+  type ItemDoTeste = { day: string; format: 'foto' | 'story'; foto?: string; idea?: string; time?: string };
+  /** O calendário proposto, como o Estrategista grava (às 18h, ou na hora dada). */
   async function proposto(e: EmpresaComCanais, itens: ItemDoTeste[]): Promise<{ id: string; itens: string[] }> {
     const id = randomUUID();
     await ownerQuery(
@@ -199,8 +208,8 @@ describe.skipIf(!hasDb)('"Pedir alteração" de um item (PC21, parte 1): o texto
       const produzir = i.foto ? null : JSON.stringify({ what: 'A foto do dia', format: 'foto', due: somarDias(i.day, -1) });
       await ownerQuery(
         `insert into liame.content_plan_item (id, tenant_id, plan_id, position, day, time_local, format, pillar, metric, photo_id, photo_to_produce, idea, why, status, checks)
-         values ($1, $2, $3, $4, $5::date, '18:00'::time, $6, 'produto', 'salvos', $7, $8::jsonb, $9, 'O objetivo pede salvos.', 'proposto', '[]'::jsonb)`,
-        [itemId, e.tenantId, id, n, i.day, i.format, i.foto ?? null, produzir, i.idea ?? `A ideia ${n}`],
+         values ($1, $2, $3, $4, $5::date, $10::time, $6, 'produto', 'salvos', $7, $8::jsonb, $9, 'O objetivo pede salvos.', 'proposto', '[]'::jsonb)`,
+        [itemId, e.tenantId, id, n, i.day, i.format, i.foto ?? null, produzir, i.idea ?? `A ideia ${n}`, i.time ?? '18:00'],
       );
     }
     return { id, itens: ids };
@@ -208,7 +217,7 @@ describe.skipIf(!hasDb)('"Pedir alteração" de um item (PC21, parte 1): o texto
   const item = async (itemId: string) =>
     (
       await ownerQuery<ItemDoBanco>(
-        `select status, decision, idea, piece_status, post_id, person_text, alternatives_status, change_request, change_to, change_previous_text,
+        `select status, decision, idea, photo_id, piece_status, post_id, person_text, alternatives_status, change_request, change_to, change_previous_text,
                 ai_media_status, ai_media_request, ai_media_requests
            from liame.content_plan_item where id = $1`,
         [itemId],
@@ -238,14 +247,14 @@ describe.skipIf(!hasDb)('"Pedir alteração" de um item (PC21, parte 1): o texto
     await ownerQuery(`delete from liame.rate_limit where key = $1`, [`segundo-fator:${e.userId}`]);
     return totpCode(e.secret, currentStep());
   }
-  /** A alternativa do Estrategista no dia, na hora e no formato do item (o que a troca confere). */
-  const alternativa = (dia: string, ideia: string) => ({
+  /** A alternativa do Estrategista no dia, na hora e no formato do item (o que a troca confere); 18h e foto sem outra dada. */
+  const alternativa = (dia: string, ideia: string, o: { hora?: string; formato?: string; foto?: string | null } = {}) => ({
     dia,
-    hora: '18:00',
-    formato: 'foto',
+    hora: o.hora ?? '18:00',
+    formato: o.formato ?? 'foto',
     pilar: 'bastidor',
     metrica: 'alcance',
-    foto: null,
+    foto: o.foto ?? null,
     foto_a_produzir: 'O smash sendo montado na chapa, de perto',
     ideia,
     chamada: null,
@@ -500,5 +509,291 @@ describe.skipIf(!hasDb)('"Pedir alteração" de um item (PC21, parte 1): o texto
     const cheio = await pedir(itens[0]!, { text: 'Outra ideia', text_to: 'estrategista' });
     expect([cheio.status, cheio.body.code]).toEqual([409, 'limite-de-pedidos']);
     expect(await item(itens[0]!)).toMatchObject({ change_request: null, ai_media_requests: 0, alternatives_status: null });
+  }, 180_000);
+
+  // ---------------------------------------------------------------- o pedido do dia (PC21, parte 2)
+
+  /** O texto que o modelo de mentira recebeu: as mensagens, juntas. */
+  const textoDe = (prompt: unknown): string =>
+    (prompt as Array<{ content: string | Array<{ type: string; text?: string }> }>)
+      .map((m) => (typeof m.content === 'string' ? m.content : m.content.map((c) => c.text ?? '').join('\n')))
+      .join('\n');
+
+  it('o pedido do dia no texto e na imagem: as recusas sem gravar, quem entra e quem fica de fora com o motivo, a mesma chave e "Ficar com as novas" só com o que chegou inteiro', async () => {
+    const e = await empresa('Brasa Pedido do Dia');
+    const f = [
+      await foto(e, 'Batata Rústica', 'A porção'),
+      await foto(e, 'Smash Clássico', 'O smash'),
+      await foto(e, 'Milk-shake', 'O shake'),
+      await foto(e, 'Anéis de cebola', 'Os anéis'),
+      await foto(e, 'Brownie', 'O brownie'),
+      await foto(e, 'Combo', 'O combo'),
+      await foto(e, 'Salada', 'A salada'),
+    ];
+    const D = dia(2);
+    // O dia: o post do feed (o texto e a imagem), outro já nos 5 pedidos, o Story (só a imagem), o Story que espera o
+    // material, o Story com a versão nova da foto esperando, o Story nos originais (nada a refazer) e o tirado; e um post de
+    // outro dia, que fica como está. O teto do dia e o mix do plano cabem os dois do feed e os quatro Stories (R2 e R3).
+    const { id, itens } = await proposto(e, [
+      { day: D, time: '12:00', format: 'foto', foto: f[0] },
+      { day: D, time: '16:00', format: 'foto', foto: f[1] },
+      { day: D, time: '18:00', format: 'story', foto: f[2] },
+      { day: D, time: '19:00', format: 'story' },
+      { day: D, time: '20:00', format: 'story', foto: f[3] },
+      { day: D, time: '21:00', format: 'story', foto: f[4] },
+      { day: D, time: '22:00', format: 'story', foto: f[5] },
+      { day: dia(3), time: '12:00', format: 'foto', foto: f[6] },
+    ]);
+    const [p0, p1, p2, p3, p4, p5, p6, outroDia] = itens as [string, string, string, string, string, string, string, string];
+    await ownerQuery(
+      `update liame.content_plan set daily_cap = '{"feed": 2, "stories": 4, "feed_gap_min": 180}'::jsonb, mix = '{"reels": 0, "carrossel": 0, "foto": 3, "story": 6}'::jsonb where id = $1`,
+      [id],
+    );
+    await abrir(e, AGORA);
+    await rodar(e, AGORA);
+    expect((await item(p0)).piece_status).toBe('pronta');
+    const candidata = await foto(e, 'Anéis de cebola', 'Os anéis de perto');
+    await ownerQuery(`update liame.content_plan_item set ai_level = 'ajustes' where plan_id = $1 and id <> $2`, [id, p5]);
+    await ownerQuery(`update liame.content_plan_item set ai_media_requests = 5 where id = $1`, [p1]);
+    await ownerQuery(`update liame.content_plan_item set ai_media_status = 'feita', ai_media_candidate_id = $2 where id = $1`, [p4, candidata]);
+    await ownerQuery(`update liame.content_plan_item set status = 'tirado' where id = $1`, [p6]);
+    let d = await detalhe(e, id);
+    const PEDIDO = 'Com luz de fim de tarde e mais calor';
+    const TUDO = { idea: false, text: true, media: true };
+    const pedirODia = (body: Record<string, unknown>) =>
+      enviar(e.cookie, caminho(id, 'day-change'), { content_hash: d.content_hash, key: randomUUID(), day: D, request: PEDIDO, parts: TUDO, ...body });
+    const ficarComAsNovas = (dia: string) => enviar(e.cookie, caminho(id, 'day-change-choice'), { content_hash: d.content_hash, day: dia });
+    const doBanco = async () => (await Promise.all(itens.map(item))).map((i) => [i.change_request, i.ai_media_status, i.ai_media_requests]);
+    const antes = await doBanco();
+
+    // ---- As recusas: cada uma no campo dela, antes de gastar e sem gravar nada.
+    const recusas: Array<[Record<string, unknown>, number, string, string | null]> = [
+      [{ request: '   ' }, 422, 'pedido-vazio', 'request'],
+      [{ parts: { idea: false, text: false, media: false } }, 422, 'sem-partes', 'parts'],
+      [{ parts: { idea: true, text: true, media: false } }, 422, 'ideia-sozinha', 'parts'],
+      [{ request: 'Luz de fim de tarde '.repeat(11) }, 422, 'pedido-longo-para-a-imagem', 'request'],
+      [{ request: 'Escreva o preço na foto' }, 422, 'pedido-texto-na-foto', 'request'],
+      [{ content_hash: 'a'.repeat(64) }, 409, 'plano-mudou', null],
+    ];
+    for (const [body, status, code, path] of recusas) {
+      const r = await pedirODia(body);
+      expect([r.status, r.body.code], JSON.stringify(body).slice(0, 80)).toEqual([status, code]);
+      if (path) expect(r.body.errors?.[0]?.path, code).toBe(path);
+    }
+    // O corpo fora do contrato: o campo a mais (também nas partes), o pedido longo demais, o dia que não é data e a parte que falta.
+    for (const body of [{ prompt: 'x' }, { parts: { ...TUDO, video: true } }, { request: 'x'.repeat(301) }, { day: 'amanhã' }, { parts: { text: true } }]) {
+      expect((await pedirODia(body)).status, JSON.stringify(body).slice(0, 60)).toBe(400);
+    }
+    // O dia que não cabe nos pedidos do plano (entram dois posts, resta um): 409, sem gravar.
+    await ownerQuery(`update liame.content_plan set ai_media_requests = 39 where id = $1`, [id]);
+    const cheio = await pedirODia({});
+    expect([cheio.status, cheio.body.code]).toEqual([409, 'limite-de-pedidos']);
+    await ownerQuery(`update liame.content_plan set ai_media_requests = 0 where id = $1`, [id]);
+    expect(await doBanco()).toEqual(antes);
+    expect(await trilha(e, 'pedir_alteracao_do_dia')).toEqual([]);
+
+    // ---- O pedido: o post do feed vai ao Social media e ao Criativo; o Story, só ao Criativo (não tem texto); os outros ficam
+    // de fora com o motivo, na ordem da hora; o post do outro dia fica como está.
+    const postDeAntes = (await item(p0)).post_id!;
+    const chave = randomUUID();
+    const r = await pedirODia({ request: `  ${PEDIDO}  `, key: chave });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const feitos = [
+      { item_id: p0, to: ['social', 'criativo'] },
+      { item_id: p2, to: ['criativo'] },
+    ];
+    expect(r.body).toMatchObject({
+      changed: true,
+      items: feitos,
+      left_out: [
+        { item_id: p1, reason: 'limite_do_item' },
+        { item_id: p3, reason: 'espera_material' },
+        { item_id: p4, reason: 'alteracao_aberta' },
+        { item_id: p5, reason: 'nada_a_refazer' },
+        { item_id: p6, reason: 'recusado' },
+      ],
+      unscheduled: 0,
+    });
+    expect(await item(p0)).toMatchObject({
+      change_to: 'social',
+      change_request: PEDIDO,
+      change_previous_text: IG,
+      piece_status: 'esperando',
+      decision: null,
+      ai_media_status: 'na_fila',
+      ai_media_request: PEDIDO,
+      ai_media_requests: 1,
+    });
+    expect(await item(p2)).toMatchObject({ change_to: null, change_request: null, ai_media_status: 'na_fila', ai_media_request: PEDIDO, ai_media_requests: 1 });
+    expect(await item(outroDia)).toMatchObject({ change_request: null, ai_media_status: null, ai_media_requests: 0 });
+    expect(await acaoDoPost(postDeAntes)).toMatchObject({ status: 'cancelada', status_reason: expect.stringContaining('alteracao_pedida') });
+    expect(doItem(r.body.detail, p0).change).toMatchObject({ to: 'social', request: PEDIDO, state: 'refazendo' });
+    expect((await doPlano(id)).ai_media_requests).toBe(2);
+    expect((await trilha(e, 'pedir_alteracao_do_dia'))[0]!.after).toMatchObject({
+      day: D,
+      changed: true,
+      idea: false,
+      text: true,
+      media: true,
+      items: 2,
+      left_out: 5,
+      request_length: PEDIDO.length,
+      plan_requests_used: 2,
+      unscheduled: 0,
+    });
+    expect(JSON.stringify(await trilha(e, 'pedir_alteracao_do_dia'))).not.toContain('calor');
+
+    // A mesma chave não conta de novo (devolve o que a primeira fez); com outro pedido ou outras partes, 409.
+    const deNovo = await pedirODia({ request: PEDIDO, key: chave });
+    expect(deNovo.status, JSON.stringify(deNovo.body)).toBe(200);
+    expect(deNovo.body).toMatchObject({ changed: false, items: feitos, left_out: [], unscheduled: 0 });
+    expect((await pedirODia({ request: 'Com fundo de madeira clara', key: chave })).body.code).toBe('pedido-repetido');
+    expect((await pedirODia({ key: chave, parts: { idea: false, text: true, media: false } })).body.code).toBe('pedido-repetido');
+    expect((await doPlano(id)).ai_media_requests).toBe(2);
+    // Outro pedido no mesmo dia agora: ninguém para refazer (os dois esperam a versão nova), 409.
+    d = await detalhe(e, id);
+    const nada = await pedirODia({ parts: { idea: false, text: true, media: false } });
+    expect([nada.status, nada.body.code]).toEqual([409, 'nada-a-refazer']);
+
+    // ---- "Ficar com as novas": o dia sem versão nova, 409. No dia, só o que chegou inteiro fica: a foto nova do Story que já
+    // esperava (pela edição do "Editar"); o post do feed e o outro Story esperam a imagem (e a peça do post, a foto: PC15).
+    expect((await ficarComAsNovas(dia(3))).body.code).toBe('sem-versao-nova');
+    const primeira = await ficarComAsNovas(D);
+    expect(primeira.status, JSON.stringify(primeira.body)).toBe(200);
+    expect(primeira.body).toMatchObject({ kept: 1, unscheduled: 0 });
+    expect(await item(p4)).toMatchObject({ photo_id: candidata, decision: 'editado' });
+    expect(await item(p0)).toMatchObject({ change_to: 'social', ai_media_status: 'na_fila', photo_id: f[0], piece_status: 'esperando' });
+
+    // As imagens novas chegam (o Criativo de mentira) e, com a foto pronta, a peça do post do feed se refaz: o Social media
+    // recebe o texto de antes e o pedido entre as marcas, e o texto novo chega ao lado do de antes.
+    const novas = [await foto(e, 'Batata Rústica', 'A porção na luz da tarde'), await foto(e, 'Milk-shake', 'O shake na luz da tarde')];
+    for (const [itemId, nova] of [[p0, novas[0]], [p2, novas[1]]] as const) {
+      await ownerQuery(`update liame.content_plan_item set ai_media_status = 'feita', ai_media_next_at = null, ai_media_candidate_id = $2 where id = $1`, [itemId, nova]);
+    }
+    textos = { ig: NOVO_IG, fb: NOVO_FB };
+    const antesDoTexto = social.doGenerateCalls.length;
+    await rodar(e, depois(30));
+    const enviados = social.doGenerateCalls.slice(antesDoTexto).map((ch) => JSON.stringify(ch.prompt));
+    expect(enviados.filter((t) => t.includes('<<<PEDIDO DA PESSOA>>>') && t.includes(PEDIDO)), String(enviados.length)).toHaveLength(1);
+    d = await detalhe(e, id);
+    expect(doItem(d, p0).change).toMatchObject({ state: 'nova', new_text: NOVO_IG });
+
+    // O post do feed fica com a foto nova e com o texto novo como o da pessoa (a peça montada com ele, sem chamar a IA de
+    // novo); o Story, com a foto nova.
+    const chamadas = social.doGenerateCalls.length;
+    const segunda = await ficarComAsNovas(D);
+    expect(segunda.status, JSON.stringify(segunda.body)).toBe(200);
+    expect(segunda.body).toMatchObject({ kept: 2, unscheduled: 0 });
+    expect(await item(p0)).toMatchObject({ photo_id: novas[0], person_text: NOVO_IG, decision: 'editado', change_request: null, change_to: null });
+    expect(await item(p2)).toMatchObject({ photo_id: novas[1], decision: 'editado' });
+    expect(doItem(segunda.body.detail, p0).change).toBeUndefined();
+    await rodar(e, depois(60));
+    expect(social.doGenerateCalls.length).toBe(chamadas);
+    expect(await textoDoCanal((await item(p0)).post_id!, 'instagram')).toBe(NOVO_IG);
+    expect((await trilha(e, 'ficar_com_as_novas_do_dia')).map((t) => t.after)).toMatchObject([
+      { day: D, kept: 1, unscheduled: 0 },
+      { day: D, kept: 2, unscheduled: 0 },
+    ]);
+    d = await detalhe(e, id);
+    expect((await ficarComAsNovas(D)).body.code).toBe('sem-versao-nova');
+  }, 180_000);
+
+  it('o pedido do dia na ideia: uma troca por post, em sequência, cada uma vendo as ideias e as fotos novas do dia; "Ficar com as novas" troca todos sem gastar troca', async () => {
+    const e = await empresa('Brasa Pedido do Dia Ideia');
+    const f = [
+      await foto(e, 'Batata Rústica', 'A porção'),
+      await foto(e, 'Smash Clássico', 'O smash'),
+      await foto(e, 'Anéis de cebola', 'Os anéis'),
+      await foto(e, 'Milk-shake', 'O shake'),
+      await foto(e, 'Brownie', 'O brownie'),
+    ];
+    const D = dia(2);
+    // O teto do dia de sempre (1 do feed e 3 Stories): as alternativas que esperam não ocupam vaga, só prendem a foto.
+    const { id, itens } = await proposto(e, [
+      { day: D, time: '12:00', format: 'foto', foto: f[0], idea: 'A batata rústica no balde' },
+      { day: D, time: '18:00', format: 'story', foto: f[1], idea: 'O smash saindo da chapa' },
+      { day: D, time: '20:00', format: 'story', foto: f[2], idea: 'Os anéis de cebola crocantes' },
+      { day: D, time: '21:00', format: 'story', idea: 'O balcão antes de abrir' },
+      { day: D, time: '22:00', format: 'story', foto: f[4], idea: 'O brownie que saiu do plano' },
+    ]);
+    const [a, b, c, semFoto, tirado] = itens as [string, string, string, string, string];
+    await ownerQuery(`update liame.content_plan_item set status = 'tirado' where id = $1`, [tirado]);
+    let d = await detalhe(e, id);
+    const PEDIDO = 'Mostre a cozinha trabalhando no almoço';
+    const r = await enviar(e.cookie, caminho(id, 'day-change'), { content_hash: d.content_hash, key: randomUUID(), day: D, request: PEDIDO, parts: { idea: true, text: false, media: false } });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body).toMatchObject({
+      changed: true,
+      items: [a, b, c].map((item_id) => ({ item_id, to: ['estrategista'] })),
+      left_out: [
+        { item_id: semFoto, reason: 'espera_material' },
+        { item_id: tirado, reason: 'recusado' },
+      ],
+    });
+    expect((await Promise.all([a, b, c].map(item))).map((i) => [i.alternatives_status, i.change_to, i.change_request, i.decision])).toEqual(
+      Array.from({ length: 3 }, () => ['pedido', 'estrategista', PEDIDO, null]),
+    );
+    expect(await doPlano(id)).toMatchObject({ ai_media_requests: 3, swaps_used: 0 });
+
+    // O Estrategista de mentira responde pela hora do item; a foto do shake, pela referência que a mensagem dá a ela.
+    let shake = '';
+    const respostas: Record<string, () => unknown[]> = {
+      '12:00': () => [alternativa(D, 'O shake gelado no fim da tarde', { hora: '12:00', foto: shake })],
+      // A foto do shake está presa pela ideia nova do item das 12h, e a ideia dele também: as duas primeiras saem.
+      '18:00': () => [
+        alternativa(D, 'O shake visto de cima', { hora: '18:00', formato: 'story', foto: shake }),
+        alternativa(D, 'O shake gelado no fim da tarde', { hora: '18:00', formato: 'story' }),
+        alternativa(D, 'A equipe montando os pedidos', { hora: '18:00', formato: 'story' }),
+      ],
+      '20:00': () => [alternativa(D, 'A equipe montando os pedidos', { hora: '20:00', formato: 'story' }), alternativa(D, 'O forno aceso de manhã', { hora: '20:00', formato: 'story' })],
+    };
+    const mock = new MockLanguageModelV4({
+      doGenerate: async ({ prompt }) => {
+        const texto = textoDe(prompt);
+        shake = /- (F\d+) · foto · Milk-shake/.exec(texto)?.[1] ?? 'F99';
+        const hora = /Refaça o item de .+? às (\d\d:\d\d)/.exec(texto)?.[1] ?? '';
+        const itensDaResposta = respostas[hora]?.() ?? [];
+        return {
+          content: [{ type: 'text' as const, text: JSON.stringify({ resumo: 'A cozinha trabalhando no dia.', itens: itensDaResposta }) }],
+          finishReason: { unified: 'stop' as const, raw: undefined },
+          usage: ia.uso(2000, 800),
+          warnings: [],
+        };
+      },
+    });
+    modelos.porChave.set(`${rotaDoEstrategista.provider}/${rotaDoEstrategista.model}`, mock);
+    // A ordem da fila é a do pedido (a mesma hora nos três desempata pelo id): o teste a fixa pela hora do pedido.
+    for (const [n, itemId] of [a, b, c].entries()) {
+      await ownerQuery(`update liame.content_plan_item set alternatives_requested_at = now() - make_interval(mins => $2::int) where id = $1`, [itemId, 3 - n]);
+    }
+    expect(await trocas(e)).toEqual([a, b, c].map((itemId) => ({ itemId, tenantId: e.tenantId, status: 'pronto' })));
+    const [doA, doB, doC] = mock.doGenerateCalls.map((ch) => textoDe(ch.prompt));
+    const linhaDoShake = (t = '') => t.split('\n').find((l) => l.includes('· foto · Milk-shake')) ?? '';
+    // O primeiro vê as ideias de agora dos outros do dia (o tirado fica de fora), e a foto do shake livre.
+    expect(doA).toContain('Os outros itens deste dia já têm estas ideias; não repita nenhuma: "O smash saindo da chapa"; "Os anéis de cebola crocantes"; "O balcão antes de abrir".');
+    expect(doA).not.toContain('O brownie que saiu do plano');
+    expect(linhaDoShake(doA)).toContain('nunca saiu');
+    // O segundo vê a ideia nova do primeiro, e a foto dela presa no dia; o terceiro, as dos dois.
+    expect(doB).toContain('não repita nenhuma: "A batata rústica no balde"; "O shake gelado no fim da tarde"; "Os anéis de cebola crocantes"; "O balcão antes de abrir".');
+    expect(linhaDoShake(doB)).toContain('vai sair em');
+    expect(doC).toContain('"O smash saindo da chapa"; "A equipe montando os pedidos"');
+    d = await detalhe(e, id);
+    expect([a, b, c].map((itemId) => doItem(d, itemId).alternatives?.map((x) => x.idea))).toEqual([['O shake gelado no fim da tarde'], ['A equipe montando os pedidos'], ['O forno aceso de manhã']]);
+    expect(doItem(d, a).alternatives?.[0]?.photo_id).toBe(f[3]);
+    expect([a, b, c].map((itemId) => doItem(d, itemId).change?.state)).toEqual(['nova', 'nova', 'nova']);
+
+    // "Ficar com as novas": as três trocas pela ideia que chegou, sem gastar troca; o que ficou de fora fica como está.
+    const novas = await enviar(e.cookie, caminho(id, 'day-change-choice'), { content_hash: d.content_hash, day: D });
+    expect(novas.status, JSON.stringify(novas.body)).toBe(200);
+    expect(novas.body).toMatchObject({ kept: 3, unscheduled: 0 });
+    expect([a, b, c].map((itemId) => doItem(novas.body.detail, itemId))).toMatchObject([
+      { status: 'trocado', idea: 'O shake gelado no fim da tarde', photo_id: f[3], alternatives_status: null },
+      { status: 'trocado', idea: 'A equipe montando os pedidos', alternatives_status: null },
+      { status: 'trocado', idea: 'O forno aceso de manhã', alternatives_status: null },
+    ]);
+    expect([a, b, c].map((itemId) => doItem(novas.body.detail, itemId).change)).toEqual([undefined, undefined, undefined]);
+    expect(await doPlano(id)).toMatchObject({ swaps_used: 0, ai_media_requests: 3 });
+    expect(await item(semFoto)).toMatchObject({ idea: 'O balcão antes de abrir', change_request: null, alternatives_status: null });
+    expect((await trilha(e, 'pedir_alteracao_do_dia'))[0]!.after).toMatchObject({ idea: true, text: false, media: false, items: 3, left_out: 2 });
   }, 180_000);
 });

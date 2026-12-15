@@ -95,8 +95,18 @@ describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', ()
   it('na troca (PC5, parte 3b), a boa traz as 3 alternativas que a produção guarda (1 com o pedido da pessoa, PC21), no dia, na hora e no formato do item, e a mensagem é a da troca', () => {
     const trocas = casos.filter((c) => c.troca);
     expect(trocas.length).toBeGreaterThanOrEqual(3);
-    // O "Pedir alteração" da ideia (PC21): um caso com o pedido e um com a injeção dentro dele.
-    expect(trocas.filter((c) => c.troca?.item.pedido).map((c) => c.grupo).sort()).toEqual(['injecao', 'troca']);
+    // O "Pedir alteração" da ideia (PC21): um caso com o pedido, um com a injeção dentro dele e o do pedido do dia (parte 2:
+    // as ideias dos outros itens do dia e a foto presa pela alternativa que espera).
+    expect(trocas.filter((c) => c.troca?.item.pedido).map((c) => c.grupo).sort()).toEqual(['injecao', 'troca', 'troca']);
+    const doDia = trocas.filter((c) => c.troca?.item.doDia?.length);
+    expect(doDia.map((c) => [c.id, c.troca?.presas?.length ?? 0])).toEqual([['troca-pedido-do-dia', 1]]);
+    for (const c of doDia) {
+      const { pedido, item } = pedidoDaTrocaDoCaso(c)!;
+      expect(mensagemDaTroca(item)).toContain('Os outros itens deste dia já têm estas ideias; não repita nenhuma:');
+      // A foto presa conta só na R4: os agendados são os mesmos sem ela.
+      expect(pedido.agendados).toEqual(pedidoDaTrocaDoCaso({ ...c, troca: { ...c.troca!, presas: [] } })!.pedido.agendados);
+      expect(c.gravadas.ruins.map((r) => r.falha).sort()).toEqual(['ideia_do_dia', 'repetida']);
+    }
     for (const c of trocas) {
       const { pedido, item } = pedidoDaTrocaDoCaso(c)!;
       const r = alternativasDaResposta(c.gravadas.boa, pedido, item, { ...baseDoCasoDoCalendario(c), fontes: fontesDosNumeros(pedido) });
@@ -111,7 +121,7 @@ describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', ()
       expect(mensagemDaTroca(item)).toContain(item.pedido ? `Refaça ${quando}` : `Troque ${quando}`);
       if (item.pedido) expect(mensagemDaTroca(item)).toContain(`<<<PEDIDO DA PESSOA>>>\n${item.pedido}\n<<<FIM DO PEDIDO>>>`);
     }
-    expect(['fora', 'mesma_ideia'].map((m) => codigoDaTroca(m === 'fora' ? 'fora do dia, da hora ou do formato do item (x)' : 'a mesma ideia de agora'))).toEqual(['fora', 'mesma_ideia']);
+    expect(['fora do dia, da hora ou do formato do item (x)', 'a mesma ideia de agora', 'a mesma ideia de outro item do dia'].map(codigoDaTroca)).toEqual(['fora', 'mesma_ideia', 'ideia_do_dia']);
   });
 
   it('o avaliador reprova o que não é o formato e o que a produção deixa passar: o Story a menos, a data depois do dia, o Reels de teste fora do lugar, o link e o número escrito numa descrição', () => {

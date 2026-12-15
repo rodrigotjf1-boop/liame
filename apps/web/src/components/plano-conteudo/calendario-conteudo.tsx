@@ -75,7 +75,10 @@ import { midiaDeIaDoItem, oQueOPlanoCobre } from './ver-e-analisar';
 // função `criacao_ia`): "Aprovar e agendar N itens" com a chave de acesso ou o código do app, a faixa do que foi agendado,
 // a faixa do item de hoje que parou na conferência antes de publicar e a etiqueta no item. A decisão de cada item (PC14,
 // parte 2; P51; também só com a função): "Aceitar todos (N)" no cabeçalho com a faixa do "Desfazer", o selo e os botões da
-// decisão em cada item, e o "Aprovar e agendar" que leva só os aceitos e os editados.
+// decisão em cada item, e o "Aprovar e agendar" que leva só os aceitos e os editados. O pedido do dia (PC21, parte 2; P51
+// v3; só com a função): "Pedir alteração do dia" no cabeçalho de cada dia em que ele cabe, e a faixa "As versões novas de
+// dd/mm chegaram" com "Ficar com as novas (N)" em cada dia com 2 ou mais prontas (o calendário da tela só tem a semana: o
+// botão de ícone do mês, do protótipo, não se aplica).
 
 export type AcaoDoCalendario = 'aprovar' | 'recusar' | 'cancelar';
 
@@ -158,6 +161,13 @@ type Props = {
    * não decide (a faixa aparece sem o botão).
    */
   teto?: { continuando: boolean; erro: string | null; aoContinuar: () => void } | null;
+  /**
+   * "Pedir alteração do dia" (PC21, parte 2; D-PC-94; só com a função): os dias em que o pedido cabe (o botão no cabeçalho
+   * do dia) e o dia com o diálogo aberto. Nulo para quem não decide.
+   */
+  pedidoDoDia?: { dias: ReadonlySet<string>; aberto: string | null; aoAbrir: (dia: string) => void } | null;
+  /** "Ficar com as novas (N)": os dias com 2 ou mais versões novas prontas (uma faixa por dia), o que está indo e a recusa. */
+  novasDoDia?: { dias: ReadonlyArray<{ dia: string; n: number }>; ficando: string | null; erro: { dia: string; texto: string } | null; aoFicar: (dia: string) => void } | null;
 };
 
 export function CalendarioConteudo(props: Props) {
@@ -245,6 +255,33 @@ export function CalendarioConteudo(props: Props) {
               </span>
             </button>
           ) : undefined
+        }
+      />,
+    );
+  }
+  // As versões novas do dia (PC21, parte 2): uma faixa por dia com 2 ou mais prontas; a escolha post a post continua na gaveta.
+  for (const x of props.novasDoDia?.dias ?? []) {
+    const nv = props.novasDoDia!;
+    const erro = nv.erro?.dia === x.dia ? nv.erro.texto : null;
+    faixas.push(
+      <Faixa
+        key={`novas-${x.dia}`}
+        tipo={erro ? 'perigo' : 'atencao'}
+        icone={<Icone nome="swap" />}
+        titulo={`As versões novas de ${ddmm(x.dia)} chegaram`}
+        texto={erro ?? `${x.n} posts do dia têm a versão nova pronta. Compare cada um na gaveta dele, ou fique com as novas de uma vez.`}
+        acao={
+          <button
+            className="btn btn--sm btn--primary"
+            type="button"
+            data-p51-ficar-dia={x.dia}
+            onClick={() => nv.aoFicar(x.dia)}
+            disabled={ocupado !== null}
+            aria-busy={nv.ficando === x.dia || undefined}
+          >
+            <Icone nome="check" pequeno />
+            {nv.ficando === x.dia ? 'Ficando com as novas…' : `Ficar com as novas (${x.n})`}
+          </button>
         }
       />,
     );
@@ -460,6 +497,23 @@ export function CalendarioConteudo(props: Props) {
                   <div key={dia} className="p47-dia">
                     <div className="p47-dia-cab">
                       <h3>{diaLongo(dia)}</h3>
+                      {props.pedidoDoDia?.dias.has(dia) && (
+                        <div className="p47-acoes p51-dia-acoes">
+                          <button
+                            className="btn btn--sm"
+                            type="button"
+                            data-p51-dia={dia}
+                            aria-haspopup="dialog"
+                            aria-expanded={props.pedidoDoDia.aberto === dia}
+                            aria-label={`Pedir alteração do dia ${ddmm(dia)}`}
+                            onClick={() => props.pedidoDoDia!.aoAbrir(dia)}
+                            disabled={ocupado !== null}
+                          >
+                            <Icone nome="message" pequeno />
+                            Pedir alteração do dia
+                          </button>
+                        </div>
+                      )}
                     </div>
                     <ul className="p47-itens" aria-label={`Itens de ${diaLongo(dia)}`}>
                       {daSemana

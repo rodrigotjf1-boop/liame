@@ -54,9 +54,10 @@ export type TentativaDaAlteracao = { id: string; corpo: string; key: string };
 
 /**
  * A chave do pedido: a mesma só quando o pedido de antes ficou sem resposta e a pessoa manda de novo o MESMO pedido do mesmo
- * item (o servidor devolve o que a primeira fez); qualquer outro pedido ganha chave nova.
+ * item (o servidor devolve o que a primeira fez); qualquer outro pedido ganha chave nova. O pedido do dia (PC21, parte 2)
+ * usa a mesma regra, com o dia no lugar do item.
  */
-export function tentativaDaAlteracao(antes: TentativaDaAlteracao | null, id: string, pedido: ReturnType<typeof corpoDaAlteracao>, nova: () => string): TentativaDaAlteracao {
+export function tentativaDaAlteracao(antes: TentativaDaAlteracao | null, id: string, pedido: object, nova: () => string): TentativaDaAlteracao {
   const corpo = JSON.stringify(pedido);
   return { id, corpo, key: antes && antes.id === id && antes.corpo === corpo ? antes.key : nova() };
 }

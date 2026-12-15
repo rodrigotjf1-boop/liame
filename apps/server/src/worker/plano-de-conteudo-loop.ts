@@ -200,12 +200,17 @@ export class PlanoDeConteudoLoop {
     const ref = agora ? sql`${agora.toISOString()}::timestamptz` : sql`now()`;
     await this.trocasVencidas(ref, scope);
     const reservados = await withSystem(this.database.db, async (tx) => {
-      const r = await tx.execute<{ id: string; plan_id: string; tenant_id: string; brand_id: string }>(sql`
+      const r = await tx.execute<{ id: string; plan_id: string; tenant_id: string; brand_id: string; ordem: number }>(sql`
         with devidos as materialized (
-          select i.id
+          select i.id, extract(epoch from i.alternatives_requested_at)::float8 as ordem
             from liame.content_plan_item i
            where i.alternatives_status = 'pedido' and i.alternatives_requested_at <= ${ref}
              ${tenantFilter(scope, sql`i.tenant_id`)}
+             -- Um item do dia por vez (PC21, parte 2): o outro do mesmo dia que outra rodada já pegou (a vez dele andou para
+             -- depois de agora) segura este, para a troca ver a ideia e a foto novas dele. Os do mesmo lote vão em sequência.
+             and not exists (select 1 from liame.content_plan_item s
+                              where s.plan_id = i.plan_id and s.tenant_id = i.tenant_id and s.day = i.day and s.id <> i.id
+                                and s.alternatives_status = 'pedido' and s.alternatives_requested_at > ${ref})
            order by i.alternatives_requested_at, i.id
            limit ${limite}
            for update of i skip locked
@@ -214,8 +219,10 @@ export class PlanoDeConteudoLoop {
            set alternatives_requested_at = ${ref} + interval '5 minutes'
           from devidos x, liame.content_plan p
          where i.id = x.id and p.id = i.plan_id
-        returning i.id, i.plan_id, i.tenant_id, p.brand_id`);
-      return r.rows.map((i): AlvoDaTroca => ({ itemId: i.id, planId: i.plan_id, tenantId: i.tenant_id, brandId: i.brand_id }));
+        returning i.id, i.plan_id, i.tenant_id, p.brand_id, x.ordem`);
+      // O retorno do update não tem ordem: a vez de antes decide (os do mesmo dia, em sequência, na ordem em que foram pedidos).
+      const naOrdem = [...r.rows].sort((a, b) => Number(a.ordem) - Number(b.ordem) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      return naOrdem.map((i): AlvoDaTroca => ({ itemId: i.id, planId: i.plan_id, tenantId: i.tenant_id, brandId: i.brand_id }));
     });
     const vezes: VezDaTroca[] = [];
     for (const alvo of reservados) {

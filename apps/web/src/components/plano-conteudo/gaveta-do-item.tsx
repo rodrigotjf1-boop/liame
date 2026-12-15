@@ -3,9 +3,11 @@
 import type { ContentPlan, ContentPlanItem, ContentPlanPiece, ContentPlanReportEntry } from '@liame/contracts';
 import { type ComponentProps, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { MarcadoComoIa, SeloDeIa } from '@/components/agenda/marca-de-ia';
+import { ddmm } from '@/components/agenda/textos';
 import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
 import { disparar } from '@/lib/disparar';
+import { NOVAS_PARA_O_DIA } from './alteracao-do-dia-textos';
 import { ComoVaiSair } from './como-vai-sair';
 import { corpoDaRecusa, MOTIVOS_DA_RECUSA, motivoDaRecusa, NOME_DO_MOTIVO, NOTA_DA_RECUSA_MAX, seloDaDecisao } from './decisao-textos';
 import { CartoesDoCarrossel } from './cartoes-do-carrossel';
@@ -45,7 +47,9 @@ import { custoDoItem, fonteDoPorque, fraseDoOriginal, midiaDeIaDoItem, objetivoD
 // (`FotoDoCelularDoItem`), com o que fotografar, o prazo e "Voltar ao produto" com a foto do celular escolhida em Fotos.
 // "Pedir alteração" (PC21, parte 1; P51 v3; só com a função): o botão abre o diálogo por cima da gaveta (pela tela), e só
 // aparece sem um pedido em aberto; com ele, "A versão nova ao lado da anterior" (`VersoesDaAlteracao`) e o "Aceitar" some
-// até a pessoa ficar com uma das versões (o servidor recusa com `alteracao-esperando`).
+// até a pessoa ficar com uma das versões (o servidor recusa com `alteracao-esperando`). O dia do item (PC21, parte 2; P51
+// v3): a parte "O dia dd/mm" com "Pedir alteração do dia todo" e, com 2 ou mais versões novas prontas no dia, "Ficar com as
+// novas (N)".
 
 /** A recusa que a tela faz: devolve nulo quando deu certo, ou a frase do erro (fica na parte da recusa). */
 export type Recusar = (id: string, corpo: ReturnType<typeof corpoDaRecusa>) => Promise<string | null>;
@@ -111,6 +115,22 @@ type Props = {
   alterando?: boolean;
   /** "Ficar com esta" da versão nova do texto ou da ideia (PC21): só com a função. */
   alteracao?: AlteracaoDaGaveta | null;
+  /**
+   * O dia do item (PC21, parte 2; D-PC-94; só com a função): "Pedir alteração do dia todo" (o diálogo do dia por cima da
+   * gaveta), quando o pedido cabe no dia, e "Ficar com as novas (N)", com 2 ou mais versões novas prontas no dia.
+   */
+  doDia?: DoDiaDaGaveta | null;
+};
+
+/** O que a tela passa para a parte "O dia" da gaveta (PC21, parte 2). */
+export type DoDiaDaGaveta = {
+  podePedir: boolean;
+  pedindo: boolean;
+  aoPedir: () => void;
+  novas: number;
+  ficando: boolean;
+  erro: string | null;
+  aoFicar: () => void;
 };
 
 /** O que o item é agora, na frase do topo da gaveta. */
@@ -157,6 +177,7 @@ export function GavetaDoItem({
   aoPedirAlteracao,
   alterando = false,
   alteracao = null,
+  doDia = null,
 }: Props) {
   const ids = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -300,6 +321,35 @@ export function GavetaDoItem({
           )}
           {peca && paradaNaConferencia(peca) && <ParadoNaConferencia peca={peca} produto={produto} agora={agora ?? new Date()} idTitulo={`${ids}-conf`} anunciar />}
           {ver && alteracao && item.change && <VersoesDaAlteracao item={item} podeDecidir={decidir} algumIndo={algumIndo} idTitulo={`${ids}-alt`} {...alteracao} />}
+          {decidir && doDia && (doDia.podePedir || doDia.novas >= NOVAS_PARA_O_DIA) && (
+            <section className="p51-g-sec" aria-labelledby={`${ids}-dia`} data-p51-g-dia>
+              <h3 id={`${ids}-dia`}>O dia {ddmm(item.day)}</h3>
+              <p className="campo-dica">
+                {doDia.novas >= NOVAS_PARA_O_DIA
+                  ? `${doDia.novas} posts deste dia têm a versão nova pronta: fique com as novas de uma vez, ou escolha post a post.`
+                  : 'Refaz juntos os posts do dia com um pedido só; cada um ganha a versão nova ao lado da anterior e conta 1 pedido nos limites.'}
+              </p>
+              {doDia.erro && (
+                <p className="campo-erro" role="alert">
+                  {doDia.erro}
+                </p>
+              )}
+              <div className="p47-acoes">
+                {doDia.novas >= NOVAS_PARA_O_DIA && (
+                  <button className="btn btn--sm btn--primary" type="button" data-p51-g-ficar-dia onClick={doDia.aoFicar} disabled={algumIndo} aria-busy={doDia.ficando || undefined}>
+                    <Icone nome="check" pequeno />
+                    {doDia.ficando ? 'Ficando com as novas…' : `Ficar com as novas (${doDia.novas})`}
+                  </button>
+                )}
+                {doDia.podePedir && (
+                  <button className="btn btn--sm" type="button" data-p51-g-dia-pedir aria-haspopup="dialog" aria-expanded={doDia.pedindo} onClick={doDia.aoPedir} disabled={algumIndo}>
+                    <Icone nome="message" pequeno />
+                    Pedir alteração do dia todo
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
           {resultado && <ResultadoDoItem resultado={resultado.entrada} limite={resultado.limite} agora={resultado.agora} />}
           {ver && <ComoVaiSair item={item} peca={peca} marca={plano.brand_id ?? null} podeVerFotos={podeVerFotos} idTitulo={`${ids}-pv`} />}
           {ver && ia && (

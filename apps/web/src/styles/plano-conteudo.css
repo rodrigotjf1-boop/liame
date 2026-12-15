@@ -532,6 +532,20 @@
 .p51-versao-texto { margin: 0; padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 .p51-versao-texto--nova { border-color: var(--ai); }
 .p51-lado-col > h4 .st { margin-left: var(--sp-1); }
+/* "Pedir alteração do dia" (PC21, parte 2; P51 v3): o botão no cabeçalho do dia (vai para a direita e desce para a linha de
+   baixo quando não cabe), a lista dos posts que serão refeitos (cada linha quebra a ideia, nunca rola para o lado) e as três
+   caixas do que refazer, uma por linha (o rótulo longo quebra). */
+.p51-dia-acoes { margin-left: auto; }
+.p51-dia-acoes .btn { max-width: 100%; white-space: normal; }
+.p51-dia-lista { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.p51-dia-lista li { display: grid; gap: 4px; min-width: 0; padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); }
+.p51-dia-lista li > * { min-width: 0; overflow-wrap: anywhere; }
+.p51-dia-partes { min-width: 0; }
+.p51-dia-caixas { display: grid; gap: var(--sp-2); min-width: 0; }
+.p51-dia-caixas .check { align-items: flex-start; }
+.p51-dia-caixas .check input { flex: none; margin-top: 2px; }
+.p51-dia-caixas .check span { min-width: 0; overflow-wrap: anywhere; }
+.p51-alterar-dia .campo-dica { overflow-wrap: anywhere; }
 /* Criar do zero com IA (A7, W15d; P52): a mídia criada que espera "Usar esta imagem", com o selo e o custo; o formulário
    usa as peças do pedido acima (.p51-mp). O vídeo vertical do Reels cabe sem rolar: a altura tem teto. */
 .p52-criada { display: grid; gap: var(--sp-2); min-width: 0; }

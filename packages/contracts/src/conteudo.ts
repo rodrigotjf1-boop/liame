@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FOTO_EDICAO_PEDIDO_MAX, FotoEdicaoOpcoes } from './dms-graph.js';
+import { FOTO_EDICAO_PEDIDO_MAX, FotoEdicaoOpcoes, problemaDoPedidoDaFoto } from './dms-graph.js';
 import { MEDIA_CREATE_GRAPH_PROVIDER, MEDIA_CREATE_KINDS, MEDIA_CREATE_PROMPT_MAX, MEDIA_CREATE_PROVIDERS, MEDIA_CREATE_SIZES, MEDIA_CREATE_SOURCES, SegundosDaCriacao } from './midia-criada.js';
 import { ChaveNoLugarDoCodigo } from './passkeys.js';
 
@@ -546,6 +546,16 @@ export const CONTENT_MEDIA_REDO_LIMITS = { item: 5, plan: 40 } as const;
 export const CONTENT_CHANGE_REQUEST_MAX = 300;
 /** A quem vai o pedido do texto ou da ideia (PC21; §19.7): o Social media (o texto do post) ou o Estrategista (a ideia). */
 export const CONTENT_CHANGE_TARGETS = ['social', 'estrategista'] as const;
+/**
+ * Por que um post fica de fora do pedido do dia (PC21, parte 2; §19.7; nota 12 do P51 v3), na ordem em que se confere:
+ * `recusado` (o item tirado), `ja_saiu` (o post já está saindo ou saiu), `ia_criando` (a IA ainda cria a mídia),
+ * `espera_material` (sem mídia), `alteracao_aberta` (um pedido, uma troca ou a IA na foto ainda esperando),
+ * `limite_do_item` (os 5 pedidos do item) e `nada_a_refazer` (nenhuma das partes marcadas vale para ele: o Story sem
+ * texto, a peça que não chegou, a foto fora de "Ajustes com IA").
+ */
+export const CONTENT_DAY_LEFT_OUT = ['recusado', 'ja_saiu', 'ia_criando', 'espera_material', 'alteracao_aberta', 'limite_do_item', 'nada_a_refazer'] as const;
+/** Quem refaz cada post no pedido do dia: o Estrategista (a ideia), o Social media (o texto) e o Criativo (a imagem). */
+export const CONTENT_DAY_CHANGE_TARGETS = ['estrategista', 'social', 'criativo'] as const;
 
 /**
  * As cinco formas de criar as peças do plano (PC18; `plano-conteudo.md` §19.2; D-PC-83), na ordem da tela: `originais` (1 ·
@@ -1604,6 +1614,132 @@ export const ChooseContentPlanItemChangeRequest = z.strictObject({
   keep: z.enum(['new', 'previous']),
 });
 export type ChooseContentPlanItemChangeRequest = z.infer<typeof ChooseContentPlanItemChangeRequest>;
+
+/**
+ * "Pedir alteração do dia" (PC21, parte 2; §19.7; D-PC-94): um pedido só (`request`, até 300 letras) para os posts de um dia
+ * (`day`), e o que refazer (`parts`). `idea` vai ao Estrategista (uma ideia nova em cada post, no mesmo dia, hora e formato,
+ * sem repetir a ideia nem a foto dos outros posts do dia; só no calendário proposto) e traz o texto e a mídia dela: vai
+ * sozinha. Sem ela, `text` vai ao Social media (o texto de cada post de peça pronta) e `media` ao Criativo (a foto de cada
+ * post em "Ajustes com IA"; com ela, o pedido tem até 200 letras e passa pela régua da foto). Cada post refeito conta 1
+ * pedido nos limites de hoje (5 por item e 40 por plano), e cada um ganha a versão nova ao lado da anterior. `key` é gerada
+ * pela tela a cada pedido: a mesma chave de novo não conta de novo; com outro pedido, 409.
+ */
+export const ChangeContentPlanDayRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  key: z.uuid(),
+  day: Dia,
+  request: z.string().trim().max(CONTENT_CHANGE_REQUEST_MAX),
+  parts: z.strictObject({ idea: z.boolean(), text: z.boolean(), media: z.boolean() }),
+});
+export type ChangeContentPlanDayRequest = z.infer<typeof ChangeContentPlanDayRequest>;
+
+export const ChangeContentPlanDayResponse = z.strictObject({
+  /** Se o pedido mudou alguma coisa (a repetição com a mesma chave não muda nada a mais). */
+  changed: z.boolean(),
+  /** Os posts refeitos, na ordem da hora, e quem refaz cada um. */
+  items: z.array(z.strictObject({ item_id: z.uuid(), to: z.array(z.enum(CONTENT_DAY_CHANGE_TARGETS)).min(1).max(2) })).max(40),
+  /** Os posts do dia que ficaram de fora, com o motivo. */
+  left_out: z.array(z.strictObject({ item_id: z.uuid(), reason: z.enum(CONTENT_DAY_LEFT_OUT) })).max(40),
+  /** Quantos posts agendados perderam a aprovação (o pedido do texto: o post sai da agenda e volta para "Aprovar e agendar"). */
+  unscheduled: z.int().min(0).max(40),
+  detail: ContentPlanDetailResponse,
+});
+export type ChangeContentPlanDayResponse = z.infer<typeof ChangeContentPlanDayResponse>;
+
+/**
+ * "Ficar com as novas (N)" (PC21, parte 2; D-PC-94): todas as versões novas que chegaram nos posts de um dia (a do texto ou
+ * da ideia e a da foto) ficam de uma vez, como o "Ficar com esta" de cada uma, com o `content_hash` do calendário que a
+ * pessoa viu. A escolha post a post continua na gaveta.
+ */
+export const ChooseContentPlanDayChangesRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  day: Dia,
+});
+export type ChooseContentPlanDayChangesRequest = z.infer<typeof ChooseContentPlanDayChangesRequest>;
+
+export const ChooseContentPlanDayChangesResponse = z.strictObject({
+  /** Quantos posts ficaram com a versão nova (o post com o texto novo e a foto nova conta um). */
+  kept: z.int().min(0).max(40),
+  /** Quantos posts agendados perderam a aprovação (a foto nova, como no "Editar"). */
+  unscheduled: z.int().min(0).max(40),
+  detail: ContentPlanDetailResponse,
+});
+export type ChooseContentPlanDayChangesResponse = z.infer<typeof ChooseContentPlanDayChangesResponse>;
+
+export type ContentDayLeftOut = (typeof CONTENT_DAY_LEFT_OUT)[number];
+export type ContentDayChangeTarget = (typeof CONTENT_DAY_CHANGE_TARGETS)[number];
+export type PartesDoPedidoDoDia = ChangeContentPlanDayRequest['parts'];
+
+/**
+ * O que o pedido do dia lê de cada post (PC21, parte 2), já traduzido por cada lado (o servidor, das colunas do item; a
+ * tela, do item e da peça): a decisão de quem entra é a mesma função nos dois (V74, `destinoNoPedidoDoDia`).
+ */
+export type PostDoPedidoDoDia = {
+  /** O item tirado (recusado). */
+  tirado: boolean;
+  /** O post já está saindo ou saiu (o pedido de publicar executando ou executado). */
+  saindo: boolean;
+  /** A IA ainda cria a mídia do item (a criação do zero em curso). */
+  criando: boolean;
+  /** O item ainda não tem mídia (espera o material). */
+  semMidia: boolean;
+  /** Um pedido de alteração em aberto, uma troca pedida ou esperando a escolha, a IA na foto ou a versão nova da foto esperando. */
+  alteracaoAberta: boolean;
+  /** Quantos pedidos à IA o item já usou (o limite é 5). */
+  pedidosUsados: number;
+  /** O texto do post pode ser escrito de novo: a peça pronta e com texto, fora do Story. */
+  textoRefazivel: boolean;
+  /** A foto pode ir ao Criativo: o nível "Ajustes com IA", o formato com ajuste e a foto. */
+  midiaRefazivel: boolean;
+};
+
+/**
+ * Quem refaz o post no pedido do dia, ou por que ele fica de fora (na ordem de `CONTENT_DAY_LEFT_OUT`). A ideia vai sozinha
+ * ao Estrategista (ela traz o texto e a mídia dela); sem ela, o texto vai ao Social media e a imagem ao Criativo, cada um
+ * só onde vale. O post sem nenhuma das partes marcadas fica de fora (`nada_a_refazer`).
+ */
+export function destinoNoPedidoDoDia(p: PostDoPedidoDoDia, partes: PartesDoPedidoDoDia): { ok: true; to: ContentDayChangeTarget[] } | { ok: false; reason: ContentDayLeftOut } {
+  if (p.tirado) return { ok: false, reason: 'recusado' };
+  if (p.saindo) return { ok: false, reason: 'ja_saiu' };
+  if (p.criando) return { ok: false, reason: 'ia_criando' };
+  if (p.semMidia) return { ok: false, reason: 'espera_material' };
+  if (p.alteracaoAberta) return { ok: false, reason: 'alteracao_aberta' };
+  if (p.pedidosUsados >= CONTENT_MEDIA_REDO_LIMITS.item) return { ok: false, reason: 'limite_do_item' };
+  if (partes.idea) return { ok: true, to: ['estrategista'] };
+  const to: ContentDayChangeTarget[] = [];
+  if (partes.text && p.textoRefazivel) to.push('social');
+  if (partes.media && p.midiaRefazivel) to.push('criativo');
+  return to.length ? { ok: true, to } : { ok: false, reason: 'nada_a_refazer' };
+}
+
+/** A recusa do pedido do dia antes de qualquer conferência do banco (422), com o campo dela; nula quando pode ir. */
+export type RecusaDoPedidoDoDia = { code: string; path: 'request' | 'parts'; frase: string };
+
+/**
+ * A conferência do pedido do dia que não depende do banco, na ordem das recusas 422 do servidor (V74): o pedido vazio, nada
+ * marcado, a ideia junto de outra parte (ela traz o texto e a mídia dela), o tamanho do pedido com a imagem marcada (200
+ * letras, como o "Refazer esta mídia") e a régua da foto.
+ */
+export function conferirPedidoDoDia(pedido: string, partes: PartesDoPedidoDoDia): RecusaDoPedidoDoDia | null {
+  const t = pedido.trim();
+  if (!t) return { code: 'pedido-vazio', path: 'request', frase: `Escreva o que mudar no dia, em até ${CONTENT_CHANGE_REQUEST_MAX} letras.` };
+  if (!partes.idea && !partes.text && !partes.media) return { code: 'sem-partes', path: 'parts', frase: 'Marque o que refazer: a ideia, o texto ou a imagem.' };
+  if (partes.idea && (partes.text || partes.media)) return { code: 'ideia-sozinha', path: 'parts', frase: 'A ideia nova traz o texto e a mídia dela: marque só a ideia, ou o texto e a imagem.' };
+  if (partes.media && t.length > FOTO_EDICAO_PEDIDO_MAX) return { code: 'pedido-longo-para-a-imagem', path: 'request', frase: `Com a imagem marcada, o pedido tem até ${FOTO_EDICAO_PEDIDO_MAX} letras: encurte ou desmarque a imagem.` };
+  if (partes.media) {
+    const daFoto = problemaDoPedidoDaFoto(t);
+    if (daFoto) return { code: daFoto.code, path: 'request', frase: `${daFoto.frase} Ou desmarque a imagem.` };
+  }
+  return null;
+}
+
+/**
+ * O post entra no "Ficar com as novas (N)" (PC21, parte 2): ao menos uma versão nova chegou (a do texto ou da ideia, ou a
+ * da foto) e nenhuma outra dele ainda está chegando. A mesma régua na tela (o N) e no servidor (o que fica).
+ */
+export function prontoParaFicarComAsNovas(v: { textoNovo: boolean; textoChegando: boolean; fotoNova: boolean; fotoChegando: boolean }): boolean {
+  return (v.textoNovo || v.fotoNova) && !v.textoChegando && !v.fotoChegando;
+}
 
 /**
  * "Criar a imagem com IA" / "Criar o vídeo com IA" (A7, W15d; P52): no item sem produto, pela chave da empresa no

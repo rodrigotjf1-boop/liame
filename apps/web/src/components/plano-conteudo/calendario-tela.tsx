@@ -41,12 +41,33 @@ import {
   type TentativaDaAlteracao,
   tentativaDaAlteracao,
 } from './alteracao-textos';
+import {
+  avisoDoFicarDoDia,
+  avisoDoPedidoDoDia,
+  type corpoDoDia,
+  diasComNovas,
+  erroDoFicarDoDia,
+  erroDoPedidoDoDia,
+  novasDoDia,
+  podePedirODia,
+  type PostDoDia,
+  postDoPedidoDoDia,
+} from './alteracao-do-dia-textos';
 import { DialogoAlterar, type ResultadoDaAlteracao } from './dialogo-alterar';
+import { DialogoAlterarDia, type ResultadoDoDia } from './dialogo-alterar-dia';
 import { DialogoEditar, type ResultadoDaEdicao } from './dialogo-editar';
 import { DialogoPlanejar } from './dialogo-planejar';
 import { GavetaFotoQueChegou, useFotoQueChegou } from './foto-que-chegou';
 import { avisoDaVolta, erroDaVolta } from './foto-do-celular-textos';
-import { type AlteracaoDaGaveta, type CriarComIaDaGaveta, type FotoDoCelularDaGaveta, GavetaDoItem, type IaNaMidiaDaGaveta, type Recusar } from './gaveta-do-item';
+import {
+  type AlteracaoDaGaveta,
+  type CriarComIaDaGaveta,
+  type DoDiaDaGaveta,
+  type FotoDoCelularDaGaveta,
+  GavetaDoItem,
+  type IaNaMidiaDaGaveta,
+  type Recusar,
+} from './gaveta-do-item';
 import { GavetaTrocar } from './gaveta-trocar';
 import type { AcaoDaIa } from './ia-na-midia-do-item';
 import {
@@ -108,6 +129,9 @@ import { erroDaAcao, semanaInicial, semanasDoPlano, TROCAS_POR_PLANO } from './t
 // ideia e o da imagem (`.../items/{itemId}/change`, com uma chave nova a cada pedido, guardada na falha sem resposta para não
 // contar duas vezes) e "Ficar com esta" (`/change-choice`). Enquanto o Social media refaz o texto, o plano é lido de novo
 // (a ideia nova anda pela fila das trocas, com a releitura dela).
+// "Pedir alteração do dia" (PC21, parte 2; P51 v3; só com a função): o diálogo do dia (do cabeçalho do dia ou da gaveta)
+// manda o pedido (`.../day-change`, com a chave guardada como a do item) e "Ficar com as novas (N)" fica com as versões
+// novas prontas do dia (`.../day-change-choice`), pela faixa ou pela gaveta.
 // Criar do zero com IA (A7, W15d; P52; com as funções `criacao_ia` e `chave_ia`): "Criar a imagem/o vídeo" (`/media-create`,
 // com uma chave nova a cada pedido) e "Usar esta imagem" ou "Deixar de lado" (`/media-create/choice`); enquanto a mídia
 // é criada e conferida, o plano é lido de novo.
@@ -188,6 +212,9 @@ export function CalendarioTela() {
   /** "Pedir alteração" (PC21): o item no diálogo e a recusa do "Ficar com esta", na gaveta do item. */
   const [alterando, setAlterando] = useState<string | null>(null);
   const [erroDaAlteracaoNoItem, setErroDaAlteracaoNoItem] = useState<{ id: string; texto: string } | null>(null);
+  /** "Pedir alteração do dia" (PC21, parte 2): o dia no diálogo e a recusa do "Ficar com as novas (N)". */
+  const [diaAlterando, setDiaAlterando] = useState<string | null>(null);
+  const [erroDoDia, setErroDoDia] = useState<{ dia: string; texto: string } | null>(null);
   const { modo } = useModo();
   /** A ação de decisão que está indo segura as outras até a resposta (o clique duplo não manda duas vezes). */
   const decisaoIndo = useRef(false);
@@ -227,6 +254,8 @@ export function CalendarioTela() {
     setErroDaCriacaoNoItem(null);
     setAlterando(null);
     setErroDaAlteracaoNoItem(null);
+    setDiaAlterando(null);
+    setErroDoDia(null);
   }
 
   const ler = useCallback(async (id: string, silencioso: boolean) => {
@@ -760,6 +789,64 @@ export function CalendarioTela() {
     }
   }
 
+  // "Pedir alteração do dia" (PC21, parte 2): o pedido do dia com o `content_hash` da tela e uma chave nova a cada pedido;
+  // a mesma chave volta só quando o MESMO pedido do mesmo dia ficou sem resposta (V149). A recusa fica no diálogo.
+  const chaveDoDia = useRef<TentativaDaAlteracao | null>(null);
+
+  async function pedirAlteracaoDoDia(dia: string, corpo: ReturnType<typeof corpoDoDia>): Promise<ResultadoDoDia> {
+    if (!d || ocupado || decisaoIndo.current) return { ok: false, topo: 'Espere a ação que está indo terminar.', campos: {} };
+    decisaoIndo.current = true;
+    setOcupado(`dia:${dia}`);
+    setErroDoDia(null);
+    const planId = d.plan.id;
+    const tentativa = tentativaDaAlteracao(chaveDoDia.current, `dia:${dia}`, corpo, uuidv7);
+    chaveDoDia.current = tentativa;
+    const r = await chamar(() =>
+      api.POST('/v1/content/plans/{id}/day-change', { params: { path: { id: planId } }, body: { content_hash: d.content_hash, key: tentativa.key, ...corpo } }),
+    );
+    decisaoIndo.current = false;
+    setOcupado(null);
+    if (!guardaATentativa(r)) chaveDoDia.current = null;
+    if (r.ok) {
+      aplicar(r.data.detail);
+      setMudou(false);
+      if (unica) disparar(lerPecas(planId, true));
+      avisar(avisoDoPedidoDoDia(r.data, dia));
+      return { ok: true };
+    }
+    const e = erroDoPedidoDoDia(r.problema);
+    if (e.reler) {
+      disparar(ler(planId, true));
+      if (unica) disparar(lerPecas(planId, true));
+    }
+    return { ok: false, topo: e.topo, campos: e.campos };
+  }
+
+  /** "Ficar com as novas (N)": as versões novas prontas do dia, de uma vez; a recusa fica na faixa e na parte do dia da gaveta. */
+  async function ficarComAsNovasDoDia(dia: string) {
+    if (!d || ocupado || decisaoIndo.current) return;
+    decisaoIndo.current = true;
+    setOcupado(`ficar-dia:${dia}`);
+    setErroDoDia(null);
+    const planId = d.plan.id;
+    const r = await chamar(() => api.POST('/v1/content/plans/{id}/day-change-choice', { params: { path: { id: planId } }, body: { content_hash: d.content_hash, day: dia } }));
+    decisaoIndo.current = false;
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data.detail);
+      setMudou(false);
+      if (unica) disparar(lerPecas(planId, true));
+      avisar(avisoDoFicarDoDia(r.data, dia));
+      return;
+    }
+    const e = erroDoFicarDoDia(r.problema);
+    setErroDoDia({ dia, texto: e.texto });
+    if (e.reler) {
+      disparar(ler(planId, true));
+      if (unica) disparar(lerPecas(planId, true));
+    }
+  }
+
   // Criar do zero com IA (A7, W15d; P52): "Criar a imagem/o vídeo" e "Usar esta imagem" (ou "Deixar de lado"), uma ação
   // por vez, com o `content_hash` da tela; a resposta vale como a leitura mais nova, e a recusa fica na parte da criação.
   function recusaDaCriacao(id: string, planId: string, e: { texto: string; noCampo: boolean; reler: boolean }) {
@@ -1021,6 +1108,15 @@ export function CalendarioTela() {
     </div>
   );
 
+  // O pedido do dia (PC21, parte 2): cada post do dia lido como o servidor lê (o item e a peça), os dias em que o pedido cabe
+  // e os dias com 2 ou mais versões novas prontas. Só para quem decide, no calendário proposto ou no aprovado.
+  const decideAqui = decide && podeOperar && (d?.plan.status === 'proposto' || d?.plan.status === 'aprovado');
+  const mapaDasPecas = cargaDasPecas?.tipo === 'ok' ? pecasPorItem(cargaDasPecas.r.weeks) : null;
+  const postsDoDia = (dia: string): PostDoDia[] =>
+    d ? d.items.filter((i) => i.day === dia).map((item) => ({ item, post: postDoPedidoDoDia(item, mapaDasPecas?.get(item.id), d.plan) })) : [];
+  const diasQuePedem = new Set(decideAqui && d ? [...new Set(d.items.map((i) => i.day))].filter((dia) => podePedirODia(postsDoDia(dia), d.plan)) : []);
+  const comNovas = decideAqui && d ? diasComNovas(d.items) : [];
+
   let corpo: ReactNode;
   if (!podeVer) {
     corpo = (
@@ -1166,6 +1262,17 @@ export function CalendarioTela() {
             }
           : {})}
         teto={podeOperar && (d.plan.status === 'proposto' || d.plan.status === 'aprovado') ? { continuando: ocupado === 'teto', erro: erroDoTeto, aoContinuar: () => disparar(continuarCriacao()) } : null}
+        pedidoDoDia={decideAqui ? { dias: diasQuePedem, aberto: diaAlterando, aoAbrir: setDiaAlterando } : null}
+        novasDoDia={
+          decideAqui && comNovas.length
+            ? {
+                dias: comNovas,
+                ficando: ocupado?.startsWith('ficar-dia:') ? ocupado.slice('ficar-dia:'.length) : null,
+                erro: erroDoDia,
+                aoFicar: (dia) => disparar(ficarComAsNovasDoDia(dia)),
+              }
+            : null
+        }
       />
     );
   }
@@ -1187,8 +1294,22 @@ export function CalendarioTela() {
   };
   const ocupadoNaGaveta = (id: string): 'aceitar' | 'desfazer' | 'recusar' | 'voltar' | 'original' | 'ia' | null => {
     for (const a of ['aceitar', 'desfazer', 'recusar', 'voltar', 'original'] as const) if (ocupado === `${a}:${id}`) return a;
-    return acaoDaIa(id) || acaoDaCriacao(id) || ocupado === `produto:${id}` || acaoDaAlteracao(id) || ocupado === `alterar:${id}` ? 'ia' : null;
+    // O pedido do dia e o "Ficar com as novas" seguram a gaveta inteira até a resposta.
+    const doDia = !!ocupado && (ocupado.startsWith('dia:') || ocupado.startsWith('ficar-dia:'));
+    return acaoDaIa(id) || acaoDaCriacao(id) || ocupado === `produto:${id}` || acaoDaAlteracao(id) || ocupado === `alterar:${id}` || doDia ? 'ia' : null;
   };
+  const doDiaDaGaveta = (item: { id: string; day: string }): DoDiaDaGaveta | null =>
+    d && decideAqui
+      ? {
+          podePedir: diasQuePedem.has(item.day),
+          pedindo: diaAlterando === item.day,
+          aoPedir: () => setDiaAlterando(item.day),
+          novas: novasDoDia(d.items, item.day),
+          ficando: ocupado === `ficar-dia:${item.day}`,
+          erro: erroDoDia?.dia === item.day ? erroDoDia.texto : null,
+          aoFicar: () => disparar(ficarComAsNovasDoDia(item.day)),
+        }
+      : null;
   const acaoDaAlteracao = (id: string): 'new' | 'previous' | null => (ocupado === `change-new:${id}` ? 'new' : ocupado === `change-previous:${id}` ? 'previous' : null);
   const alteracaoDaGaveta = (id: string): AlteracaoDaGaveta | null =>
     d && decide
@@ -1292,6 +1413,7 @@ export function CalendarioTela() {
                 aoPedirAlteracao: (id: string) => setAlterando(id),
                 alterando: alterando === itemAberto.id,
                 alteracao: alteracaoDaGaveta(itemAberto.id),
+                doDia: doDiaDaGaveta(itemAberto),
               }
             : {})}
           resultado={
@@ -1327,6 +1449,19 @@ export function CalendarioTela() {
           graph={graphDaMarca}
           aoFechar={() => setAlterando(null)}
           aoPedir={(corpo) => pedirAlteracao(itemAlterando.id, corpo)}
+        />
+      )}
+      {/* "Pedir alteração do dia" (PC21, parte 2): do cabeçalho do dia ou por cima da gaveta. */}
+      {d && diaAlterando && decideAqui && (
+        <DialogoAlterarDia
+          key={`dia-${diaAlterando}`}
+          dia={diaAlterando}
+          posts={postsDoDia(diaAlterando)}
+          plano={d.plan}
+          graph={graphDaMarca}
+          reserva={titulo}
+          aoFechar={() => setDiaAlterando(null)}
+          aoPedir={(corpo) => pedirAlteracaoDoDia(diaAlterando, corpo)}
         />
       )}
       {d && planejando && podeOperar && (

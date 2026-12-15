@@ -6,7 +6,11 @@ import {
   ApproveContentPlanRequest,
   BackToProductContentPlanItemRequest,
   RaiseContentPlanCostCapRequest,
+  ChangeContentPlanDayRequest,
+  ChangeContentPlanDayResponse,
   ChangeContentPlanItemRequest,
+  ChooseContentPlanDayChangesRequest,
+  ChooseContentPlanDayChangesResponse,
   ChooseContentPlanItemChangeRequest,
   ChooseContentPlanItemMediaRequest,
   ChooseCreatedContentPlanItemMediaRequest,
@@ -522,6 +526,51 @@ export class PlanoDeConteudoController {
     @Body({ schema: ChooseContentPlanItemChangeRequest }) body: ChooseContentPlanItemChangeRequest,
   ): Promise<EditContentPlanItemResponse> {
     return this.decisoes.escolherAlteracao(auth, id, itemId, body);
+  }
+
+  @Post('content/plans/:id/day-change')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.pedir_alteracao_do_dia', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Pedir uma alteração dos posts de um dia à equipe de IA',
+    description:
+      '"Pedir alteração do dia" (PC21, parte 2; §19.7; D-PC-94; função `criacao_ia`): um pedido só (`request`, até 300 letras) para os posts do `day`, e o que refazer (`parts`). `idea` vai sozinha ao Estrategista (uma ideia nova em cada post, no mesmo dia, hora e formato, sem repetir a ideia nem a foto dos outros posts do dia; só no calendário proposto). Sem ela, `text` vai ao Social media (o texto de cada post de peça pronta, fora do Story) e `media` ao Criativo (a foto de cada post em "Ajustes com IA"; com ela, até 200 letras e a régua da foto). Os posts de fora voltam em `left_out` com o motivo (`recusado`, `ja_saiu`, `ia_criando`, `espera_material`, `alteracao_aberta`, `limite_do_item`, `nada_a_refazer`). Cada post refeito conta 1 pedido no limite de 5 por item e 40 por plano. Antes de gastar e de gravar: 422 `pedido-vazio`, `sem-partes`, `ideia-sozinha`, `pedido-longo-para-a-imagem` e a régua da foto; 409 `ideia-so-no-proposto`, `nada-a-refazer` e `limite-de-pedidos` (o dia inteiro, sem gravar nada). `key` é gerada pela tela a cada pedido: a mesma chave de novo não conta de novo; com outro pedido, 409 `pedido-repetido`. Na trilha, só as contagens e o tamanho do pedido.',
+  })
+  @ApiOkResponse({ standardSchema: ChangeContentPlanDayResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  pedirAlteracaoDoDia(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body({ schema: ChangeContentPlanDayRequest }) body: ChangeContentPlanDayRequest,
+  ): Promise<ChangeContentPlanDayResponse> {
+    return this.decisoes.pedirAlteracaoDoDia(auth, id, body);
+  }
+
+  @Post('content/plans/:id/day-change-choice')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.ficar_com_as_novas_do_dia', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Ficar com as versões novas dos posts de um dia',
+    description:
+      '"Ficar com as novas (N)" (PC21, parte 2; D-PC-94; função `criacao_ia`): nos posts do `day` em que a versão nova chegou e nenhuma outra ainda está chegando, cada uma fica como no "Ficar com esta" (a ideia nova pela troca, o texto novo aceita o item, a foto nova pela edição do `edit`, com o texto novo junto quando os dois chegaram). A escolha post a post continua no `change-choice` e no `media-choice`. 409 `plano-mudou` com o calendário que mudou, `sem-versao-nova` sem versão nova pronta no dia e `versao-barrada` quando a reconferência barra a foto nova de um post (nada é salvo).',
+  })
+  @ApiOkResponse({ standardSchema: ChooseContentPlanDayChangesResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  ficarComAsNovasDoDia(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body({ schema: ChooseContentPlanDayChangesRequest }) body: ChooseContentPlanDayChangesRequest,
+  ): Promise<ChooseContentPlanDayChangesResponse> {
+    return this.decisoes.ficarComAsNovasDoDia(auth, id, body);
   }
 
   @Post('content/plans/:id/items/:itemId/back-to-product')

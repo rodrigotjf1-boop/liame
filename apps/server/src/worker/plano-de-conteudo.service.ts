@@ -823,25 +823,39 @@ export class PlanoDeConteudoEstrategista {
           alternatives_status: string | null;
           change_request: string | null;
           change_to: string | null;
+          /** As alternativas que esperam a escolha (`pronto`): a ideia e a foto de cada uma, com o grupo dela. */
+          esperando: Array<{ idea: string; photo_id: string | null; photo_group: string | null }>;
         }>(sql`
           select i.id, to_char(i.day, 'YYYY-MM-DD') as day, to_char(i.time_local, 'HH24:MI') as time, i.format, i.idea, i.photo_id,
-                 ${grupoDaFoto(sql`i.photo_id`)} as photo_group, i.status, i.alternatives_status, i.change_request, i.change_to
-            from liame.content_plan_item i where i.plan_id = ${alvo.planId} and i.status in ('proposto', 'trocado')`)
+                 ${grupoDaFoto(sql`i.photo_id`)} as photo_group, i.status, i.alternatives_status, i.change_request, i.change_to,
+                 case when i.alternatives_status = 'pronto' then
+                   (select coalesce(jsonb_agg(jsonb_build_object('idea', alt.x->>'idea', 'photo_id', alt.x->>'photo_id',
+                                                                 'photo_group', ${grupoDaFoto(sql`(alt.x->>'photo_id')::uuid`)})), '[]'::jsonb)
+                      from jsonb_array_elements(coalesce(i.alternatives, '[]'::jsonb)) as alt(x))
+                 else '[]'::jsonb end as esperando
+            from liame.content_plan_item i where i.plan_id = ${alvo.planId} and i.status in ('proposto', 'trocado')
+           order by i.day, i.time_local, i.id`)
       ).rows;
       const alvoDoItem = itens.find((i) => i.id === alvo.itemId);
       if (!alvoDoItem || alvoDoItem.alternatives_status !== 'pedido') return { fim: { status: 'descartado' as const, motivo: 'o item não espera mais alternativas' } };
-      // O grupo das quase iguais da foto de cada outro item (D-PC-37): a quase igual dela também fica presa.
-      const outros = itens.filter((i) => i.id !== alvo.itemId).map((i) => ({ day: i.day, time: i.time, format: i.format, photoId: i.photo_id, photoGroup: i.photo_group }));
-      // O pedido da pessoa pelo "Pedir alteração" (PC21): a troca devolve uma ideia, com o pedido como dado.
+      const deFora = itens.filter((i) => i.id !== alvo.itemId);
+      // O grupo das quase iguais da foto de cada outro item (D-PC-37): a quase igual dela também fica presa. A foto das
+      // alternativas que ainda esperam a escolha também (PC21, parte 2: a pessoa pode ficar com a nova; sem repetir a foto),
+      // só como foto presa: o item delas já ocupa a vaga dele no dia.
+      const outros = deFora.map((i) => ({ day: i.day, time: i.time, format: i.format, photoId: i.photo_id, photoGroup: i.photo_group }));
+      const presas = deFora.flatMap((i) => i.esperando.filter((a) => a.photo_id).map((a) => ({ day: i.day, photoId: a.photo_id, photoGroup: a.photo_group })));
+      // O pedido da pessoa pelo "Pedir alteração" (PC21): a troca devolve uma ideia, com o pedido como dado, e o Estrategista
+      // vê as ideias dos outros itens do mesmo dia (as de agora e as novas que esperam a escolha), para não repetir (D-PC-94).
       const pedido = alvoDoItem.change_to === 'estrategista' ? alvoDoItem.change_request : null;
-      return { ...base, item: { day: alvoDoItem.day, time: alvoDoItem.time, format: alvoDoItem.format, idea: alvoDoItem.idea, pedido }, outros };
+      const doDia = pedido ? deFora.filter((i) => i.day === alvoDoItem.day).flatMap((i) => [i.idea, ...i.esperando.map((a) => a.idea)]) : [];
+      return { ...base, item: { day: alvoDoItem.day, time: alvoDoItem.time, format: alvoDoItem.format, idea: alvoDoItem.idea, pedido, doDia }, outros, presas };
     });
     if ('fim' in lido) return lido.fim;
     const datas = await this.conteudo.datas(lido.quem, { brand_id: alvo.brandId, unit_id: lido.unidade ?? undefined, from: lido.pedido.de, to: lido.pedido.ate }, agora);
     lido.pedido.datas = this.datasDoPedido(datas.dates);
     // As alternativas não criam com a IA (PC20): a alternativa guardada não leva a fila da criação; na gaveta, a pessoa cria
     // o item trocado pelo "Criar com IA", como na W15g.
-    const pedido = pedidoDaTroca({ ...lido.pedido, criacao: null }, lido.item, lido.outros);
+    const pedido = pedidoDaTroca({ ...lido.pedido, criacao: null }, lido.item, lido.outros, lido.presas);
     const contexto = contextoDoCalendario(pedido);
     lido.base.fontes = fontesDosNumeros(pedido);
 

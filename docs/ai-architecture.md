@@ -218,6 +218,14 @@ Nunca concatenar texto externo ao system prompt. Remover caracteres invisíveis 
 - **Os limites:** os dois campos juntos contam 1 pedido no limite de 5 por item e 40 por plano (`CONTENT_MEDIA_REDO_LIMITS`, o contador do "Refazer esta mídia"); a falha não devolve o pedido.
 - **Eval:** 2 casos novos no `estrategista_conteudo` (o pedido e a injeção dentro dele) e 2 no `social_post` (idem), 4 de 4 nas duas rodadas (`evals/README.md`).
 
+**O pedido do dia (PC21, parte 2; 15/12/2026; `plano-conteudo.md` §19.7; D-PC-94; sem migration nova).** "Pedir alteração do dia" também não cria tarefa nem prompt novo: um pedido só vai a cada post do dia que entra (a régua `destinoNoPedidoDoDia` do contrato, a mesma da tela), pelos mesmos caminhos do pedido de um item.
+
+- **A ideia, ao Estrategista** (sozinha; com outra parte junto, 422 `ideia-sozinha`): uma troca de UMA alternativa por post, sem gastar troca. Cada troca recebe as ideias dos outros itens do dia (`ItemATrocar.doDia`, as de agora e as novas que esperam a escolha; até 8, cada uma com até 200 letras, sem as marcas, e só com o pedido) numa linha da mensagem ("não repita nenhuma"), e a conferência tira a alternativa com a mesma ideia de outro item do dia. As fotos das alternativas que esperam a escolha em outro item vão como `presas`: prendem a foto na conta da R4, sem ocupar vaga no dia.
+- **A fila das trocas** (`worker/plano-de-conteudo-loop.ts`): um item do dia por vez, na ordem em que foram pedidos (`alternatives_requested_at`), para cada troca ver a ideia e a foto novas da anterior; o outro item do mesmo dia que outra rodada já pegou segura este.
+- **O texto e a imagem:** ao Social media e ao Criativo, como no pedido de um item; a peça do post espera a mídia acabar antes do texto novo chegar.
+- **Os limites:** cada post conta 1 pedido no limite de 5 por item e 40 por plano; o dia que não cabe no plano é recusado sem gravar nenhum post.
+- **Eval:** 1 caso novo no `estrategista_conteudo` (`troca-pedido-do-dia`, com as ideias do dia e as fotos presas; o código `ideia_do_dia` para a alternativa que repete uma ideia do dia), 1 de 1 na rodada (`evals/README.md`).
+
 ## 7. Conhecimento plugável
 
 O dossiê da marca é **estruturado** (contrato `BrandDossierContent`, I8): `identity` (o que é, para quem, o que diferencia, desde), `voice`, `products`, `offers`, `proof` (as informadas; as do sistema são calculadas na hora), `forbidden` (o que a marca nunca diz), `competitors`, `region` e `seasonality`; o público entrou em `identity` e as políticas são as do Policy Engine. Fica em versões imutáveis (`brand_dossier_version`). A versão textual para o modelo é gerada sob demanda, em ordem estável e com hash (bom para cache de prompt), sem nome de pessoa. "O que a marca nunca diz" vale no Compliance junto com as regras da Liame. A base de conhecimento da agência (as skills MIT/Apache adaptadas para Brasil, WhatsApp e LGPD) é versionada na distribuição, com NOTICE de licença.
