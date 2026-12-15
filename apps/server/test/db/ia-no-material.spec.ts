@@ -93,6 +93,8 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
   const anterior: Record<string, string | undefined> = {};
   let edicoes: Argumentos[] = [];
   let franquia = { usados: 8, total: 30 };
+  /** A recusa que o `editar_imagem` devolve nesta vez (`isError`, como o Graph manda); nula, a edição sai. */
+  let recusaDaEdicao: unknown = null;
   /** O que o Criativo responde (a receita) e o que o Compliance responde (a conferência), nesta vez. */
   let receita: unknown;
   let conferencia: unknown;
@@ -136,6 +138,7 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
           return json(200, { jsonrpc: '2.0', id: p.id, result: { content: [{ type: 'text', text: JSON.stringify(dados) }], structuredContent: dados } });
         }
         edicoes.push(p.params.arguments);
+        if (recusaDaEdicao) return json(200, { jsonrpc: '2.0', id: p.id, result: { isError: true, content: [{ type: 'text', text: 'recusado' }], structuredContent: recusaDaEdicao } });
         // Cada chave dá uma imagem diferente, como o Google; a mesma chave, a mesma imagem.
         const h = createHash('sha256').update(String(p.params.arguments.chaveIdempotencia)).digest();
         sharp({ create: { width: 1536, height: 1536, channels: 3, background: { r: h[0]!, g: h[1]!, b: h[2]! } } })
@@ -175,6 +178,7 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
     await resetIpRateLimits();
     edicoes = [];
     franquia = { usados: 8, total: 30 };
+    recusaDaEdicao = null;
     receita = AJUSTAR;
     conferencia = PASSA;
     criativo.doGenerateCalls.length = 0;
@@ -364,6 +368,21 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
     expect(edicoes).toHaveLength(0);
     expect(compliance.doGenerateCalls).toHaveLength(0);
     expect(await item(outro.itens[0]!)).toMatchObject({ photo_id: f[1], ai_media_status: 'mantida', ai_media_reason: 'ja_serve', ai_media_explanation: 'A foto já está boa para o Story.' });
+  }, 120_000);
+
+  it('a foto que o Google recusa (ERR-319): a vez fecha na primeira, com o motivo; a foto não vai de novo, nem outra receita é pedida', async () => {
+    const e = await empresa('Brasa Rotina Recusada');
+    const f = [await foto(e, 'Smash Clássico')];
+    const { itens } = await proposto(e, [{ day: dia(1), format: 'foto', foto: f[0] }]);
+    // O que o Graph devolve quando o Google não edita a foto (por exemplo, com pessoa reconhecível): `regra-invalida`.
+    recusaDaEdicao = { situacao: 'recusado', codigo: 'regra-invalida', pode_repetir: false };
+    // Antes da correção: `de_novo` com `graph_indisponivel`, e a vez voltava à fila 3 vezes (a receita e a foto de novo).
+    expect((await rodar(e)).map((x) => x.feito)).toEqual([{ status: 'original', motivo: 'foto_recusada' }]);
+    expect(edicoes).toHaveLength(1);
+    expect(criativo.doGenerateCalls).toHaveLength(1);
+    expect(await item(itens[0]!)).toMatchObject({ photo_id: f[0], ai_media_status: 'original', ai_media_reason: 'foto_recusada' });
+    const [fila] = await ownerQuery<{ proxima: Date | null }>(`select ai_media_next_at as proxima from liame.content_plan_item where id = $1`, [itens[0]!]);
+    expect(fila!.proxima).toBeNull();
   }, 120_000);
 
   it('o Compliance da imagem barra: a prévia sai de Fotos, a foto do item fica e o motivo fica no item', async () => {

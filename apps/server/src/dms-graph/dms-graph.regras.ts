@@ -397,9 +397,12 @@ async function baixarOVideoUmaVez(buscar: typeof fetch, link: string): Promise<{
   return { bytes: total > 0 ? Buffer.concat(partes) : null };
 }
 
-/** A proporção que o Graph aceita para o formato do item: o feed em 1:1; o Story e o Reels em 9:16 (o Graph não tem o 4:5). */
+/**
+ * A proporção que o Graph aceita para o formato do item: o feed em 1:1 (a foto e o fundo do carrossel criado, que os
+ * cartões em 4:5 cortam pelo centro; ERR-318); o Story e o Reels em 9:16 (o Graph não tem o 4:5).
+ */
 export function proporcaoNoGraph(formato: string): '1:1' | '9:16' {
-  return formato === 'foto' ? '1:1' : '9:16';
+  return formato === 'foto' || formato === 'carrossel' ? '1:1' : '9:16';
 }
 
 /** O dia em que a franquia volta: o 1º do mês seguinte, no fuso de São Paulo (as franquias do Graph são do mês). */

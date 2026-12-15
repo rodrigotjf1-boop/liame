@@ -99,8 +99,9 @@ import { diaParaOModelo } from './posts-sugeridos.service.js';
 //     mesma conferência dos posts dele (o item do plano no lugar do item da pauta; a tarefa `social_post`, que já tem rota);
 //     3) banco: o post na Agenda e o pedido em Aprovações (pelo mesmo caminho do "Novo post", com o pedido feito pelo
 //     funcionário em nome de quem aprovou o calendário) e o item ligado ao post, juntos.
-// O Story não leva texto (a Meta não leva legenda no Story): a peça dele é a mídia na hora do item, montada pelo código,
-// sem chamar o modelo. O custo de cada chamada vai ao plano (D-PC-29). Nada é publicado daqui: o post só sai com a
+// O Story não leva legenda (a Meta não publica legenda no Story): a peça dele é a mídia na hora do item, montada pelo código;
+// no Story de foto, desde a PC19, com o texto curto na imagem que o Social media escreve (`pecaDoStory`; ERR-320). O custo
+// de cada chamada vai ao plano (D-PC-29). Nada é publicado daqui: o post só sai com a
 // aprovação de uma pessoa, com a chave de acesso ou o código do app, no lote da semana ou sozinho (com `criacao_ia`, também
 // no "Aprovar e agendar" do plano inteiro: `PlanoDeConteudoService.aprovarEAgendar`).
 
@@ -1048,7 +1049,7 @@ export class PecasDaSemanaService {
     }
 
     if (item.format === 'story') {
-      // O Story sem texto: a mídia do item ou, trocada, a primeira livre com o produto do item (sem produto, não há como saber).
+      // O Story, sem legenda: a mídia do item ou, trocada, a primeira livre com o produto do item (sem produto, não há como saber).
       const midia = propria ?? candidatas.find((c) => produtoCombina(produto, c.product));
       if (!midia) return { fim: await this.pecaFora(tx, s, itemId, 'sem_foto_que_sirva', agora) };
       // O texto na imagem (PC19): só no Story de foto; as cores da marca (as do vídeo montado, com a tinta legível, ou as

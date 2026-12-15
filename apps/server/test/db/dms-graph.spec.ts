@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { BrandPhoto, BrandPhotoEditPreview, BrandPhotosResponse, DmsGraphSituation } from '@liame/contracts';
+import { BrandPhoto, BrandPhotoEditPreview, BrandPhotosResponse, DmsGraphSituation, problemaDoPedidoDaFoto } from '@liame/contracts';
 import { createDatabase, type Database } from '@liame/database';
 import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -275,6 +275,54 @@ describe.skipIf(!hasDb)('DMS Graph: conectar e editar a foto real (F4)', () => {
     expect(r.status).toBe(422);
     expect(r.body.code).toBe(code);
     expect(chamadasDaEdicao).toHaveLength(0);
+  }, 60_000);
+
+  it('o pedido escrito vai ao Graph sem o telefone e o e-mail (Política 7.1; ERR-323): a marca no lugar, também no que fica gravado', async () => {
+    const e = await empresa('Brasa Pedido Limpo');
+    await conectar(e);
+    const f = await fotoDe(e);
+    const r = await pedirEdicao(e, f.id, { prompt: 'Fundo de madeira clara, luz suave. Contato 11 98765-4321 e dono@brasa.com.br' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const instrucao = String(chamadasDaEdicao[0]!.instrucao);
+    expect(instrucao).toContain('<<<Fundo de madeira clara, luz suave. Contato [telefone] e [email]>>>');
+    expect(instrucao).not.toMatch(/98765|dono@brasa/);
+    const gravado = await ownerQuery<{ edit_prompt: string }>(`select edit_prompt from liame.brand_photo where tenant_id = $1 and edit_prompt is not null`, [e.tenantId]);
+    expect(gravado.map((g) => g.edit_prompt)).toEqual(['Fundo de madeira clara, luz suave. Contato [telefone] e [email]']);
+  }, 60_000);
+
+  it('o pedido limpo que passa de 200 letras é cortado no limite, e a prévia é gravada (ERR-323): a marca do e-mail curto é mais comprida que ele', async () => {
+    const e = await empresa('Brasa Pedido Longo');
+    await conectar(e);
+    const f = await fotoDe(e);
+    // 198 letras escritas; limpas, 225: o banco recusaria o pedido gravado (até 200) depois de o Graph já ter editado.
+    const prompt = `Luz suave ${'a@b.co '.repeat(27)}`.trim();
+    expect(prompt.length).toBeLessThanOrEqual(200);
+    const r = await pedirEdicao(e, f.id, { prompt });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const esperado = `Luz suave ${'[email] '.repeat(27)}`.slice(0, 200).trim();
+    expect(esperado).toHaveLength(200);
+    expect(String(chamadasDaEdicao[0]!.instrucao)).toContain(`<<<${esperado}>>>`);
+    const gravado = await ownerQuery<{ edit_prompt: string }>(`select edit_prompt from liame.brand_photo where tenant_id = $1 and edit_prompt is not null`, [e.tenantId]);
+    expect(gravado.map((g) => g.edit_prompt)).toEqual([esperado]);
+  }, 60_000);
+
+  // A regra confere o pedido como a pessoa escreveu, como a tela (V74; ERR-323): a marca tira o ponto que separava "Mais"
+  // de "queijo" (o e-mail e o telefone com pontos) ou traz a palavra "removido" (o parâmetro do link), e o texto limpo
+  // seria recusado com "Ele muda o produto" depois de a tela deixar passar.
+  it.each([
+    ['Mais luz, me avise em a@b.co se o queijo ficou bom', 'Mais luz, me avise em [email] se o queijo ficou bom'],
+    ['Fundo como na foto loja.com/f?code=x com o queijo em destaque', 'Fundo como na foto loja.com/f?code=[removido] com o queijo em destaque'],
+    ['Mais luz, fone 11.98765.4321, o queijo bonito', 'Mais luz, fone [telefone], o queijo bonito'],
+  ])('o pedido "%s" passa como na tela, e vai limpo ao Graph (V74; ERR-323)', async (prompt, limpo) => {
+    expect(problemaDoPedidoDaFoto(prompt)).toBeNull();
+    const e = await empresa(`Brasa Como Escrito ${prompt.length}`);
+    await conectar(e);
+    const f = await fotoDe(e);
+    const r = await pedirEdicao(e, f.id, { prompt });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(String(chamadasDaEdicao[0]!.instrucao)).toContain(`<<<${limpo}>>>`);
+    const gravado = await ownerQuery<{ edit_prompt: string }>(`select edit_prompt from liame.brand_photo where tenant_id = $1 and edit_prompt is not null`, [e.tenantId]);
+    expect(gravado.map((g) => g.edit_prompt)).toEqual([limpo]);
   }, 60_000);
 
   it('a mesma chave não cria outra prévia; descartar tira, e a prévia abandonada sai pela rotina', async () => {

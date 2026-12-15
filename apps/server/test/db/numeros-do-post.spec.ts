@@ -21,7 +21,8 @@ import { hasDb } from './env.js';
 //   - a função dos posts desligada: o canal espera um dia, sem chamar a Meta;
 //   - sem permissão (a autorização sem ler os números; a Página sem a tarefa ANALYZE) e sem a conta conectada;
 //   - o dado que ainda não veio (lista vazia) não apaga o que já havia; a falha passageira tenta em uma hora;
-//   - o post com mais de 30 dias é lido uma última vez; o pacote sai da fila.
+//   - o post com mais de 30 dias é lido uma última vez; o pacote sai da fila;
+//   - o Story sai da fila depois de cada leitura: a próxima é a que a medida do plano pedir (ERR-321).
 
 const DIA_MS = 86_400_000;
 const HORA_MS = 3_600_000;
@@ -88,6 +89,9 @@ describe.skipIf(!hasDb)('os números de cada post nas redes (A6 · Z7, parte c)'
       [id],
     ).then((r) => r[0]!);
   const ler = (e: EmpresaComCanais, agora = new Date()) => leitor.executarLote(20, { tenantIds: [e.tenantId] }, agora);
+  /** A medida do plano pede a leitura do Story, o único caminho que o põe na fila (ERR-321): devida um minuto antes de `quando`. */
+  const pedirALeitura = (id: string, quando: Date) =>
+    ownerQuery(`update liame.social_post_channel set metrics_next_at = $2 where id = $1`, [id, new Date(quando.getTime() - 60_000).toISOString()]);
 
   it('o canal publicado é lido: o Instagram e a Página (com o token dela), a próxima leitura em 24 horas, e a Agenda mostra os números', async () => {
     const e = await empresaComCanais(api, 'Casa Brasa Números', { token: TOKEN_DO_INSTAGRAM });
@@ -213,11 +217,14 @@ describe.skipIf(!hasDb)('os números de cada post nas redes (A6 · Z7, parte c)'
     // As respostas (PC19; D-PC-95) vêm numa chamada à parte: o "comentário" do Story na medida do plano.
     expect(c.metrics).toMatchObject({ views: 420, reach: 300, shares: 2, replies: 7, likes: null, comments: null, saves: null });
     expect(c.metrics_status).toBe('lido');
+    // O Story sai da fila depois da leitura (ERR-321): 24 horas depois ele já sumiu; a próxima é a que a medida pedir.
+    expect(c.metrics_next_at).toBeNull();
     const pedidas = () => ig.chamadas.filter((x) => x.caminho.endsWith(`${midia}/insights`)).map((x) => x.params.metric);
     expect(pedidas()).toEqual(['views,reach,shares', 'replies']);
     // Menos de 5 respostas: a Meta recusa só a chamada delas (o código 10), e o Story continua lido, sem as respostas.
     ig.storiesComPoucasRespostas.add(midia);
     const depois = new Date(agora.getTime() + DIA_MS);
+    await pedirALeitura(id, depois);
     expect((await ler(e, depois)).find((v) => v.canal === id)?.situacao).toBe('lido');
     c = await canal(id);
     expect(c.metrics).toEqual({ views: 420, reach: 300, shares: 2, likes: null, comments: null, saves: null, clicks: null, reactions: null, lidos_em: depois.toISOString() });
@@ -243,12 +250,13 @@ describe.skipIf(!hasDb)('os números de cada post nas redes (A6 · Z7, parte c)'
     const agora = new Date();
     expect((await ler(e, agora)).find((v) => v.canal === id)?.situacao).toBe('poucas_pessoas');
     let c = await canal(id);
-    // A tabela guarda "sem dados" (a regra da 0092), com a marca da conferência nos números; a próxima leitura segue a fila.
-    expect([c.metrics_status, c.metrics, new Date(c.metrics_read_at!).getTime(), new Date(c.metrics_next_at!).getTime()]).toEqual([
+    // A tabela guarda "sem dados" (a regra da 0092), com a marca da conferência nos números; o Story sai da fila, como
+    // depois de toda leitura dele (ERR-321).
+    expect([c.metrics_status, c.metrics, new Date(c.metrics_read_at!).getTime(), c.metrics_next_at]).toEqual([
       'sem_dados',
       { poucas_pessoas_em: agora.toISOString() },
       agora.getTime(),
-      agora.getTime() + DIA_MS,
+      null,
     ]);
     // A Agenda recebe `poucas_pessoas`, sem números (só a marca não é número), em vez de `sem_permissao`.
     const dia = (n: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(Date.now() + n * DIA_MS));
@@ -262,13 +270,16 @@ describe.skipIf(!hasDb)('os números de cada post nas redes (A6 · Z7, parte c)'
     ig.storiesComPoucasPessoas.delete(midia);
     ig.numeros.set(midia, [metrica('views', 40), metrica('reach', 30), metrica('shares', 0)]);
     const depois = new Date(agora.getTime() + DIA_MS);
+    await pedirALeitura(id, depois);
     expect((await ler(e, depois)).find((v) => v.canal === id)?.situacao).toBe('lido');
     c = await canal(id);
     expect([c.metrics_status, c.metrics]).toEqual(['lido', { views: 40, reach: 30, shares: 0, likes: null, comments: null, saves: null, clicks: null, reactions: null, lidos_em: depois.toISOString() }]);
     expect(await daAgenda()).toMatchObject({ metrics: { views: 40, reach: 30 }, metrics_status: 'lido' });
     // A falta de permissão de verdade (o mesmo código 10, com o texto da permissão) continua `sem_permissao`.
     ig.semPermissaoDeNumeros = true;
-    expect((await ler(e, new Date(agora.getTime() + 2 * DIA_MS))).find((v) => v.canal === id)?.situacao).toBe('sem_permissao');
+    const maisUmDia = new Date(agora.getTime() + 2 * DIA_MS);
+    await pedirALeitura(id, maisUmDia);
+    expect((await ler(e, maisUmDia)).find((v) => v.canal === id)?.situacao).toBe('sem_permissao');
     expect((await canal(id)).metrics_status).toBe('sem_permissao');
     expect(await daAgenda()).toMatchObject({ metrics_status: 'sem_permissao' });
     expect(ig.defeitos).toEqual([]);

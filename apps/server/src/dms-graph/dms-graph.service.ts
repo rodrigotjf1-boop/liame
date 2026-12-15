@@ -7,6 +7,7 @@ import {
   type DmsGraphQuota,
   type DmsGraphSituation,
   type DmsGraphStartResponse,
+  FOTO_EDICAO_PEDIDO_MAX,
   type FotoEdicaoOpcoes,
   problemaDoPedidoDaFoto,
 } from '@liame/contracts';
@@ -14,6 +15,7 @@ import { type Database, type Tx, uuidv7 } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
+import { limparTexto } from '../ai/sanitizar.js';
 import { activeTraceId, writeAudit } from '../audit/audit.js';
 import { APP_CONFIG, type AppConfig } from '../config.js';
 import { clienteDoDmsIdDoProcesso } from '../connectors/dms/dms-id.js';
@@ -610,10 +612,18 @@ export class DmsGraphService {
     await this.exigirLigada(quem);
     if (!this.armazem.disponivel) throw new AppProblem(503, 'fotos-indisponiveis', 'Fotos indisponíveis', 'O armazenamento das fotos não está configurado. Tente mais tarde.');
     const opcoes = { light: body.light, background: body.background, framing: body.framing };
-    const pedido = pedidoLimpo(body.prompt);
+    // O pedido escrito vai ao DMS Graph e ao Google: o telefone, o e-mail, o CPF, o CNPJ e o CEP saem antes, como de todo
+    // texto que vai a um modelo (Política 7.1; ERR-323). A instrução e o pedido gravado levam a marca no lugar do dado,
+    // cortados no limite: a marca do e-mail curto ("a@b.co" vira "[email]") alonga o texto, e o banco recusaria o pedido
+    // maior DEPOIS de o Graph já ter editado a foto (a franquia gasta e o erro na tela).
+    const escrito = pedidoLimpo(body.prompt);
+    const pedido = escrito === null ? null : limparTexto(escrito).texto.slice(0, FOTO_EDICAO_PEDIDO_MAX).trim() || null;
     if (!temPedidoDeEdicao(opcoes, pedido)) throw new AppProblem(400, 'edicao-vazia', 'Diga o que melhorar', 'Escolha a luz, o fundo, o enquadramento ou escreva um pedido.');
-    if (pedido) {
-      const p = problemaDoPedidoDaFoto(pedido);
+    // A regra do pedido lê o texto como a pessoa escreveu, como a tela (V74). No texto limpo, a marca tira o ponto que
+    // separava o verbo da comida ("a@b.co" vira "[email]") e traz a palavra "removido" ("code=[removido]"): o servidor
+    // recusaria o que a tela deixou passar (ERR-323).
+    if (escrito) {
+      const p = problemaDoPedidoDaFoto(escrito);
       if (p) throw new AppProblem(422, p.code, 'Este pedido não pode ir', p.frase);
     }
     const lig = await this.ligacaoViva(quem);
@@ -796,6 +806,11 @@ export class DmsGraphService {
       if (f.ligacaoDesfeita) await this.marcarDesfeita(quem, lig.id);
       if (f.code === 'franquia-esgotada' || f.code === 'franquia-sem-liberar') return { ok: false, motivo: 'franquia_acabou', definitivo: true };
       if (f.ligacaoDesfeita) return { ok: false, motivo: 'graph_desligado', definitivo: true };
+      // A recusa da foto (o Google não edita, por exemplo, a foto com pessoa reconhecível; o Graph não aceita o parâmetro) e a
+      // da permissão não passam com o tempo: param de vez, com o motivo, sem mandar a foto de novo nem pedir outra receita ao
+      // Criativo. Só o que pode passar (a rede, o Graph fora do ar, o limite de chamadas) volta à fila (ERR-319; ERR-308).
+      if (f.code === 'foto-recusada') return { ok: false, motivo: 'foto_recusada', definitivo: true };
+      if (f.code === 'graph-sem-permissao') return { ok: false, motivo: 'graph_sem_permissao', definitivo: true };
       return { ok: false, motivo: 'graph_indisponivel', definitivo: false };
     }
 

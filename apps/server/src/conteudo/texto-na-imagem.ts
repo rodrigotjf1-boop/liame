@@ -1,3 +1,4 @@
+import { lugarDoSimbolo, STORY_COM_TEXTO_EM_PE } from '@liame/contracts';
 import { carregarSharp } from '../fotos/processar.js';
 import { caminhoDaLetra, lerLetra, type LetraLida } from './letra-dos-modelos.js';
 import { POPPINS_700_WOFF2_BASE64 } from './letra-poppins-700.js';
@@ -25,6 +26,20 @@ const RESPIRO_Y = 30;
 const CANTO = 32;
 const ESPACO_FOTO_FAIXA = 40;
 const ALTURA_DA_LINHA = 1.22;
+
+/**
+ * O topo mais alto da faixa do Story na foto que cobre a tela com o símbolo de IA (a cópia com o chip "IA" da imagem criada):
+ * o pé do símbolo no 1080×1920 (D-A7-135, a borda de baixo a 35% da base: y 1248) e uma folga de 8 px, porque a cópia com o
+ * símbolo, ajustada ao 9:16 pelo `cover`, põe o pé dele até 1 px abaixo. A faixa não passa dele, e o símbolo fica à vista
+ * (Termos 6.7; Política 7.20; ERR-325).
+ */
+export const TOPO_DA_FAIXA_COM_SIMBOLO = (() => {
+  const s = lugarDoSimbolo(STORY.largura, STORY.altura);
+  return s.topo + s.lado + 8;
+})();
+
+/** A altura da faixa com estas linhas neste tamanho: a mesma conta do desenho e da escolha do tamanho. */
+const alturaDaFaixa = (linhas: number, tamanho: number): number => Math.round(linhas * tamanho * ALTURA_DA_LINHA + 2 * RESPIRO_Y);
 
 /** As cores do texto: o fundo do quadro (atrás da foto), a faixa e a tinta sobre ela (`videoPalette`). */
 export interface PaletaDoTexto { fundo: string; faixa: string; faixaTinta: string }
@@ -65,9 +80,10 @@ export function larguraDoTexto(texto: string, tamanho: number): number {
 
 /**
  * As linhas do texto no maior tamanho que cabe: do maior para o menor, a quebra pelas palavras na largura, até o máximo
- * de linhas. Nulo quando nem no menor tamanho cabe (uma palavra mais larga que a faixa, ou linhas demais).
+ * de linhas e, com `alturaMax`, na faixa que não passa dessa altura. Nulo quando nem no menor tamanho cabe (uma palavra
+ * mais larga que a faixa, ou linhas demais).
  */
-export function blocoDeTexto(texto: string, largura: number, tamanhos: readonly number[], maxLinhas: number): { tamanho: number; linhas: string[] } | null {
+export function blocoDeTexto(texto: string, largura: number, tamanhos: readonly number[], maxLinhas: number, alturaMax = Infinity): { tamanho: number; linhas: string[] } | null {
   const palavras = textoLimpo(texto).split(' ').filter(Boolean);
   if (!palavras.length) return null;
   const quebrar = (tamanho: number, limite: number): string[] => {
@@ -86,6 +102,7 @@ export function blocoDeTexto(texto: string, largura: number, tamanhos: readonly 
     if (maiorPalavra > largura) continue;
     const linhas = quebrar(tamanho, largura);
     if (linhas.length > maxLinhas) continue;
+    if (alturaDaFaixa(linhas.length, tamanho) > alturaMax) continue;
     // As linhas equilibradas: a menor largura que ainda dá o mesmo número de linhas (nada de uma palavra sozinha no fim).
     let melhor = linhas;
     for (let limite = largura - 8; limite >= maiorPalavra; limite -= 8) {
@@ -100,18 +117,21 @@ export function blocoDeTexto(texto: string, largura: number, tamanhos: readonly 
 
 interface Faixa { svg: string; altura: number }
 
-/** A faixa com o texto centrado, em SVG de caminhos (sem fonte), com a largura dada; o topo é posto por quem chama. */
-function faixaDoTexto(texto: string, larguraDaFaixa: number, paleta: PaletaDoTexto, tamanhos: readonly number[], maxLinhas: number, topo: number): Faixa {
+/**
+ * A faixa com o texto centrado, em SVG de caminhos (sem fonte), com a largura dada e, com `alturaMax`, sem passar dessa
+ * altura; o topo é posto por quem chama.
+ */
+function faixaDoTexto(texto: string, larguraDaFaixa: number, paleta: PaletaDoTexto, tamanhos: readonly number[], maxLinhas: number, topo: number, alturaMax = Infinity): Faixa {
   const limpo = textoLimpo(texto);
   if (!limpo) throw new TextoForaDaImagem('vazio');
   const fora = caracteresSemDesenho(limpo);
   if (fora.length) throw new TextoForaDaImagem('letra_sem_caractere', fora);
-  const bloco = blocoDeTexto(limpo, larguraDaFaixa - 2 * RESPIRO_X, tamanhos, maxLinhas);
+  const bloco = blocoDeTexto(limpo, larguraDaFaixa - 2 * RESPIRO_X, tamanhos, maxLinhas, alturaMax);
   if (!bloco) throw new TextoForaDaImagem('nao_cabe');
   const l = letraDosModelos();
   const escala = bloco.tamanho / l.unidades;
   const passo = bloco.tamanho * ALTURA_DA_LINHA;
-  const altura = Math.round(bloco.linhas.length * passo + 2 * RESPIRO_Y);
+  const altura = alturaDaFaixa(bloco.linhas.length, bloco.tamanho);
   const esquerda = MARGEM;
   // A linha de base fica no meio da altura da linha, pelo meio entre a ascendente e a descendente da letra.
   const meioDaLetra = ((l.ascendente + l.descendente) / 2) * escala;
@@ -168,21 +188,33 @@ export function foraDoCartao(texto: string): TextoForaDaImagem | null {
 
 /**
  * O Story com o texto: a tela 9:16 no fundo da marca. A foto em pé (9:16 ou quase) cobre a tela; a outra fica inteira na
- * área livre, acima da faixa. A faixa fica logo acima dos 20% de baixo. JPEG, na qualidade da cópia de Fotos.
+ * área livre, acima da faixa. A faixa fica logo acima dos 20% de baixo; na foto que cobre a tela com o símbolo de IA
+ * (`comSimbolo`: a cópia com o chip "IA" da imagem criada), ela não sobe até o símbolo, e o texto vai numa letra menor se
+ * preciso (`TOPO_DA_FAIXA_COM_SIMBOLO`; ERR-325). JPEG, na qualidade da cópia de Fotos.
  */
-export async function storyComTexto(foto: Uint8Array, texto: string, paleta: PaletaDoTexto): Promise<{ bytes: Buffer; largura: number; altura: number; jeito: 'tela_cheia' | 'cartao'; tamanho: number; linhas: number }> {
+export async function storyComTexto(
+  foto: Uint8Array,
+  texto: string,
+  paleta: PaletaDoTexto,
+  opcoes: { comSimbolo?: boolean } = {},
+): Promise<{ bytes: Buffer; largura: number; altura: number; jeito: 'tela_cheia' | 'cartao'; tamanho: number; linhas: number }> {
   const sharp = await carregarSharp();
   const larguraDaFaixa = STORY.largura - 2 * MARGEM;
   const baseDaFaixa = STORY.altura - STORY.livreEmBaixo;
-  // A faixa primeiro (a altura dela decide o espaço da foto), desenhada no topo 0 para medir, depois no lugar.
-  const medida = faixaDoTexto(texto, larguraDaFaixa, paleta, TAMANHOS_DO_STORY, 3, 0);
-  const topoDaFaixa = baseDaFaixa - medida.altura;
-  const faixa = faixaDoTexto(texto, larguraDaFaixa, paleta, TAMANHOS_DO_STORY, 3, topoDaFaixa);
+  // O texto que não cabe sai antes de abrir a foto, pela mesma conta da conferência (`foraDoStory`).
+  const livre = faixaDoTexto(texto, larguraDaFaixa, paleta, TAMANHOS_DO_STORY, 3, 0);
   const meta = await sharp(foto, { failOn: 'error' }).metadata();
   const fw = meta.width ?? 0;
   const fh = meta.height ?? 0;
   if (fw <= 0 || fh <= 0) throw new Error('foto sem medida para o Story');
-  const emPe = fh / fw >= 1.6;
+  // A mesma conta da prévia na tela (ERR-322).
+  const emPe = fh / fw >= STORY_COM_TEXTO_EM_PE;
+  // A faixa primeiro (a altura dela decide o espaço da foto), medida no topo 0, depois no lugar. Na foto que cobre a tela
+  // com o símbolo, abaixo dele: o texto que cabe em 3 linhas no tamanho 58 ou menor cabe ali (a faixa de 272 px).
+  const alturaMax = emPe && opcoes.comSimbolo ? baseDaFaixa - TOPO_DA_FAIXA_COM_SIMBOLO : Infinity;
+  const medida = alturaMax === Infinity ? livre : faixaDoTexto(texto, larguraDaFaixa, paleta, TAMANHOS_DO_STORY, 3, 0, alturaMax);
+  const topoDaFaixa = baseDaFaixa - medida.altura;
+  const faixa = faixaDoTexto(texto, larguraDaFaixa, paleta, TAMANHOS_DO_STORY, 3, topoDaFaixa, alturaMax);
   let camada: { input: Buffer; left: number; top: number };
   if (emPe) {
     const cheia = await sharp(foto, { failOn: 'error' }).rotate().resize(STORY.largura, STORY.altura, { fit: 'cover', position: 'centre' }).toBuffer();
@@ -201,7 +233,7 @@ export async function storyComTexto(foto: Uint8Array, texto: string, paleta: Pal
     .composite([camada, { input: desenho, left: 0, top: 0 }])
     .jpeg({ quality: 85, mozjpeg: true })
     .toBuffer();
-  const bloco = blocoDeTexto(texto, larguraDaFaixa - 2 * RESPIRO_X, TAMANHOS_DO_STORY, 3)!;
+  const bloco = blocoDeTexto(texto, larguraDaFaixa - 2 * RESPIRO_X, TAMANHOS_DO_STORY, 3, alturaMax)!;
   return { bytes, largura: STORY.largura, altura: STORY.altura, jeito: emPe ? 'tela_cheia' : 'cartao', tamanho: bloco.tamanho, linhas: bloco.linhas.length };
 }
 

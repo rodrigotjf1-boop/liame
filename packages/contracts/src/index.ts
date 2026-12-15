@@ -802,6 +802,7 @@ export {
   PostRemoval,
   PostResponse,
   ReschedulePostRequest,
+  STORY_COM_TEXTO_EM_PE,
   UnpublishPostRequest,
 } from './posts.js';
 export {

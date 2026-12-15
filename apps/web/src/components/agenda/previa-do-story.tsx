@@ -23,7 +23,8 @@ type Props = {
 
 export function PreviaDoStory({ canal, conta, midia, texto = null }: Props) {
   const video = ehVideoPronto(midia) ? midia : null;
-  const emPe = emPeNoStory(midia);
+  // Com o texto na imagem, a conta da montagem no servidor (ERR-322).
+  const emPe = emPeNoStory(midia, texto !== null);
   const naImagem = video ? null : texto;
   const alt = video ? `Vídeo: ${video.description || video.product || 'sem produto'}, ${duracaoDoVideo(video)}` : midia.description || `Foto do produto: ${midia.product ?? 'sem produto'}`;
   const nome = conta ?? (canal === 'instagram' ? 'Instagram da marca' : 'Página da marca');

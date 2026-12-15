@@ -2,7 +2,17 @@ import { type MediaCreateKind, type MediaCreateProvider, type MediaCreateSize } 
 import { type Database, type Tx, uuidv7, withSystem } from '@liame/database';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { conferirPedidoDaCriacao, contextoDaCriacao, mensagemDaCriacao, PROMPT_CRIATIVO_CRIAR, pedidoAoGerador, RespostaDaCriacao, TAREFA_CRIATIVO_CRIAR, WORKFLOW_DO_CRIATIVO_CRIAR } from '../ai/criativo/criar.js';
+import {
+  conferirPedidoDaCriacao,
+  contextoDaCriacao,
+  mensagemDaCriacao,
+  type PedidoDaCriacao,
+  PROMPT_CRIATIVO_CRIAR,
+  pedidoAoGerador,
+  RespostaDaCriacao,
+  TAREFA_CRIATIVO_CRIAR,
+  WORKFLOW_DO_CRIATIVO_CRIAR,
+} from '../ai/criativo/criar.js';
 import { CRIATIVO } from '../ai/criativo/prompt.js';
 import { AiError, type AiErrorCode, AiGateway } from '../ai/gateway.js';
 import { LIMITES_DAS_IMAGENS } from '../ai/imagens.js';
@@ -97,7 +107,15 @@ type ItemLido = {
   ai_create_graph_at: Date | string | null;
   ai_create_attempts: number;
   ai_mark_default: boolean | null;
+  /** Quem pôs na fila: `plano` (PC20) ou nulo (a pessoa, na gaveta). */
+  ai_create_by: string | null;
 };
+
+/**
+ * O formato que o gerador entende (a proporção da imagem): o fundo do carrossel criado sai quadrado, como a foto do feed
+ * (D-PC-87; os cartões, em 4:5, cortam pelo centro). O Story e o Reels, em pé.
+ */
+const formatoDoGerador = (formato: string): 'foto' | 'story' | 'reels' => (formato === 'story' || formato === 'reels' ? formato : 'foto');
 
 /** O que guardar da mídia criada: os bytes, de quem veio (a fonte, o provedor gravado e o modelo) e o custo pela chave. */
 type Criada = { bytes: Buffer; mime?: string; provider: string; model: string; custo: bigint; fonte: 'chave' | 'graph' };
@@ -175,7 +193,7 @@ export class CriarDoZeroService {
           select i.id, i.tenant_id, i.plan_id, p.brand_id, i.format, i.pillar, i.product_code, i.idea, i.date_ref, i.status, p.status as plan_status,
                  i.ai_create_kind, i.ai_create_provider, i.ai_create_options, i.ai_create_status, i.ai_create_request, i.ai_create_media_id,
                  i.ai_create_frames, b.name as brand_name, i.ai_create_source, i.ai_create_prompt, i.ai_create_request_key::text as ai_create_request_key,
-                 i.ai_create_graph_task::text as ai_create_graph_task, i.ai_create_graph_at, i.ai_create_attempts, b.ai_mark_default
+                 i.ai_create_graph_task::text as ai_create_graph_task, i.ai_create_graph_at, i.ai_create_attempts, b.ai_mark_default, i.ai_create_by
             from liame.content_plan_item i
             join liame.content_plan p on p.id = i.plan_id and p.tenant_id = i.tenant_id
             left join liame.brand b on b.id = p.brand_id
@@ -190,8 +208,9 @@ export class CriarDoZeroService {
     const { item, midia, ativo } = lido;
     const final = (motivo: string, explicacao: string | null = null) => this.falhou(item, etapa, motivo, explicacao, agora);
 
-    // ---- 1. O item ainda serve (a mesma regra da rota), a função e o Criativo.
-    const fora = itemForaDaCriacao(item, item.ai_create_kind);
+    // ---- 1. O item ainda serve (a mesma regra da rota), a função e o Criativo. O carrossel cria só o que o plano pôs na
+    // fila: o fundo dos cartões (ERR-318).
+    const fora = itemForaDaCriacao(item, item.ai_create_kind, item.ai_create_by === 'plano');
     if (fora) return final(fora);
     if (!(await criacaoLigada(this.flags, { tenantId }, item.brand_id))) return final('funcao_desligada');
     if (!ativo) return final('criativo_desligado');
@@ -210,7 +229,7 @@ export class CriarDoZeroService {
       brandId: item.brand_id,
       tipo: item.ai_create_kind,
       provider: item.ai_create_provider,
-      formato: item.format as 'foto' | 'story' | 'reels',
+      formato: formatoDoGerador(item.format),
       tamanho: item.ai_create_options?.size ?? null,
       segundos: item.ai_create_options?.seconds ?? null,
     };
@@ -237,7 +256,7 @@ export class CriarDoZeroService {
     const pedidoDaCriacao = {
       marca: item.brand_name ?? 'a marca',
       tipo: item.ai_create_kind,
-      formato: item.format as 'foto' | 'story' | 'reels',
+      formato: item.format as PedidoDaCriacao['formato'],
       segundos: item.ai_create_options?.seconds ?? null,
       ideia: item.idea,
       data: item.date_ref,

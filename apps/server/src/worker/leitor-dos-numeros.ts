@@ -122,7 +122,8 @@ export class LeitorDosNumeros {
       return { canal: id, situacao: 'fora' };
     }
     const publicadoEm = c.published_at ? new Date(c.published_at) : agora;
-    const proxima = proximaLeitura(publicadoEm, agora);
+    // O Story fica fora da fila depois desta leitura (ERR-321): quem pede a leitura dele é a medida do plano.
+    const proxima = proximaLeitura(publicadoEm, agora, c.format);
     if (!(await this.flags.isEnabled(FLAG_DOS_POSTS, this.flags.context({ tenantId, brandId: c.brand_id })))) {
       // A função desligada: o canal espera um dia, sem ler (V106).
       await this.gravar(tx, c.id, { proxima: proxima ? new Date(agora.getTime() + 24 * 3_600_000) : null });
@@ -154,7 +155,8 @@ export class LeitorDosNumeros {
       if (ehPoucasPessoas(err)) {
         // O Story visto por poucas pessoas (o código 10 "Not enough viewers"; base §2.2): a Meta não mostra os números, e
         // conectar de novo não resolve. A situação fica "sem dados" (o que a tabela aceita), com a marca desta conferência
-        // nos números: a medida e a Agenda dizem o porquê, sem pedir para conectar. A próxima leitura segue a fila.
+        // nos números: a medida e a Agenda dizem o porquê, sem pedir para conectar. A próxima leitura segue a regra de
+        // sempre: o Story sai da fila (ERR-321).
         await this.gravar(tx, c.id, { situacao: 'sem_dados', poucasPessoas: true, proxima, agora });
         return { canal: id, situacao: 'poucas_pessoas' };
       }
@@ -164,7 +166,8 @@ export class LeitorDosNumeros {
         await this.gravar(tx, c.id, { situacao: 'sem_dados', proxima, agora });
         return { canal: id, situacao: 'sem_dados' };
       }
-      // Passageiro (limite, fora do ar, circuito aberto): tenta de novo em uma hora, sem mudar o que já foi lido.
+      // Passageiro (limite, fora do ar, circuito aberto): tenta de novo em uma hora, sem mudar o que já foi lido. O Story,
+      // que não tem fila, sai dela: a medida do plano pede de novo na volta seguinte, até o último pedido (ERR-321).
       this.logger.warn(`canal ${c.id}: a leitura dos números fica para depois (${err.tipo}): ${err.message}`);
       await this.gravar(tx, c.id, { proxima: proxima ? new Date(agora.getTime() + NOVA_TENTATIVA_MIN * 60_000) : null });
       return { canal: id, situacao: 'adiado' };

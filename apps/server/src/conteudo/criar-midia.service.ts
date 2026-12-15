@@ -297,7 +297,8 @@ export class CriarMidiaDoItemService {
    * `pedido-com-produto`, `pedido-texto-na-arte`, `pedido-com-pessoa`), a opção que pode criar agora (409 `em-avaliacao`,
    * `sem-chave`, `chave-caiu`, `teto-da-chave`), uma criação por vez (409 `criacao-em-andamento`) e o limite do item (409
    * `limite-de-criacoes`, reservado na gravação). A mesma chave de novo não conta de novo; com outro pedido, 409
-   * `pedido-repetido` (V149). A mídia criada antes que a pessoa não usou sai ("Criar outra"). Na trilha, as contagens.
+   * `pedido-repetido` (V149). A mídia criada antes que ainda esperava a escolha sai ("Criar outra"); a usada e depois
+   * trocada fica (ERR-324). Na trilha, as contagens.
    */
   async criar(auth: AuthContext, planId: string, itemId: string, body: CreateContentPlanItemMediaRequest, agora = new Date()): Promise<ContentPlanDetailResponse> {
     const fonte = fonteDo(body);
@@ -360,12 +361,17 @@ export class CriarMidiaDoItemService {
     }
     const quando = sql`${agora.toISOString()}::timestamptz`;
     const tx = currentTx();
-    // "Criar outra": a mídia criada antes, que a pessoa não usou, sai (a rotina `fotos` apaga o arquivo e a linha).
-    if (i.ai_create_media_id && i.ai_create_media_id !== i.photo_id) {
+    // "Criar outra": sai só a mídia criada que ainda esperava a escolha (`feita`), que a pessoa não usou (a rotina `fotos`
+    // apaga o arquivo e a linha), como no "Voltar ao produto". A usada e depois trocada pelo "Editar à mão" fica, fora de
+    // Fotos, enquanto a marca existir, e o post de antes continua com ela (Política 7.20 e seção 9; ERR-324): nem a mídia
+    // que um post guarda sai por aqui.
+    if (i.ai_create_status === 'feita' && i.ai_create_media_id && i.ai_create_media_id !== i.photo_id) {
       await tx.execute(sql`
         update liame.brand_photo set removed_at = ${quando}, updated_at = ${quando}
          where id = ${i.ai_create_media_id} and ai_created_at is not null and removed_at is null
-           and not exists (select 1 from liame.content_plan_item o where o.photo_id = ${i.ai_create_media_id} and o.tenant_id = liame.brand_photo.tenant_id)`);
+           and not exists (select 1 from liame.content_plan_item o where o.photo_id = ${i.ai_create_media_id} and o.tenant_id = liame.brand_photo.tenant_id)
+           and not exists (select 1 from liame.social_post sp where sp.photo_id = ${i.ai_create_media_id} and sp.tenant_id = liame.brand_photo.tenant_id)
+           and not exists (select 1 from liame.social_post_item si where si.photo_id = ${i.ai_create_media_id} and si.tenant_id = liame.brand_photo.tenant_id)`);
     }
     // O limite do item se reserva na gravação (o item está travado; a condição segura o teto mesmo assim).
     const doItem = (
@@ -418,16 +424,18 @@ export class CriarMidiaDoItemService {
 
   /**
    * "Tirar o símbolo de IA" (`mark: false`) e "Pôr o símbolo de volta" (`mark: true`) na mídia criada do item (D-A7-137):
-   * só muda qual cópia sai, sem gastar nada (as duas ficaram guardadas na criação). Vale para a mídia criada do zero que
-   * espera a escolha (`feita`) ou que o item usa (`usada`); o post já criado guarda o que valia quando nasceu. Sem a mídia,
-   * 409 `sem-midia-criada`; sem a cópia com o símbolo (a montagem não a fez), 409 `simbolo-indisponivel`.
+   * só muda qual cópia sai, sem gastar nada (as duas ficaram guardadas na criação). Vale só para a mídia criada do zero
+   * que espera a escolha (`feita`), na foto do feed, no Story e no Reels, como a gaveta mostra (V74; ERR-326): depois de
+   * usada, ela não muda mais, e o fundo do carrossel criado pelo plano segue o padrão de Minha marca (Termos 6.7); o post
+   * já criado guarda o que valia quando nasceu. Sem a mídia esperando, 409 `sem-midia-criada`; sem a cópia com o símbolo
+   * (a montagem não a fez), 409 `simbolo-indisponivel`.
    */
   async simbolo(auth: AuthContext, planId: string, itemId: string, body: SetContentPlanItemMediaMarkRequest): Promise<ContentPlanDetailResponse> {
     const p = await this.preparar(auth, planId);
     const i = await this.lerItem(planId, itemId, true);
     if (!p.situacoes.includes(i.status)) throw problema(409, 'item-fora', 'O item saiu', 'Este item não está no calendário: volte o item antes de mudar a mídia.');
-    if (!['feita', 'usada'].includes(i.ai_create_status ?? '') || !i.ai_create_media_id) {
-      throw problema(409, 'sem-midia-criada', 'Não há mídia criada', 'Não há mídia criada do zero neste item.');
+    if (i.ai_create_status !== 'feita' || !i.ai_create_media_id || !tipoDaCriacao(i.format)) {
+      throw problema(409, 'sem-midia-criada', 'Não há mídia criada', 'Não há mídia criada esperando a escolha neste item.');
     }
     await this.conferirOVisto(auth, planId, body.content_hash);
     const r = await currentTx().execute<{ antes: boolean }>(sql`

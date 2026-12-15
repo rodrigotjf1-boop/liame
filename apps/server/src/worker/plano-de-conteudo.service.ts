@@ -135,8 +135,11 @@ export interface FonteDoPlano {
 /** As opções da criação que o plano pede (as mais baratas): a imagem em 1K; o vídeo de 6 segundos (D-A7-140). */
 export const OPCOES_DA_CRIACAO_DO_PLANO = { imagem: { size: '1K', seconds: null }, video: { size: null, seconds: 6 } } as const;
 
-/** O tipo da mídia que o plano cria para o formato: o carrossel criado é uma imagem, o fundo dos cartões (D-PC-87). */
-const tipoNoPlano = (formato: string) => (formato === 'carrossel' ? ('imagem' as const) : tipoDaCriacao(formato));
+/**
+ * O tipo da mídia que o plano cria para o formato: o carrossel criado é uma imagem, o fundo dos cartões (D-PC-87). A mesma
+ * regra do worker que cria (`itemForaDaCriacao` com `peloPlano`; ERR-318).
+ */
+const tipoNoPlano = (formato: string) => tipoDaCriacao(formato, true);
 
 /**
  * As colunas da fila da criação (W15g) para o item que o Estrategista marcou com `criar` (PC20; D-PC-90): o plano põe na

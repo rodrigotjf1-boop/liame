@@ -60,11 +60,16 @@ describe('a regra do pedido da mídia criada (a tela, a rota, o Criativo e o eva
     expect(problemaDoPedidoDaCriacao('uma textura de mármore com luz suave')).toBeNull();
   });
 
-  it('o tipo pelo formato do item: a imagem no feed e no Story, o vídeo no Reels, nada no carrossel', () => {
+  it('o tipo pelo formato do item: a imagem no feed e no Story, o vídeo no Reels; o carrossel só pelo plano (o fundo dos cartões, ERR-318)', () => {
     expect(tipoDaCriacao('foto')).toBe('imagem');
     expect(tipoDaCriacao('story')).toBe('imagem');
     expect(tipoDaCriacao('reels')).toBe('video');
     expect(tipoDaCriacao('carrossel')).toBeNull();
+    // O plano cria o fundo do carrossel (D-PC-87); os outros formatos não mudam com ele.
+    expect(tipoDaCriacao('carrossel', true)).toBe('imagem');
+    expect(tipoDaCriacao('foto', true)).toBe('imagem');
+    expect(tipoDaCriacao('reels', true)).toBe('video');
+    expect(tipoDaCriacao('video', true)).toBeNull();
   });
 });
 
@@ -137,6 +142,12 @@ describe('o item que pode criar (a mesma regra na rota e no worker)', () => {
     expect(itemForaDaCriacao({ ...item, pillar: 'oferta' })).toBe('pilar_do_produto');
     expect(itemForaDaCriacao({ ...item, format: 'carrossel' })).toBe('formato');
     expect(itemForaDaCriacao(item, 'video')).toBe('formato');
+    // O carrossel que o plano pôs na fila cria a imagem do fundo (ERR-318: o worker o recusava); vídeo, nunca. O pedido da
+    // pessoa (sem `peloPlano`) segue de fora, e o produto continua de fora mesmo pelo plano (L1).
+    expect(itemForaDaCriacao({ ...item, format: 'carrossel' }, 'imagem', true)).toBeNull();
+    expect(itemForaDaCriacao({ ...item, format: 'carrossel' }, 'video', true)).toBe('formato');
+    expect(itemForaDaCriacao({ ...item, format: 'carrossel' }, 'imagem')).toBe('formato');
+    expect(itemForaDaCriacao({ ...item, format: 'carrossel', product_code: 'X1' }, 'imagem', true)).toBe('com_produto');
   });
 
   it('as situações em curso e as que esperam o worker; o campo do contrato, nulo sem pedido', () => {

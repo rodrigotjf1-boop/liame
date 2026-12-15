@@ -44,7 +44,7 @@ import { type ItemDoAjuste, type Mix, mixComOFormato } from './ajuste.js';
 import { lerItensDoAjuste, lerPlanoParaOAjuste } from './ajuste-leitura.js';
 import { pecaAprovadaNoBanco } from './criacao-ia.js';
 import { CRIACAO_DO_PLANO_EM_CURSO, FORMATOS_COM_AJUSTE, IA_NA_MIDIA_EM_CURSO, nivelDoPlano } from './ia-na-midia.js';
-import { limitesDoTexto, recusasDasRegras, recusasDoTexto, textoDaEdicao } from './edicao.js';
+import { limitesDoTexto, recusasDasRegras, recusasDoTexto, STORY_SEM_LEGENDA, STORY_SEM_O_TEXTO_DA_PESSOA, textoDaEdicao } from './edicao.js';
 import { instanteLocal, itemParaOSocial, midiaServe, modeloDoItemNoBanco, nomeDaData, nomeDoProdutoNoBanco } from './pecas.js';
 import { situacaoDaAlteracao } from './pedido-de-alteracao.js';
 import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
@@ -692,7 +692,8 @@ export class DecisaoDoItemService {
     }
     let anterior: string | null = null;
     if (doTexto) {
-      if (i.format === 'story') throw problema(409, 'peca-sem-texto', 'O Story não tem texto', 'O Story sai só com a foto ou o vídeo: não há texto para escrever de novo.');
+      // Desde a PC19, o Story de foto leva o texto curto do Social media na imagem; a legenda, nenhum Story tem (ERR-320).
+      if (i.format === 'story') throw problema(409, 'peca-sem-texto', 'O Story não tem legenda', STORY_SEM_LEGENDA);
       if (i.piece_status !== 'pronta' || !i.post_id) {
         throw problema(409, 'peca-nao-pronta', 'O texto chega com a peça', 'O texto do post chega com a peça: peça a alteração do texto quando ela estiver pronta.');
       }
@@ -1138,7 +1139,7 @@ export class DecisaoDoItemService {
 
     // O texto da pessoa: o Story não leva; o tamanho, as hashtags e a conferência do post, por canal.
     if (novo.textoDaPessoa !== null) {
-      if (novo.format === 'story') erros.push({ path: mudou.format ? 'format' : 'text', message: 'O Story sai sem texto: a Meta não leva legenda no Story. Escolha outro formato.' });
+      if (novo.format === 'story') erros.push({ path: mudou.format ? 'format' : 'text', message: STORY_SEM_O_TEXTO_DA_PESSOA });
       else {
         if (mudou.texto) erros.push(...limitesDoTexto(novo.textoDaPessoa));
         const { base, canais } = await this.baseDoTexto(auth, brandId, plano, i, novo.day, agora);

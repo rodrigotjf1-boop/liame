@@ -132,7 +132,7 @@ const MOTIVO: Readonly<Record<string, string>> = {
   graph_sem_permissao: 'a conexão com o DMS Graph não tem a permissão de editar foto',
   graph_indisponivel: 'o DMS Graph não respondeu',
   franquia_acabou: 'a franquia de imagem do mês acabou',
-  foto_recusada: 'o DMS Graph não aceita esta foto (ela já foi editada ou é grande demais)',
+  foto_recusada: 'o DMS Graph não aceita esta foto (ela já foi editada, é grande demais, ou o Google recusa editá-la, como as com pessoas reconhecíveis)',
   resultado_recusado: 'o DMS Graph devolveu uma imagem que não serve',
   pedido_recusado: 'o DMS Graph recusou o pedido',
   armazem: 'a foto ajustada não pôde ser guardada',

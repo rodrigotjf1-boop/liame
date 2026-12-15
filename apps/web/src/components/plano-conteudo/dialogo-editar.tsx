@@ -326,7 +326,7 @@ export function DialogoEditar({ item, peca, plano, hash, podeVerFotos, hoje, res
             />
             <span className="campo-dica" id={`${ids}-texto-d`}>
               {story
-                ? 'O Story sai sem texto.'
+                ? 'O Story não leva legenda. No Story de foto, o texto curto na imagem é escrito pelo Social media.'
                 : `${n.toLocaleString('pt-BR')} de ${TEXTO_MAX.toLocaleString('pt-BR')} letras.${texto === 'carregando' ? ' Abrindo o texto da peça…' : texto === 'erro' ? ' O texto da peça não abriu agora: o que você escrever aqui vale no lugar dele.' : texto === 'sem-peca' ? ' A peça ainda não foi feita: sem texto aqui, o Social media escreve.' : ''}`}
             </span>
             {erroDoCampo('text')}

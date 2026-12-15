@@ -1,4 +1,4 @@
-import type { BrandPhoto, PostResponse } from '@liame/contracts';
+import { type BrandPhoto, type PostResponse, STORY_COM_TEXTO_EM_PE } from '@liame/contracts';
 import { duracaoCurta } from '@/components/fotos/textos';
 import { ehVideoPronto, foraDoInstagram, type VideoDasFotos, versaoNoInstagram } from './video-do-post';
 
@@ -35,9 +35,17 @@ function medidas(m: BrandPhoto): { largura: number; altura: number } {
   return ehVideoPronto(m) ? { largura: m.video.width, altura: m.video.height } : { largura: m.width, altura: m.height };
 }
 
-/** Em pé o bastante para o Story ocupar a tela (9:16, ou mais alta): o resto aparece inteiro, com faixas. */
-export function emPeNoStory(m: BrandPhoto): boolean {
+/** O texto vai escrito na imagem deste Story: o post leva o texto e a mídia é uma foto (o Story de vídeo vai sem). */
+const textoNaImagem = (m: BrandPhoto, comTexto: boolean): boolean => comTexto && !ehVideoPronto(m);
+
+/**
+ * Em pé o bastante para o Story ocupar a tela (9:16, ou mais alta): o resto aparece inteiro, com faixas. Com o texto na
+ * imagem (PC19), a conta é a da montagem no servidor, a mesma constante (ERR-322): a foto com a altura de pelo menos 1,6
+ * vez a largura cobre a tela; a outra fica inteira sobre o fundo da marca.
+ */
+export function emPeNoStory(m: BrandPhoto, comTexto = false): boolean {
   const { largura, altura } = medidas(m);
+  if (textoNaImagem(m, comTexto)) return largura > 0 && altura / largura >= STORY_COM_TEXTO_EM_PE;
   return largura / altura <= 0.6;
 }
 
@@ -78,8 +86,9 @@ export function dicaDaMidiaDoStory(video: boolean): string {
     : 'As fotos da tela Fotos. Em pé (9:16) fica melhor: as outras aparecem inteiras, com faixas.';
 }
 
-/** O aviso da mídia que não é em pé, no novo Story e na prévia. */
-export function avisoDasFaixas(m: BrandPhoto): string {
+/** O aviso da mídia que não é em pé, no novo Story e na prévia; com o texto na imagem, a foto fica sobre o fundo da marca. */
+export function avisoDasFaixas(m: BrandPhoto, comTexto = false): string {
+  if (textoNaImagem(m, comTexto)) return 'Esta foto não é em pé (9:16): no Story, aparece inteira sobre o fundo da marca, acima do texto.';
   return `${ehVideoPronto(m) ? 'Este vídeo' : 'Esta foto'} não é em pé (9:16): no Story, aparece inteir${ehVideoPronto(m) ? 'o' : 'a'}, com faixas em cima e embaixo.`;
 }
 

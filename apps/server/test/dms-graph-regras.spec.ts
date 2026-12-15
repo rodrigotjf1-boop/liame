@@ -159,6 +159,8 @@ describe('a criação pelo Graph (W15g)', () => {
     expect(imagemDoGraph({ imagemBase64: base64, mimeType: 'text/html' })).toBeNull();
     expect(imagemDoGraph({ imagemBase64: '', mimeType: 'image/png' })).toBeNull();
     expect(proporcaoNoGraph('foto')).toBe('1:1');
+    // O fundo do carrossel criado sai quadrado, como o feed: os cartões em 4:5 cortam pelo centro (ERR-318).
+    expect(proporcaoNoGraph('carrossel')).toBe('1:1');
     expect(proporcaoNoGraph('story')).toBe('9:16');
     expect(proporcaoNoGraph('reels')).toBe('9:16');
     expect(diaDaVolta(new Date('2026-12-11T15:00:00Z'))).toBe('2027-01-01');

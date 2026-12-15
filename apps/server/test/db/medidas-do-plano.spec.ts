@@ -97,7 +97,10 @@ describe.skipIf(!hasDb)('a medida de cada item do plano de conteúdo (PC8, parte
     await api?.close();
   });
 
-  /** Um item aprovado cuja peça saiu no Instagram na hora dada, com a primeira leitura dos números uma hora depois. */
+  /**
+   * Um item aprovado cuja peça saiu no Instagram na hora dada, já lida uma hora depois e com a próxima leitura na fila; o
+   * Story, como a publicação o grava, fora da fila dos números (ERR-321).
+   */
   async function publicado(o: { day: string; time: string; format: string; metric: string; canal?: string }): Promise<{ item: string; post: string; canal: string; saiu: Date }> {
     const item = randomUUID();
     const post = randomUUID();
@@ -114,7 +117,17 @@ describe.skipIf(!hasDb)('a medida de cada item do plano de conteúdo (PC8, parte
     await ownerQuery(
       `insert into liame.social_post_channel (id, tenant_id, post_id, channel, connected_account_id, body, status, external_id, published_at, metrics, metrics_status, metrics_read_at, metrics_next_at)
        values ($1, $2, $3, 'instagram', $4, 'Texto.', $5, $6, $7, '{"reach": 100}'::jsonb, 'lido', $8, $9)`,
-      [canal, e.tenantId, post, e.instagram!.id, o.canal ?? 'publicado', `1790${randomUUID().replace(/\D/g, '').slice(0, 13)}`, saiu.toISOString(), mais(saiu, 1).toISOString(), mais(saiu, 25).toISOString()],
+      [
+        canal,
+        e.tenantId,
+        post,
+        e.instagram!.id,
+        o.canal ?? 'publicado',
+        `1790${randomUUID().replace(/\D/g, '').slice(0, 13)}`,
+        saiu.toISOString(),
+        mais(saiu, 1).toISOString(),
+        o.format === 'story' ? null : mais(saiu, 25).toISOString(),
+      ],
     );
     await ownerQuery(
       `insert into liame.content_plan_item (id, tenant_id, plan_id, position, day, time_local, format, pillar, metric, idea, why, status, checks, piece_status, piece_done_at, post_id)
@@ -186,6 +199,9 @@ describe.skipIf(!hasDb)('a medida de cada item do plano de conteúdo (PC8, parte
 
     // O Story vence às 20 horas: pede a leitura (antes de sumir) e espera; lido às 20h10, mede: sem medidas anteriores, sem selo.
     expect(await medir(mais(c.saiu, 20, 1))).toMatchObject([{ situacao: 'esperando' }]);
+    // O pedido chega ao canal do Story, que a publicação grava fora da fila dos números (ERR-321).
+    const doStory = await ownerQuery<{ metrics_next_at: Date | null }>(`select metrics_next_at from liame.social_post_channel where id = $1`, [c.canal]);
+    expect(doStory[0]!.metrics_next_at && new Date(doStory[0]!.metrics_next_at).toISOString()).toBe(mais(c.saiu, 20, 1).toISOString());
     await lido(c.canal, { reach: 300, views: 420 }, mais(c.saiu, 20, 10));
     expect(await medir(mais(c.saiu, 20, 21))).toMatchObject([{ situacao: 'feito', resultado: 'sem_media' }]);
     expect((await medidas(c.item))[0]).toMatchObject({ span: '24h', result: 'sem_media', reason: 'poucos_medidos', value: 300, baseline: null, baseline_posts: 0, diff_pct: null });
@@ -379,7 +395,8 @@ describe.skipIf(!hasDb)('a medida de cada item do plano de conteúdo (PC8, parte
 
   /**
    * Um item do plano numa empresa própria, com a rotina dos números de verdade contra o Instagram de mentira (o caminho de
-   * produção, V158): o canal nasce na fila da primeira leitura, uma hora depois de sair. Quem chama desliga o Instagram.
+   * produção, V158): o canal nasce como a publicação o grava, na fila da primeira leitura, uma hora depois de sair; o
+   * Story, fora da fila (a leitura dele é a que a medida pede; ERR-321). Quem chama desliga o Instagram.
    */
   async function comALeitura(nome: string, formato: 'story' | 'reels', saiu: Date) {
     const ig = new InstagramDeMentira();
@@ -420,7 +437,7 @@ describe.skipIf(!hasDb)('a medida de cada item do plano de conteúdo (PC8, parte
     await ownerQuery(
       `insert into liame.social_post_channel (id, tenant_id, post_id, channel, connected_account_id, body, status, external_id, published_at, metrics_next_at)
        values ($1, $2, $3, 'instagram', $4, 'Texto.', 'publicado', $5, $6, $7)`,
-      [canal, e2.tenantId, post, e2.instagram!.id, midia, saiu.toISOString(), mais(saiu, 1).toISOString()],
+      [canal, e2.tenantId, post, e2.instagram!.id, midia, saiu.toISOString(), formato === 'story' ? null : mais(saiu, 1).toISOString()],
     );
     await ownerQuery(
       `insert into liame.content_plan_item (id, tenant_id, plan_id, position, day, time_local, format, pillar, metric, idea, why, status, checks, piece_status, piece_done_at, post_id)
@@ -457,6 +474,8 @@ describe.skipIf(!hasDb)('a medida de cada item do plano de conteúdo (PC8, parte
       expect(await x.medir2(mais(saiu, 20, 1))).toMatchObject([{ situacao: 'esperando' }]);
       expect((await x.lerNumeros(mais(saiu, 20, 2))).map((v) => v.situacao)).toEqual(['poucas_pessoas']);
       expect((await x.doCanal()).metrics_status).toBe('sem_dados');
+      // Lido, o Story sai da fila: a leitura de 24 horas depois cairia no Story que já sumiu (ERR-321).
+      expect((await x.doCanal()).metrics_next_at).toBeNull();
       // Conferida depois da marca, sem número: a medida não pede a Meta de novo e espera até o prazo (23 horas).
       expect(await x.medir2(mais(saiu, 20, 21))).toMatchObject([{ situacao: 'esperando' }]);
       expect(new Date((await medidas(x.item))[0]!.next_at!).toISOString()).toBe(mais(saiu, 23).toISOString());

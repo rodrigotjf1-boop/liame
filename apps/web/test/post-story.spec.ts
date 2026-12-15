@@ -1,11 +1,22 @@
-import type { BrandPhoto, PostChannelResponse, PostListResponse, PostResponse } from '@liame/contracts';
+import { type BrandPhoto, type PostChannelResponse, type PostListResponse, type PostResponse, STORY_COM_TEXTO_EM_PE } from '@liame/contracts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ApagarDasRedes } from '@/components/agenda/apagar-das-redes';
 import { GavetaNovoPost } from '@/components/agenda/gaveta-novo-post';
 import { PreviaDoStory } from '@/components/agenda/previa-do-story';
-import { canalNoStory, ehStory, emPeNoStory, fimDoStory, foraDoStory, NOTA_DO_STORY, NOTA_DO_STORY_COM_TEXTO, notaDoStory, storyNoAr } from '@/components/agenda/story-do-post';
+import {
+  avisoDasFaixas,
+  canalNoStory,
+  ehStory,
+  emPeNoStory,
+  fimDoStory,
+  foraDoStory,
+  NOTA_DO_STORY,
+  NOTA_DO_STORY_COM_TEXTO,
+  notaDoStory,
+  storyNoAr,
+} from '@/components/agenda/story-do-post';
 import {
   avisoDoApagar,
   campoDaRecusa,
@@ -100,6 +111,12 @@ describe('o Story na tela (A6 · Z13, parte 2)', () => {
     expect(ehStory({ format: undefined })).toBe(false);
     expect(emPeNoStory(midia(1080, 1920))).toBe(true);
     expect(emPeNoStory(midia(1080, 1350))).toBe(false);
+    // Com o texto na imagem (PC19), a conta da montagem no servidor, a mesma constante (ERR-322): 1080×1728 (1,6) cobre a
+    // tela e sai cortada; sem o texto, a mesma foto aparece com faixas; abaixo de 1,6, inteira nos dois.
+    expect(STORY_COM_TEXTO_EM_PE).toBe(1.6);
+    expect(emPeNoStory(midia(1080, 1728), true)).toBe(true);
+    expect(emPeNoStory(midia(1080, 1728))).toBe(false);
+    expect(emPeNoStory(midia(1080, 1700), true)).toBe(false);
     expect(foraDoStory('instagram', midia(1080, 1920, { bytes: 9 * 1024 * 1024 }))).toBe('Esta foto passa de 8 MB, o limite do Story do Instagram.');
     expect(foraDoStory('facebook', midia(1080, 1920, { bytes: 9 * 1024 * 1024 }))).toBeNull();
     // O vídeo de 1:15: fora do Story do Instagram (até 60 s), dentro do da Página (até 90 s).
@@ -142,6 +159,15 @@ describe('o Story na tela (A6 · Z13, parte 2)', () => {
     expect(previa).toContain('<span class="po-story-faixa" aria-hidden="true">Qual smash você pede hoje? Responda aqui</span>');
     expect(previa).toContain('aria-label="Como sai: Instagram, como Story, com o texto na imagem: Qual smash você pede hoje? Responda aqui"');
     expect(notaDoStory(comTexto)).toBe(NOTA_DO_STORY_COM_TEXTO);
+    // A foto de 1080×1350 fica inteira sobre o fundo da marca, e o aviso diz isso; a de 1080×1728 cobre a tela, como sai
+    // na montagem (ERR-322), e sem o texto ela aparece com faixas.
+    expect(previa).toContain('po-story--faixas');
+    expect(avisoDasFaixas(midia(1080, 1350), true)).toBe('Esta foto não é em pé (9:16): no Story, aparece inteira sobre o fundo da marca, acima do texto.');
+    expect(avisoDasFaixas(midia(1080, 1350))).toBe('Esta foto não é em pé (9:16): no Story, aparece inteira, com faixas em cima e embaixo.');
+    const quaseEmPe = (t: { texto: string; cores: typeof cores } | null) =>
+      renderToStaticMarkup(createElement(PreviaDoStory, { canal: 'instagram', conta: null, midia: midia(1080, 1728), texto: t }));
+    expect(quaseEmPe({ texto: 'Qual smash você pede hoje?', cores })).not.toContain('po-story--faixas');
+    expect(quaseEmPe(null)).toContain('po-story--faixas');
     // O vídeo não leva a faixa (o texto é só do Story de foto), e o Story sem texto segue com a nota de sempre.
     const doVideo = renderToStaticMarkup(createElement(PreviaDoStory, { canal: 'instagram', conta: null, midia: video(20_000), texto: { texto: 'Qualquer', cores } }));
     expect(doVideo).not.toContain('po-story-faixa');

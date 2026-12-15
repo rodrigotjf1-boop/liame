@@ -330,7 +330,8 @@ export const MOTIVO_DE_TIRAR = 'Tirada do lote da semana';
 
 /**
  * "Outro texto" na peça, pela regra do servidor (`PlanoDeConteudoService.outroTexto`, V74): a peça pronta que espera a
- * aprovação, fora do Story (que sai sem texto), com troca sobrando no plano (o teto de 20, D-PC-23).
+ * aprovação, fora do Story (sem legenda; o texto curto na imagem não muda por aqui, ERR-320), com troca sobrando no plano
+ * (o teto de 20, D-PC-23).
  */
 export const pecaComOutroTexto = (p: Pick<ContentPlanPiece, 'status' | 'request' | 'format'>, trocasUsadas: number): boolean =>
   pecaAprovavel(p) && p.format !== 'story' && trocasUsadas < TROCAS_POR_PLANO;

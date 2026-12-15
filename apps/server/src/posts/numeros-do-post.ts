@@ -172,8 +172,13 @@ function instanteGuardado(v: unknown): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/** A próxima leitura do canal: a cada 24 horas, até 30 dias depois de o post sair; depois, nenhuma (nulo). */
-export function proximaLeitura(publicadoEm: Date, agora: Date): Date | null {
+/**
+ * A próxima leitura do canal: a cada 24 horas, até 30 dias depois de o post sair; depois, nenhuma (nulo). O Story não tem
+ * fila: ele sai do ar em 24 horas, e a leitura dele é a que a medida do plano pede antes de ele sumir (PC8; ERR-321). Depois
+ * dela, nenhuma: a de 24 horas depois cairia no Story que já sumiu.
+ */
+export function proximaLeitura(publicadoEm: Date, agora: Date, formato: string | null = null): Date | null {
+  if (formato === 'story') return null;
   const fim = publicadoEm.getTime() + DIAS_DE_LEITURA * DIA_MS;
   if (agora.getTime() >= fim) return null;
   return new Date(Math.min(agora.getTime() + INTERVALO_DE_LEITURA_H * HORA_MS, fim));

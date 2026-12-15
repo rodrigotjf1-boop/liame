@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { lugarDoSimbolo, STORY_COM_TEXTO_EM_PE } from '@liame/contracts';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { caminhoDaLetra, lerLetra } from '../src/conteudo/letra-dos-modelos.js';
@@ -8,11 +9,13 @@ import {
   blocoDeTexto,
   caracteresSemDesenho,
   cartaoComTexto,
+  foraDoStory,
   larguraDoTexto,
   letraDosModelos,
   STORY,
   storyComTexto,
   TextoForaDaImagem,
+  TOPO_DA_FAIXA_COM_SIMBOLO,
 } from '../src/conteudo/texto-na-imagem.js';
 
 // O texto na imagem (PC19, `docs/plano-conteudo.md` §19.8): a Poppins dos modelos lida do woff2 e desenhada como
@@ -118,6 +121,41 @@ describe('o Story e o cartão com o texto', () => {
     expect(r.jeito).toBe('tela_cheia');
     expect(await contarCor(r.bytes, '#00C800', 0, STORY.livreEmCima)).toBeGreaterThan(200_000);
     expect(await contarCor(r.bytes, PALETA.faixa, STORY.altura - STORY.livreEmBaixo, STORY.altura)).toBe(0);
+  });
+
+  it('a fronteira de em pé é a constante comum com a prévia da tela (ERR-322): 1,6 cobre a tela; um pouco menos, não', async () => {
+    expect(STORY_COM_TEXTO_EM_PE).toBe(1.6);
+    expect((await storyComTexto(await fotoVerde(1000, 1600), 'Qual smash você pede hoje?', PALETA)).jeito).toBe('tela_cheia');
+    expect((await storyComTexto(await fotoVerde(1000, 1590), 'Qual smash você pede hoje?', PALETA)).jeito).toBe('cartao');
+  });
+
+  it('na foto que cobre a tela com o símbolo de IA, a faixa fica abaixo dele, numa letra menor se preciso (ERR-325)', async () => {
+    // O símbolo no 1080×1920 (D-A7-135): o pé em y 1248; a faixa começa pelo menos 8 px abaixo.
+    const s = lugarDoSimbolo(STORY.largura, STORY.altura);
+    expect([s.topo, s.lado, TOPO_DA_FAIXA_COM_SIMBOLO]).toEqual([1184, 64, 1256]);
+    const foto = await fotoVerde(1080, 1920);
+    const texto = 'Mande para um amigo que ama hambúrguer';
+    // Sem o símbolo, as 3 linhas na letra grande sobem até a altura do símbolo (o caso do ERR-325).
+    const sem = await storyComTexto(foto, texto, PALETA);
+    expect(sem.jeito).toBe('tela_cheia');
+    expect(await contarCor(sem.bytes, PALETA.faixa, s.topo, s.topo + s.lado)).toBeGreaterThan(10_000);
+    // Com o símbolo, nada da faixa acima do topo permitido, e o texto inteiro numa letra menor.
+    const com = await storyComTexto(foto, texto, PALETA, { comSimbolo: true });
+    if (SAIDA) writeFileSync(join(SAIDA, 'story-com-simbolo.jpg'), com.bytes);
+    expect(com.jeito).toBe('tela_cheia');
+    expect(com.tamanho).toBeLessThan(sem.tamanho);
+    expect(await contarCor(com.bytes, PALETA.faixa, STORY.livreEmCima, TOPO_DA_FAIXA_COM_SIMBOLO)).toBe(0);
+    expect(await contarCor(com.bytes, PALETA.faixa, TOPO_DA_FAIXA_COM_SIMBOLO, STORY.altura - STORY.livreEmBaixo)).toBeGreaterThan(100_000);
+    // O texto curto, em 2 linhas, continua na letra 76; a foto que não cobre a tela fica acima da faixa, com o símbolo nela.
+    expect((await storyComTexto(foto, 'Qual smash você pede hoje?', PALETA, { comSimbolo: true })).tamanho).toBe(76);
+    expect((await storyComTexto(await fotoVerde(1080, 1080), texto, PALETA, { comSimbolo: true })).tamanho).toBe(sem.tamanho);
+    // Todo texto que a conferência aceita (até 80 letras, 3 linhas) cabe abaixo do símbolo: nunca "não cabe" na publicação.
+    for (const t of ['Qual é o seu preferido? Responda aqui no Direct', 'Você já provou o smash duplo com cheddar? Conta aqui qual é o seu preferido!']) {
+      expect(t.length).toBeLessThanOrEqual(80);
+      expect(foraDoStory(t)).toBeNull();
+      const r = await storyComTexto(foto, t, PALETA, { comSimbolo: true });
+      expect(await contarCor(r.bytes, PALETA.faixa, STORY.livreEmCima, TOPO_DA_FAIXA_COM_SIMBOLO), t).toBe(0);
+    }
   });
 
   it('o texto com emoji, vazio ou que não cabe não vira imagem (quem chama segue sem ele)', async () => {

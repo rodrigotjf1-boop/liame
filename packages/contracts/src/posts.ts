@@ -46,6 +46,13 @@ export const PostFormat = z.enum(POST_FORMATS);
 export type PostFormat = z.infer<typeof PostFormat>;
 
 /**
+ * O Story com o texto na imagem (PC19; D-PC-95): a foto com a altura de pelo menos 1,6 vez a largura cobre a tela; a outra
+ * fica inteira sobre o fundo da marca, acima da faixa. A mesma conta na montagem (o servidor) e na prévia (a tela), para a
+ * prévia não mostrar inteira a foto que sai cortada (ERR-322). O Story sem texto vai cru ao Instagram, com a regra dele.
+ */
+export const STORY_COM_TEXTO_EM_PE = 1.6;
+
+/**
  * O carrossel no trilho (PC7, parte 1; base §2.2, reconferida em 28/11/2026): de 2 a 10 fotos. O Instagram aceita até 20
  * itens; a Página não escreve o limite, e 10 é o que se sabe que passa nos dois canais.
  */

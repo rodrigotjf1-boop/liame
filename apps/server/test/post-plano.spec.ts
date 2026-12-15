@@ -50,7 +50,7 @@ describe('o post no trilho: as regras puras (A6 · Z5b)', () => {
     expect(p.ok).toBe(true);
     if (p.ok) expect(p.desejado.formato).toBe('story');
     const comTexto = planoDoPost({ ...story, canais: [{ ...story.canais[0]!, texto: 'Olha o smash!' }] });
-    expect(comTexto.ok ? null : comTexto.motivo).toBe('O Story sai sem texto: a Meta não leva legenda no Story.');
+    expect(comTexto.ok ? null : comTexto.motivo).toBe('O Story não leva legenda: a Meta não publica legenda no Story.');
     const fora = planoDoPost({ ...story, hora_local: '23:00' });
     expect(fora.ok ? null : fora.motivo).toBe('O Story sai entre 8h e 22h. Escolha outra hora.');
   });

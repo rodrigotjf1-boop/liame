@@ -93,6 +93,8 @@ export function PreviasDoPost({ post, foto, capaFoto = null, fotos, semFoto, aoF
   const apagada = comVideo ? 'O vídeo deste post foi apagado nas Fotos: ele não sai.' : 'A foto deste post foi apagada nas Fotos: ele não sai.';
   // O Story (P41; A6, Z13): a tela em pé, sem texto, e as notas dele.
   if (ehStory(post)) {
+    // O texto vai escrito na imagem (PC19): a foto em pé e o aviso pela conta da montagem (ERR-322).
+    const comTextoNaImagem = Boolean(post.story_text && post.story_colors);
     return (
       <>
         {post.channels.length > 1 && (
@@ -117,10 +119,10 @@ export function PreviasDoPost({ post, foto, capaFoto = null, fotos, semFoto, aoF
             <span>{post.photo_id ? naoMostra.replace('deste post', 'deste Story') : apagada.replace('deste post', 'deste Story')}</span>
           </p>
         )}
-        {foto && !emPeNoStory(foto) && (
+        {foto && !emPeNoStory(foto, comTextoNaImagem) && (
           <p className="po-nota">
             <Icone nome="info" pequeno />
-            <span>{avisoDasFaixas(foto)}</span>
+            <span>{avisoDasFaixas(foto, comTextoNaImagem)}</span>
           </p>
         )}
         <p className="po-nota">

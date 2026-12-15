@@ -26,8 +26,13 @@ export const MEDIA_CREATE_FORMATS: Readonly<Record<MediaCreateKind, readonly str
   video: ['reels'],
 };
 
-/** O tipo da mídia criada para o formato do item; nulo no formato que não cria (o carrossel). */
-export function tipoDaCriacao(formato: string): MediaCreateKind | null {
+/**
+ * O tipo da mídia criada para o formato do item; nulo no formato que não cria. O carrossel só cria pelo plano (PC20;
+ * D-PC-87): a imagem do fundo dos cartões, que o código escreve por cima. Na gaveta (a criação pedida pela pessoa), ele
+ * segue sem criar. A mesma regra no plano que põe na fila, no worker que cria e na rota da pessoa (V74; ERR-318).
+ */
+export function tipoDaCriacao(formato: string, peloPlano = false): MediaCreateKind | null {
+  if (formato === 'carrossel') return peloPlano ? 'imagem' : null;
   return (MEDIA_CREATE_KINDS.find((k) => MEDIA_CREATE_FORMATS[k].includes(formato)) as MediaCreateKind | undefined) ?? null;
 }
 

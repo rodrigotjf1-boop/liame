@@ -36,16 +36,21 @@ export type FonteDaCriacao = {
 /** O motivo de o item não poder criar (nulo: pode). A mesma regra na rota e no worker. */
 export type ItemForaDaCriacao = 'item_fora' | 'plano_fora' | 'com_produto' | 'pilar_do_produto' | 'formato';
 
+/**
+ * `peloPlano`: a criação que o plano pôs na fila (`ai_create_by = 'plano'`), a única em que o carrossel cria o fundo dos
+ * cartões (`tipoDaCriacao`). A rota da pessoa chama sem ele: na gaveta, o carrossel segue sem criar (ERR-318).
+ */
 export function itemForaDaCriacao(
   i: { status: string; plan_status: string; product_code: string | null; pillar: string; format: string },
   tipo: MediaCreateKind | null = null,
+  peloPlano = false,
 ): ItemForaDaCriacao | null {
   if (!(ITENS_NO_CALENDARIO as readonly string[]).includes(i.status)) return 'item_fora';
   if (!['proposto', 'aprovado'].includes(i.plan_status)) return 'plano_fora';
   // L1: o produto à venda vem sempre da foto real da loja.
   if (i.product_code) return 'com_produto';
   if ((PILARES_DO_PRODUTO as readonly string[]).includes(i.pillar)) return 'pilar_do_produto';
-  const doFormato = tipoDaCriacao(i.format);
+  const doFormato = tipoDaCriacao(i.format, peloPlano);
   if (!doFormato || (tipo !== null && tipo !== doFormato)) return 'formato';
   return null;
 }
