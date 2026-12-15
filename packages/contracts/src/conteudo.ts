@@ -543,6 +543,27 @@ export type ContentAiLevel = (typeof CONTENT_AI_LEVELS)[number];
 /** "Refazer esta mídia" (D-PC-82): até 5 pedidos por item e 40 por plano. */
 export const CONTENT_MEDIA_REDO_LIMITS = { item: 5, plan: 40 } as const;
 
+/**
+ * As cinco formas de criar as peças do plano (PC18; `plano-conteudo.md` §19.2; D-PC-83), na ordem da tela: `originais` (1 ·
+ * Só os originais), `ajustes` (2 · Originais com ajustes da IA), `completar` (3 · A IA completa o que falta), `misturar`
+ * (4 · Originais e criados pela IA, com a parte da IA) e `tudo_ia` (5 · Tudo pela IA). As duas primeiras são os níveis de
+ * antes (`CONTENT_AI_LEVELS`), que o item continua usando na gaveta.
+ */
+export const CONTENT_PLAN_FORMS = ['originais', 'ajustes', 'completar', 'misturar', 'tudo_ia'] as const;
+export type ContentPlanForm = (typeof CONTENT_PLAN_FORMS)[number];
+/** As formas em que a IA cria do zero o que falta (§19.3): pedem a fonte para criar e a função `formas_e_direcao`. */
+export const CONTENT_PLAN_FORMS_THAT_CREATE: readonly ContentPlanForm[] = ['completar', 'misturar', 'tudo_ia'];
+/** A parte mínima do plano criada pela IA na forma 4 (D-PC-85): 1 em 4 (a que vem marcada), metade ou 3 em 4. */
+export const CONTENT_PLAN_AI_SHARES = [25, 50, 75] as const;
+export type ContentPlanAiShare = (typeof CONTENT_PLAN_AI_SHARES)[number];
+/**
+ * A direção do plano (D-PC-91 a D-PC-93): até 4.000 letras de texto; a leitura dá até 20 direções, cada uma com até 160
+ * letras; até 10 modelos por marca, com nome de até 60 letras.
+ */
+export const CONTENT_PLAN_DIRECTION_LIMITS = { text: 4000, items: 20, item: 160, models: 10, model_name: 60 } as const;
+/** Por quanto tempo a leitura da direção vale para pedir o plano (7 dias): depois, lê-se de novo. */
+export const CONTENT_PLAN_DIRECTION_READING_DAYS = 7;
+
 export const CreateContentPlanRequest = z.strictObject({
   brand_id: z.uuid(),
   unit_id: z.uuid().optional(),
@@ -577,13 +598,117 @@ export const CreateContentPlanRequest = z.strictObject({
    */
   reference_accounts: z.array(z.string().max(100)).max(20).optional(),
   /**
-   * Como a IA pode usar o material (PC15, parte 2; §18.4; D-PC-71): a tela pergunta em todo pedido, sem nível escolhido de
-   * antemão. Sem o campo, `originais`: o nível que mexe na mídia nunca começa sozinho. `ajustes` só com a função
-   * `criacao_ia` (sem ela, 409 `funcao-desligada` no campo).
+   * Como criar as peças (PC15, parte 2, e PC18; §19.2; D-PC-83): a tela pergunta em todo pedido, sem forma escolhida de
+   * antemão. Sem o campo, `originais`: a forma que mexe na mídia nunca começa sozinha. `ajustes` só com a função
+   * `criacao_ia`; `completar`, `misturar` e `tudo_ia` também com a função `formas_e_direcao` (sem uma delas, 409
+   * `funcao-desligada` no campo).
    */
-  ai_level: z.enum(CONTENT_AI_LEVELS).optional(),
+  ai_level: z.enum(CONTENT_PLAN_FORMS).optional(),
+  /** A parte mínima do plano criada pela IA na forma 4 (D-PC-85): só com `misturar`, e obrigatória nela (422 `parte-da-ia`). */
+  ai_share: z.union([z.literal(25), z.literal(50), z.literal(75)]).optional(),
+  /**
+   * "Ajustar também os originais" (§19.2): só nas formas 3 e 4 (`completar` e `misturar`); verdadeiro em outra forma, 422
+   * `ajustar-os-originais`. Sem o campo, falso.
+   */
+  ai_adjust_originals: z.boolean().optional(),
+  /**
+   * A direção do plano (D-PC-91; opcional): a história, o enredo, o modelo de postagens, o tom, o que mostrar e o que evitar,
+   * ou as dicas coladas de outra ferramenta, até 4.000 letras. Só com a função `formas_e_direcao`. É dado, nunca ordem
+   * (D-PC-92): os agentes recebem só a lista conferida da leitura (`direction_reading_id`), que precisa ser deste texto,
+   * desta marca e ainda valer (409 `direcao-sem-leitura`).
+   */
+  direction: z.string().max(4000).optional(),
+  /** A leitura deste texto (`POST /v1/content/plans/direction-reading`): obrigatória com a direção. */
+  direction_reading_id: z.uuid().optional(),
+  /**
+   * "Guardar esta direção como modelo da marca" (D-PC-93): o nome do modelo novo, até 60 letras, guardado com o plano. Com
+   * 10 modelos, 409 `modelos-no-limite`; com o nome de outro modelo da marca, 409 `modelo-repetido`.
+   */
+  save_direction_as: z.string().max(60).optional(),
+  /** O modelo usado (D-PC-93): o nome dele vai para "O que o plano cobre". O texto continua o de `direction`. */
+  direction_model_id: z.uuid().optional(),
 });
 export type CreateContentPlanRequest = z.infer<typeof CreateContentPlanRequest>;
+
+// A direção do plano (PC18; `plano-conteudo.md` §19.6; D-PC-91 a D-PC-93). A leitura é do Pesquisador em quarentena (sem
+// ferramentas): o texto vai na mensagem, como dado; o código confere cada direção pelas regras fixas (o que a API não
+// publica, a L1 e a L2, o tamanho do plano e o pedido de ação) e guarda só a lista conferida e o sha256 do texto.
+
+export const ContentPlanDirectionReadingRequest = z.strictObject({
+  brand_id: z.uuid(),
+  unit_id: z.uuid().optional(),
+  /** O período e o mix do pedido: a leitura confere a série e o modelo de postagens contra o tamanho do plano. */
+  from: Dia,
+  to: Dia,
+  mix: Mix,
+  /** O texto da direção, até 4.000 letras (não vazio). */
+  text: z.string().min(1).max(4000),
+});
+export type ContentPlanDirectionReadingRequest = z.infer<typeof ContentPlanDirectionReadingRequest>;
+
+/**
+ * Uma direção da leitura: a linha curta (`text`) e a marca. `status`: `segue` (vai ser seguida, por `who`: `estrategista`,
+ * `criativo` ou `social_media`) ou `nao_da` (não vai, pelo motivo `reason`: `api_nao_publica`, `l1_produto`,
+ * `l2_pessoa`, `tamanho_do_plano`, `acao_fora_do_plano`, `fora_do_conteudo`), com a frase do porquê em `note`.
+ */
+export const ContentPlanDirectionItem = z.strictObject({
+  text: z.string().max(160),
+  status: z.enum(['segue', 'nao_da']),
+  who: Slug.nullable(),
+  reason: Slug.nullable(),
+  note: z.string().max(300).nullable(),
+});
+export type ContentPlanDirectionItem = z.infer<typeof ContentPlanDirectionItem>;
+
+export const ContentPlanDirectionReading = z.strictObject({
+  /** A leitura, para o pedido do plano (`direction_reading_id`); nula quando a leitura não saiu. */
+  id: z.uuid().nullable(),
+  /**
+   * `lida` (as direções em `items`) ou a leitura que não saiu: `sem_rota` (o Liame ainda não liberou a leitura), `ia_desligada`,
+   * `ia_pausada`, `teto` (o teto de IA do dia ou do mês), `limite` (muitas leituras seguidas), `instrucao` (o texto tenta dar
+   * ordens à IA: nada dele é seguido) ou `falhou`. Sem a leitura, o plano sai sem a direção.
+   */
+  status: Slug,
+  items: z.array(ContentPlanDirectionItem).max(20),
+  /** Quantas direções a conferência tirou (link, @, dado pessoal, repetida, longa): só a contagem. */
+  discarded: z.number().int().min(0).max(100),
+  /** Quanto a leitura custou, em dólar; entra no custo do plano. */
+  ai_cost_usd: z.number().min(0),
+  read_at: z.string(),
+  /** Até quando a leitura vale para pedir o plano; nula sem leitura. */
+  expires_at: z.string().nullable(),
+});
+export type ContentPlanDirectionReading = z.infer<typeof ContentPlanDirectionReading>;
+
+/** Um modelo de direção da marca (D-PC-93): o nome e o texto; a leitura roda de novo a cada plano. */
+export const ContentDirectionModel = z.strictObject({
+  id: z.uuid(),
+  name: z.string().max(60),
+  text: z.string().max(4000),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+export type ContentDirectionModel = z.infer<typeof ContentDirectionModel>;
+
+export const ContentDirectionModelsQuery = z.strictObject({ brand_id: z.uuid() });
+export type ContentDirectionModelsQuery = z.infer<typeof ContentDirectionModelsQuery>;
+
+export const ContentDirectionModelsResponse = z.strictObject({
+  brand_id: z.uuid(),
+  /** `disponivel` ou `desligado_pela_liame` (a função `formas_e_direcao` desta empresa). */
+  availability: z.strictObject({ status: Slug }),
+  /** Os modelos da marca, do mais novo ao mais antigo, até 10. */
+  models: z.array(ContentDirectionModel).max(10),
+  limit: z.int().min(1).max(100),
+});
+export type ContentDirectionModelsResponse = z.infer<typeof ContentDirectionModelsResponse>;
+
+export const RenameContentDirectionModelRequest = z.strictObject({ name: z.string().min(1).max(60) });
+export type RenameContentDirectionModelRequest = z.infer<typeof RenameContentDirectionModelRequest>;
+
+/** O modelo apagado (D-PC-93, nota 11 do P51): volta com "Desfazer" até `restorable_until` (1 dia). */
+export const DeletedContentDirectionModel = z.strictObject({ id: z.uuid(), restorable_until: z.string() });
+export type DeletedContentDirectionModel = z.infer<typeof DeletedContentDirectionModel>;
 
 /** Uma mediana do padrão do nicho e quantos posts trouxeram o número (a Meta não manda o número em todo post). */
 const MedianaDoNicho = z.strictObject({ median: z.number().min(0).nullable(), posts: z.number().int().min(0).max(10_000) });
@@ -770,6 +895,14 @@ export const ContentPlanMaterialCheck = z.strictObject({
   adjusted_mix: Mix,
   mix_changes: z.array(MudancaDoMix).max(4),
   checked_at: z.string(),
+  /**
+   * Por onde a IA criaria as peças das formas 3 a 5 (PC18; §19.2; a regra da W15g): `source` `chave` (a chave de IA da
+   * empresa, conferida primeiro) ou `graph` (o DMS Graph com a criação de imagem liberada); nula sem fonte, com o motivo em
+   * `reason`: `funcao` (a `criacao_ia` desligada), `sem_conexao` (sem o DMS Graph e sem a chave), `sem_permissao` (o DMS
+   * Graph conectado só para ajustar) ou `em_avaliacao` (o DMS Graph pronto, com a criação ainda não liberada pelo Liame).
+   * `video`: a fonte cria vídeo. A franquia que resta vem de `GET /v1/dms-graph`. Ausente sem a função `formas_e_direcao`.
+   */
+  creation: z.strictObject({ source: Slug.nullable(), reason: Slug.nullable(), video: z.boolean() }).optional(),
 });
 export type ContentPlanMaterialCheck = z.infer<typeof ContentPlanMaterialCheck>;
 
@@ -954,10 +1087,29 @@ export const ContentPlan = z.strictObject({
    * sem nenhuma.
    */
   reference_accounts: z.array(z.string().max(30)).max(5).optional(),
-  /** Como a IA pode usar o material (PC15, parte 2): `originais` ou `ajustes`; o plano de antes é `originais`. */
+  /**
+   * Como criar as peças (PC15, parte 2, e PC18): `originais`, `ajustes`, `completar`, `misturar` ou `tudo_ia`; o plano de
+   * antes é `originais`.
+   */
   ai_level: Slug.optional(),
   /** Quantos "Refazer esta mídia" o plano já usou (até 40). */
   ai_media_requests_used: z.int().min(0).max(1000).optional(),
+  /** A parte mínima criada pela IA na forma 4 (25, 50 ou 75); nula nas outras formas. Ausente no plano de antes da PC18. */
+  ai_share: z.int().min(0).max(100).nullable().optional(),
+  /** "Ajustar também os originais" nas formas 3 e 4. Ausente no plano de antes da PC18. */
+  ai_adjust_originals: z.boolean().optional(),
+  /**
+   * A direção do plano (D-PC-91 a D-PC-93): o texto como a pessoa escreveu (só quem pediu e quem vê o plano o leem), a lista
+   * conferida que os agentes recebem e o nome do modelo usado ou guardado. Nula sem direção; ausente no plano de antes da PC18.
+   */
+  direction: z
+    .strictObject({
+      text: z.string().max(4000),
+      items: z.array(ContentPlanDirectionItem).max(20),
+      model_name: z.string().max(60).nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 export type ContentPlan = z.infer<typeof ContentPlan>;
 
@@ -982,6 +1134,12 @@ export const ContentPlansResponse = z.strictObject({
    * `stories-desligados`). Ausente com a função `plano_conteudo` desligada e na resposta de antes de 14/12/2026.
    */
   stories_enabled: z.boolean().optional(),
+  /**
+   * As cinco formas de criar e a direção do plano valem para a marca agora (a função `formas_e_direcao`; PC18; §19.2 e
+   * §19.6): sem ela, a gaveta "Planejar conteúdo" pergunta só "Só os originais" ou "Ajustes com IA" e não mostra a direção.
+   * A função só liga com o texto novo da Política 7.20 em vigor (§19.13). Ausente com a função `plano_conteudo` desligada.
+   */
+  forms_and_direction: z.boolean().optional(),
 });
 export type ContentPlansResponse = z.infer<typeof ContentPlansResponse>;
 
@@ -1060,6 +1218,8 @@ export const ContentPlanDetailResponse = z.strictObject({
   creation_ai: z.boolean().optional(),
   /** Os Stories valem para a marca agora (a função `stories`; D-PC-95, a PC17): o "Pedir de novo" sem eles abre em 0. Opcional: a resposta de antes de 14/12/2026 não traz. */
   stories_enabled: z.boolean().optional(),
+  /** As cinco formas e a direção valem para a marca agora (a função `formas_e_direcao`; PC18): o "Pedir de novo" abre com elas. Opcional. */
+  forms_and_direction: z.boolean().optional(),
   /**
    * A análise do nicho (PC16, parte 1): as contas de referência do pedido, a situação da leitura de cada uma e o padrão das
    * lidas, calculado pelo código. Ausente no plano sem contas de referência.

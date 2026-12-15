@@ -1144,6 +1144,7 @@ export function CalendarioTela() {
           podeVerFotos={podeVerFotos}
           criacaoIa={d.creation_ai === true}
           storiesLigados={d.stories_enabled === true}
+          formasLigadas={d.forms_and_direction === true}
           ultimo={d.plan}
           reserva={titulo}
           aoFechar={() => setPlanejando(false)}

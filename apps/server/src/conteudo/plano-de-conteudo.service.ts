@@ -6,9 +6,11 @@ import {
   CONTENT_PLAN_MAX_DAYS,
   CONTENT_PLAN_OBJECTIVES,
   CONTENT_PLAN_REFERENCE_MAX,
-  type ContentAiLevel,
+  CONTENT_PLAN_FORMS_THAT_CREATE,
   type ContentPlan,
   type ContentPlanDetailResponse,
+  type ContentPlanDirectionItem,
+  type ContentPlanForm,
   type ContentPlanGoalProgress,
   type ContentPlanGoalProposalResponse,
   type ContentPlanNiche,
@@ -30,6 +32,7 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { ActionService } from '../actions/action.service.js';
 import { TROCAS_POR_PLANO } from '../ai/estrategista/conteudo.js';
+import { shaDoTexto } from '../ai/pesquisador/direcao.js';
 import { juntarTemas, type TemasGuardados, temasDoBanco } from '../ai/pesquisador/legendas.js';
 import { SOCIAL } from '../ai/social/prompt.js';
 import { canonicalJson, sha256 } from '../audit/audit.js';
@@ -74,6 +77,7 @@ import { diasEntre } from './regras.js';
 import { dadosDaMeta, janelaDaBase, METRICA_DO_OBJETIVO, NOME_DA_METRICA, pedidosDoPlano, progressoDaMeta, propostaDaMeta as propostaDoObjetivo } from './meta-do-plano.js';
 import { FUSO_DO_PLANO } from './ajuste-leitura.js';
 import { criacaoLigada } from './criacao-ia.js';
+import { conferirModeloNovo, custoDaLeituraNoPlano, formasLigadas, gravarModelo, itensDoBanco, leituraDoPedido, nomeDoModelo, nomeLimpo } from './direcao-do-plano.js';
 import { camposDaCriacao, COLUNAS_DA_CRIACAO, type LinhaDaCriacao } from './criar-do-zero.js';
 import { camposDaIaNaMidia, COLUNAS_DA_IA_NA_MIDIA, type LinhaDaIaNaMidia } from './ia-na-midia.js';
 import { conferirContas, FONTE_DO_NICHO, juntarPadroes, normalizarConta, type PadraoGuardado, padraoParaResposta } from './padrao-do-nicho.js';
@@ -141,6 +145,12 @@ type LinhaDoPlano = {
   /** O nível de IA no material (PC15, parte 2); nulo no plano de antes, que vale como `originais`. */
   ai_level: string | null;
   ai_media_requests: number | string;
+  /** As formas e a direção (PC18): a parte da forma 4, o "Ajustar também os originais", o texto, a lista e o modelo. */
+  ai_share: number | null;
+  ai_adjust_originals: boolean;
+  direction: string | null;
+  direction_items: unknown;
+  direction_model_name: string | null;
 };
 
 function problema(status: number, codigo: string, titulo: string, detalhe: string): AppProblem {
@@ -155,7 +165,8 @@ const COLUNAS = sql`
   p.objective, p.highlight, p.channels, p.mix, p.daily_cap, p.goal, p.material_choice, p.mix_changes, p.summary, p.swaps_used,
   p.ai_cost_usd_micros::text as ai_cost_usd_micros, p.error, u.name as requested_by, p.approved_at, p.created_at,
   (select coalesce(jsonb_agg(r.username order by r.position), '[]'::jsonb) from liame.content_plan_reference r
-    where r.plan_id = p.id and r.tenant_id = p.tenant_id) as reference_accounts, p.ai_level, p.ai_media_requests`;
+    where r.plan_id = p.id and r.tenant_id = p.tenant_id) as reference_accounts, p.ai_level, p.ai_media_requests,
+  p.ai_share, p.ai_adjust_originals, p.direction, p.direction_items, p.direction_model_name`;
 
 function paraResposta(l: LinhaDoPlano): ContentPlan {
   return {
@@ -185,6 +196,10 @@ function paraResposta(l: LinhaDoPlano): ContentPlan {
     // O nível de IA no material (PC15, parte 2): o do plano de antes vale como "Só os originais".
     ai_level: l.ai_level ?? 'originais',
     ai_media_requests_used: Number(l.ai_media_requests),
+    // As formas e a direção (PC18): o texto como a pessoa escreveu e a lista conferida que os agentes recebem.
+    ai_share: l.ai_share,
+    ai_adjust_originals: l.ai_adjust_originals,
+    direction: l.direction ? { text: l.direction, items: itensDoBanco(l.direction_items), model_name: l.direction_model_name } : null,
   };
 }
 
@@ -209,6 +224,14 @@ export class PlanoDeConteudoService {
    */
   private storiesLigados(auth: AuthContext, brandId: string): Promise<boolean> {
     return this.flags.isEnabled(FLAG_DOS_STORIES, this.flags.context({ tenantId: auth.tenantId, userId: auth.userId, brandId }));
+  }
+
+  /**
+   * A função `formas_e_direcao` (PC18) ligada para a marca: as formas 3 a 5, a direção e os modelos. Pública: a conferência
+   * do material só traz a fonte da criação (`creation`) com ela.
+   */
+  formas(auth: AuthContext, brandId: string): Promise<boolean> {
+    return formasLigadas(this.flags, auth, brandId);
   }
 
   private async exigirLigada(auth: AuthContext, brandId: string): Promise<void> {
@@ -238,7 +261,7 @@ export class PlanoDeConteudoService {
    * ou a loja, 409 com a função desligada, 422 com o período fora (de hoje em diante, até 31 dias) ou o mix vazio. Devolve a
    * loja (a primeira da marca, sem `unit_id`) e o fuso dela.
    */
-  private async conferirPedido(
+  async conferirPedido(
     auth: AuthContext,
     body: { brand_id: string; unit_id?: string; from: string; to: string; mix: ContentPlan['mix']; channels?: readonly string[] },
     agora: Date,
@@ -437,13 +460,79 @@ export class PlanoDeConteudoService {
    * mídia nunca começa sozinho); `ajustes` só com a função `criacao_ia` (sem ela, 409 `funcao-desligada` no campo, antes de
    * qualquer gravação). O contrato aceita o pedido de antes sem o campo (V97); a régua mora aqui.
    */
-  private async nivelDoPedido(auth: AuthContext, body: CreateContentPlanRequest): Promise<ContentAiLevel> {
+  private async nivelDoPedido(auth: AuthContext, body: CreateContentPlanRequest): Promise<{ nivel: ContentPlanForm; parte: number | null; ajustar: boolean }> {
     const nivel = body.ai_level ?? 'originais';
-    if (nivel === 'ajustes' && !(await this.criacao(auth, body.brand_id))) {
+    if (nivel !== 'originais' && !(await this.criacao(auth, body.brand_id))) {
       const frase = 'Os ajustes com IA ainda não estão ligados para esta empresa. Peça o plano com "Só os originais".';
       throw new AppProblem(409, 'funcao-desligada', 'Função desligada', frase, {}, [{ path: 'ai_level', message: frase }]);
     }
-    return nivel;
+    // As formas 3 a 5 (PC18; §19.2; D-PC-83): também com a função `formas_e_direcao` (a Política 7.20 nova em vigor).
+    if (CONTENT_PLAN_FORMS_THAT_CREATE.includes(nivel) && !(await formasLigadas(this.flags, auth, body.brand_id))) {
+      const frase = 'As formas que criam com IA ainda não estão ligadas para esta empresa. Peça o plano com "Só os originais" ou "Ajustes com IA".';
+      throw new AppProblem(409, 'funcao-desligada', 'Função desligada', frase, {}, [{ path: 'ai_level', message: frase }]);
+    }
+    // A parte da forma 4 (D-PC-85): obrigatória nela, e só nela.
+    if ((nivel === 'misturar') !== (body.ai_share !== undefined)) {
+      const frase = nivel === 'misturar' ? 'Escolha a parte do plano criada pela IA: 25%, 50% ou 75%.' : 'A parte criada pela IA vale só para "Originais e criados pela IA".';
+      throw new AppProblem(422, 'parte-da-ia', 'Parte da IA', frase, {}, [{ path: 'ai_share', message: frase }]);
+    }
+    // "Ajustar também os originais": só nas formas 3 e 4 (na 2 os ajustes já são a forma; na 5 não há original no plano).
+    const ajustar = body.ai_adjust_originals ?? false;
+    if (ajustar && nivel !== 'completar' && nivel !== 'misturar') {
+      const frase = '"Ajustar também os originais" vale só para "A IA completa o que falta" e "Originais e criados pela IA".';
+      throw new AppProblem(422, 'ajustar-os-originais', 'Ajustar os originais', frase, {}, [{ path: 'ai_adjust_originals', message: frase }]);
+    }
+    return { nivel, parte: body.ai_share ?? null, ajustar };
+  }
+
+  /**
+   * A direção do pedido (PC18; §19.6; D-PC-91 a D-PC-93), conferida antes de qualquer gravação: só com a função
+   * `formas_e_direcao`; a leitura (`direction_reading_id`) desta marca, deste texto e ainda valendo, travada (409
+   * `direcao-sem-leitura`); o modelo usado, da marca e não apagado (404); e o modelo novo que cabe e tem o nome livre (409
+   * `modelos-no-limite` e `modelo-repetido`). Sem o texto, os outros campos da direção sozinhos são 422 `direcao-vazia`.
+   * Quem grava o modelo novo é o `pedir`, depois de todas as recusas.
+   */
+  private async direcaoDoPedido(
+    auth: AuthContext,
+    body: CreateContentPlanRequest,
+    agora: Date,
+  ): Promise<{ texto: string; itens: ContentPlanDirectionItem[]; leitura: string; modelo: string | null; guardarComo: string | null } | null> {
+    const texto = body.direction?.trim() ?? '';
+    if (!texto) {
+      if (body.direction_reading_id || body.save_direction_as !== undefined || body.direction_model_id) {
+        const frase = 'Escreva a direção do plano, ou peça o plano sem ela.';
+        throw new AppProblem(422, 'direcao-vazia', 'Direção vazia', frase, {}, [{ path: 'direction', message: frase }]);
+      }
+      return null;
+    }
+    if (!(await formasLigadas(this.flags, auth, body.brand_id))) {
+      const frase = 'A direção do plano ainda não está ligada para esta empresa. Peça o plano sem ela.';
+      throw new AppProblem(409, 'funcao-desligada', 'Função desligada', frase, {}, [{ path: 'direction', message: frase }]);
+    }
+    const tx = currentTx();
+    const lida = body.direction_reading_id ? await leituraDoPedido(tx, body.brand_id, body.direction_reading_id, shaDoTexto(texto), agora) : null;
+    if (!lida) {
+      const frase = 'Toque em "Ver o que o Liame entendeu" de novo: a leitura é de outro texto ou já venceu.';
+      throw new AppProblem(409, 'direcao-sem-leitura', 'Leia a direção de novo', frase, {}, [{ path: 'direction_reading_id', message: frase }]);
+    }
+    let modelo: string | null = null;
+    if (body.direction_model_id) {
+      modelo = await nomeDoModelo(tx, body.brand_id, body.direction_model_id);
+      if (!modelo) {
+        const frase = 'Esse modelo de direção não existe mais nesta marca.';
+        throw new AppProblem(404, 'nao-encontrado', 'Não encontramos', frase, {}, [{ path: 'direction_model_id', message: frase }]);
+      }
+    }
+    let guardarComo: string | null = null;
+    if (body.save_direction_as !== undefined) {
+      guardarComo = nomeLimpo(body.save_direction_as);
+      if (!guardarComo) {
+        const frase = 'Escreva o nome do modelo, ou peça o plano sem guardar a direção.';
+        throw new AppProblem(422, 'nome-vazio', 'Nome vazio', frase, {}, [{ path: 'save_direction_as', message: frase }]);
+      }
+      await conferirModeloNovo(tx, body.brand_id, guardarComo, 'save_direction_as');
+    }
+    return { texto, itens: lida.itens, leitura: body.direction_reading_id!, modelo, guardarComo };
   }
 
   /** Cria o pedido do plano (`montando`). Um por marca montando ou proposto, e o aprovado só se o pedido começa depois dele. */
@@ -459,8 +548,11 @@ export class PlanoDeConteudoService {
     const contas = await this.contasDeReferencia(auth, body);
     // A meta (D-PC-15): a métrica conferida antes de qualquer gravação; a base, guardada com o alvo da pessoa.
     const meta = await this.metaDoPedido(body, fuso, agora);
-    // O nível de IA no material (PC15, parte 2; §18.4): sem a escolha, "Só os originais"; "Ajustes com IA" só com a função.
-    const nivel = await this.nivelDoPedido(auth, body);
+    // Como criar as peças (PC15, parte 2, e PC18; §18.4 e §19.2): sem a escolha, "Só os originais"; "Ajustes com IA" só com
+    // a função `criacao_ia`; as formas 3 a 5 também com a `formas_e_direcao`.
+    const { nivel, parte, ajustar } = await this.nivelDoPedido(auth, body);
+    // A direção (PC18; §19.6): a leitura conferida e travada, e o modelo novo conferido, antes de qualquer gravação.
+    const direcao = await this.direcaoDoPedido(auth, body, agora);
     const ocupada = await tx.execute<{ status: string; to_day: string }>(sql`
       select status, to_char(to_day, 'YYYY-MM-DD') as to_day from liame.content_plan
        where brand_id = ${body.brand_id}
@@ -498,14 +590,23 @@ export class PlanoDeConteudoService {
     try {
       await tx.execute(sql`
         insert into liame.content_plan (id, tenant_id, brand_id, unit_id, status, from_day, to_day, objective, highlight, channels, mix, daily_cap, goal,
-                                        material_choice, mix_changes, created_by, ai_level)
+                                        material_choice, mix_changes, created_by, ai_level, ai_share, ai_adjust_originals,
+                                        direction, direction_items, direction_model_name)
         values (${id}, ${auth.tenantId}, ${body.brand_id}, ${loja}, 'montando', ${body.from}::date, ${body.to}::date, ${body.objective},
                 ${body.highlight ? JSON.stringify(body.highlight) : null}::jsonb, ${JSON.stringify([...new Set(body.channels)])}::jsonb, ${JSON.stringify(mix)}::jsonb,
                 ${JSON.stringify(body.daily_cap ?? TETO_PADRAO)}::jsonb, ${meta ? JSON.stringify(meta) : null}::jsonb,
-                ${escolha}, ${mudancas.length ? JSON.stringify(mudancas) : null}::jsonb, ${auth.userId}, ${nivel})`);
+                ${escolha}, ${mudancas.length ? JSON.stringify(mudancas) : null}::jsonb, ${auth.userId}, ${nivel}, ${parte}, ${ajustar},
+                ${direcao?.texto ?? null}, ${direcao ? JSON.stringify(direcao.itens) : null}::jsonb, ${direcao ? (direcao.guardarComo ?? direcao.modelo) : null})`);
     } catch (e) {
       if ((e as { code?: string }).code === '23505') throw problema(409, 'plano-em-andamento', 'Já há um plano', 'Há um plano montando ou esperando a sua aprovação.');
       throw e;
+    }
+    if (direcao) {
+      // O custo da leitura entra só no primeiro plano que a usa; o modelo novo, com o texto da direção.
+      await custoDaLeituraNoPlano(tx, direcao.leitura, id);
+      if (direcao.guardarComo) {
+        await gravarModelo(tx, { tenantId: auth.tenantId!, brandId: body.brand_id, nome: direcao.guardarComo, texto: direcao.texto, userId: auth.userId }, 'save_direction_as');
+      }
     }
     if (contas.length) {
       // Na fila do worker desde já (`contas-de-referencia.service.ts`): o plano não espera a leitura.
@@ -516,9 +617,17 @@ export class PlanoDeConteudoService {
           from jsonb_to_recordset(${JSON.stringify(linhas)}::jsonb) as x (id uuid, position smallint, username text)`);
     }
     // O detalhe da auditoria troca o `after` inteiro: as marcas do pedido vão juntas, numa chamada só.
-    const marcas = { ...(contas.length ? { reference_accounts: contas.length } : {}), ...(nivel === 'ajustes' ? { ai_level: nivel } : {}) };
+    // A direção entra só pela contagem das direções e pela marca do modelo: o texto fica no plano, nunca na auditoria.
+    const marcas = {
+      ...(contas.length ? { reference_accounts: contas.length } : {}),
+      ...(nivel !== 'originais' ? { ai_level: nivel } : {}),
+      ...(parte !== null ? { ai_share: parte } : {}),
+      ...(ajustar ? { ai_adjust_originals: true } : {}),
+      ...(direcao ? { direction_items: direcao.itens.length } : {}),
+      ...(direcao?.guardarComo ? { direction_model_saved: true } : direcao?.modelo ? { direction_model_used: true } : {}),
+    };
     if (Object.keys(marcas).length) auditDetail({ after: marcas });
-    const criado =(await tx.execute<LinhaDoPlano>(sql`select ${COLUNAS} from liame.content_plan p left join liame.app_user u on u.id = p.created_by where p.id = ${id}`)).rows[0]!;
+    const criado = (await tx.execute<LinhaDoPlano>(sql`select ${COLUNAS} from liame.content_plan p left join liame.app_user u on u.id = p.created_by where p.id = ${id}`)).rows[0]!;
     return paraResposta(criado);
   }
 
@@ -541,6 +650,7 @@ export class PlanoDeConteudoService {
       plans: linhas.map(paraResposta),
       creation_ai: await this.criacao(auth, brandId),
       stories_enabled: await this.storiesLigados(auth, brandId),
+      forms_and_direction: await formasLigadas(this.flags, auth, brandId),
     };
   }
 
@@ -657,6 +767,8 @@ export class PlanoDeConteudoService {
       content_hash: hash,
       creation_ai: await this.criacao(auth, plano.brand_id),
       stories_enabled: await this.storiesLigados(auth, plano.brand_id),
+      // As formas 3 a 5 e a direção (PC18): a função `formas_e_direcao`, a mesma leitura do pedido.
+      forms_and_direction: await formasLigadas(this.flags, auth, plano.brand_id),
       // A análise do nicho (PC16, parte 1): só no plano com contas de referência.
       ...(nicho ? { niche: nicho } : {}),
     };

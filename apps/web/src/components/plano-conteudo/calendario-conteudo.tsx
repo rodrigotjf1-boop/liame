@@ -401,7 +401,7 @@ export function CalendarioConteudo(props: Props) {
         {props.sugestoes}
         {pecas && <LotesDoPlano plano={p} carga={pecas} podeAprovar={podeAprovar} agora={agora} aoTentar={props.aoTentarPecas ?? (() => {})} aprovacaoUnica={unica} />}
         {/* "O que o plano cobre" (PC15, parte 1): com a função, contado pelo código a partir dos itens. */}
-        {decide && valem.length > 0 && <OQueOPlanoCobre c={oQueOPlanoCobre(d.items, pecaDoItem, p, nomesDosProdutos)} />}
+        {decide && valem.length > 0 && <OQueOPlanoCobre c={oQueOPlanoCobre(d.items, pecaDoItem, p, nomesDosProdutos)} plano={d.forms_and_direction === true ? p : null} />}
         {d.items.length > 0 && <RegrasConferidas d={d} />}
         {d.items.length > 0 && (
           <section className="card p47-card" aria-labelledby="p47-cal-t">

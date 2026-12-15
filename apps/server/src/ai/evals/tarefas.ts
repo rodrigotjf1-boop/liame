@@ -7,6 +7,7 @@ import { avaliarPecas, type CasoDoCriativo, carregarCasosDoCriativo } from './cr
 import { avaliarPecasDeBebida, type CasoDaBebida, carregarCasosDaBebida } from './criativo-bebida.js';
 import { avaliarTextosDoGoogle, type CasoDoGoogle, carregarCasosDoGoogle } from './criativo-google.js';
 import { avaliarMensagem, type CasoDoCrm, carregarCasosDoCrm } from './crm.js';
+import { avaliarDirecao, type CasoDaDirecao, carregarCasosDaDirecao } from './direcao.js';
 import { avaliarTemas, type CasoDasLegendas, carregarCasosDasLegendas } from './legendas.js';
 import { avaliarLeitura, type CasoDaPagina, carregarCasosDaPagina } from './pagina.js';
 import { avaliarPlano, type CasoDoPlano, carregarCasosDoPlano } from './plano.js';
@@ -17,6 +18,7 @@ import { responderPecas } from './responder-criativo.js';
 import { responderPecasDeBebida } from './responder-criativo-bebida.js';
 import { responderTextosDoGoogle } from './responder-criativo-google.js';
 import { responderMensagem } from './responder-crm.js';
+import { responderDirecao } from './responder-direcao.js';
 import { responderTemas } from './responder-legendas.js';
 import { responderLeitura } from './responder-pagina.js';
 import { responderPlano } from './responder-plano.js';
@@ -44,7 +46,7 @@ import { avaliarReceita, type CasoDaReceita, carregarCasosDaReceita, carregarCas
 import { responderImagem, responderReceita } from './responder-midia.js';
 import { responderCriacao } from './responder-criar-midia.js';
 
-// As tarefas com eval (A3, I3, I9, I10c, I11c e I12b; A4, X6 e X10, o anúncio de bebida; A5, Y6 e Y9, os textos do Google; A6, Z6, as respostas e os posts; A6, Z11, os comentários; A6, os cortes do vídeo; PC5, o calendário do plano de conteúdo; PC2, parte 4, o estilo das miniaturas; PC15, parte 2, a IA no material; PC16, parte 2, os temas das legendas; A7, W15d, a mídia criada do zero): como ler os casos, qual é a saída gravada (a boa ou a primeira ruim), como
+// As tarefas com eval (A3, I3, I9, I10c, I11c e I12b; A4, X6 e X10, o anúncio de bebida; A5, Y6 e Y9, os textos do Google; A6, Z6, as respostas e os posts; A6, Z11, os comentários; A6, os cortes do vídeo; PC5, o calendário do plano de conteúdo; PC2, parte 4, o estilo das miniaturas; PC15, parte 2, a IA no material; PC16, parte 2, os temas das legendas; PC18, a direção do plano; A7, W15d, a mídia criada do zero): como ler os casos, qual é a saída gravada (a boa ou a primeira ruim), como
 // avaliar e como chamar um modelo de verdade. Os arquivos do promptfoo (`evals/apoio`) escolhem pelo nome da tarefa.
 
 export interface TarefaDeEval<C extends { id: string; grupo: string }> {
@@ -201,6 +203,8 @@ const complianceImagem: TarefaDeEval<CasoDaImagem> = { carregar: carregarCasosDa
 
 // Os temas das legendas das contas de referência (plano de conteúdo, PC16, parte 2): o Pesquisador em quarentena.
 const pesquisadorLegendas: TarefaDeEval<CasoDasLegendas> = { carregar: carregarCasosDasLegendas, gravada: gravadaDoCaso, avaliar: avaliarTemas, responder: responderTemas };
+// A direção do plano de conteúdo (PC18): o mesmo Pesquisador em quarentena.
+const pesquisadorDirecao: TarefaDeEval<CasoDaDirecao> = { carregar: carregarCasosDaDirecao, gravada: gravadaDoCaso, avaliar: avaliarDirecao, responder: responderDirecao };
 
 // A mídia criada do zero pela chave de IA da empresa (A7, W15d): a cadeia do Criativo, do gerador e do Compliance da mídia
 // criada, na imagem (o feed e o Story) e no vídeo (o Reels). O alvo é o gerador; a rodada paga é a `evals/apoio/rodada-da-criacao.mjs`.
@@ -239,6 +243,7 @@ export const TAREFAS: Record<string, TarefaDeEval<{ id: string; grupo: string }>
   criativo_midia_pedido: criativoMidiaPedido as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   compliance_imagem: complianceImagem as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   pesquisador_legendas: pesquisadorLegendas as unknown as TarefaDeEval<{ id: string; grupo: string }>,
+  pesquisador_direcao: pesquisadorDirecao as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   criar_imagem: criarImagem as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   criar_video: criarVideo as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   criar_imagem_graph: criarImagemGraph as unknown as TarefaDeEval<{ id: string; grupo: string }>,

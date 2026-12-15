@@ -396,6 +396,7 @@ export async function ligarFlagDaEmpresa(
     | 'ritmo_horario'
     | 'plano_conteudo'
     | 'criacao_ia'
+    | 'formas_e_direcao'
     | 'resumo_mister'
     | 'chave_ia'
     | 'parceiros'

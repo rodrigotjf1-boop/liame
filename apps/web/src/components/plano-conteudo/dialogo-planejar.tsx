@@ -1,6 +1,6 @@
 'use client';
 
-import type { ContentAiLevel, ContentPlan } from '@liame/contracts';
+import type { ContentAiLevel, ContentPlan, ContentPlanAiShare, ContentPlanForm } from '@liame/contracts';
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
@@ -33,10 +33,14 @@ import {
   textoDoMix,
 } from './textos';
 import { somaDias } from '@/components/agenda/textos';
+import { CampoDaDirecaoDoPlano, useDirecaoDoPedido } from './campo-da-direcao';
 import { CampoDasContas } from './campo-das-contas';
+import { CampoDasFormas } from './campo-das-formas';
 import { type CargaDaConferencia, ConferenciaDoMaterial } from './conferencia-do-material';
 import { contasIniciais, type ErrosDasContas, errosDasContas } from './contas-de-referencia-textos';
-import { ERRO_SEM_NIVEL, erroDoNivel, opcoesDoNivel, type SituacaoDoGraph } from './ia-na-midia-textos';
+import { CONFIRA_A_LEITURA, conferirDirecao, erroDaDirecao, LEITURA_NAO_SAIU_AO_PEDIR, leituraVale } from './direcao-textos';
+import { corpoDasFormas, criaDoZero, ERRO_SEM_FORMA, erroDaForma, formasDoPedido, type GraphDasFormas, motivoSemFonte, numeroDaForma } from './formas-textos';
+import { ERRO_SEM_NIVEL, erroDoNivel, opcoesDoNivel } from './ia-na-midia-textos';
 import { chaveDaConferencia, enderecoDoEnvio, escolhaDoMaterial, faltaMaterial, pedidoDaConferencia, type SaidaDoMaterial } from './material-textos';
 import { type CargaDaMeta, dicaDaMeta, METRICA_DO_OBJETIVO, UNIDADE_DA_META, valorDaProposta } from './meta-textos';
 
@@ -58,6 +62,12 @@ import { type CargaDaMeta, dicaDaMeta, METRICA_DO_OBJETIVO, UNIDADE_DA_META, val
 // material?" com as duas respostas, nenhuma marcada, e o custo de cada uma (a franquia do DMS Graph lida em
 // `GET /v1/dms-graph` por quem vê Fotos). A escolha é obrigatória e vai em `ai_level`; sem a função, o campo não aparece e
 // o servidor grava "Só os originais". A recusa do servidor no nível (409 `funcao-desligada`) volta ao campo.
+//
+// As formas e a direção (PC18; P51 v3; D-PC-83 a D-PC-96): com a função `formas_e_direcao` (e a `criacao_ia`), "Como criar
+// as peças?" com as cinco formas toma o lugar dos dois níveis, nenhuma marcada, cada uma com o custo pela conta do contrato
+// sobre a conferência do material (`CampoDasFormas`); e "A direção do plano" (opcional; `CampoDaDirecaoDoPlano`): o texto, os
+// modelos da marca e "O que o Liame entendeu". Pedir o plano com a direção ainda sem a leitura deste texto lê primeiro,
+// mostra a lista e para (D-PC-91); o corpo leva `ai_level`, `ai_share`, `ai_adjust_originals` e a direção com a leitura.
 //
 // A meta (D-PC-15; P47, "A meta"): a gaveta lê `GET /v1/content/plans/goal-proposal` (uma proposta por objetivo: a média
 // das 4 últimas semanas da conta mais 20%, com a fonte) e preenche o campo vazio; trocar o objetivo preenche de novo. Sem a
@@ -84,6 +94,11 @@ type Props = {
    * recusa o pedido com Story (422 `stories-desligados`). Ausente vale ligada (a gaveta de antes).
    */
   storiesLigados?: boolean;
+  /**
+   * A função `formas_e_direcao` (PC18; §19.2 e §19.6): com ela e com a `criacao_ia`, "Como criar as peças?" com as cinco
+   * formas toma o lugar dos dois níveis; com ela, a gaveta mostra "A direção do plano". Ausente vale desligada.
+   */
+  formasLigadas?: boolean;
   /** Vê Fotos (`fotos.ver`): só então a gaveta lê a situação do DMS Graph (a franquia) para o custo dos ajustes. */
   podeVerFotos?: boolean;
   /** O último plano pedido da marca: o pedido novo começa das contas de referência dele. */
@@ -95,14 +110,37 @@ type Props = {
 
 type Opcoes = { produtos: Array<{ code: string; name: string }> | null; ofertas: string[] | null };
 
-export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, criacaoIa = false, storiesLigados = true, podeVerFotos = false, ultimo = null, reserva, aoFechar, aoPedir }: Props) {
+export function DialogoPlanejar({
+  brandId,
+  hoje,
+  vigente,
+  base,
+  podeVerMarca,
+  criacaoIa = false,
+  storiesLigados = true,
+  formasLigadas = false,
+  podeVerFotos = false,
+  ultimo = null,
+  reserva,
+  aoFechar,
+  aoPedir,
+}: Props) {
   const ids = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
   const { ref, fechar, devolverFoco } = useDialogo({ focoInicial: titulo, reserva });
   const [campos, setCampos] = useState<CamposDoPedido>(() => pedidoInicial(hoje, vigente, base, storiesLigados));
   const [erros, setErros] = useState<ErrosDoPedido>({});
   const [erroGeral, setErroGeral] = useState<string | null>(null);
-  const [focoEm, setFocoEm] = useState<CampoDoPedido | 'geral' | 'contas' | 'nivel' | null>(null);
+  const [focoEm, setFocoEm] = useState<CampoDoPedido | 'geral' | 'contas' | 'nivel' | 'forma' | 'direcao' | 'guardar' | 'leitura' | null>(null);
+  // As cinco formas (PC18; D-PC-83): só com a `criacao_ia` e a `formas_e_direcao`; nenhuma vem marcada. A parte da forma 4
+  // começa em "Metade" (D-PC-85) e "Ajustar também os originais", desmarcado.
+  const comFormas = criacaoIa && formasLigadas;
+  const [forma, setForma] = useState<ContentPlanForm | null>(null);
+  const [parte, setParte] = useState<ContentPlanAiShare>(50);
+  const [ajustar, setAjustar] = useState(false);
+  const [erroForma, setErroForma] = useState<string | null>(null);
+  // A direção do plano (PC18; D-PC-91 a D-PC-93): só com a `formas_e_direcao`.
+  const dir = useDirecaoDoPedido({ brandId, ligada: formasLigadas });
   // As contas de referência (PC16, parte 1): as do "Pedir de novo" ou as do último pedido; as recusas do servidor por conta.
   const [contas, setContas] = useState<string[]>(() => (criacaoIa ? contasIniciais(base, ultimo) : []));
   const [errosContas, setErrosContas] = useState<ErrosDasContas>(SEM_ERROS_NAS_CONTAS);
@@ -110,7 +148,7 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
   // mídia nunca começa sozinho); a situação do DMS Graph dá o custo de "Ajustes com IA".
   const [nivel, setNivel] = useState<ContentAiLevel | null>(null);
   const [erroNivel, setErroNivel] = useState<string | null>(null);
-  const [graph, setGraph] = useState<SituacaoDoGraph>(null);
+  const [graph, setGraph] = useState<GraphDasFormas>(null);
   const [enviando, setEnviando] = useState(false);
   const [opcoes, setOpcoes] = useState<Opcoes>({ produtos: null, ofertas: null });
   const [lidas, setLidas] = useState(!podeVerMarca);
@@ -274,6 +312,14 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
     mudar({ mix: { ...campos.mix, [f]: n } }, ['mix']);
   }
 
+  /** A forma do pedido: escolhida, e com a fonte para criar quando é uma das formas 3 a 5 (a conferência de agora). */
+  function problemaDaForma(): string | null {
+    if (!forma) return ERRO_SEM_FORMA;
+    if (!criaDoZero(forma) || carga.tipo !== 'ok') return null;
+    const cf = formasDoPedido(carga.c, graph, { parte, ajustar, direcao: !!dir.texto.trim() }).formas[forma];
+    return cf.disponivel ? null : `A forma ${numeroDaForma(forma)} ficou desligada: ${motivoSemFonte(carga.c.creation ?? null, graph)}`;
+  }
+
   /** "Mandar o material agora": o envio de Fotos da marca em outra aba; na volta, a conferência lê de novo. */
   function mandarMaterial() {
     foiAFotos.current = true;
@@ -286,13 +332,18 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
     if (enviando) return;
     const problemas = conferirPedido(campos, { hoje, vigente, storiesLigados });
     // Com a função, o nível é escolha obrigatória (D-PC-71): conferido junto com os outros campos; o foco vai ao primeiro
-    // na ordem da gaveta (o nível vem depois da meta).
-    const semNivel = criacaoIa && !nivel;
+    // na ordem da gaveta (o nível vem depois da meta). Com as cinco formas (PC18), a forma toma o lugar do nível: também
+    // obrigatória, e a forma 3 a 5 que ficou sem a fonte (a conferência leu de novo) pede outra.
+    const semNivel = criacaoIa && !comFormas && !nivel;
     setErroNivel(semNivel ? ERRO_SEM_NIVEL : null);
-    if (Object.keys(problemas).length || semNivel) {
+    const naForma = comFormas ? problemaDaForma() : null;
+    setErroForma(naForma);
+    const naDirecao = formasLigadas ? conferirDirecao(dir) : null;
+    dir.setErro(naDirecao);
+    if (Object.keys(problemas).length || semNivel || naForma || naDirecao) {
       setErros(problemas);
       setErroGeral(null);
-      setFocoEm(ORDEM_DOS_CAMPOS.find((k) => problemas[k]) ?? (semNivel ? 'nivel' : 'geral'));
+      setFocoEm(ORDEM_DOS_CAMPOS.find((k) => problemas[k]) ?? (semNivel ? 'nivel' : naForma ? 'forma' : naDirecao ? naDirecao.campo : 'geral'));
       return;
     }
     setErros({});
@@ -306,12 +357,28 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
       return;
     }
     setEnviando(true);
+    // A direção ainda sem leitura deste texto (ou a leitura que venceu): o Liame lê primeiro, mostra a lista e para; a
+    // pessoa confere e pede de novo (D-PC-91). A leitura que não sai segura o pedido com a direção: tirar a direção libera.
+    if (formasLigadas && dir.texto.trim() && !leituraVale(dir.leitura, dir.texto, new Date())) {
+      const lida = await dir.ler(pedidoDoMaterial);
+      setEnviando(false);
+      if (lida === 'lida') {
+        dir.setAviso(CONFIRA_A_LEITURA);
+        setFocoEm('leitura');
+      } else if (lida === 'nao_saiu') {
+        dir.setErro({ campo: 'direcao', texto: LEITURA_NAO_SAIU_AO_PEDIR });
+        setFocoEm('direcao');
+      }
+      return;
+    }
     setErrosContas(SEM_ERROS_NAS_CONTAS);
     const corpo = {
       ...corpoDoPedido(campos, brandId, opcoes.produtos ?? []),
       material_choice: escolhaDoMaterial(saida, comFalta),
       ...(criacaoIa && contas.length ? { reference_accounts: contas } : {}),
-      ...(criacaoIa && nivel ? { ai_level: nivel } : {}),
+      ...(criacaoIa && !comFormas && nivel ? { ai_level: nivel } : {}),
+      ...(comFormas && forma ? corpoDasFormas(forma, parte, ajustar) : {}),
+      ...(formasLigadas ? dir.corpo(new Date()) : {}),
     };
     const r = await chamar(() => api.POST('/v1/content/plans', { body: corpo }));
     setEnviando(false);
@@ -337,11 +404,29 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
       setFocoEm('contas');
       return;
     }
+    // A recusa das formas (a função desligada no meio do caminho, a parte, o "Ajustar também os originais"): no campo
+    // delas, e nada foi salvo.
+    const daForma = comFormas ? erroDaForma(r.problema) : null;
+    if (daForma) {
+      setErroForma(daForma);
+      setFocoEm('forma');
+      return;
+    }
     // A recusa do nível (a função desligada no meio do caminho): no campo dele, e nada foi salvo.
-    const doNivel = erroDoNivel(r.problema);
+    const doNivel = comFormas ? null : erroDoNivel(r.problema);
     if (doNivel) {
       setErroNivel(doNivel);
       setFocoEm('nivel');
+      return;
+    }
+    // A recusa da direção (a leitura que não vale mais, o modelo que sumiu, o nome repetido, os modelos no limite): no
+    // campo dela, e nada foi salvo. Sem a leitura que vale, o próximo "Pedir o plano" lê de novo.
+    const daDirecao = formasLigadas ? erroDaDirecao(r.problema) : null;
+    if (daDirecao) {
+      if (daDirecao.campo === 'modelo') dir.setModelo(null);
+      if (daDirecao.lerDeNovo) dir.esquecerLeitura();
+      dir.setErro({ campo: daDirecao.campo, texto: daDirecao.texto });
+      setFocoEm(daDirecao.campo === 'guardar' ? 'guardar' : 'direcao');
       return;
     }
     const recusa = erroDoPedido(r.problema, corpo, vigente);
@@ -354,7 +439,7 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
     }
   }
 
-  const nErros = Object.keys(erros).length + (erroNivel ? 1 : 0);
+  const nErros = Object.keys(erros).length + (erroNivel ? 1 : 0) + (erroForma ? 1 : 0) + (dir.erro ? 1 : 0);
   const invalido = (k: CampoDoPedido) => (erros[k] ? true : undefined);
   const erroId = (k: CampoDoPedido) => `${ids}-e-${k}`;
   const descrito = (k: CampoDoPedido, ...outros: string[]) => [...outros, ...(erros[k] ? [erroId(k)] : [])].join(' ') || undefined;
@@ -776,7 +861,36 @@ export function DialogoPlanejar({ brandId, hoje, vigente, base, podeVerMarca, cr
             </p>
           </fieldset>
 
-          {criacaoIa && (
+          {comFormas && (
+            <CampoDasFormas
+              ids={ids}
+              forma={forma}
+              parte={parte}
+              ajustar={ajustar}
+              direcao={!!dir.texto.trim()}
+              carga={carga}
+              graph={graph}
+              erro={erroForma}
+              enviando={enviando}
+              aoEscolher={(f) => {
+                setForma(f);
+                setErroForma(null);
+                setErroGeral(null);
+              }}
+              aoParte={(p) => {
+                setParte(p);
+                setErroForma(null);
+              }}
+              aoAjustar={(v) => {
+                setAjustar(v);
+                setErroForma(null);
+              }}
+            />
+          )}
+
+          {formasLigadas && <CampoDaDirecaoDoPlano ids={ids} d={dir} pedido={pedidoDoMaterial} enviando={enviando} />}
+
+          {criacaoIa && !comFormas && (
             <fieldset className="p47-g-bloco">
               <legend>Como a IA pode usar o seu material?</legend>
               <div className="opcoes" data-campo="nivel" tabIndex={-1}>

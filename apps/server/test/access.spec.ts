@@ -128,6 +128,9 @@ describe('A1-4: toda rota declara o acesso e nega sem sessão', () => {
     // chamada) sem transação aberta. Ao informar, a confirmação (o código do app ou a chave de acesso) vem antes, numa
     // transação curta, e o provedor só é chamado depois dela; o cofre, a auditoria (manual) e o e-mail ao Dono ficam na
     // transação que grava. A chave nunca vai para o pedido idempotente nem para o log.
+    // `POST /v1/content/plans/direction-reading` (plano de conteúdo, PC18): o caminho do Explicar, para a leitura da
+    // direção pelo Pesquisador em quarentena (o pedido, a marca e as funções conferidos numa transação curta, a IA sem
+    // transação aberta, e a leitura gravada, só com o sha256 do texto, noutra transação curta).
     expect(semTransacao).toEqual([
       'DELETE /v1/brand-photos/edits/:id',
       'GET /v1/actions/options',
@@ -151,6 +154,7 @@ describe('A1-4: toda rota declara o acesso e nega sem sessão', () => {
       'POST /v1/brand-photos/:id/video',
       'POST /v1/brand-photos/edits/:id/save',
       'POST /v1/connections',
+      'POST /v1/content/plans/direction-reading',
       'POST /v1/conversations/messages',
       'POST /v1/direct/conversations/:id/suggestion',
       'POST /v1/dms-graph/authorize',

@@ -171,6 +171,34 @@ export class CriarMidiaDoItemService {
     return { model: rota.model, available: reason === null, reason, can_release: auth.permissions.has('contas.conectar') };
   }
 
+  /**
+   * A fonte da criação para as formas 3 a 5 do pedido do plano (PC18; §19.2; a regra `fonteDe` do P51): sem a função
+   * `criacao_ia`, `funcao`; a chave de IA da empresa com um gerador de imagem pronto agora; o DMS Graph com a criação de
+   * imagem pronta e a rota ativa; sem nenhuma, o motivo pelo Graph (a tela diz o que resolve): `sem_permissao` (conectado só
+   * para ajustar: "Liberar criar imagem e vídeo"), `em_avaliacao` (pronto, com a rota do Liame ainda não liberada) ou
+   * `sem_conexao` (sem o Graph). `video`: a mesma fonte cria o Reels agora. A franquia do Graph quem conta é a tela
+   * (`custoDasFormas`, com `GET /v1/dms-graph`). Só lê, na transação da rota.
+   */
+  async fonteDoPlano(
+    auth: AuthContext,
+    brandId: string,
+  ): Promise<{ source: 'chave' | 'graph' | null; reason: 'funcao' | 'sem_conexao' | 'sem_permissao' | 'em_avaliacao' | null; video: boolean }> {
+    if (!(await this.planos.criacao(auth, brandId))) return { source: null, reason: 'funcao', video: false };
+    const tx = currentTx();
+    if (await this.comChave(auth)) {
+      const pronto = async (kind: 'imagem' | 'video') => {
+        for (const provider of MEDIA_CREATE_PROVIDERS_OF[kind]) if ((await this.gerador.opcaoParaATela(tx, empresaDe(auth), kind, provider))?.available) return true;
+        return false;
+      };
+      if (await pronto('imagem')) return { source: 'chave', reason: null, video: await pronto('video') };
+    }
+    const graphPronto = async (kind: 'imagem' | 'video') => (await this.situacaoDoGraph(auth, kind)) === 'pronta' && Boolean((await rotaDoGraph(tx, kind))?.ativa);
+    if (await graphPronto('imagem')) return { source: 'graph', reason: null, video: await graphPronto('video') };
+    const situacao = await this.situacaoDoGraph(auth, 'imagem');
+    const reason = situacao === 'sem_permissao' ? 'sem_permissao' : situacao === 'pronta' ? 'em_avaliacao' : 'sem_conexao';
+    return { source: null, reason, video: false };
+  }
+
   /** O padrão de Minha marca (D-A7-137): a mídia criada sai com o símbolo de IA. */
   private async simboloPadrao(brandId: string): Promise<boolean> {
     const r = await currentTx().execute<{ ai_mark_default: boolean }>(sql`select ai_mark_default from liame.brand where id = ${brandId}`);

@@ -153122,7 +153122,7 @@
     },
     "/v1/content/plans": {
       "post": {
-        "description": "Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`. `material_choice` (PC12, parte 2): `montar_e_pedir` (o padrão: o que falta vira \"Foto a produzir\") ou `montar_com_o_que_tem` (o mix é ajustado ao material antes do Estrategista, pela conta de `POST /v1/content/plans/material-check`, e o plano guarda o \"de → para\" em `mix_changes`; sem material para nenhum post, 422 `material-insuficiente`). `goal` (D-PC-15): a métrica do objetivo (a de `GET /v1/content/plans/goal-proposal`; outra, 422 `meta-fora-do-objetivo`) e o alvo que a pessoa deixou, maior que zero (422 `meta-invalida`); o plano guarda também a base que a proposta usa agora.",
+        "description": "Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`. `material_choice` (PC12, parte 2): `montar_e_pedir` (o padrão: o que falta vira \"Foto a produzir\") ou `montar_com_o_que_tem` (o mix é ajustado ao material antes do Estrategista, pela conta de `POST /v1/content/plans/material-check`, e o plano guarda o \"de → para\" em `mix_changes`; sem material para nenhum post, 422 `material-insuficiente`). `goal` (D-PC-15): a métrica do objetivo (a de `GET /v1/content/plans/goal-proposal`; outra, 422 `meta-fora-do-objetivo`) e o alvo que a pessoa deixou, maior que zero (422 `meta-invalida`); o plano guarda também a base que a proposta usa agora. `ai_level` (PC15 e PC18; §19.2): como criar as peças — `originais` (o padrão), `ajustes` (com a função `criacao_ia`), `completar`, `misturar` e `tudo_ia` (também com a função `formas_e_direcao`; sem uma delas, 409 `funcao-desligada`); `ai_share` (25, 50 ou 75) só e sempre com `misturar` (422 `parte-da-ia`); `ai_adjust_originals` só com `completar` ou `misturar` (422 `ajustar-os-originais`). `direction` (PC18; §19.6; só com `formas_e_direcao`): o texto da direção com a leitura dele (`direction_reading_id`, de `POST /v1/content/plans/direction-reading`: desta marca, deste texto e ainda valendo, senão 409 `direcao-sem-leitura`); o plano guarda o texto e a lista conferida, e o custo da leitura entra no primeiro plano que a usa. `direction_model_id`: o modelo usado (404 sem ele); `save_direction_as`: guarda a direção como modelo da marca (até 10, 409 `modelos-no-limite`; nome repetido, 409 `modelo-repetido`).",
         "operationId": "PlanoDeConteudoController_pedir",
         "parameters": [],
         "requestBody": {
@@ -153306,8 +153306,54 @@
                     "type": "string",
                     "enum": [
                       "originais",
-                      "ajustes"
+                      "ajustes",
+                      "completar",
+                      "misturar",
+                      "tudo_ia"
                     ]
+                  },
+                  "ai_share": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "enum": [
+                          25
+                        ]
+                      },
+                      {
+                        "type": "number",
+                        "enum": [
+                          50
+                        ]
+                      },
+                      {
+                        "type": "number",
+                        "enum": [
+                          75
+                        ]
+                      }
+                    ]
+                  },
+                  "ai_adjust_originals": {
+                    "type": "boolean"
+                  },
+                  "direction": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "direction_reading_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "save_direction_as": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "direction_model_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   }
                 },
                 "required": [
@@ -153609,6 +153655,93 @@
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 1000
+                    },
+                    "ai_share": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "ai_adjust_originals": {
+                      "type": "boolean"
+                    },
+                    "direction": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "maxLength": 4000
+                        },
+                        "items": {
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string",
+                                "maxLength": 160
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "segue",
+                                  "nao_da"
+                                ]
+                              },
+                              "who": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 300
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "status",
+                              "who",
+                              "reason",
+                              "note"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "model_name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "items",
+                        "model_name"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -154296,6 +154429,93 @@
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 1000
+                          },
+                          "ai_share": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "ai_adjust_originals": {
+                            "type": "boolean"
+                          },
+                          "direction": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "text": {
+                                "type": "string",
+                                "maxLength": 4000
+                              },
+                              "items": {
+                                "maxItems": 20,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "text": {
+                                      "type": "string",
+                                      "maxLength": 160
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "segue",
+                                        "nao_da"
+                                      ]
+                                    },
+                                    "who": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "maxLength": 60,
+                                      "pattern": "^[a-z0-9_]+$"
+                                    },
+                                    "reason": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "maxLength": 60,
+                                      "pattern": "^[a-z0-9_]+$"
+                                    },
+                                    "note": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "maxLength": 300
+                                    }
+                                  },
+                                  "required": [
+                                    "text",
+                                    "status",
+                                    "who",
+                                    "reason",
+                                    "note"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "model_name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "items",
+                              "model_name"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -154331,6 +154551,9 @@
                       "type": "boolean"
                     },
                     "stories_enabled": {
+                      "type": "boolean"
+                    },
+                    "forms_and_direction": {
                       "type": "boolean"
                     }
                   },
@@ -154551,7 +154774,7 @@
     },
     "/v1/content/plans/material-check": {
       "post": {
-        "description": "A conferência do material antes do calendário (PC12, parte 2; `plano-conteudo.md` §18.3), por código, sem IA, sem custo e sem gravar nada (por isso sem auditoria). Recebe o período e o mix do pedido do plano (as mesmas regras: de hoje em diante, até 31 dias, o mix com ao menos um item) e devolve, por formato, quantas peças saem com a mídia da marca como está (`from_brand`), quantas o código do Liame monta (`assembled`: o carrossel com 2 fotos do mesmo produto, o Reels com os melhores trechos dos vídeos com `video_momentos`, o Reels com 3 a 8 fotos com `video_montado`, o Story com uma foto), as ajustadas com IA (`ai_adjusted`, zero até a PC15) e quantas faltam (`missing`, com o motivo). A mídia é a mesma lista que o Estrategista recebe (as 60 de Fotos, sem as que a escolha automática deixa de lado), com a R4 do período (as quase iguais contam como uma só); a conta é gulosa, numa ordem fixa, e é uma estimativa (a peça da semana escolhe a mídia de cada item na hora). `instagram`: os posts do Instagram da marca que ainda podem vir para Fotos (o \"pode\" de \"Do seu Instagram\"), à parte da conta. `adjusted_mix` e `mix_changes`: o mix que `material_choice` `montar_com_o_que_tem` usaria agora no pedido do plano. Quem pede o plano confere (`campanhas.operar`); com a função `plano_conteudo` desligada, 409 `funcao-desligada`.",
+        "description": "A conferência do material antes do calendário (PC12, parte 2; `plano-conteudo.md` §18.3), por código, sem IA, sem custo e sem gravar nada (por isso sem auditoria). Recebe o período e o mix do pedido do plano (as mesmas regras: de hoje em diante, até 31 dias, o mix com ao menos um item) e devolve, por formato, quantas peças saem com a mídia da marca como está (`from_brand`), quantas o código do Liame monta (`assembled`: o carrossel com 2 fotos do mesmo produto, o Reels com os melhores trechos dos vídeos com `video_momentos`, o Reels com 3 a 8 fotos com `video_montado`, o Story com uma foto), as ajustadas com IA (`ai_adjusted`, zero até a PC15) e quantas faltam (`missing`, com o motivo). A mídia é a mesma lista que o Estrategista recebe (as 60 de Fotos, sem as que a escolha automática deixa de lado), com a R4 do período (as quase iguais contam como uma só); a conta é gulosa, numa ordem fixa, e é uma estimativa (a peça da semana escolhe a mídia de cada item na hora). `instagram`: os posts do Instagram da marca que ainda podem vir para Fotos (o \"pode\" de \"Do seu Instagram\"), à parte da conta. `adjusted_mix` e `mix_changes`: o mix que `material_choice` `montar_com_o_que_tem` usaria agora no pedido do plano. Com a função `formas_e_direcao` (PC18), `creation`: a fonte da criação das formas 3 a 5 (`chave`, a chave de IA da empresa; `graph`, o DMS Graph; nula com o motivo: `funcao`, `sem_conexao`, `sem_permissao` ou `em_avaliacao`) e se ela cria o Reels (`video`). Quem pede o plano confere (`campanhas.operar`); com a função `plano_conteudo` desligada, 409 `funcao-desligada`.",
         "operationId": "PlanoDeConteudoController_conferirMaterial",
         "parameters": [],
         "requestBody": {
@@ -154916,6 +155139,36 @@
                     },
                     "checked_at": {
                       "type": "string"
+                    },
+                    "creation": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        },
+                        "video": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "reason",
+                        "video"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -155950,6 +156203,93 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 1000
+                        },
+                        "ai_share": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "ai_adjust_originals": {
+                          "type": "boolean"
+                        },
+                        "direction": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "maxLength": 4000
+                            },
+                            "items": {
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 160
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "segue",
+                                      "nao_da"
+                                    ]
+                                  },
+                                  "who": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "reason": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 300
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "status",
+                                  "who",
+                                  "reason",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "model_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "items",
+                            "model_name"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -156731,6 +157071,9 @@
                       "type": "boolean"
                     },
                     "stories_enabled": {
+                      "type": "boolean"
+                    },
+                    "forms_and_direction": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -157798,6 +158141,93 @@
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 1000
+                    },
+                    "ai_share": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "ai_adjust_originals": {
+                      "type": "boolean"
+                    },
+                    "direction": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "maxLength": 4000
+                        },
+                        "items": {
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string",
+                                "maxLength": 160
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "segue",
+                                  "nao_da"
+                                ]
+                              },
+                              "who": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 300
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "status",
+                              "who",
+                              "reason",
+                              "note"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "model_name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "items",
+                        "model_name"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -158355,6 +158785,93 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 1000
+                        },
+                        "ai_share": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "ai_adjust_originals": {
+                          "type": "boolean"
+                        },
+                        "direction": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "maxLength": 4000
+                            },
+                            "items": {
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 160
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "segue",
+                                      "nao_da"
+                                    ]
+                                  },
+                                  "who": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "reason": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 300
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "status",
+                                  "who",
+                                  "reason",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "model_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "items",
+                            "model_name"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -159136,6 +159653,9 @@
                       "type": "boolean"
                     },
                     "stories_enabled": {
+                      "type": "boolean"
+                    },
+                    "forms_and_direction": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -160764,6 +161284,93 @@
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 1000
+                    },
+                    "ai_share": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "ai_adjust_originals": {
+                      "type": "boolean"
+                    },
+                    "direction": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "maxLength": 4000
+                        },
+                        "items": {
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string",
+                                "maxLength": 160
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "segue",
+                                  "nao_da"
+                                ]
+                              },
+                              "who": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 60,
+                                "pattern": "^[a-z0-9_]+$"
+                              },
+                              "note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 300
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "status",
+                              "who",
+                              "reason",
+                              "note"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "model_name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 60
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "items",
+                        "model_name"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -161336,6 +161943,93 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 1000
+                        },
+                        "ai_share": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "ai_adjust_originals": {
+                          "type": "boolean"
+                        },
+                        "direction": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "maxLength": 4000
+                            },
+                            "items": {
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 160
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "segue",
+                                      "nao_da"
+                                    ]
+                                  },
+                                  "who": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "reason": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 300
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "status",
+                                  "who",
+                                  "reason",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "model_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "items",
+                            "model_name"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -162117,6 +162811,9 @@
                       "type": "boolean"
                     },
                     "stories_enabled": {
+                      "type": "boolean"
+                    },
+                    "forms_and_direction": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -163323,6 +164020,93 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 1000
+                        },
+                        "ai_share": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "ai_adjust_originals": {
+                          "type": "boolean"
+                        },
+                        "direction": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "maxLength": 4000
+                            },
+                            "items": {
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 160
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "segue",
+                                      "nao_da"
+                                    ]
+                                  },
+                                  "who": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "reason": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 300
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "status",
+                                  "who",
+                                  "reason",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "model_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "items",
+                            "model_name"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -164104,6 +164888,9 @@
                       "type": "boolean"
                     },
                     "stories_enabled": {
+                      "type": "boolean"
+                    },
+                    "forms_and_direction": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -165246,6 +166033,93 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 1000
+                        },
+                        "ai_share": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "ai_adjust_originals": {
+                          "type": "boolean"
+                        },
+                        "direction": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "maxLength": 4000
+                            },
+                            "items": {
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 160
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "segue",
+                                      "nao_da"
+                                    ]
+                                  },
+                                  "who": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "reason": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 300
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "status",
+                                  "who",
+                                  "reason",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "model_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "items",
+                            "model_name"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -166027,6 +166901,9 @@
                       "type": "boolean"
                     },
                     "stories_enabled": {
+                      "type": "boolean"
+                    },
+                    "forms_and_direction": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -167173,6 +168050,93 @@
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 1000
+                            },
+                            "ai_share": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 0,
+                              "maximum": 100
+                            },
+                            "ai_adjust_originals": {
+                              "type": "boolean"
+                            },
+                            "direction": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "text": {
+                                  "type": "string",
+                                  "maxLength": 4000
+                                },
+                                "items": {
+                                  "maxItems": 20,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "text": {
+                                        "type": "string",
+                                        "maxLength": 160
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "segue",
+                                          "nao_da"
+                                        ]
+                                      },
+                                      "who": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "maxLength": 60,
+                                        "pattern": "^[a-z0-9_]+$"
+                                      },
+                                      "reason": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "maxLength": 60,
+                                        "pattern": "^[a-z0-9_]+$"
+                                      },
+                                      "note": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "maxLength": 300
+                                      }
+                                    },
+                                    "required": [
+                                      "text",
+                                      "status",
+                                      "who",
+                                      "reason",
+                                      "note"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "model_name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "maxLength": 60
+                                }
+                              },
+                              "required": [
+                                "text",
+                                "items",
+                                "model_name"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -167954,6 +168918,9 @@
                           "type": "boolean"
                         },
                         "stories_enabled": {
+                          "type": "boolean"
+                        },
+                        "forms_and_direction": {
                           "type": "boolean"
                         },
                         "niche": {
@@ -169133,6 +170100,93 @@
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 1000
+                            },
+                            "ai_share": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 0,
+                              "maximum": 100
+                            },
+                            "ai_adjust_originals": {
+                              "type": "boolean"
+                            },
+                            "direction": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "text": {
+                                  "type": "string",
+                                  "maxLength": 4000
+                                },
+                                "items": {
+                                  "maxItems": 20,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "text": {
+                                        "type": "string",
+                                        "maxLength": 160
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "segue",
+                                          "nao_da"
+                                        ]
+                                      },
+                                      "who": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "maxLength": 60,
+                                        "pattern": "^[a-z0-9_]+$"
+                                      },
+                                      "reason": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "maxLength": 60,
+                                        "pattern": "^[a-z0-9_]+$"
+                                      },
+                                      "note": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "maxLength": 300
+                                      }
+                                    },
+                                    "required": [
+                                      "text",
+                                      "status",
+                                      "who",
+                                      "reason",
+                                      "note"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "model_name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "maxLength": 60
+                                }
+                              },
+                              "required": [
+                                "text",
+                                "items",
+                                "model_name"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -169914,6 +170968,9 @@
                           "type": "boolean"
                         },
                         "stories_enabled": {
+                          "type": "boolean"
+                        },
+                        "forms_and_direction": {
                           "type": "boolean"
                         },
                         "niche": {
@@ -171215,6 +172272,93 @@
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 1000
+                            },
+                            "ai_share": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 0,
+                              "maximum": 100
+                            },
+                            "ai_adjust_originals": {
+                              "type": "boolean"
+                            },
+                            "direction": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "text": {
+                                  "type": "string",
+                                  "maxLength": 4000
+                                },
+                                "items": {
+                                  "maxItems": 20,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "text": {
+                                        "type": "string",
+                                        "maxLength": 160
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "segue",
+                                          "nao_da"
+                                        ]
+                                      },
+                                      "who": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "maxLength": 60,
+                                        "pattern": "^[a-z0-9_]+$"
+                                      },
+                                      "reason": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "maxLength": 60,
+                                        "pattern": "^[a-z0-9_]+$"
+                                      },
+                                      "note": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "maxLength": 300
+                                      }
+                                    },
+                                    "required": [
+                                      "text",
+                                      "status",
+                                      "who",
+                                      "reason",
+                                      "note"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "model_name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "maxLength": 60
+                                }
+                              },
+                              "required": [
+                                "text",
+                                "items",
+                                "model_name"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -171996,6 +173140,9 @@
                           "type": "boolean"
                         },
                         "stories_enabled": {
+                          "type": "boolean"
+                        },
+                        "forms_and_direction": {
                           "type": "boolean"
                         },
                         "niche": {
@@ -173307,6 +174454,93 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 1000
+                        },
+                        "ai_share": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "ai_adjust_originals": {
+                          "type": "boolean"
+                        },
+                        "direction": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "maxLength": 4000
+                            },
+                            "items": {
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 160
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "segue",
+                                      "nao_da"
+                                    ]
+                                  },
+                                  "who": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "reason": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 300
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "status",
+                                  "who",
+                                  "reason",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "model_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "items",
+                            "model_name"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -174088,6 +175322,9 @@
                       "type": "boolean"
                     },
                     "stories_enabled": {
+                      "type": "boolean"
+                    },
+                    "forms_and_direction": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -175389,6 +176626,93 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 1000
+                        },
+                        "ai_share": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "ai_adjust_originals": {
+                          "type": "boolean"
+                        },
+                        "direction": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "maxLength": 4000
+                            },
+                            "items": {
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 160
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "segue",
+                                      "nao_da"
+                                    ]
+                                  },
+                                  "who": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "reason": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 300
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "status",
+                                  "who",
+                                  "reason",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "model_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "items",
+                            "model_name"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -176170,6 +177494,9 @@
                       "type": "boolean"
                     },
                     "stories_enabled": {
+                      "type": "boolean"
+                    },
+                    "forms_and_direction": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -177485,6 +178812,93 @@
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 1000
+                            },
+                            "ai_share": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 0,
+                              "maximum": 100
+                            },
+                            "ai_adjust_originals": {
+                              "type": "boolean"
+                            },
+                            "direction": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "text": {
+                                  "type": "string",
+                                  "maxLength": 4000
+                                },
+                                "items": {
+                                  "maxItems": 20,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "text": {
+                                        "type": "string",
+                                        "maxLength": 160
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "segue",
+                                          "nao_da"
+                                        ]
+                                      },
+                                      "who": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "maxLength": 60,
+                                        "pattern": "^[a-z0-9_]+$"
+                                      },
+                                      "reason": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "maxLength": 60,
+                                        "pattern": "^[a-z0-9_]+$"
+                                      },
+                                      "note": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "maxLength": 300
+                                      }
+                                    },
+                                    "required": [
+                                      "text",
+                                      "status",
+                                      "who",
+                                      "reason",
+                                      "note"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "model_name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "maxLength": 60
+                                }
+                              },
+                              "required": [
+                                "text",
+                                "items",
+                                "model_name"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -178266,6 +179680,9 @@
                           "type": "boolean"
                         },
                         "stories_enabled": {
+                          "type": "boolean"
+                        },
+                        "forms_and_direction": {
                           "type": "boolean"
                         },
                         "niche": {
@@ -180000,6 +181417,93 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 1000
+                        },
+                        "ai_share": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "ai_adjust_originals": {
+                          "type": "boolean"
+                        },
+                        "direction": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "maxLength": 4000
+                            },
+                            "items": {
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 160
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "segue",
+                                      "nao_da"
+                                    ]
+                                  },
+                                  "who": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "reason": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 300
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "status",
+                                  "who",
+                                  "reason",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "model_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "items",
+                            "model_name"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -180781,6 +182285,9 @@
                       "type": "boolean"
                     },
                     "stories_enabled": {
+                      "type": "boolean"
+                    },
+                    "forms_and_direction": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -182096,6 +183603,93 @@
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 1000
+                            },
+                            "ai_share": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 0,
+                              "maximum": 100
+                            },
+                            "ai_adjust_originals": {
+                              "type": "boolean"
+                            },
+                            "direction": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "text": {
+                                  "type": "string",
+                                  "maxLength": 4000
+                                },
+                                "items": {
+                                  "maxItems": 20,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "text": {
+                                        "type": "string",
+                                        "maxLength": 160
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "segue",
+                                          "nao_da"
+                                        ]
+                                      },
+                                      "who": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "maxLength": 60,
+                                        "pattern": "^[a-z0-9_]+$"
+                                      },
+                                      "reason": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "maxLength": 60,
+                                        "pattern": "^[a-z0-9_]+$"
+                                      },
+                                      "note": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "maxLength": 300
+                                      }
+                                    },
+                                    "required": [
+                                      "text",
+                                      "status",
+                                      "who",
+                                      "reason",
+                                      "note"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "model_name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "maxLength": 60
+                                }
+                              },
+                              "required": [
+                                "text",
+                                "items",
+                                "model_name"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -182877,6 +184471,9 @@
                           "type": "boolean"
                         },
                         "stories_enabled": {
+                          "type": "boolean"
+                        },
+                        "forms_and_direction": {
                           "type": "boolean"
                         },
                         "niche": {
@@ -184180,6 +185777,93 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 1000
+                        },
+                        "ai_share": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "ai_adjust_originals": {
+                          "type": "boolean"
+                        },
+                        "direction": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "maxLength": 4000
+                            },
+                            "items": {
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 160
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "segue",
+                                      "nao_da"
+                                    ]
+                                  },
+                                  "who": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "reason": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 300
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "status",
+                                  "who",
+                                  "reason",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "model_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "items",
+                            "model_name"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -184961,6 +186645,9 @@
                       "type": "boolean"
                     },
                     "stories_enabled": {
+                      "type": "boolean"
+                    },
+                    "forms_and_direction": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -186167,6 +187854,93 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 1000
+                        },
+                        "ai_share": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "ai_adjust_originals": {
+                          "type": "boolean"
+                        },
+                        "direction": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "maxLength": 4000
+                            },
+                            "items": {
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 160
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "segue",
+                                      "nao_da"
+                                    ]
+                                  },
+                                  "who": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "reason": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 300
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "status",
+                                  "who",
+                                  "reason",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "model_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "items",
+                            "model_name"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -186948,6 +188722,9 @@
                       "type": "boolean"
                     },
                     "stories_enabled": {
+                      "type": "boolean"
+                    },
+                    "forms_and_direction": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -188090,6 +189867,93 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 1000
+                        },
+                        "ai_share": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "ai_adjust_originals": {
+                          "type": "boolean"
+                        },
+                        "direction": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "maxLength": 4000
+                            },
+                            "items": {
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 160
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "segue",
+                                      "nao_da"
+                                    ]
+                                  },
+                                  "who": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "reason": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 300
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "status",
+                                  "who",
+                                  "reason",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "model_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "items",
+                            "model_name"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -188871,6 +190735,9 @@
                       "type": "boolean"
                     },
                     "stories_enabled": {
+                      "type": "boolean"
+                    },
+                    "forms_and_direction": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -190013,6 +191880,93 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 1000
+                        },
+                        "ai_share": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "ai_adjust_originals": {
+                          "type": "boolean"
+                        },
+                        "direction": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "maxLength": 4000
+                            },
+                            "items": {
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 160
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "segue",
+                                      "nao_da"
+                                    ]
+                                  },
+                                  "who": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "reason": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 300
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "status",
+                                  "who",
+                                  "reason",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "model_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "items",
+                            "model_name"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -190794,6 +192748,9 @@
                       "type": "boolean"
                     },
                     "stories_enabled": {
+                      "type": "boolean"
+                    },
+                    "forms_and_direction": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -191957,6 +193914,93 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 1000
+                        },
+                        "ai_share": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "ai_adjust_originals": {
+                          "type": "boolean"
+                        },
+                        "direction": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "maxLength": 4000
+                            },
+                            "items": {
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 160
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "segue",
+                                      "nao_da"
+                                    ]
+                                  },
+                                  "who": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "reason": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 60,
+                                    "pattern": "^[a-z0-9_]+$"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 300
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "status",
+                                  "who",
+                                  "reason",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "model_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 60
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "items",
+                            "model_name"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -192738,6 +194782,9 @@
                       "type": "boolean"
                     },
                     "stories_enabled": {
+                      "type": "boolean"
+                    },
+                    "forms_and_direction": {
                       "type": "boolean"
                     },
                     "niche": {
@@ -198842,6 +200889,1858 @@
           }
         ],
         "summary": "Recusar o ajuste da semana",
+        "tags": [
+          "conteudo"
+        ]
+      }
+    },
+    "/v1/content/plans/direction-reading": {
+      "post": {
+        "description": "\"Ver o que o Liame entendeu\" (PC18; §19.6; D-PC-91 e D-PC-92): o Pesquisador em quarentena (sem ferramenta nenhuma) lê o texto da direção — a história, o enredo, o modelo de postagens, o tom, ou as dicas coladas de outra ferramenta — como dado, nunca como ordem, e devolve até 20 direções curtas; o código confere cada uma pelas regras fixas (o que a API do Instagram não publica, a L1 e a L2, o tamanho do plano e o pedido de ação) e escreve o porquê do \"Não dá\". `items`: `segue` (com quem segue: `estrategista`, `criativo` ou `social_media`) ou `nao_da` (com `reason` e `note`). A direção com link, @, dado pessoal, número que o texto não tem, a repetida e a longa saem, só contadas (`discarded`). A leitura vale 7 dias para pedir o plano (`direction_reading_id`) e guarda só o sha256 do texto; o custo entra no primeiro plano que a usa. Sem a leitura, `status` diz o motivo (`sem_rota`, `ia_desligada`, `ia_pausada`, `teto`, `limite`, `instrucao`: o texto tenta dar ordens à IA, `pesquisador_desligado` ou `falhou`) e `id` vem nulo. O período e o mix são os do pedido (as mesmas regras). Com a função `plano_conteudo` ou `formas_e_direcao` desligada, 409 `funcao-desligada`.",
+        "operationId": "DirecaoDoPlanoController_ler",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "brand_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "unit_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "from": {
+                    "type": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  },
+                  "to": {
+                    "type": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  },
+                  "mix": {
+                    "type": "object",
+                    "properties": {
+                      "reels": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 31
+                      },
+                      "carrossel": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 31
+                      },
+                      "foto": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 31
+                      },
+                      "story": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 93
+                      }
+                    },
+                    "required": [
+                      "reels",
+                      "carrossel",
+                      "foto",
+                      "story"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  }
+                },
+                "required": [
+                  "brand_id",
+                  "from",
+                  "to",
+                  "mix",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "status": {
+                      "type": "string",
+                      "maxLength": 60,
+                      "pattern": "^[a-z0-9_]+$"
+                    },
+                    "items": {
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "text": {
+                            "type": "string",
+                            "maxLength": 160
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "segue",
+                              "nao_da"
+                            ]
+                          },
+                          "who": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 60,
+                            "pattern": "^[a-z0-9_]+$"
+                          },
+                          "note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 300
+                          }
+                        },
+                        "required": [
+                          "text",
+                          "status",
+                          "who",
+                          "reason",
+                          "note"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "discarded": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "ai_cost_usd": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "read_at": {
+                      "type": "string"
+                    },
+                    "expires_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "items",
+                    "discarded",
+                    "ai_cost_usd",
+                    "read_at",
+                    "expires_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "liame_sessao": []
+          }
+        ],
+        "summary": "Ler a direção do plano de conteúdo",
+        "tags": [
+          "conteudo"
+        ]
+      }
+    },
+    "/v1/content/direction-models": {
+      "get": {
+        "description": "Os modelos de direção da marca (PC18; D-PC-93), do mais novo ao mais antigo, até 10: o nome e o texto. A leitura roda de novo a cada plano. Com a função `formas_e_direcao` desligada, `availability.status` é `desligado_pela_liame` e a lista vem vazia.",
+        "operationId": "DirecaoDoPlanoController_modelos",
+        "parameters": [
+          {
+            "name": "brand_id",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "brand_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "availability": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "pattern": "^[a-z0-9_]+$"
+                        }
+                      },
+                      "required": [
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "models": {
+                      "maxItems": 10,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "maxLength": 60
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 4000
+                          },
+                          "created_at": {
+                            "type": "string"
+                          },
+                          "updated_at": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "text",
+                          "created_at",
+                          "updated_at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    }
+                  },
+                  "required": [
+                    "brand_id",
+                    "availability",
+                    "models",
+                    "limit"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "liame_sessao": []
+          }
+        ],
+        "summary": "Os modelos de direção da marca",
+        "tags": [
+          "conteudo"
+        ]
+      }
+    },
+    "/v1/content/direction-models/{id}": {
+      "patch": {
+        "description": "Muda o nome do modelo (até 60 letras); com o nome de outro modelo da marca, 409 `modelo-repetido`. Com a função `formas_e_direcao` desligada, 409 `funcao-desligada`.",
+        "operationId": "DirecaoDoPlanoController_renomear",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "maxLength": 60
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 4000
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "text",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "liame_sessao": []
+          }
+        ],
+        "summary": "Mudar o nome de um modelo de direção",
+        "tags": [
+          "conteudo"
+        ]
+      },
+      "delete": {
+        "description": "Apaga o modelo; ele volta com \"Desfazer\" (`POST /v1/content/direction-models/:id/restore`) até `restorable_until` (1 dia), e o expurgo diário tira depois. Com a função `formas_e_direcao` desligada, 409 `funcao-desligada`.",
+        "operationId": "DirecaoDoPlanoController_apagar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "restorable_until": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "restorable_until"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "liame_sessao": []
+          }
+        ],
+        "summary": "Apagar um modelo de direção",
+        "tags": [
+          "conteudo"
+        ]
+      }
+    },
+    "/v1/content/direction-models/{id}/restore": {
+      "post": {
+        "description": "Traz de volta o modelo apagado há menos de 1 dia (passado o dia, 409 `desfazer-vencido`), se ainda cabe na marca (até 10, 409 `modelos-no-limite`) e o nome está livre (409 `modelo-repetido`). Com a função `formas_e_direcao` desligada, 409 `funcao-desligada`.",
+        "operationId": "DirecaoDoPlanoController_restaurar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "maxLength": 60
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 4000
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "text",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "liame_sessao": []
+          }
+        ],
+        "summary": "Desfazer o apagar de um modelo de direção",
         "tags": [
           "conteudo"
         ]

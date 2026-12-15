@@ -13,7 +13,7 @@ import { PROMPT_CRIATIVO_BEBIDA } from '../criativo/prompt-bebida.js';
 import { CRM, PROMPT_CRM_MENSAGEM } from '../crm/prompt.js';
 import { ESTRATEGISTA, PROMPT_ESTRATEGISTA, PROMPT_ESTRATEGISTA_CONTEUDO } from '../estrategista/prompt.js';
 import { ANALISTA, PROMPT_EXPLICAR_RESULTADOS } from '../explicar/prompt.js';
-import { PESQUISADOR, PROMPT_PESQUISADOR, PROMPT_PESQUISADOR_LEGENDAS } from '../pesquisador/prompt.js';
+import { PESQUISADOR, PROMPT_PESQUISADOR, PROMPT_PESQUISADOR_DIRECAO, PROMPT_PESQUISADOR_LEGENDAS } from '../pesquisador/prompt.js';
 import { PROMPT_REVISOR } from '../revisor/prompt.js';
 import { PROMPT_COMPLIANCE_CRIADA } from '../revisor/criada.js';
 import { PROMPT_COMPLIANCE_IMAGEM } from '../revisor/imagem.js';
@@ -88,6 +88,9 @@ export interface FuncionarioDef {
  * Os temas das legendas das contas de referência (`pesquisador.legendas`, plano de conteúdo, PC16, parte 2) do mesmo jeito:
  * o prompt, a rotina e o eval antes; a rota da tarefa `pesquisador_legendas` entra pela migration 0200, ativa só depois de
  * duas rodadas pagas aprovadas seguidas com o mesmo prompt, e sem ela a conta fica só com os números (`sem_rota`).
+ * A direção do plano de conteúdo (`pesquisador.direcao`, PC18) do mesmo jeito: o prompt, a conferência do código e o eval
+ * antes; a rota da tarefa `pesquisador_direcao` entra pela migration 0205, ativa só depois das duas rodadas pagas, e sem
+ * ela a leitura responde `sem_rota` e o plano não leva a direção.
  */
 export const PROMPTS: PromptDef[] = [
   PROMPT_EXPLICAR_RESULTADOS,
@@ -96,6 +99,7 @@ export const PROMPTS: PromptDef[] = [
   PROMPT_ESTRATEGISTA_CONTEUDO,
   PROMPT_PESQUISADOR,
   PROMPT_PESQUISADOR_LEGENDAS,
+  PROMPT_PESQUISADOR_DIRECAO,
   PROMPT_REVISOR,
   PROMPT_CRIATIVO_TEXTO,
   PROMPT_CRIATIVO_GOOGLE,

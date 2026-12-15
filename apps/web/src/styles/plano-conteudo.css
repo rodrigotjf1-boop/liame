@@ -540,3 +540,37 @@
 .p54-amostra-fundo img { display: block; width: 56px; height: 56px; }
 .p54-amostra-fundo--branco { background: rgb(255 255 255); }
 .p54-amostra-fundo--preto { background: rgb(0 0 0); }
+/* As formas e a direção do plano (PC18; o P51 v3, aprovado em 14/12/2026): "Como criar as peças?" com o custo de cada
+   forma, o que só vale para a forma escolhida logo abaixo dela, a frase do que a IA nunca cria e a franquia; "A direção do
+   plano" com os modelos da marca, o texto, "O que o Liame entendeu" e "Guardar esta direção como modelo da marca". Tudo
+   quebra a linha no estreito; nada rola para o lado. */
+.opcao-txt .p51-custo-op { color: var(--text); overflow-wrap: anywhere; }
+.opcao-txt span.st--info { justify-self: start; color: var(--link); white-space: normal; text-align: left; }
+.opcao:has(input:disabled) { cursor: not-allowed; }
+.opcao:has(input:disabled) .opcao-txt b { color: var(--text-muted); }
+.p51-forma { display: grid; gap: var(--sp-2); min-width: 0; }
+.p51-forma-extra { display: grid; gap: var(--sp-3); min-width: 0; padding: var(--sp-3); border: 1px dashed color-mix(in srgb, var(--foco) 45%, var(--border)); border-radius: var(--radius); background: var(--surface); }
+.p51-forma-extra .seg { justify-self: start; max-width: 100%; }
+.p51-forma-extra .seg button { white-space: normal; }
+.p51-forma-extra .check span { min-width: 0; overflow-wrap: anywhere; }
+.p51-mat-sub { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+.p51-nunca { display: flex; gap: var(--sp-2); margin: 0; font-size: var(--text-sm); color: var(--text-muted); min-width: 0; }
+.p51-nunca .ic { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.p51-nunca span { min-width: 0; overflow-wrap: anywhere; }
+.p51-franq { display: grid; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid color-mix(in srgb, var(--ai) 35%, var(--border)); border-radius: var(--radius); background: var(--ai-soft); font-size: var(--text-sm); }
+.p51-franq p { margin: 0; overflow-wrap: anywhere; }
+.p51-franq--nao-cabe { border-color: color-mix(in srgb, var(--warning) 45%, var(--border)); background: var(--warning-soft); }
+.p51-direcao textarea.input { width: 100%; max-width: 100%; resize: vertical; min-height: 120px; }
+.p51-direcao .p47-acoes { margin: 0; }
+.p51-g-sec { display: grid; gap: var(--sp-2); min-width: 0; }
+.p51-g-sec > h3 { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+.p51-lida { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.p51-lida li { display: grid; gap: 4px; min-width: 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); }
+.p51-lida li > b { font-weight: 600; overflow-wrap: anywhere; }
+.p51-lida li > span:not(.st) { color: var(--text-muted); overflow-wrap: anywhere; }
+.p51-lida .st { justify-self: start; white-space: normal; text-align: left; }
+.p51-modelos { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.p51-modelo { display: grid; gap: var(--sp-2); min-width: 0; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); }
+.p51-modelo > b { font-weight: 600; overflow-wrap: anywhere; }
+.p51-modelo > p { margin: 0; color: var(--text-muted); overflow-wrap: anywhere; }
+.p51-modelo .input { width: 100%; max-width: 100%; }
