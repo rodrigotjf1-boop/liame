@@ -542,6 +542,10 @@ export const CONTENT_AI_LEVELS = ['originais', 'ajustes'] as const;
 export type ContentAiLevel = (typeof CONTENT_AI_LEVELS)[number];
 /** "Refazer esta mídia" (D-PC-82): até 5 pedidos por item e 40 por plano. */
 export const CONTENT_MEDIA_REDO_LIMITS = { item: 5, plan: 40 } as const;
+/** O tamanho do pedido de alteração do texto ou da ideia de um item (PC21; §19.7). */
+export const CONTENT_CHANGE_REQUEST_MAX = 300;
+/** A quem vai o pedido do texto ou da ideia (PC21; §19.7): o Social media (o texto do post) ou o Estrategista (a ideia). */
+export const CONTENT_CHANGE_TARGETS = ['social', 'estrategista'] as const;
 
 /**
  * As cinco formas de criar as peças do plano (PC18; `plano-conteudo.md` §19.2; D-PC-83), na ordem da tela: `originais` (1 ·
@@ -1059,6 +1063,27 @@ export const ContentPlanItem = z.strictObject({
   product_waiting: z
     .strictObject({ product_code: z.string().min(1).max(200), photo_request: z.string().min(1).max(200), due: Dia })
     .optional(),
+  /**
+   * O pedido de alteração do texto ou da ideia em aberto (PC21, parte 1; §19.7; o "Pedir alteração" da gaveta): a quem foi
+   * (`social`, o texto do post; `estrategista`, a ideia do item), o pedido da pessoa e a situação da versão nova
+   * (`refazendo`, `nova` — chegou e espera a escolha — ou `falhou`). No `social`, o texto de antes (`previous_text`) e o
+   * texto novo do post (`new_text`, na versão nova); no `estrategista`, a ideia nova é a `alternatives[0]`. O pedido para a
+   * mídia segue em `ai_work`. Fora do hash do calendário. Ausente sem pedido em aberto.
+   */
+  change: z
+    .strictObject({
+      to: z.enum(CONTENT_CHANGE_TARGETS),
+      request: z.string().min(1).max(CONTENT_CHANGE_REQUEST_MAX),
+      state: z.enum(['refazendo', 'nova', 'falhou']),
+      previous_text: z.string().max(4000).nullable(),
+      new_text: z.string().max(4000).nullable(),
+    })
+    .optional(),
+  /**
+   * Quantos pedidos à IA o item já usou (PC21; o "Pedir alteração" e o "Refazer esta mídia" dividem o limite de 5 por item,
+   * `CONTENT_MEDIA_REDO_LIMITS`). Ausente com zero.
+   */
+  ai_requests_used: z.int().min(1).max(100).optional(),
 });
 export type ContentPlanItem = z.infer<typeof ContentPlanItem>;
 
@@ -1556,6 +1581,29 @@ export const ChooseContentPlanItemMediaRequest = z.strictObject({
   keep: z.enum(['new', 'previous']),
 });
 export type ChooseContentPlanItemMediaRequest = z.infer<typeof ChooseContentPlanItemMediaRequest>;
+
+/**
+ * "Pedir alteração" de um item (PC21, parte 1; §19.7; D-PC-82): o que mudar no texto ou na ideia (`text`, até 300 letras,
+ * com `text_to`: o Social media escreve o texto do post de novo, ou o Estrategista refaz a ideia) e o que mudar na imagem
+ * (`media`, até 200 letras, ao Criativo, como o "Refazer esta mídia"). Um campo ou os dois; os dois juntos contam 1 pedido.
+ * O pedido vai como dado, depois das regras fixas. `key` é gerada pela tela a cada pedido: a mesma chave de novo não conta
+ * de novo; com outro pedido, 409.
+ */
+export const ChangeContentPlanItemRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  key: z.uuid(),
+  text: z.string().trim().max(CONTENT_CHANGE_REQUEST_MAX).optional(),
+  text_to: z.enum(CONTENT_CHANGE_TARGETS).optional(),
+  media: z.string().trim().max(FOTO_EDICAO_PEDIDO_MAX).optional(),
+});
+export type ChangeContentPlanItemRequest = z.infer<typeof ChangeContentPlanItemRequest>;
+
+/** "Ficar com esta" do pedido de alteração do texto ou da ideia (PC21, parte 1): `new`, a versão nova; `previous`, a anterior. */
+export const ChooseContentPlanItemChangeRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  keep: z.enum(['new', 'previous']),
+});
+export type ChooseContentPlanItemChangeRequest = z.infer<typeof ChooseContentPlanItemChangeRequest>;
 
 /**
  * "Criar a imagem com IA" / "Criar o vídeo com IA" (A7, W15d; P52): no item sem produto, pela chave da empresa no

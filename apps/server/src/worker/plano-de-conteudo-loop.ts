@@ -245,17 +245,22 @@ export class PlanoDeConteudoLoop {
     return vezes;
   }
 
-  /** A troca falhou: o item guarda o motivo e a troca volta para o plano; o custo da chamada soma ao do plano (D-PC-29). */
+  /**
+   * A troca falhou: o item guarda o motivo e a troca volta para o plano; o custo da chamada soma ao do plano (D-PC-29).
+   * O pedido de alteração ao Estrategista (PC21) não contou troca — contou um pedido, que fica gasto como o da mídia
+   * que não deu —, então a falha dele não devolve troca nenhuma.
+   */
   private async trocaFalhou(alvo: AlvoDaTroca, mensagem: string, custo = 0): Promise<void> {
     await withSystem(this.database!.db, async (tx) => {
-      const r = await tx.execute(sql`
+      const r = await tx.execute<{ change_to: string | null }>(sql`
         update liame.content_plan_item set alternatives_status = 'falhou', alternatives = null, alternatives_error = ${mensagem}, alternatives_requested_at = null, updated_at = now()
          where id = ${alvo.itemId} and tenant_id = ${alvo.tenantId} and alternatives_status = 'pedido'
-        returning id`);
+        returning change_to`);
       if (!r.rows.length) return;
+      const devolveTroca = r.rows[0]!.change_to !== 'estrategista';
       await tx.execute(sql`
         update liame.content_plan
-           set swaps_used = greatest(swaps_used - 1, 0),
+           set swaps_used = case when ${devolveTroca}::boolean then greatest(swaps_used - 1, 0) else swaps_used end,
                ai_cost_usd_micros = case when ${custo}::bigint > 0 then coalesce(ai_cost_usd_micros, 0) + ${custo}::bigint else ai_cost_usd_micros end
          where id = ${alvo.planId} and tenant_id = ${alvo.tenantId}`);
     });

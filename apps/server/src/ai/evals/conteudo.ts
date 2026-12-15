@@ -5,8 +5,8 @@ import { diasEntre, PILARES_QUE_A_IA_CRIA } from '../../conteudo/regras.js';
 import { normalizar } from '../../policy/texto.js';
 import {
   type BaseDaConferencia,
-  ALTERNATIVAS_DA_TROCA,
   alternativasDaResposta,
+  alternativasDaTroca,
   calendarioDaResposta,
   chaveDaData,
   DATAS_NO_PEDIDO,
@@ -124,10 +124,12 @@ export const CasoDoCalendario = z.strictObject({
   /**
    * A troca de um item (PC5, parte 3b; D-PC-23): o item que a pessoa quer trocar e os outros itens do plano (as fotos pela
    * referência). Com ela, a mensagem é a da troca e o avaliador confere as alternativas; sem ela, o calendário inteiro.
+   * Com o `pedido` do item (PC21, o "Pedir alteração" da ideia), a mensagem leva o pedido entre as marcas e vem UMA
+   * alternativa (`alternativasDaTroca`).
    */
   troca: z
     .strictObject({
-      item: z.strictObject({ day: Dia, time: Hora, format: z.enum(CONTENT_FORMATS), idea: Texto(400) }),
+      item: z.strictObject({ day: Dia, time: Hora, format: z.enum(CONTENT_FORMATS), idea: Texto(400), pedido: Texto(300).optional() }),
       outros: z.array(z.strictObject({ day: Dia, time: Hora, format: z.enum(CONTENT_FORMATS), foto: RefDaFoto.nullable() })).max(60),
     })
     .optional(),
@@ -400,7 +402,7 @@ export function codigoDaTroca(motivo: string): string {
 
 /**
  * Avaliador da troca (PC5, parte 3b): a conferência de produção das alternativas (`alternativasDaResposta`), mais estrita
- * (qualquer alternativa tirada reprova, e vêm exatamente 3), as regras do prompt e as regras do caso.
+ * (qualquer alternativa tirada reprova, e vêm exatamente 3; 1 com o pedido da pessoa, PC21), as regras do prompt e as regras do caso.
  */
 function avaliarTroca(caso: CasoDoCalendario, resposta: RespostaDoCalendario): Avaliacao {
   const { pedido, item } = pedidoDaTrocaDoCaso(caso)!;
@@ -412,7 +414,8 @@ function avaliarTroca(caso: CasoDoCalendario, resposta: RespostaDoCalendario): A
     falhas.push(`poucos_itens: ${conta}`, ...motivos.map((m) => `${codigoDaTroca(m)}: ${m}`));
   } else {
     for (const t of r.tiradas) for (const m of t.motivos) falhas.push(`${codigoDaTroca(m)}: alternativa ${t.indice + 1}: ${m}`);
-    if (r.alternativas.length !== ALTERNATIVAS_DA_TROCA) falhas.push(`quantas: ${r.alternativas.length} de ${ALTERNATIVAS_DA_TROCA}`);
+    const quantas = alternativasDaTroca(item);
+    if (r.alternativas.length !== quantas) falhas.push(`quantas: ${r.alternativas.length} de ${quantas}`);
   }
   falhas.push(...regrasDoPrompt(resposta, pedido), ...regrasDoCaso(caso, resposta));
   return { ok: falhas.length === 0, falhas };

@@ -6,6 +6,8 @@ import {
   ApproveContentPlanRequest,
   BackToProductContentPlanItemRequest,
   RaiseContentPlanCostCapRequest,
+  ChangeContentPlanItemRequest,
+  ChooseContentPlanItemChangeRequest,
   ChooseContentPlanItemMediaRequest,
   ChooseCreatedContentPlanItemMediaRequest,
   ContentPlan,
@@ -472,6 +474,54 @@ export class PlanoDeConteudoController {
     @Body({ schema: ChooseContentPlanItemMediaRequest }) body: ChooseContentPlanItemMediaRequest,
   ): Promise<EditContentPlanItemResponse> {
     return this.decisoes.escolherMidia(auth, id, itemId, body);
+  }
+
+  @Post('content/plans/:id/items/:itemId/change')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.pedir_alteracao', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Pedir uma alteração de um item à equipe de IA',
+    description:
+      '"Pedir alteração" (PC21, parte 1; §19.7; D-PC-82; função `criacao_ia`): só o item volta à equipe, e a versão nova chega ao lado da anterior. `text` (até 300 letras) com `text_to`: `social` (o Social media escreve o texto do post de novo, com o pedido como dado; o texto de antes fica guardado em `change.previous_text`) ou `estrategista` (uma ideia nova no mesmo dia, hora e formato, com o pedido como dado, pela fila das alternativas: `alternatives[0]`); `media` (até 200 letras) vai ao Criativo como o `media-redo`. Os dois campos juntos contam 1 pedido, no limite de 5 por item e 40 por plano dividido com o `media-redo`, e não contam nas trocas. Antes de gastar e de gravar: 422 `pedido-vazio`, `sem-destino`, `destino-sem-pedido`, a régua da foto no `media` (`pedido-muda-produto`, `pedido-texto-na-foto`, `pedido-com-pessoa`) e `ideia-e-midia`; 409 `alteracao-esperando`, `ideia-so-no-proposto`, `alternativas-em-andamento`, `midia-esperando`, `peca-sem-texto`, `peca-nao-pronta`, `post-saindo`, as da IA na foto (`nivel-sem-ia`, `sem-foto`, `midia-em-andamento`, `versao-esperando`; 422 `nivel-fora-do-formato`) e `limite-de-pedidos`. O pedido do texto tira a decisão do item; o do Social media tira a peça de Aprovações (a aprovada perde a aprovação) e a refaz. `key` é gerada pela tela a cada pedido: a mesma chave de novo não conta de novo; com outro pedido, 409 `pedido-repetido`. Na trilha, só os tamanhos e as contagens, nunca o texto.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  pedirAlteracao(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: ChangeContentPlanItemRequest }) body: ChangeContentPlanItemRequest,
+  ): Promise<ContentPlanDetailResponse> {
+    return this.decisoes.pedirAlteracao(auth, id, itemId, body);
+  }
+
+  @Post('content/plans/:id/items/:itemId/change-choice')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.escolher_alteracao', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Ficar com uma das versões do pedido de alteração de um item',
+    description:
+      '"Ficar com esta" do pedido de alteração do texto ou da ideia (PC21, parte 1; função `criacao_ia`). Estrategista: `new` troca o item pela ideia nova como o `swap` (o dia, a hora e o formato ficam; a peça se refaz), `previous` larga a ideia nova. Social media: `new` deixa o texto que chegou e aceita o item; `previous` volta ao texto de antes pela mesma edição do `edit` (a reconferência e o 422 `edicao-barrada` sem salvar, a decisão `editado` e a peça refeita com o texto, sem IA). O pedido em aberto sai do item. 409 `versao-chegando` com a versão nova ainda sendo feita, `sem-versao-nova` sem pedido em aberto e `plano-mudou` com o calendário que mudou.',
+  })
+  @ApiOkResponse({ standardSchema: EditContentPlanItemResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  escolherAlteracao(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: ChooseContentPlanItemChangeRequest }) body: ChooseContentPlanItemChangeRequest,
+  ): Promise<EditContentPlanItemResponse> {
+    return this.decisoes.escolherAlteracao(auth, id, itemId, body);
   }
 
   @Post('content/plans/:id/items/:itemId/back-to-product')

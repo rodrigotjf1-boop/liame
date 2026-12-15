@@ -228,9 +228,10 @@ export type ResultadoDaTrocaNoWorker = Exclude<ResultadoDoPlanoDeConteudo, { sta
  * o filtro vai no `where`, antes do teto, e a conta "as fotos livres dão no máximo para N itens" do contexto sai desta
  * lista já filtrada. Sem análise e sem medida (a avaliação gravada, a marca antes da PC3), a lista é a de antes. A leitura
  * é a de `midiasDoCalendario` (PC12, parte 2): a conferência do material conta a mesma lista que o Estrategista recebe.
+ * Na troca, `semAsPecasDoPlano` (o plano do item): a peça de um item dele não conta como uso da foto (ERR-315).
  */
-export async function fotosDoCalendario(tx: Tx, brandId: string, fuso: string): Promise<PedidoDoCalendario['fotos']> {
-  return (await midiasDoCalendario(tx, brandId, fuso)).map((f, i) => ({
+export async function fotosDoCalendario(tx: Tx, brandId: string, fuso: string, semAsPecasDoPlano?: string): Promise<PedidoDoCalendario['fotos']> {
+  return (await midiasDoCalendario(tx, brandId, fuso, semAsPecasDoPlano)).map((f, i) => ({
     ref: `F${i + 1}`,
     id: f.id,
     video: f.kind === 'video',
@@ -641,7 +642,9 @@ export class PlanoDeConteudoEstrategista {
         await tx.execute<{ timezone: string | null }>(sql`
           select timezone from liame.unit where brand_id = ${item.brandId} ${plano.unit_id ? sql`and id = ${plano.unit_id}` : sql``} order by created_at, id limit 1`)
       ).rows[0]?.timezone ?? 'America/Sao_Paulo';
-    // O que já está agendado ou publicado nos dias do plano (fora dele): conta no teto do dia.
+    // O que já está agendado ou publicado nos dias do plano (fora dele): conta no teto do dia. A peça de um item DESTE plano
+    // (PC13) não conta: o item já entra por conta própria (os outros, na troca, e o próprio sai para dar lugar à
+    // alternativa); contada, ela ocupava o dia do item e a troca com a peça pronta voltava sempre recusada (ERR-315).
     const agendados = (
       await tx.execute<{ day: string; time: string; format: string }>(sql`
         select to_char(p.publish_at at time zone ${fuso}, 'YYYY-MM-DD') as day, to_char(p.publish_at at time zone ${fuso}, 'HH24:MI') as time, p.format
@@ -650,13 +653,15 @@ export class PlanoDeConteudoEstrategista {
            and p.publish_at >= (${plano.from_day}::date)::timestamp at time zone ${fuso}
            and p.publish_at < (${plano.to_day}::date + 1)::timestamp at time zone ${fuso}
            and ${postQueConta(sql`p`)}
+           and not exists (select 1 from liame.content_plan_item pi where pi.plan_id = ${item.id} and pi.post_id = p.id)
          order by p.publish_at
          limit 200`)
     ).rows.map((a) => ({ day: a.day, time: a.time, format: a.format === 'story' ? ('story' as const) : ('feed' as const) }));
     // As formas que criam (PC20; §19.2): com a fonte conferida no pedido. Na forma 5, o material da marca fica de fora, menos a
     // foto real do produto (L1): só ela entra, no item do produto.
     const criacao = criacaoDoPlano(plano);
-    const todasAsFotos = await fotosDoCalendario(tx, item.brandId, fuso);
+    // A peça de um item deste plano não prende a foto (ERR-315; a mesma regra do teto do dia, acima).
+    const todasAsFotos = await fotosDoCalendario(tx, item.brandId, fuso, item.id);
     const fotos = criacao?.forma === 'tudo_ia' ? todasAsFotos.filter((f) => f.produto !== null) : todasAsFotos;
     const dossie = await dossieParaOModelo(marca.id, marca.name);
     const ranking = produtos.ranking;
@@ -816,16 +821,20 @@ export class PlanoDeConteudoEstrategista {
           photo_group: string | null;
           status: string;
           alternatives_status: string | null;
+          change_request: string | null;
+          change_to: string | null;
         }>(sql`
           select i.id, to_char(i.day, 'YYYY-MM-DD') as day, to_char(i.time_local, 'HH24:MI') as time, i.format, i.idea, i.photo_id,
-                 ${grupoDaFoto(sql`i.photo_id`)} as photo_group, i.status, i.alternatives_status
+                 ${grupoDaFoto(sql`i.photo_id`)} as photo_group, i.status, i.alternatives_status, i.change_request, i.change_to
             from liame.content_plan_item i where i.plan_id = ${alvo.planId} and i.status in ('proposto', 'trocado')`)
       ).rows;
       const alvoDoItem = itens.find((i) => i.id === alvo.itemId);
       if (!alvoDoItem || alvoDoItem.alternatives_status !== 'pedido') return { fim: { status: 'descartado' as const, motivo: 'o item não espera mais alternativas' } };
       // O grupo das quase iguais da foto de cada outro item (D-PC-37): a quase igual dela também fica presa.
       const outros = itens.filter((i) => i.id !== alvo.itemId).map((i) => ({ day: i.day, time: i.time, format: i.format, photoId: i.photo_id, photoGroup: i.photo_group }));
-      return { ...base, item: { day: alvoDoItem.day, time: alvoDoItem.time, format: alvoDoItem.format, idea: alvoDoItem.idea }, outros };
+      // O pedido da pessoa pelo "Pedir alteração" (PC21): a troca devolve uma ideia, com o pedido como dado.
+      const pedido = alvoDoItem.change_to === 'estrategista' ? alvoDoItem.change_request : null;
+      return { ...base, item: { day: alvoDoItem.day, time: alvoDoItem.time, format: alvoDoItem.format, idea: alvoDoItem.idea, pedido }, outros };
     });
     if ('fim' in lido) return lido.fim;
     const datas = await this.conteudo.datas(lido.quem, { brand_id: alvo.brandId, unit_id: lido.unidade ?? undefined, from: lido.pedido.de, to: lido.pedido.ate }, agora);

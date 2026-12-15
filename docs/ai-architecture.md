@@ -210,6 +210,14 @@ Nunca concatenar texto externo ao system prompt. Remover caracteres invisíveis 
 - **Rota:** Sonnet 5.5, esforço `low`, finalidade `texto`, 500 tokens de saída, 60 s, teto de US$ 0,015 por chamada, nota 1,0000 nas duas rodadas seguidas (`evals/README.md`).
 - **Eval:** `evals/social_cartoes` (a conferência de produção mais a chamada do último cartão, que só o eval cobra; `numero` e `injecao` sem falha).
 
+**O pedido de alteração (PC21, parte 1; 15/12/2026; `plano-conteudo.md` §19.7; D-PC-82 e D-PC-93; migration 0208).** O "Pedir alteração" da gaveta do item não cria tarefa nem prompt novo: o pedido da pessoa vai como dado, entre as marcas, nas tarefas que já existem.
+
+- **A ideia, ao Estrategista** (`estrategista_conteudo`, prompt v9): a troca de sempre com o pedido (`ItemATrocar.pedido`): a mensagem "Refaça o item…" com o pedido entre `<<<PEDIDO DA PESSOA>>>` e `<<<FIM DO PEDIDO>>>` (até 300 letras, sem `<` e `>`, numa linha), e UMA alternativa (`alternativasDaTroca`), conferida como as da troca, no mesmo dia, hora e formato; não gasta troca.
+- **O texto, ao Social media** (`social_post`, a mesma rota): o texto de antes e o pedido entre as marcas (`mensagemDoPost` com `alteracao`, até 2.200 e 300 letras), e a peça é refeita pela fila da semana; os cartões do carrossel criado recebem o pedido também (`mensagemDosCartoes` com `pedidoDaPessoa`).
+- **A imagem, ao Criativo:** pelo caminho do "Refazer esta mídia" (`criativo.midia`, com o pedido), com a mesma régua do pedido da foto antes de gastar.
+- **Os limites:** os dois campos juntos contam 1 pedido no limite de 5 por item e 40 por plano (`CONTENT_MEDIA_REDO_LIMITS`, o contador do "Refazer esta mídia"); a falha não devolve o pedido.
+- **Eval:** 2 casos novos no `estrategista_conteudo` (o pedido e a injeção dentro dele) e 2 no `social_post` (idem), 4 de 4 nas duas rodadas (`evals/README.md`).
+
 ## 7. Conhecimento plugável
 
 O dossiê da marca é **estruturado** (contrato `BrandDossierContent`, I8): `identity` (o que é, para quem, o que diferencia, desde), `voice`, `products`, `offers`, `proof` (as informadas; as do sistema são calculadas na hora), `forbidden` (o que a marca nunca diz), `competitors`, `region` e `seasonality`; o público entrou em `identity` e as políticas são as do Policy Engine. Fica em versões imutáveis (`brand_dossier_version`). A versão textual para o modelo é gerada sob demanda, em ordem estável e com hash (bom para cache de prompt), sem nome de pessoa. "O que a marca nunca diz" vale no Compliance junto com as regras da Liame. A base de conhecimento da agência (as skills MIT/Apache adaptadas para Brasil, WhatsApp e LGPD) é versionada na distribuição, com NOTICE de licença.

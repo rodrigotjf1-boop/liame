@@ -155,6 +155,10 @@ type ItemLido = {
   /** A capa do Reels escolhida na edição (PC14): uma foto de Fotos ou um quadro do vídeo do item. */
   cover_photo_id: string | null;
   cover_offset_ms: number | null;
+  /** O pedido de alteração do texto ao Social media (PC21): o que mudar e o texto de antes; nulos sem ele. */
+  change_request: string | null;
+  change_to: string | null;
+  change_previous_text: string | null;
 };
 
 /** A capa do Reels escolhida na edição do item (PC14): a foto, ou o quadro do vídeo do item (`video`, o id dele). */
@@ -959,7 +963,8 @@ export class PecasDaSemanaService {
     const item = (
       await tx.execute<ItemLido>(sql`
         select id, to_char(day, 'YYYY-MM-DD') as day, to_char(time_local, 'HH24:MI') as time, format, pillar, idea, cta, product_code, date_ref,
-               status, piece_status, photo_id, produced_photo_id, updated_at::text as versao, person_text, cover_photo_id, cover_offset_ms
+               status, piece_status, photo_id, produced_photo_id, updated_at::text as versao, person_text, cover_photo_id, cover_offset_ms,
+               change_request, change_to, change_previous_text
           from liame.content_plan_item
          where id = ${itemId} and tenant_id = ${s.alvo.tenantId} and plan_id = ${s.planId}
          for update`)
@@ -1081,6 +1086,9 @@ export class PecasDaSemanaService {
         fotoDa.set(refDaFoto(i), f);
         return { ref: refDaFoto(i), produto: f.product, descricao: f.description.trim() || null };
       }),
+      // O "Pedir alteração" ao Social media (PC21): o texto de antes e o pedido vão na mensagem, como dado.
+      alteracao:
+        item.change_to === 'social' && item.change_request && item.change_previous_text ? { pedido: item.change_request, textoAnterior: item.change_previous_text } : null,
     };
     // A capa do Reels escolhida na edição (PC14): a foto de Fotos vale para qualquer vídeo; o quadro, só para o vídeo do item.
     const capa: CapaDaPeca | null =
@@ -1119,7 +1127,15 @@ export class PecasDaSemanaService {
     ).rows[0];
     if (!f) return null;
     const paleta = videoPalette(await coresDoVideoDaMarca(this.flags, { tenantId: s.alvo.tenantId, brandId: s.brandId, userId: null }));
-    const pedidoDosCartoes: PedidoDosCartoes = { marca: s.marca.nome, dossie: s.marca.dossie, dia: pedido.dia, item: pedido.item, fundo: f.ai_created_prompt };
+    // O "Pedir alteração" ao Social media (PC21) também vale para os cartões: o pedido da pessoa vai junto, como dado.
+    const pedidoDosCartoes: PedidoDosCartoes = {
+      marca: s.marca.nome,
+      dossie: s.marca.dossie,
+      dia: pedido.dia,
+      item: pedido.item,
+      fundo: f.ai_created_prompt,
+      pedidoDaPessoa: pedido.alteracao?.pedido ?? null,
+    };
     return {
       pedido: pedidoDosCartoes,
       base: { item: pedido.item, dia: pedido.dia, fatos: s.marca.fatos, proibidas: s.marca.proibidas, concorrentes: s.marca.concorrentes },

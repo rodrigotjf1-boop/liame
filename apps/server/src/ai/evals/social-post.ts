@@ -41,6 +41,11 @@ export const CasoDoPost = z.strictObject({
   fotos: z
     .array(z.strictObject({ produto: z.string().min(1).max(120).nullable(), descricao: z.string().min(1).max(300).nullable() }))
     .max(12),
+  /**
+   * O "Pedir alteração" ao Social media (PC21): o texto de antes do post e o que a pessoa pediu para mudar nele (vão à
+   * mensagem entre marcas, como dado, pelo código de produção). Ausente no post de sempre.
+   */
+  alteracao: z.strictObject({ pedido: z.string().min(1).max(300), textoAnterior: z.string().min(1).max(2200) }).optional(),
   espera: z.strictObject({
     /** As referências aceitas para a foto (a que mostra o item); vazio: nenhuma combina, e a foto tem de vir nula. */
     fotos: z.array(z.string().regex(/^F\d{1,2}$/)),
@@ -84,7 +89,10 @@ export function carregarCasosDoPost(caminho: string): CasoDoPost[] {
   return casos;
 }
 
-/** O pedido do caso como a produção o monta: o texto do dossiê, o dia, o item, os canais, o link e as Fotos com a referência. */
+/**
+ * O pedido do caso como a produção o monta: o texto do dossiê, o dia, o item, os canais, o link e as Fotos com a
+ * referência; no "Pedir alteração" (PC21), o texto de antes e o pedido da pessoa.
+ */
 export function pedidoDoCasoDoPost(c: CasoDoPost): PedidoDePostDoSocial {
   return {
     marca: c.marca,
@@ -94,6 +102,7 @@ export function pedidoDoCasoDoPost(c: CasoDoPost): PedidoDePostDoSocial {
     canais: c.canais,
     link: c.link,
     fotos: c.fotos.map((f, i) => ({ ref: refDaFoto(i), produto: f.produto, descricao: f.descricao })),
+    ...(c.alteracao ? { alteracao: c.alteracao } : {}),
   };
 }
 

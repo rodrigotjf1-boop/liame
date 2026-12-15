@@ -16,6 +16,7 @@ import { ajustadaPeloPlano } from './ia-na-midia-textos';
 import { ParadoNaConferencia } from './parado-na-conferencia';
 import { paradaNaConferencia } from './pecas-textos';
 import { ResultadoDoItem } from './resultado-do-item';
+import { VersoesDaAlteracao } from './versoes-da-alteracao';
 import { dataEmPalavras, diaCurto, diaLongo, formatoDoItem, midiaEmPalavras, nomeDaMetrica, nomeDaRegra, nomeDoModelo, nomeDoPilar, ondeSai, produtoEmPalavras } from './textos';
 import { custoDoItem, fonteDoPorque, fraseDoOriginal, midiaDeIaDoItem, objetivoDoItem, oQueFoiFeito } from './ver-e-analisar';
 
@@ -42,6 +43,9 @@ import { custoDoItem, fonteDoPorque, fraseDoOriginal, midiaDeIaDoItem, objetivoD
 // vídeo com IA" (`CriarComIaDoItem`), no item sem produto, pela chave da empresa, com o preço antes e "Usar esta imagem".
 // O produto sem foto (D-PC-88; PC20, parte 2): no item criado no lugar dele, "A foto do produto (opcional)"
 // (`FotoDoCelularDoItem`), com o que fotografar, o prazo e "Voltar ao produto" com a foto do celular escolhida em Fotos.
+// "Pedir alteração" (PC21, parte 1; P51 v3; só com a função): o botão abre o diálogo por cima da gaveta (pela tela), e só
+// aparece sem um pedido em aberto; com ele, "A versão nova ao lado da anterior" (`VersoesDaAlteracao`) e o "Aceitar" some
+// até a pessoa ficar com uma das versões (o servidor recusa com `alteracao-esperando`).
 
 /** A recusa que a tela faz: devolve nulo quando deu certo, ou a frase do erro (fica na parte da recusa). */
 export type Recusar = (id: string, corpo: ReturnType<typeof corpoDaRecusa>) => Promise<string | null>;
@@ -52,6 +56,8 @@ export type IaNaMidiaDaGaveta = Omit<ComponentProps<typeof IaNaMidiaDoItem>, 'it
 export type CriarComIaDaGaveta = Omit<ComponentProps<typeof CriarComIaDoItem>, 'item' | 'podeDecidir' | 'podeVerFotos' | 'algumIndo' | 'idBase'>;
 /** O que a tela passa para "A foto do produto" (D-PC-88; PC20, parte 2; o resto vem da gaveta). */
 export type FotoDoCelularDaGaveta = Omit<ComponentProps<typeof FotoDoCelularDoItem>, 'item' | 'podeDecidir' | 'podeVerFotos' | 'algumIndo' | 'idBase' | 'hoje' | 'nomeDoProduto' | 'marca'>;
+/** O que a tela passa para "A versão nova ao lado da anterior" (PC21; o resto vem da gaveta). */
+export type AlteracaoDaGaveta = Pick<ComponentProps<typeof VersoesDaAlteracao>, 'ocupado' | 'erro' | 'aoEscolher'>;
 
 type Props = {
   item: ContentPlanItem;
@@ -100,6 +106,11 @@ type Props = {
   criarComIa?: CriarComIaDaGaveta | null;
   /** "A foto do produto" e "Voltar ao produto" (D-PC-88): no item criado no lugar do produto sem foto. */
   fotoDoCelular?: FotoDoCelularDaGaveta | null;
+  /** Abre o diálogo "Pedir alteração" por cima da gaveta (PC21); e se ele está aberto. */
+  aoPedirAlteracao?: (id: string) => void;
+  alterando?: boolean;
+  /** "Ficar com esta" da versão nova do texto ou da ideia (PC21): só com a função. */
+  alteracao?: AlteracaoDaGaveta | null;
 };
 
 /** O que o item é agora, na frase do topo da gaveta. */
@@ -143,6 +154,9 @@ export function GavetaDoItem({
   iaNaMidia = null,
   criarComIa = null,
   fotoDoCelular = null,
+  aoPedirAlteracao,
+  alterando = false,
+  alteracao = null,
 }: Props) {
   const ids = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -285,6 +299,7 @@ export function GavetaDoItem({
             </p>
           )}
           {peca && paradaNaConferencia(peca) && <ParadoNaConferencia peca={peca} produto={produto} agora={agora ?? new Date()} idTitulo={`${ids}-conf`} anunciar />}
+          {ver && alteracao && item.change && <VersoesDaAlteracao item={item} podeDecidir={decidir} algumIndo={algumIndo} idTitulo={`${ids}-alt`} {...alteracao} />}
           {resultado && <ResultadoDoItem resultado={resultado.entrada} limite={resultado.limite} agora={resultado.agora} />}
           {ver && <ComoVaiSair item={item} peca={peca} marca={plano.brand_id ?? null} podeVerFotos={podeVerFotos} idTitulo={`${ids}-pv`} />}
           {ver && ia && (
@@ -441,7 +456,7 @@ export function GavetaDoItem({
           )}
         </div>
         <div className="dialogo-acoes">
-          {decidir && podeAceitar && aoAceitar && (
+          {decidir && podeAceitar && aoAceitar && !item.change && (
             <button className="btn btn--primary" type="button" data-p51-g-aceitar onClick={() => aoAceitar(item.id)} disabled={algumIndo} aria-busy={ocupado === 'aceitar' || undefined}>
               <Icone nome="check" pequeno />
               {ocupado === 'aceitar' ? 'Aceitando…' : 'Aceitar'}
@@ -457,6 +472,12 @@ export function GavetaDoItem({
             <button className="btn" type="button" data-p51-g-editar aria-haspopup="dialog" aria-expanded={editando} onClick={() => aoEditar(item.id)} disabled={algumIndo}>
               <Icone nome="pencil" pequeno />
               Editar
+            </button>
+          )}
+          {decidir && aoPedirAlteracao && !item.change && (
+            <button className="btn" type="button" data-p51-g-alterar aria-haspopup="dialog" aria-expanded={alterando} onClick={() => aoPedirAlteracao(item.id)} disabled={algumIndo}>
+              <Icone nome="sparkles" pequeno />
+              Pedir alteração
             </button>
           )}
           {usarOriginal && ia && (

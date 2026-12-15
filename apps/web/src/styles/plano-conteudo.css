@@ -522,6 +522,16 @@
 .p51-mp .campo-erro, .p51-mp .p47-nota span { overflow-wrap: anywhere; }
 .p51-contador { display: block; margin-top: 4px; font-size: var(--text-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .p51-contador--perto { color: var(--warning); font-weight: 600; }
+/* "Pedir alteração" (PC21, parte 1; P51 v3): o diálogo (os dois campos, "Vai ao" com o motivo de cada destino que não vale
+   agora) e "A versão nova ao lado da anterior" na gaveta, com o texto de cada versão inteiro, quebrando a linha (nada rola
+   para o lado; o texto longo do post cresce para baixo). */
+.p51-alterar .input { width: 100%; max-width: 100%; }
+.p51-alterar .campo-erro, .p51-alterar .dialogo-erro, .p51-alterar .p47-nota span, .p51-alterar .opcao-txt span { overflow-wrap: anywhere; }
+.p51-al-para { display: grid; gap: var(--sp-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.p51-al-para legend { margin-bottom: var(--sp-1); font-size: var(--text-sm); font-weight: 600; }
+.p51-versao-texto { margin: 0; padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.p51-versao-texto--nova { border-color: var(--ai); }
+.p51-lado-col > h4 .st { margin-left: var(--sp-1); }
 /* Criar do zero com IA (A7, W15d; P52): a mídia criada que espera "Usar esta imagem", com o selo e o custo; o formulário
    usa as peças do pedido acima (.p51-mp). O vídeo vertical do Reels cabe sem rolar: a altura tem teto. */
 .p52-criada { display: grid; gap: var(--sp-2); min-width: 0; }

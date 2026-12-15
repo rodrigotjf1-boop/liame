@@ -1,6 +1,6 @@
 import { VIDEO_CUTS_LIMITS } from '@liame/contracts';
 import type { Tx } from '@liame/database';
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 import { diasDoPeriodo, diasLivresDaFoto, FOTOS_NO_PEDIDO, usosDaFoto } from '../ai/estrategista/conteudo.js';
 import { fotosDeLadoNaEscolha, grupoDaFoto, ultimoUsoDaR4 } from '../fotos/biblioteca.js';
 import type { PostParaTrazer } from '../fotos/trazer-do-instagram.js';
@@ -306,13 +306,18 @@ export type LinhaDaMidia = VideoComCopia & {
  * saíram primeiro, com o último dia em que cada uma saiu (R4, `ultimoUsoDaR4`) e o grupo, sem as que a escolha automática
  * deixa de lado (o filtro no `where`, antes do teto), até `FOTOS_NO_PEDIDO`. Com o que a conferência do material lê a mais
  * (a edição e a versão do vídeo para o Instagram). A mídia criada pela IA (A7, W15d) não entra: ela vai só ao item em que
- * a pessoa a pediu e usou ("Usar esta imagem").
+ * a pessoa a pediu e usou ("Usar esta imagem"). Com `semAsPecasDoPlano` (a troca de um item do plano), a peça de um item
+ * DESTE plano (PC13) não conta como uso da foto: os outros itens prendem as fotos deles pela troca (`fotosComOsOutros`) e
+ * o próprio sai para dar lugar à alternativa; contada, a foto do item ficava presa no dia dele (ERR-315).
  */
-export async function midiasDoCalendario(tx: Tx, brandId: string, fuso: string): Promise<LinhaDaMidia[]> {
+export async function midiasDoCalendario(tx: Tx, brandId: string, fuso: string, semAsPecasDoPlano?: string): Promise<LinhaDaMidia[]> {
   const deLado = [...(await fotosDeLadoNaEscolha(tx, brandId)).keys()];
+  const contaOPost = semAsPecasDoPlano
+    ? (p: SQL) => sql`not exists (select 1 from liame.content_plan_item pi where pi.plan_id = ${semAsPecasDoPlano} and pi.post_id = ${p}.id)`
+    : undefined;
   return (
     await tx.execute<LinhaDaMidia>(sql`
-      select f.id, f.kind, f.product, f.description, ${grupoDaFoto(sql`f.id`)} as grupo, ${ultimoUsoDaR4(sql`f.id`, fuso)} as ultimo,
+      select f.id, f.kind, f.product, f.description, ${grupoDaFoto(sql`f.id`)} as grupo, ${ultimoUsoDaR4(sql`f.id`, fuso, contaOPost)} as ultimo,
              f.edited_at is not null as editada, f.object_key, f.width, f.height, f.bytes, f.duration_ms,
              f.instagram_status, f.instagram_bytes, f.instagram_width, f.instagram_height
         from liame.brand_photo f

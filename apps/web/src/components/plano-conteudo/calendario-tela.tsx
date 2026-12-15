@@ -31,11 +31,22 @@ import { CalendarioConteudo } from './calendario-conteudo';
 import type { AcaoDaCriacao, PedidoDaCriacaoNaTela } from './criar-com-ia-do-item';
 import { avisoDaCriacao, avisoDaEscolhaCriada, avisoDoSimbolo, CRIACAO_EM_CURSO, erroDaCriacao, erroDoContinuar } from './criar-com-ia-textos';
 import { avisoDaEdicao, avisoDoAceitarTodos, erroDaEdicao, itensDecididos, podeAceitar, podeDesfazerAceite } from './decisao-textos';
+import {
+  AVISO_DA_ALTERACAO,
+  avisoDaEscolhaDaAlteracao,
+  type corpoDaAlteracao,
+  erroDaAlteracao,
+  erroDaEscolhaDaAlteracao,
+  guardaATentativa,
+  type TentativaDaAlteracao,
+  tentativaDaAlteracao,
+} from './alteracao-textos';
+import { DialogoAlterar, type ResultadoDaAlteracao } from './dialogo-alterar';
 import { DialogoEditar, type ResultadoDaEdicao } from './dialogo-editar';
 import { DialogoPlanejar } from './dialogo-planejar';
 import { GavetaFotoQueChegou, useFotoQueChegou } from './foto-que-chegou';
 import { avisoDaVolta, erroDaVolta } from './foto-do-celular-textos';
-import { type CriarComIaDaGaveta, type FotoDoCelularDaGaveta, GavetaDoItem, type IaNaMidiaDaGaveta, type Recusar } from './gaveta-do-item';
+import { type AlteracaoDaGaveta, type CriarComIaDaGaveta, type FotoDoCelularDaGaveta, GavetaDoItem, type IaNaMidiaDaGaveta, type Recusar } from './gaveta-do-item';
 import { GavetaTrocar } from './gaveta-trocar';
 import type { AcaoDaIa } from './ia-na-midia-do-item';
 import {
@@ -93,6 +104,10 @@ import { erroDaAcao, semanaInicial, semanasDoPlano, TROCAS_POR_PLANO } from './t
 // (`.../items/{itemId}/ai-level`), "Refazer esta mídia" (`/media-redo`, com uma chave nova a cada pedido: repetir não conta
 // de novo) e "Ficar com esta" (`/media-choice`). A situação do DMS Graph (`GET /v1/dms-graph`: a ligação e a franquia) diz
 // o custo antes e desliga o "Refazer" sem a conexão. Enquanto a IA trabalha num item, o plano é lido de novo.
+// "Pedir alteração" (PC21, parte 1; P51 v3; só com a função): o diálogo por cima da gaveta manda o pedido do texto ou da
+// ideia e o da imagem (`.../items/{itemId}/change`, com uma chave nova a cada pedido, guardada na falha sem resposta para não
+// contar duas vezes) e "Ficar com esta" (`/change-choice`). Enquanto o Social media refaz o texto, o plano é lido de novo
+// (a ideia nova anda pela fila das trocas, com a releitura dela).
 // Criar do zero com IA (A7, W15d; P52; com as funções `criacao_ia` e `chave_ia`): "Criar a imagem/o vídeo" (`/media-create`,
 // com uma chave nova a cada pedido) e "Usar esta imagem" ou "Deixar de lado" (`/media-create/choice`); enquanto a mídia
 // é criada e conferida, o plano é lido de novo.
@@ -170,6 +185,9 @@ export function CalendarioTela() {
   const [erroDaIa, setErroDaIa] = useState<{ id: string; texto: string; noCampo: boolean } | null>(null);
   /** Criar do zero com IA (A7, W15d): a recusa da última ação da criação, na gaveta do item. */
   const [erroDaCriacaoNoItem, setErroDaCriacaoNoItem] = useState<{ id: string; texto: string; noCampo: boolean } | null>(null);
+  /** "Pedir alteração" (PC21): o item no diálogo e a recusa do "Ficar com esta", na gaveta do item. */
+  const [alterando, setAlterando] = useState<string | null>(null);
+  const [erroDaAlteracaoNoItem, setErroDaAlteracaoNoItem] = useState<{ id: string; texto: string } | null>(null);
   const { modo } = useModo();
   /** A ação de decisão que está indo segura as outras até a resposta (o clique duplo não manda duas vezes). */
   const decisaoIndo = useRef(false);
@@ -207,6 +225,8 @@ export function CalendarioTela() {
     setAceitouTodos(null);
     setErroDaIa(null);
     setErroDaCriacaoNoItem(null);
+    setAlterando(null);
+    setErroDaAlteracaoNoItem(null);
   }
 
   const ler = useCallback(async (id: string, silencioso: boolean) => {
@@ -296,8 +316,14 @@ export function CalendarioTela() {
   // o que está na fila não anda até o "Continuar": não conta.
   const noTeto = !!d?.plan.cost_cap?.reached;
   const anda = (s: string, lista: readonly string[]) => lista.includes(s) && !(noTeto && s === 'na_fila');
+  // O texto que o Social media refaz pelo "Pedir alteração" (PC21) também: até a versão nova chegar ou não vir.
   const iaEmCurso =
-    decide && !!d?.items.some((i) => i.status !== 'tirado' && ((!!i.ai_work && anda(i.ai_work.status, IA_EM_CURSO)) || (!!i.ai_create && anda(i.ai_create.status, CRIACAO_EM_CURSO))));
+    decide &&
+    !!d?.items.some(
+      (i) =>
+        i.status !== 'tirado' &&
+        ((!!i.ai_work && anda(i.ai_work.status, IA_EM_CURSO)) || (!!i.ai_create && anda(i.ai_create.status, CRIACAO_EM_CURSO)) || (i.change?.to === 'social' && i.change.state === 'refazendo')),
+    );
   const iaPorAbrir =
     decide && !!d && d.items.some((i) => i.status !== 'tirado' && !i.ai_work && !!i.photo_id && !fotoCriadaPelaIa(i) && FORMATOS_COM_AJUSTE.includes(i.format) && nivelQueVale(i, d.plan) === 'ajustes');
   const esperaDesde = useRef<{ plano: string; desde: number } | null>(null);
@@ -669,6 +695,69 @@ export function CalendarioTela() {
     // A versão nova passa pela mesma reconferência do "Editar": o 422 traz o motivo de cada campo, como no "Usar o original".
     const e = keep === 'new' && r.problema.status === 422 ? { ...erroDoUsarOriginal(r.problema), noCampo: false } : erroDaIaNaMidia(r.problema);
     recusaDaIa(id, planId, e);
+  }
+
+  // "Pedir alteração" (PC21, parte 1): o pedido com o `content_hash` da tela e uma chave nova a cada pedido; a mesma chave
+  // volta só quando o MESMO pedido ficou sem resposta (V149). A recusa fica no diálogo (campo a campo, ou no topo).
+  const chaveDaAlteracao = useRef<TentativaDaAlteracao | null>(null);
+
+  async function pedirAlteracao(id: string, pedido: ReturnType<typeof corpoDaAlteracao>): Promise<ResultadoDaAlteracao> {
+    if (!d || ocupado || decisaoIndo.current) return { ok: false, topo: 'Espere a ação que está indo terminar.', campos: {} };
+    decisaoIndo.current = true;
+    setOcupado(`alterar:${id}`);
+    setErroDaAlteracaoNoItem(null);
+    const planId = d.plan.id;
+    const tentativa = tentativaDaAlteracao(chaveDaAlteracao.current, id, pedido, uuidv7);
+    chaveDaAlteracao.current = tentativa;
+    const r = await chamar(() =>
+      api.POST('/v1/content/plans/{id}/items/{itemId}/change', {
+        params: { path: { id: planId, itemId: id } },
+        body: { content_hash: d.content_hash, key: tentativa.key, ...pedido },
+      }),
+    );
+    decisaoIndo.current = false;
+    setOcupado(null);
+    if (!guardaATentativa(r)) chaveDaAlteracao.current = null;
+    if (r.ok) {
+      aplicar(r.data);
+      setMudou(false);
+      if (unica) disparar(lerPecas(planId, true));
+      avisar(AVISO_DA_ALTERACAO);
+      return { ok: true };
+    }
+    const e = erroDaAlteracao(r.problema);
+    if (e.reler) {
+      disparar(ler(planId, true));
+      if (unica) disparar(lerPecas(planId, true));
+    }
+    return { ok: false, topo: e.topo, campos: e.campos };
+  }
+
+  async function escolherAlteracao(id: string, keep: 'new' | 'previous') {
+    if (!d || ocupado || decisaoIndo.current) return;
+    const para = d.items.find((i) => i.id === id)?.change?.to ?? 'social';
+    decisaoIndo.current = true;
+    setOcupado(`change-${keep}:${id}`);
+    setErroDaAlteracaoNoItem(null);
+    const planId = d.plan.id;
+    const r = await chamar(() =>
+      api.POST('/v1/content/plans/{id}/items/{itemId}/change-choice', { params: { path: { id: planId, itemId: id } }, body: { content_hash: d.content_hash, keep } }),
+    );
+    decisaoIndo.current = false;
+    setOcupado(null);
+    if (r.ok) {
+      aplicar(r.data.detail);
+      setMudou(false);
+      if (unica) disparar(lerPecas(planId, true));
+      avisar(avisoDaEscolhaDaAlteracao(keep, para, r.data));
+      return;
+    }
+    const e = erroDaEscolhaDaAlteracao(r.problema);
+    setErroDaAlteracaoNoItem({ id, texto: e.texto });
+    if (e.reler) {
+      disparar(ler(planId, true));
+      if (unica) disparar(lerPecas(planId, true));
+    }
   }
 
   // Criar do zero com IA (A7, W15d; P52): "Criar a imagem/o vídeo" e "Usar esta imagem" (ou "Deixar de lado"), uma ação
@@ -1090,14 +1179,25 @@ export function CalendarioTela() {
   const podeDecidir = decide && podeOperar && (d?.plan.status === 'proposto' || d?.plan.status === 'aprovado');
   const itemEditando = d && editando && podeDecidir ? (d.items.find((i) => i.id === editando && i.status !== 'tirado') ?? null) : null;
   const pecaEditando = itemEditando && cargaDasPecas?.tipo === 'ok' ? (pecasPorItem(cargaDasPecas.r.weeks).get(itemEditando.id) ?? null) : null;
+  const itemAlterando = d && alterando && podeDecidir ? (d.items.find((i) => i.id === alterando && i.status !== 'tirado' && !i.change) ?? null) : null;
+  const pecaAlterando = itemAlterando && cargaDasPecas?.tipo === 'ok' ? (pecasPorItem(cargaDasPecas.r.weeks).get(itemAlterando.id) ?? null) : null;
   const acaoDaIa = (id: string): AcaoDaIa | null => {
     for (const a of ['nivel', 'refazer', 'new', 'previous'] as const) if (ocupado === `${a}:${id}`) return a;
     return null;
   };
   const ocupadoNaGaveta = (id: string): 'aceitar' | 'desfazer' | 'recusar' | 'voltar' | 'original' | 'ia' | null => {
     for (const a of ['aceitar', 'desfazer', 'recusar', 'voltar', 'original'] as const) if (ocupado === `${a}:${id}`) return a;
-    return acaoDaIa(id) || acaoDaCriacao(id) || ocupado === `produto:${id}` ? 'ia' : null;
+    return acaoDaIa(id) || acaoDaCriacao(id) || ocupado === `produto:${id}` || acaoDaAlteracao(id) || ocupado === `alterar:${id}` ? 'ia' : null;
   };
+  const acaoDaAlteracao = (id: string): 'new' | 'previous' | null => (ocupado === `change-new:${id}` ? 'new' : ocupado === `change-previous:${id}` ? 'previous' : null);
+  const alteracaoDaGaveta = (id: string): AlteracaoDaGaveta | null =>
+    d && decide
+      ? {
+          ocupado: acaoDaAlteracao(id),
+          erro: erroDaAlteracaoNoItem?.id === id ? erroDaAlteracaoNoItem.texto : null,
+          aoEscolher: (keep) => disparar(escolherAlteracao(id, keep)),
+        }
+      : null;
   const acaoDaCriacao = (id: string): AcaoDaCriacao | null => {
     if (ocupado === `criar:${id}`) return 'criar';
     for (const a of ['new', 'previous', 'simbolo'] as const) if (ocupado === `${a}-criada:${id}`) return a;
@@ -1164,6 +1264,8 @@ export function CalendarioTela() {
             setErroDaIa(null);
             setErroDaCriacaoNoItem(null);
             setErroDaVoltaNoItem(null);
+            setAlterando(null);
+            setErroDaAlteracaoNoItem(null);
           }}
           podeVerFotos={podeVerFotos}
           erroDoOriginal={erroDoOriginal?.id === itemAberto.id ? erroDoOriginal.texto : null}
@@ -1187,6 +1289,9 @@ export function CalendarioTela() {
                 aoEditar: (id: string) => setEditando(id),
                 editando: editando === itemAberto.id,
                 aoUsarOriginal: (id: string, originalId: string) => disparar(usarOriginal(id, originalId)),
+                aoPedirAlteracao: (id: string) => setAlterando(id),
+                alterando: alterando === itemAberto.id,
+                alteracao: alteracaoDaGaveta(itemAberto.id),
               }
             : {})}
           resultado={
@@ -1210,6 +1315,18 @@ export function CalendarioTela() {
           hoje={hoje}
           aoFechar={() => setEditando(null)}
           aoSalvar={(corpo) => editar(itemEditando.id, corpo)}
+        />
+      )}
+      {/* "Pedir alteração" (PC21) também abre por cima da gaveta. */}
+      {d && itemAlterando && (
+        <DialogoAlterar
+          key={`alterar-${itemAlterando.id}`}
+          item={itemAlterando}
+          plano={d.plan}
+          pecaPronta={pecaAlterando?.status === 'pronta'}
+          graph={graphDaMarca}
+          aoFechar={() => setAlterando(null)}
+          aoPedir={(corpo) => pedirAlteracao(itemAlterando.id, corpo)}
         />
       )}
       {d && planejando && podeOperar && (

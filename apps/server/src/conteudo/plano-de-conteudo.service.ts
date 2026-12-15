@@ -81,6 +81,7 @@ import { criacaoLigada } from './criacao-ia.js';
 import { conferirModeloNovo, custoDaLeituraNoPlano, formasLigadas, gravarModelo, itensDoBanco, leituraDoPedido, nomeDoModelo, nomeLimpo } from './direcao-do-plano.js';
 import { camposDaCriacao, COLUNAS_DA_CRIACAO, type FonteDaCriacao, type LinhaDaCriacao } from './criar-do-zero.js';
 import { camposDaIaNaMidia, COLUNAS_DA_IA_NA_MIDIA, type LinhaDaIaNaMidia } from './ia-na-midia.js';
+import { camposDaAlteracao, COLUNAS_DA_ALTERACAO, type LinhaDaAlteracao } from './pedido-de-alteracao.js';
 import { MAIS_AO_CONTINUAR_USD_MICROS, tetoDoPedido, tetoParaResposta } from './teto-do-plano.js';
 import { conferirContas, FONTE_DO_NICHO, juntarPadroes, normalizarConta, type PadraoGuardado, padraoParaResposta } from './padrao-do-nicho.js';
 import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
@@ -777,14 +778,17 @@ export class PlanoDeConteudoService {
    * o `text_by_person`), e entra no hash pelo resumo.
    */
   private async itensDoPlano(id: string): Promise<{ itens: ContentPlanItem[]; hash: string }> {
-    type Linha = Omit<ContentPlanItem, 'removal' | 'text_by_person' | 'ai_level' | 'ai_work' | 'ai_create' | 'product_waiting'> & {
+    type Linha = Omit<ContentPlanItem, 'removal' | 'text_by_person' | 'ai_level' | 'ai_work' | 'ai_create' | 'product_waiting' | 'change' | 'ai_requests_used'> & {
       removal_reason: string | null;
       removal_note: string | null;
       text_sha: string | null;
       waiting_product_code: string | null;
       waiting_photo_request: string | null;
       waiting_due: string | null;
-    } & LinhaDaIaNaMidia & LinhaDaCriacao;
+      pedidos_usados: number;
+    } & LinhaDaIaNaMidia &
+      LinhaDaCriacao &
+      LinhaDaAlteracao;
     const linhas = (
       await currentTx().execute<Linha>(sql`
         select id, position, to_char(day, 'YYYY-MM-DD') as day, to_char(time_local, 'HH24:MI') as time, format, pillar, metric, photo_id, photo_to_produce,
@@ -792,14 +796,16 @@ export class PlanoDeConteudoService {
                alternatives_status, alternatives, alternatives_error, decision, removal_reason, removal_note, cover_photo_id, cover_offset_ms,
                case when person_text is null then null else encode(sha256(convert_to(person_text, 'UTF8')), 'hex') end as text_sha,
                waiting_product_code, waiting_photo_request, case when waiting_product_code is null then null else to_char(day - 1, 'YYYY-MM-DD') end as waiting_due,
-               ${midiaDeIaDoItem(sql`i`)} as ai_media, ${COLUNAS_DA_IA_NA_MIDIA(sql`i`)}, ${COLUNAS_DA_CRIACAO(sql`i`)}
+               ${midiaDeIaDoItem(sql`i`)} as ai_media, ${COLUNAS_DA_IA_NA_MIDIA(sql`i`)}, ${COLUNAS_DA_CRIACAO(sql`i`)}, ${COLUNAS_DA_ALTERACAO},
+               ai_media_requests as pedidos_usados
           from liame.content_plan_item i where i.plan_id = ${id} order by day, time_local, position limit 200`)
     ).rows;
     const textos = new Map<string, string>();
     const itens = linhas.map((linha): ContentPlanItem => {
       const { resto: semACriacao, ai_create } = camposDaCriacao(linha);
-      const { resto, campos } = camposDaIaNaMidia(semACriacao);
-      const { removal_reason, removal_note, text_sha, ai_media, waiting_product_code, waiting_photo_request, waiting_due, ...i } = resto;
+      const { resto: semAAlteracao, change } = camposDaAlteracao(semACriacao);
+      const { resto, campos } = camposDaIaNaMidia(semAAlteracao);
+      const { removal_reason, removal_note, text_sha, ai_media, waiting_product_code, waiting_photo_request, waiting_due, pedidos_usados, ...i } = resto;
       if (text_sha) textos.set(i.id, text_sha);
       return {
         ...i,
@@ -816,6 +822,9 @@ export class PlanoDeConteudoService {
         ...(waiting_product_code && waiting_photo_request && waiting_due
           ? { product_waiting: { product_code: waiting_product_code, photo_request: waiting_photo_request, due: waiting_due } }
           : {}),
+        // O pedido de alteração em aberto e os pedidos à IA do item (PC21): só quando há (fora do hash).
+        ...(change ? { change } : {}),
+        ...(Number(pedidos_usados) > 0 ? { ai_requests_used: Number(pedidos_usados) } : {}),
       };
     });
     return { itens, hash: hashDosItens(itens, textos) };
@@ -1035,10 +1044,15 @@ export class PlanoDeConteudoService {
     if (atual.status !== 'proposto') throw problema(409, 'plano-nao-editavel', 'Não dá para mudar', 'Só dá para trocar item no calendário que está esperando a sua aprovação.');
     const plano = (await tx.execute<{ swaps_used: number }>(sql`select swaps_used from liame.content_plan where id = ${id}`)).rows[0]!;
     if (plano.swaps_used >= TROCAS_POR_PLANO) throw problema(409, 'trocas-esgotadas', 'As trocas acabaram', `Este plano já usou as ${TROCAS_POR_PLANO} trocas. Tire o item ou peça outro plano.`);
-    const item = (await tx.execute<{ status: string; alternatives_status: string | null }>(sql`select status, alternatives_status from liame.content_plan_item where id = ${itemId} and plan_id = ${id} for update`)).rows[0];
+    const item = (
+      await tx.execute<{ status: string; alternatives_status: string | null; change_to: string | null }>(sql`
+        select status, alternatives_status, change_to from liame.content_plan_item where id = ${itemId} and plan_id = ${id} for update`)
+    ).rows[0];
     if (!item) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
     if (item.status !== 'proposto' && item.status !== 'trocado') throw problema(409, 'item-fora', 'O item saiu', 'Volte o item ao calendário antes de trocar.');
     if (item.alternatives_status === 'pedido') throw problema(409, 'alternativas-em-andamento', 'Já estamos buscando', 'O Estrategista já está montando as alternativas deste item.');
+    // A ideia nova pedida pelo "Pedir alteração" (PC21) usa as mesmas alternativas: a troca espera a escolha.
+    if (item.change_to === 'estrategista') throw problema(409, 'alteracao-esperando', 'Uma ideia nova espera', 'Fique com uma das versões da ideia deste item antes de trocar.');
     const quando = agora.toISOString();
     await tx.execute(sql`
       update liame.content_plan_item
@@ -1063,8 +1077,8 @@ export class PlanoDeConteudoService {
     }
     const plano = (await tx.execute<{ swaps_used: number }>(sql`select swaps_used from liame.content_plan where id = ${id}`)).rows[0]!;
     const item = (
-      await tx.execute<{ status: string; format: string; piece_status: string | null; action_status: string | null }>(sql`
-        select i.status, i.format, i.piece_status, a.status as action_status
+      await tx.execute<{ status: string; format: string; piece_status: string | null; action_status: string | null; change_request: string | null }>(sql`
+        select i.status, i.format, i.piece_status, a.status as action_status, i.change_request
           from liame.content_plan_item i
           left join liame.social_post p on p.id = i.post_id and p.tenant_id = i.tenant_id
           left join liame.action_request a on a.id = p.action_id and a.tenant_id = p.tenant_id
@@ -1074,6 +1088,8 @@ export class PlanoDeConteudoService {
     if (!item) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
     if (item.status === 'tirado') throw problema(409, 'item-fora', 'O item saiu', 'Volte o item ao calendário antes de pedir outro texto.');
     if (item.format === 'story') throw problema(409, 'peca-sem-texto', 'O Story não tem texto', 'O Story sai só com a foto ou o vídeo: não há texto para escrever de novo.');
+    // O pedido de alteração em aberto (PC21): a versão nova espera a escolha, e o texto de antes ficaria sem par.
+    if (item.change_request !== null) throw problema(409, 'alteracao-esperando', 'Uma alteração espera', 'Este item tem um pedido de alteração: fique com uma das versões antes de pedir outro texto.');
     if (item.piece_status !== 'pronta' || item.action_status !== 'aguardando_aprovacao') {
       throw item.piece_status === 'pronta' && ['aprovada', 'executando', 'executada'].includes(item.action_status ?? '')
         ? problema(409, 'peca-aprovada', 'A peça já foi aprovada', 'A peça aprovada não muda por aqui: o texto fica como saiu na aprovação.')
@@ -1107,6 +1123,8 @@ export class PlanoDeConteudoService {
              idea = ${escolhida.idea}, cta = ${escolhida.cta}, product_code = ${escolhida.product_code}, date_ref = ${escolhida.date_ref}, why = ${escolhida.why},
              trial_reel = ${escolhida.trial_reel}, checks = ${JSON.stringify(escolhida.checks)}::jsonb, status = 'trocado',
              alternatives_status = null, alternatives = null, alternatives_error = null, alternatives_requested_at = null,
+             -- O pedido de alteração que trouxe a ideia (PC21) se resolve com a troca.
+             change_request = null, change_to = null, change_previous_text = null,
              decision = null, person_text = null, cover_photo_id = null, cover_offset_ms = null, updated_at = ${quando}::timestamptz,
              -- A criação que o plano pediu para o item de antes deixa de entrar sozinha (PC20): o que chegar espera a pessoa.
              ai_create_by = null,

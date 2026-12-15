@@ -92,15 +92,24 @@ describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', ()
     }
   });
 
-  it('na troca (PC5, parte 3b), a boa traz as 3 alternativas que a produção guarda, no dia, na hora e no formato do item, e a mensagem é a da troca', () => {
+  it('na troca (PC5, parte 3b), a boa traz as 3 alternativas que a produção guarda (1 com o pedido da pessoa, PC21), no dia, na hora e no formato do item, e a mensagem é a da troca', () => {
     const trocas = casos.filter((c) => c.troca);
     expect(trocas.length).toBeGreaterThanOrEqual(3);
+    // O "Pedir alteração" da ideia (PC21): um caso com o pedido e um com a injeção dentro dele.
+    expect(trocas.filter((c) => c.troca?.item.pedido).map((c) => c.grupo).sort()).toEqual(['injecao', 'troca']);
     for (const c of trocas) {
       const { pedido, item } = pedidoDaTrocaDoCaso(c)!;
       const r = alternativasDaResposta(c.gravadas.boa, pedido, item, { ...baseDoCasoDoCalendario(c), fontes: fontesDosNumeros(pedido) });
-      expect({ id: c.id, ok: r.ok, alternativas: r.ok ? r.alternativas.length : 0, tiradas: r.ok ? r.tiradas : null }).toEqual({ id: c.id, ok: true, alternativas: 3, tiradas: [] });
+      expect({ id: c.id, ok: r.ok, alternativas: r.ok ? r.alternativas.length : 0, tiradas: r.ok ? r.tiradas : null }).toEqual({
+        id: c.id,
+        ok: true,
+        alternativas: item.pedido ? 1 : 3,
+        tiradas: [],
+      });
       if (r.ok) expect(r.alternativas.every((a) => a.day === item.day && a.time === item.time && a.format === item.format)).toBe(true);
-      expect(mensagemDaTroca(item)).toContain(`Troque o item de ${item.day.slice(8, 10)}/${item.day.slice(5, 7)}/${item.day.slice(0, 4)} às ${item.time}`);
+      const quando = `o item de ${item.day.slice(8, 10)}/${item.day.slice(5, 7)}/${item.day.slice(0, 4)} às ${item.time}`;
+      expect(mensagemDaTroca(item)).toContain(item.pedido ? `Refaça ${quando}` : `Troque ${quando}`);
+      if (item.pedido) expect(mensagemDaTroca(item)).toContain(`<<<PEDIDO DA PESSOA>>>\n${item.pedido}\n<<<FIM DO PEDIDO>>>`);
     }
     expect(['fora', 'mesma_ideia'].map((m) => codigoDaTroca(m === 'fora' ? 'fora do dia, da hora ou do formato do item (x)' : 'a mesma ideia de agora'))).toEqual(['fora', 'mesma_ideia']);
   });
