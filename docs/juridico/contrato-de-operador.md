@@ -54,6 +54,10 @@ O Liame se compromete a:
 10. manter os dados recebidos das APIs do Google dentro das funções do Liame, **sem transferi-los a outras plataformas de anúncio** nem usá-los para publicidade ou para treinar modelos, conforme a política de dados do Google;
 11. apoiar o Cliente em relatórios de impacto e em pedidos da Agência Nacional de Proteção de Dados (ANPD) relativos ao serviço.
 
+> **PROPOSTA de 15/12/2026 (plano de conteúdo, §19: PC18 a PC21, junto do item 7.1 proposto da Política de Privacidade), para a versão depois de 18/01/2027. Ainda não aprovada pelo dono nem revista pelo advogado; não faz parte da versão de 18/01/2027 (`docs/juridico/README.md`, linha de 15/12/2026 da Política 7.20). Na aprovação, este texto toma o lugar do item 3 acima.**
+>
+> 3. **minimizar** os dados enviados a modelos de IA: mandar só o que a tarefa precisa, sem juntar dado de cliente do Cliente, salvo onde a Política de Privacidade diz outra coisa, e tirar do texto telefone, e-mail, CPF, CNPJ e CEP antes do envio, como diz a Política de Privacidade, item 7.1; o nome e o endereço que alguém escreve num texto não são tirados;
+
 ## 6. Suboperadores
 
 6.1. O Cliente autoriza o Liame a contratar os suboperadores da lista publicada em [agencialiame.com/privacidade#fornecedores](https://agencialiame.com/privacidade#fornecedores) (resumo no Anexo III).
@@ -63,6 +67,10 @@ O Liame se compromete a:
 6.3. O Liame impõe aos suboperadores obrigações de proteção de dados equivalentes às deste Contrato e responde perante o Cliente pelo que eles fizerem.
 
 6.4. **O fornecedor de IA que o Cliente contrata com a própria conta**, e cuja chave o Dono informa no Liame (Termos, item 6.6), **não é suboperador do Liame**: quem o escolhe e o contrata é o Cliente. O Liame envia os dados a esse fornecedor por instrução do Cliente (art. 39 da LGPD), só o que cada função precisa e sem os dados pessoais que o modelo não precisa. O uso e a guarda dos dados por ele, e a transferência internacional (art. 33 da LGPD), seguem o contrato do Cliente com o fornecedor. As cláusulas 6.1 a 6.3 não se aplicam a ele. O Liame responde pelo que faz até o envio: a retirada dos dados pessoais, a guarda da chave no cofre e o registro de cada uso.
+
+> **PROPOSTA de 15/12/2026 (plano de conteúdo, §19: PC18 a PC21, junto do item 7.1 proposto da Política de Privacidade), para a versão depois de 18/01/2027. Ainda não aprovada pelo dono nem revista pelo advogado; não faz parte da versão de 18/01/2027 (`docs/juridico/README.md`, linha de 15/12/2026 da Política 7.20). Na aprovação, este texto toma o lugar da cláusula 6.4 acima.**
+>
+> 6.4. **O fornecedor de IA que o Cliente contrata com a própria conta**, e cuja chave o Dono informa no Liame (Termos, item 6.6), **não é suboperador do Liame**: quem o escolhe e o contrata é o Cliente. O Liame envia os dados a esse fornecedor por instrução do Cliente (art. 39 da LGPD), só o que cada função precisa, com a mesma retirada de dados pessoais da cláusula 5, item 3. O uso e a guarda dos dados por ele, e a transferência internacional (art. 33 da LGPD), seguem o contrato do Cliente com o fornecedor. As cláusulas 6.1 a 6.3 não se aplicam a ele. O Liame responde pelo que faz até o envio: a retirada dos dados pessoais da cláusula 5, item 3, a guarda da chave no cofre e o registro de cada uso.
 
 ## 7. Direitos dos titulares
 
@@ -155,7 +163,9 @@ Previstos, com o aviso da cláusula 6.2 antes de cada um ser ligado:
 | --- | --- | --- |
 | OpenAI, Google | Modelos de inteligência artificial (com dados minimizados) | Estados Unidos |
 | Google, pelo DMS Graph | Edição de luz, fundo e enquadramento de uma foto enviada pelo Cliente, quando a função for ligada, inclusive nas fotos do plano de conteúdo com "Ajustes com IA" | Estados Unidos |
+| Google, pelo DMS Graph (**PROPOSTA** de 15/12/2026, para a versão depois de 18/01/2027, no lugar da linha de cima; ainda não aprovada) | Edição de luz, fundo e enquadramento de uma foto enviada pelo Cliente, quando a função for ligada, inclusive nas fotos do plano de conteúdo (Política, item 7.20) | Estados Unidos |
 | Google, pelo DMS Graph | Criação da imagem e do vídeo do zero, sem dado pessoal, quando a função for ligada e o Cliente não tiver a chave de IA no Google ou na OpenAI (Política, item 7.23) | Estados Unidos |
+| Google, pelo DMS Graph (**PROPOSTA** de 15/12/2026, para a versão depois de 18/01/2027, no lugar da linha de cima; ainda não aprovada) | Criação da imagem e do vídeo do zero, sem dado pessoal, quando a função for ligada: no plano de conteúdo, se o Cliente não tiver, na chave de IA dele, um gerador de imagem pronto; na gaveta do post, quando o pedido vai pelo DMS Graph, mesmo com a chave pronta (Política, item 7.23) | Estados Unidos |
 | Amazon Web Services | Cópia da auditoria em armazenamento que não permite alteração | Brasil (São Paulo) |
 | Grafana Cloud | Monitoramento técnico | Brasil |
 | Sentry | Erros técnicos, sem conteúdo de clientes | União Europeia |
