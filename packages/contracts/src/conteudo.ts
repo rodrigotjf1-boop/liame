@@ -906,7 +906,8 @@ export const ContentPlanMaterialCheck = z.strictObject({
 });
 export type ContentPlanMaterialCheck = z.infer<typeof ContentPlanMaterialCheck>;
 
-export const ContentPlanCheck = z.strictObject({ rule: z.string().regex(/^R[1-7]$/), ok: z.boolean(), note: z.string().max(300) });
+/** Uma regra conferida no item: R1 a R7 em todos; a R9 (PC20) só no item que a IA cria. */
+export const ContentPlanCheck = z.strictObject({ rule: z.string().regex(/^R[1-79]$/), ok: z.boolean(), note: z.string().max(300) });
 
 /** Uma alternativa para trocar um item (PC5, parte 3b): o que muda no item; o dia, a hora e o formato ficam. */
 export const ContentPlanAlternative = z.strictObject({
@@ -1042,6 +1043,11 @@ export const ContentPlanItem = z.strictObject({
        * W15g não traz.
        */
       mark: z.boolean().nullable().optional(),
+      /**
+       * Quem pediu a criação (PC20; D-PC-90): `plano` (o plano das formas 3 a 5 pôs o item para criar, e a mídia pronta entra
+       * sozinha) ou nulo (a pessoa, na gaveta: a mídia espera "Usar esta imagem"). Opcional: a resposta de antes da PC20 não traz.
+       */
+      by: z.enum(['plano']).nullable().optional(),
     })
     .nullable()
     .optional(),

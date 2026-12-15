@@ -30,6 +30,17 @@ export type OpcoesDaCriacao = ContentPlanItemMediaCreateResponse;
 export const CRIACAO_EM_CURSO: readonly string[] = ['na_fila', 'fazendo', 'quadros', 'tirando', 'conferir', 'conferindo'];
 export const PEDIDO_DA_CRIACAO_MAX = MEDIA_CREATE_PROMPT_MAX;
 
+/**
+ * "Criando as peças: 5 de 8" (PC20; D-PC-90): as mídias que o plano pôs para a IA criar, nos itens que vão sair, contadas
+ * pelo código. As prontas são as que entraram no item ou esperam a pessoa; nulo quando nenhuma está mais sendo criada.
+ */
+export function andamentoDaCriacaoDoPlano(itens: ReadonlyArray<Pick<ContentPlanItem, 'status' | 'ai_create'>>): string | null {
+  const doPlano = itens.filter((i) => i.status !== 'tirado' && i.ai_create?.by === 'plano');
+  if (!doPlano.some((i) => CRIACAO_EM_CURSO.includes(i.ai_create!.status))) return null;
+  const prontas = doPlano.filter((i) => i.ai_create!.status === 'usada' || i.ai_create!.status === 'feita').length;
+  return `Criando as peças: ${prontas} de ${doPlano.length}. Cada uma aparece no item quando fica pronta; a que não der fica esperando o material.`;
+}
+
 export const NOME_DO_PROVEDOR: Readonly<Record<MediaCreateProvider, string>> = { google: 'Google', openai: 'OpenAI' };
 
 /** O nome comercial do modelo (o id do provedor fica no Pro). */

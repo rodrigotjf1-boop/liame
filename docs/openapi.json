@@ -153654,7 +153654,7 @@
     },
     "/v1/content/plans": {
       "post": {
-        "description": "Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`. `material_choice` (PC12, parte 2): `montar_e_pedir` (o padrão: o que falta vira \"Foto a produzir\") ou `montar_com_o_que_tem` (o mix é ajustado ao material antes do Estrategista, pela conta de `POST /v1/content/plans/material-check`, e o plano guarda o \"de → para\" em `mix_changes`; sem material para nenhum post, 422 `material-insuficiente`). `goal` (D-PC-15): a métrica do objetivo (a de `GET /v1/content/plans/goal-proposal`; outra, 422 `meta-fora-do-objetivo`) e o alvo que a pessoa deixou, maior que zero (422 `meta-invalida`); o plano guarda também a base que a proposta usa agora. `ai_level` (PC15 e PC18; §19.2): como criar as peças — `originais` (o padrão), `ajustes` (com a função `criacao_ia`), `completar`, `misturar` e `tudo_ia` (também com a função `formas_e_direcao`; sem uma delas, 409 `funcao-desligada`); `ai_share` (25, 50 ou 75) só e sempre com `misturar` (422 `parte-da-ia`); `ai_adjust_originals` só com `completar` ou `misturar` (422 `ajustar-os-originais`). `direction` (PC18; §19.6; só com `formas_e_direcao`): o texto da direção com a leitura dele (`direction_reading_id`, de `POST /v1/content/plans/direction-reading`: desta marca, deste texto e ainda valendo, senão 409 `direcao-sem-leitura`); o plano guarda o texto e a lista conferida, e o custo da leitura entra no primeiro plano que a usa. `direction_model_id`: o modelo usado (404 sem ele); `save_direction_as`: guarda a direção como modelo da marca (até 10, 409 `modelos-no-limite`; nome repetido, 409 `modelo-repetido`).",
+        "description": "Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`. `material_choice` (PC12, parte 2): `montar_e_pedir` (o padrão: o que falta vira \"Foto a produzir\") ou `montar_com_o_que_tem` (o mix é ajustado ao material antes do Estrategista, pela conta de `POST /v1/content/plans/material-check`, e o plano guarda o \"de → para\" em `mix_changes`; sem material para nenhum post, 422 `material-insuficiente`). `goal` (D-PC-15): a métrica do objetivo (a de `GET /v1/content/plans/goal-proposal`; outra, 422 `meta-fora-do-objetivo`) e o alvo que a pessoa deixou, maior que zero (422 `meta-invalida`); o plano guarda também a base que a proposta usa agora. `ai_level` (PC15 e PC18; §19.2): como criar as peças — `originais` (o padrão), `ajustes` (com a função `criacao_ia`), `completar`, `misturar` e `tudo_ia` (também com a função `formas_e_direcao`; sem uma delas, 409 `funcao-desligada`); `ai_share` (25, 50 ou 75) só e sempre com `misturar` (422 `parte-da-ia`); `ai_adjust_originals` só com `completar` ou `misturar` (422 `ajustar-os-originais`). `direction` (PC18; §19.6; só com `formas_e_direcao`): o texto da direção com a leitura dele (`direction_reading_id`, de `POST /v1/content/plans/direction-reading`: desta marca, deste texto e ainda valendo, senão 409 `direcao-sem-leitura`); o plano guarda o texto e a lista conferida, e o custo da leitura entra no primeiro plano que a usa. `direction_model_id`: o modelo usado (404 sem ele); `save_direction_as`: guarda a direção como modelo da marca (até 10, 409 `modelos-no-limite`; nome repetido, 409 `modelo-repetido`). Nas formas que criam (PC20; §19.5), a fonte da criação (a chave de IA da empresa com um gerador pronto, ou o DMS Graph com a criação liberada) é conferida e guardada no plano: sem nenhuma, 409 `sem-fonte-para-criar`; o calendário põe na fila da criação os itens que a IA cria, por ela.",
         "operationId": "PlanoDeConteudoController_pedir",
         "parameters": [],
         "requestBody": {
@@ -156993,7 +156993,7 @@
                               "properties": {
                                 "rule": {
                                   "type": "string",
-                                  "pattern": "^R[1-7]$"
+                                  "pattern": "^R[1-79]$"
                                 },
                                 "ok": {
                                   "type": "boolean"
@@ -157113,7 +157113,7 @@
                                     "properties": {
                                       "rule": {
                                         "type": "string",
-                                        "pattern": "^R[1-7]$"
+                                        "pattern": "^R[1-79]$"
                                       },
                                       "ok": {
                                         "type": "boolean"
@@ -157515,6 +157515,16 @@
                                 "type": [
                                   "boolean",
                                   "null"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "plano",
+                                  null
                                 ]
                               }
                             },
@@ -159575,7 +159585,7 @@
                               "properties": {
                                 "rule": {
                                   "type": "string",
-                                  "pattern": "^R[1-7]$"
+                                  "pattern": "^R[1-79]$"
                                 },
                                 "ok": {
                                   "type": "boolean"
@@ -159695,7 +159705,7 @@
                                     "properties": {
                                       "rule": {
                                         "type": "string",
-                                        "pattern": "^R[1-7]$"
+                                        "pattern": "^R[1-79]$"
                                       },
                                       "ok": {
                                         "type": "boolean"
@@ -160097,6 +160107,16 @@
                                 "type": [
                                   "boolean",
                                   "null"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "plano",
+                                  null
                                 ]
                               }
                             },
@@ -162733,7 +162753,7 @@
                               "properties": {
                                 "rule": {
                                   "type": "string",
-                                  "pattern": "^R[1-7]$"
+                                  "pattern": "^R[1-79]$"
                                 },
                                 "ok": {
                                   "type": "boolean"
@@ -162853,7 +162873,7 @@
                                     "properties": {
                                       "rule": {
                                         "type": "string",
-                                        "pattern": "^R[1-7]$"
+                                        "pattern": "^R[1-79]$"
                                       },
                                       "ok": {
                                         "type": "boolean"
@@ -163255,6 +163275,16 @@
                                 "type": [
                                   "boolean",
                                   "null"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "plano",
+                                  null
                                 ]
                               }
                             },
@@ -164810,7 +164840,7 @@
                               "properties": {
                                 "rule": {
                                   "type": "string",
-                                  "pattern": "^R[1-7]$"
+                                  "pattern": "^R[1-79]$"
                                 },
                                 "ok": {
                                   "type": "boolean"
@@ -164930,7 +164960,7 @@
                                     "properties": {
                                       "rule": {
                                         "type": "string",
-                                        "pattern": "^R[1-7]$"
+                                        "pattern": "^R[1-79]$"
                                       },
                                       "ok": {
                                         "type": "boolean"
@@ -165332,6 +165362,16 @@
                                 "type": [
                                   "boolean",
                                   "null"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "plano",
+                                  null
                                 ]
                               }
                             },
@@ -166823,7 +166863,7 @@
                               "properties": {
                                 "rule": {
                                   "type": "string",
-                                  "pattern": "^R[1-7]$"
+                                  "pattern": "^R[1-79]$"
                                 },
                                 "ok": {
                                   "type": "boolean"
@@ -166943,7 +166983,7 @@
                                     "properties": {
                                       "rule": {
                                         "type": "string",
-                                        "pattern": "^R[1-7]$"
+                                        "pattern": "^R[1-79]$"
                                       },
                                       "ok": {
                                         "type": "boolean"
@@ -167345,6 +167385,16 @@
                                 "type": [
                                   "boolean",
                                   "null"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "plano",
+                                  null
                                 ]
                               }
                             },
@@ -168840,7 +168890,7 @@
                                   "properties": {
                                     "rule": {
                                       "type": "string",
-                                      "pattern": "^R[1-7]$"
+                                      "pattern": "^R[1-79]$"
                                     },
                                     "ok": {
                                       "type": "boolean"
@@ -168960,7 +169010,7 @@
                                         "properties": {
                                           "rule": {
                                             "type": "string",
-                                            "pattern": "^R[1-7]$"
+                                            "pattern": "^R[1-79]$"
                                           },
                                           "ok": {
                                             "type": "boolean"
@@ -169362,6 +169412,16 @@
                                     "type": [
                                       "boolean",
                                       "null"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "enum": [
+                                      "plano",
+                                      null
                                     ]
                                   }
                                 },
@@ -170890,7 +170950,7 @@
                                   "properties": {
                                     "rule": {
                                       "type": "string",
-                                      "pattern": "^R[1-7]$"
+                                      "pattern": "^R[1-79]$"
                                     },
                                     "ok": {
                                       "type": "boolean"
@@ -171010,7 +171070,7 @@
                                         "properties": {
                                           "rule": {
                                             "type": "string",
-                                            "pattern": "^R[1-7]$"
+                                            "pattern": "^R[1-79]$"
                                           },
                                           "ok": {
                                             "type": "boolean"
@@ -171412,6 +171472,16 @@
                                     "type": [
                                       "boolean",
                                       "null"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "enum": [
+                                      "plano",
+                                      null
                                     ]
                                   }
                                 },
@@ -173062,7 +173132,7 @@
                                   "properties": {
                                     "rule": {
                                       "type": "string",
-                                      "pattern": "^R[1-7]$"
+                                      "pattern": "^R[1-79]$"
                                     },
                                     "ok": {
                                       "type": "boolean"
@@ -173182,7 +173252,7 @@
                                         "properties": {
                                           "rule": {
                                             "type": "string",
-                                            "pattern": "^R[1-7]$"
+                                            "pattern": "^R[1-79]$"
                                           },
                                           "ok": {
                                             "type": "boolean"
@@ -173584,6 +173654,16 @@
                                     "type": [
                                       "boolean",
                                       "null"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "enum": [
+                                      "plano",
+                                      null
                                     ]
                                   }
                                 },
@@ -175244,7 +175324,7 @@
                               "properties": {
                                 "rule": {
                                   "type": "string",
-                                  "pattern": "^R[1-7]$"
+                                  "pattern": "^R[1-79]$"
                                 },
                                 "ok": {
                                   "type": "boolean"
@@ -175364,7 +175444,7 @@
                                     "properties": {
                                       "rule": {
                                         "type": "string",
-                                        "pattern": "^R[1-7]$"
+                                        "pattern": "^R[1-79]$"
                                       },
                                       "ok": {
                                         "type": "boolean"
@@ -175766,6 +175846,16 @@
                                 "type": [
                                   "boolean",
                                   "null"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "plano",
+                                  null
                                 ]
                               }
                             },
@@ -177416,7 +177506,7 @@
                               "properties": {
                                 "rule": {
                                   "type": "string",
-                                  "pattern": "^R[1-7]$"
+                                  "pattern": "^R[1-79]$"
                                 },
                                 "ok": {
                                   "type": "boolean"
@@ -177536,7 +177626,7 @@
                                     "properties": {
                                       "rule": {
                                         "type": "string",
-                                        "pattern": "^R[1-7]$"
+                                        "pattern": "^R[1-79]$"
                                       },
                                       "ok": {
                                         "type": "boolean"
@@ -177938,6 +178028,16 @@
                                 "type": [
                                   "boolean",
                                   "null"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "plano",
+                                  null
                                 ]
                               }
                             },
@@ -179602,7 +179702,7 @@
                                   "properties": {
                                     "rule": {
                                       "type": "string",
-                                      "pattern": "^R[1-7]$"
+                                      "pattern": "^R[1-79]$"
                                     },
                                     "ok": {
                                       "type": "boolean"
@@ -179722,7 +179822,7 @@
                                         "properties": {
                                           "rule": {
                                             "type": "string",
-                                            "pattern": "^R[1-7]$"
+                                            "pattern": "^R[1-79]$"
                                           },
                                           "ok": {
                                             "type": "boolean"
@@ -180124,6 +180224,16 @@
                                     "type": [
                                       "boolean",
                                       "null"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "enum": [
+                                      "plano",
+                                      null
                                     ]
                                   }
                                 },
@@ -182207,7 +182317,7 @@
                               "properties": {
                                 "rule": {
                                   "type": "string",
-                                  "pattern": "^R[1-7]$"
+                                  "pattern": "^R[1-79]$"
                                 },
                                 "ok": {
                                   "type": "boolean"
@@ -182327,7 +182437,7 @@
                                     "properties": {
                                       "rule": {
                                         "type": "string",
-                                        "pattern": "^R[1-7]$"
+                                        "pattern": "^R[1-79]$"
                                       },
                                       "ok": {
                                         "type": "boolean"
@@ -182729,6 +182839,16 @@
                                 "type": [
                                   "boolean",
                                   "null"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "plano",
+                                  null
                                 ]
                               }
                             },
@@ -184393,7 +184513,7 @@
                                   "properties": {
                                     "rule": {
                                       "type": "string",
-                                      "pattern": "^R[1-7]$"
+                                      "pattern": "^R[1-79]$"
                                     },
                                     "ok": {
                                       "type": "boolean"
@@ -184513,7 +184633,7 @@
                                         "properties": {
                                           "rule": {
                                             "type": "string",
-                                            "pattern": "^R[1-7]$"
+                                            "pattern": "^R[1-79]$"
                                           },
                                           "ok": {
                                             "type": "boolean"
@@ -184915,6 +185035,16 @@
                                     "type": [
                                       "boolean",
                                       "null"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "enum": [
+                                      "plano",
+                                      null
                                     ]
                                   }
                                 },
@@ -186567,7 +186697,7 @@
                               "properties": {
                                 "rule": {
                                   "type": "string",
-                                  "pattern": "^R[1-7]$"
+                                  "pattern": "^R[1-79]$"
                                 },
                                 "ok": {
                                   "type": "boolean"
@@ -186687,7 +186817,7 @@
                                     "properties": {
                                       "rule": {
                                         "type": "string",
-                                        "pattern": "^R[1-7]$"
+                                        "pattern": "^R[1-79]$"
                                       },
                                       "ok": {
                                         "type": "boolean"
@@ -187089,6 +187219,16 @@
                                 "type": [
                                   "boolean",
                                   "null"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "plano",
+                                  null
                                 ]
                               }
                             },
@@ -188644,7 +188784,7 @@
                               "properties": {
                                 "rule": {
                                   "type": "string",
-                                  "pattern": "^R[1-7]$"
+                                  "pattern": "^R[1-79]$"
                                 },
                                 "ok": {
                                   "type": "boolean"
@@ -188764,7 +188904,7 @@
                                     "properties": {
                                       "rule": {
                                         "type": "string",
-                                        "pattern": "^R[1-7]$"
+                                        "pattern": "^R[1-79]$"
                                       },
                                       "ok": {
                                         "type": "boolean"
@@ -189166,6 +189306,16 @@
                                 "type": [
                                   "boolean",
                                   "null"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "plano",
+                                  null
                                 ]
                               }
                             },
@@ -190657,7 +190807,7 @@
                               "properties": {
                                 "rule": {
                                   "type": "string",
-                                  "pattern": "^R[1-7]$"
+                                  "pattern": "^R[1-79]$"
                                 },
                                 "ok": {
                                   "type": "boolean"
@@ -190777,7 +190927,7 @@
                                     "properties": {
                                       "rule": {
                                         "type": "string",
-                                        "pattern": "^R[1-7]$"
+                                        "pattern": "^R[1-79]$"
                                       },
                                       "ok": {
                                         "type": "boolean"
@@ -191179,6 +191329,16 @@
                                 "type": [
                                   "boolean",
                                   "null"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "plano",
+                                  null
                                 ]
                               }
                             },
@@ -192670,7 +192830,7 @@
                               "properties": {
                                 "rule": {
                                   "type": "string",
-                                  "pattern": "^R[1-7]$"
+                                  "pattern": "^R[1-79]$"
                                 },
                                 "ok": {
                                   "type": "boolean"
@@ -192790,7 +192950,7 @@
                                     "properties": {
                                       "rule": {
                                         "type": "string",
-                                        "pattern": "^R[1-7]$"
+                                        "pattern": "^R[1-79]$"
                                       },
                                       "ok": {
                                         "type": "boolean"
@@ -193192,6 +193352,16 @@
                                 "type": [
                                   "boolean",
                                   "null"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "plano",
+                                  null
                                 ]
                               }
                             },
@@ -194704,7 +194874,7 @@
                               "properties": {
                                 "rule": {
                                   "type": "string",
-                                  "pattern": "^R[1-7]$"
+                                  "pattern": "^R[1-79]$"
                                 },
                                 "ok": {
                                   "type": "boolean"
@@ -194824,7 +194994,7 @@
                                     "properties": {
                                       "rule": {
                                         "type": "string",
-                                        "pattern": "^R[1-7]$"
+                                        "pattern": "^R[1-79]$"
                                       },
                                       "ok": {
                                         "type": "boolean"
@@ -195226,6 +195396,16 @@
                                 "type": [
                                   "boolean",
                                   "null"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "plano",
+                                  null
                                 ]
                               }
                             },

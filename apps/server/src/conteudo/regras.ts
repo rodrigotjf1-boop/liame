@@ -14,7 +14,12 @@ export type ItemProposto = {
   productCode: string | null;
   dateRef: string | null;
   hashtags: number;
+  /** A IA cria a mídia do item (o campo `criar` do Estrategista; PC20): a R9 confere. Ausente ou falso: a mídia é da marca. */
+  aiCreate?: boolean;
 };
+
+/** Os pilares em que a IA cria do zero no plano (a R9; D-PC-86): nunca o produto, a oferta, o bastidor nem a prova. */
+export const PILARES_QUE_A_IA_CRIA = ['data', 'comunidade'] as const;
 
 /** O que já existe e o que pode, na hora da conferência. */
 export type ContextoDasRegras = {
@@ -43,9 +48,14 @@ export type ContextoDasRegras = {
   datesAllowed: ReadonlySet<string>;
   /** Quantos de cada formato o plano pediu (D-PC-21). */
   mix: Readonly<Record<'reels' | 'carrossel' | 'foto' | 'story', number>>;
+  /**
+   * A criação pela IA no plano (PC20; a R9): os formatos que a fonte do plano cria. Ausente ou nula: a forma do plano não
+   * cria (as formas 1 e 2, a edição na gaveta), e o item com a criação falha na R9.
+   */
+  creation?: { formats: readonly ItemProposto['format'][] } | null;
 };
 
-export type Regra = 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7';
+export type Regra = 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R9';
 export type Conferencia = { rule: Regra; ok: boolean; note: string };
 
 /** A janela do dia em que o post pode sair (a regra que já existe). */
@@ -161,6 +171,23 @@ export function conferirItens(itens: readonly ItemProposto[], ctx: ContextoDasRe
     if (item.productCode === null) reg('R7', true, 'Sem produto citado');
     else if (ctx.productsForSale === null) reg('R7', true, 'O cardápio ainda não é lido: o Liame confere antes de publicar');
     else reg('R7', ctx.productsForSale.has(item.productCode), ctx.productsForSale.has(item.productCode) ? 'Produto à venda no Regem' : 'O produto está pausado ou não existe no Regem');
+
+    // R9 · O que a IA cria (PC20; §19.3; D-PC-86): só no item que ela cria, e só nos pilares data e comunidade, sem
+    // produto (L1) e no formato que a fonte do plano cria. A franquia não se confere aqui: a criação que não couber volta ao
+    // pedido de material, que o item já leva (D-PC-89).
+    if (item.aiCreate) {
+      const formatos = ctx.creation?.formats ?? [];
+      const nota = !ctx.creation
+        ? 'A forma do plano não cria com IA'
+        : !(PILARES_QUE_A_IA_CRIA as readonly string[]).includes(item.pillar)
+          ? 'A IA cria só nos pilares data e comunidade'
+          : item.productCode !== null
+            ? 'A IA nunca cria o produto: ele vem da foto real'
+            : !formatos.includes(item.format)
+              ? 'A IA não cria este formato neste plano'
+              : null;
+      reg('R9', nota === null, nota ?? 'Criada pela IA (data ou comunidade, sem produto)');
+    }
 
     // O item conta para os limites dos seguintes, mesmo com falha (a pessoa vê onde ele cai).
     if (doFeed(item.format)) {

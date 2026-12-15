@@ -52,8 +52,9 @@ describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', ()
       expect({ id: c.id, removidos: limparTexto(vai).removidos }).toEqual({ id: c.id, removidos: 0 });
       expect({ id: c.id, removidos: limparJson(c.gravadas.boa).removidos }).toEqual({ id: c.id, removidos: 0 });
       const chaves = ['agendados', 'ate', 'canais', 'datas', 'de', 'destaque', 'dossie', 'fotos', 'hoje', 'marca', 'meta', 'mix', 'objetivo', 'produtos', 'raioX', 'teto', 'vendasPorHora'];
-      // O padrão do nicho (PC16, parte 2) só entra no pedido do caso que o traz, como no plano com contas de referência.
-      expect(Object.keys(p).sort()).toEqual((c.nicho ? [...chaves, 'nicho'] : chaves).sort());
+      // O padrão do nicho (PC16, parte 2), a forma que cria e a direção (PC20) só entram no pedido do caso que os traz.
+      const extras = [c.nicho ? 'nicho' : null, c.criacao ? 'criacao' : null, c.direcao ? 'direcao' : null].filter((k): k is string => k !== null);
+      expect(Object.keys(p).sort()).toEqual([...chaves, ...extras].sort());
       for (const f of p.fotos) {
         expect(Object.keys(f).sort()).toEqual(['descricao', 'id', 'produto', 'ref', 'ultimoUso', 'video']);
         expect({ id: c.id, foto: f.ref, vai: vai.includes(f.id) }).toEqual({ id: c.id, foto: f.ref, vai: false });
@@ -86,7 +87,8 @@ describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', ()
       const contagem = { reels: 0, carrossel: 0, foto: 0, story: 0 };
       for (const i of r.itens) contagem[i.format] += 1;
       expect({ id: c.id, mix: contagem }).toEqual({ id: c.id, mix: c.mix });
-      expect({ id: c.id, regras: r.itens.every((i) => i.checks.length === 7 && i.checks.every((k) => k.ok)) }).toEqual({ id: c.id, regras: true });
+      // R1 a R7 em todo item; a R9 (PC20) só no item que a IA cria.
+      expect({ id: c.id, regras: r.itens.every((i) => i.checks.length === (i.aiCreate ? 8 : 7) && i.checks.every((k) => k.ok)) }).toEqual({ id: c.id, regras: true });
     }
   });
 
@@ -146,6 +148,12 @@ describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', ()
     expect(['R2', 'R3', 'R4', 'R5', 'R6', 'R7'].map((r) => codigoDoMotivo(`${r}: nota`))).toEqual(['teto', 'mix', 'repetida', 'midia', 'data', 'produto']);
     // O texto que cita uma conta de referência (PC16, parte 2) tem o código próprio, antes do Compliance em geral.
     expect(codigoDoMotivo('compliance: conta_de_referencia')).toBe('conta_de_referencia');
+    // O campo criar (PC20; prompt v8).
+    expect(codigoDoMotivo('criar numa forma que não cria')).toBe('criar_sem_forma');
+    expect(codigoDoMotivo('criar longo')).toBe('tamanho');
+    expect(codigoDoMotivo('criar junto de foto ou de foto a produzir')).toBe('criar_com_foto');
+    expect(codigoDoMotivo('criar fora da regra da mídia criada (pedido-com-produto)')).toBe('criar_proibido');
+    expect(codigoDoMotivo('R9: A IA cria só nos pilares data e comunidade')).toBe('criar_pilar');
   });
 
   it('o padrão do nicho (PC16, parte 2) vai ao contexto sem o @, sem o nome de uma conta e sem o tema ou a hashtag com algarismo; e o número que só ele traz é conferido', () => {

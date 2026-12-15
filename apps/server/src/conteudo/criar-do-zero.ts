@@ -16,6 +16,18 @@ export const CRIACAO_EM_CURSO = ['na_fila', 'fazendo', 'quadros', 'tirando', 'co
 /** As situações em que o item espera o worker (a geração ou a conferência dos quadros). */
 export const CRIACAO_NO_WORKER = ['na_fila', 'fazendo', 'conferir', 'conferindo'] as const;
 
+/**
+ * A fonte da criação das formas 3 a 5 (PC20; §19.5): por onde o plano cria (`chave`, a chave de IA da empresa; `graph`, o
+ * DMS Graph; nula, com o motivo) e o provedor pronto de cada tipo (`video` nulo: o Reels não se cria). O pedido do plano a
+ * guarda; o worker do calendário põe os itens na fila por ela.
+ */
+export type FonteDaCriacao = {
+  source: 'chave' | 'graph' | null;
+  reason: 'funcao' | 'sem_conexao' | 'sem_permissao' | 'em_avaliacao' | null;
+  imagem: (typeof MEDIA_CREATE_PROVIDERS)[number] | null;
+  video: (typeof MEDIA_CREATE_PROVIDERS)[number] | null;
+};
+
 /** O motivo de o item não poder criar (nulo: pode). A mesma regra na rota e no worker. */
 export type ItemForaDaCriacao = 'item_fora' | 'plano_fora' | 'com_produto' | 'pilar_do_produto' | 'formato';
 
@@ -37,7 +49,7 @@ export function itemForaDaCriacao(
 export const COLUNAS_DA_CRIACAO = (i: SQL): SQL => sql`${i}.ai_create_kind, ${i}.ai_create_provider, ${i}.ai_create_options, ${i}.ai_create_status, ${i}.ai_create_reason,
   ${i}.ai_create_explanation, ${i}.ai_create_compliance, ${i}.ai_create_request, ${i}.ai_create_media_id, ${i}.ai_create_cost_usd_micros::text as ai_create_cost_usd_micros,
   ${i}.ai_create_requests, ${i}.ai_create_source, (select f.ai_created_model from liame.brand_photo f where f.id = ${i}.ai_create_media_id and f.tenant_id = ${i}.tenant_id) as ai_create_model,
-  (select f.ai_mark from liame.brand_photo f where f.id = ${i}.ai_create_media_id and f.tenant_id = ${i}.tenant_id) as ai_create_mark`;
+  (select f.ai_mark from liame.brand_photo f where f.id = ${i}.ai_create_media_id and f.tenant_id = ${i}.tenant_id) as ai_create_mark, ${i}.ai_create_by`;
 
 export type LinhaDaCriacao = {
   ai_create_kind: string | null;
@@ -54,6 +66,8 @@ export type LinhaDaCriacao = {
   ai_create_model: string | null;
   ai_create_source: string | null;
   ai_create_mark: boolean | null;
+  /** Quem pediu (PC20): `plano` ou nulo (a pessoa). Ausente nas leituras que não trazem a coluna. */
+  ai_create_by?: string | null;
 };
 
 const umDe = <T extends string>(lista: readonly T[], v: unknown): T | null => ((lista as readonly unknown[]).includes(v) ? (v as T) : null);
@@ -81,6 +95,7 @@ export function paraACriacao(l: LinhaDaCriacao): ContentPlanItem['ai_create'] {
     requests_used: Number(l.ai_create_requests),
     source: l.ai_create_source ?? undefined,
     mark: l.ai_create_mark ?? null,
+    by: l.ai_create_by === 'plano' ? 'plano' : null,
   };
 }
 
@@ -101,6 +116,7 @@ export function camposDaCriacao<T extends LinhaDaCriacao>(l: T): { resto: Omit<T
     ai_create_model,
     ai_create_source,
     ai_create_mark,
+    ai_create_by,
     ...resto
   } = l;
   return {
@@ -120,6 +136,7 @@ export function camposDaCriacao<T extends LinhaDaCriacao>(l: T): { resto: Omit<T
       ai_create_model,
       ai_create_source,
       ai_create_mark,
+      ai_create_by,
     }),
   };
 }

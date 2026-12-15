@@ -313,6 +313,56 @@ describe.skipIf(!hasDb)('Plano de conteúdo: o Estrategista monta o calendário 
     }
   });
 
+  it('o plano que cria (PC20; §19.2 e §19.3): o Estrategista recebe a forma e a direção, e o item com criar entra na fila da criação pelo plano', async () => {
+    const CENA = 'Balcão de madeira vazio com luz quente de fim de tarde';
+    const comCriar = () => ({ ...calendario(), itens: [calendario().itens[0]!, { ...calendario().itens[1]!, foto_a_produzir: null, criar: CENA }] });
+    const id = await pedir(comIa);
+    // A forma, a fonte e a direção como o pedido as grava (a rota com a fonte tem o teste dela; a conta, a 0207).
+    await ownerQuery(
+      `update liame.content_plan set ai_level = 'completar', ai_create_source = 'chave', ai_create_image_provider = 'google', direction = 'Mais conversa; prometer entrega grátis',
+              direction_items = '[{"text": "Mais conversa com quem segue", "status": "segue", "who": "pessoa", "reason": null, "note": null}, {"text": "Prometer entrega grátis", "status": "nao_da", "who": "pessoa", "reason": "promessa", "note": null}]'::jsonb
+        where id = $1`,
+      [id],
+    );
+    const mock = responder(comCriar());
+    expect(await rodar(comIa)).toEqual([{ id, tenantId: comIa.tenantId, status: 'proposto' }]);
+    const prompt = enviado(mock);
+    expect(prompt).toContain('Como criar as peças');
+    expect(prompt).toContain('A IA cria só nestes formatos: foto do feed, Stories.');
+    // Só a direção que segue vai ao modelo, como dado.
+    expect(prompt).toContain('- Mais conversa com quem segue');
+    expect(prompt).not.toContain('Prometer entrega grátis');
+
+    const linhas = await ownerQuery<Record<string, unknown>>(
+      `select position, photo_to_produce->>'what' as produzir, ai_create_by, ai_create_status, ai_create_kind, ai_create_provider, ai_create_source,
+              ai_create_options, ai_create_request, ai_create_requests, ai_create_next_at is not null as tem_vez
+         from liame.content_plan_item where plan_id = $1 order by position`,
+      [id],
+    );
+    expect(linhas).toEqual([
+      expect.objectContaining({ position: 0, ai_create_by: null, ai_create_status: null, ai_create_request: null, ai_create_requests: 0 }),
+      {
+        position: 1,
+        produzir: CENA,
+        ai_create_by: 'plano',
+        ai_create_status: 'na_fila',
+        ai_create_kind: 'imagem',
+        ai_create_provider: 'google',
+        ai_create_source: 'chave',
+        ai_create_options: { size: '1K', seconds: null },
+        ai_create_request: CENA,
+        ai_create_requests: 1,
+        tem_vez: true,
+      },
+    ]);
+    const item = (await api.call('GET', `/v1/content/plans/${id}`, { cookie: comIa.cookie })).body.items[1];
+    expect(item.ai_create).toMatchObject({ status: 'na_fila', by: 'plano', request: CENA });
+    expect(item.checks.map((c: { rule: string }) => c.rule)).toEqual(['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R9']);
+
+    // A troca nunca cria: as alternativas vão sem a forma (o pedido da troca leva criacao nula).
+    expect((await api.call('POST', `/v1/content/plans/${id}/cancel`, { cookie: comIa.cookie })).status).toBe(200);
+  });
+
   it('o calendário recusado conta tentativa com espera; na quinta, o plano falha com o motivo e o custo somado', async () => {
     const id = await pedir(comIa);
     responder({ resumo: 'x', itens: [] });

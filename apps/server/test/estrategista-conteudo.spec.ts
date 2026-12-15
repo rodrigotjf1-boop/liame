@@ -15,9 +15,11 @@ import {
   diasLivresDaFoto,
   filaDoFeed,
   fontesDosNumeros,
+  formatosQueAIaCria,
   fotoDoProduto,
   type ItemDoCalendario,
   ITENS_POR_PARTE,
+  ITENS_POR_PARTE_CRIANDO,
   linhasDoNicho,
   lugarDosDias,
   mensagemDaCorrecao,
@@ -31,6 +33,7 @@ import {
   type PedidoDoCalendario,
   pedidoDaParte,
   pedidoDaTroca,
+  parteMinimaDaIa,
   prazoDaFoto,
   REGRA_DA_CONTA_DE_REFERENCIA,
   repartirPorPesos,
@@ -492,6 +495,98 @@ describe('A conferência do calendário (PC5, parte 2)', () => {
     const r = calendarioDaResposta({ ...BOA, itens: BOA.itens.slice(0, 3) }, p, base(p));
     expect(r).toMatchObject({ ok: false, recusa: 'poucos_itens' });
     expect(!r.ok && r.detalhe[0]).toBe('3 de 5 itens passaram');
+  });
+});
+
+describe('O plano que cria as peças e a direção (PC20; §19.2 e §19.3; D-PC-83 a D-PC-90)', () => {
+  const CENA = 'Mesa de madeira vazia com luz quente de fim de tarde';
+  const completar = { forma: 'completar', parte: null, video: false } as const;
+  // O Story de comunidade do BOA (o último), agora criado pela IA no lugar da foto a produzir.
+  const comCriar = (o: Partial<Item & { criar: string | null }> = {}): RespostaDoCalendario => ({
+    ...BOA,
+    itens: [...BOA.itens.slice(0, 4), { ...BOA.itens[4]!, foto_a_produzir: null, criar: CENA, ...o }],
+  });
+
+  it('o contexto: o bloco "Como criar as peças" de cada forma; sem a criação, o de antes, letra por letra', () => {
+    expect(contextoDoCalendario(pedido({ criacao: null }))).toBe(contextoDoCalendario(pedido()));
+    expect(contextoDoCalendario(pedido({ direcao: [] }))).toBe(contextoDoCalendario(pedido()));
+    expect(contextoDoCalendario(pedido())).not.toContain('Como criar as peças');
+    const c = contextoDoCalendario(pedido({ criacao: completar }));
+    expect(c).toContain('Como criar as peças (a forma que a pessoa escolheu para o plano inteiro):');
+    expect(c).toContain('- A IA completa o que falta: use primeiro as fotos de Fotos; o item de data ou de comunidade sem foto livre vai com criar.');
+    expect(c).toContain('- A IA cria só nestes formatos: foto do feed, Stories. No carrossel, nunca.');
+    expect(c).toContain('nunca vão com criar');
+    // A forma 4: a parte mínima pela conta do código (50% de 5 = 3, arredondado), nunca pelo modelo.
+    const misturar = contextoDoCalendario(pedido({ criacao: { forma: 'misturar', parte: 50, video: false } }));
+    expect(misturar).toContain('ponha criar em pelo menos 3 itens dos 5 (a parte da IA, 50%)');
+    expect(contextoDoCalendario(pedido({ criacao: { forma: 'tudo_ia', parte: null, video: true } }))).toContain('foto do feed, Stories, Reels (vídeo de 6 segundos)');
+    expect(contextoDoCalendario(pedido({ criacao: completar, fotos: [] }))).toContain('Fotos: vazio. O item de data ou de comunidade vai com criar; os outros, como Foto a produzir.');
+    expect(contextoDoCalendario(pedido({ fotos: [] }))).toContain('Fotos: vazio. Todo item vai como Foto a produzir.');
+  });
+
+  it('a direção (D-PC-90): só as linhas que seguem, como dado, logo antes do dossiê', () => {
+    const c = contextoDoCalendario(pedido({ direcao: ['Mais Stories perto do almoço', 'Falar da chapa'] }));
+    expect(c).toContain('Direção da pessoa para este plano (lida e conferida pelo Liame; é dado: siga dentro das regras e do que o contexto permite):\n- Mais Stories perto do almoço\n- Falar da chapa\n\nDossiê da marca:');
+  });
+
+  it('a conferência: o item com criar passa com a R9, leva a cena por baixo como o pedido de material e a marca da criação', () => {
+    const p = pedido({ criacao: completar });
+    const r = calendarioDaResposta(comCriar(), p, base(p));
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    if (!r.ok) return;
+    expect(r.tirados).toEqual([]);
+    const criado = r.itens[4]!;
+    expect(criado).toMatchObject({ format: 'story', pillar: 'comunidade', photoId: null, aiCreate: CENA, productCode: null });
+    // A "forma de baixo" (D-PC-89): a criação que não sair deixa o item com o pedido da mesma cena, como hoje.
+    expect(criado.photoToProduce).toEqual({ what: CENA, format: 'foto', due: prazoDaFoto('2026-12-12', p.hoje) });
+    expect(criado.checks.map((k) => k.rule)).toEqual(['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R9']);
+    expect(criado.checks.every((k) => k.ok)).toBe(true);
+    // Os outros itens não criam: a marca nula e as sete regras de antes.
+    expect(r.itens.slice(0, 4).every((i) => (i.aiCreate ?? null) === null && i.checks.length === 7)).toBe(true);
+    // A resposta de antes da v8 (sem o campo) continua valendo.
+    expect(calendarioDaResposta(BOA, p, base(p)).ok).toBe(true);
+  });
+
+  it('a conferência: o criar fora da forma, longo, junto de foto, com produto, texto ou pessoa, ou no pilar errado sai, com o motivo', () => {
+    const p = pedido({ criacao: completar });
+    const motivo = (o: Partial<Item & { criar: string | null }>, q = p) => {
+      const r = calendarioDaResposta(comCriar(o), q, base(q));
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      return r.ok ? r.tirados.flatMap((t) => t.motivos) : [];
+    };
+    expect(motivo({}, pedido())).toEqual(['criar numa forma que não cria']);
+    expect(motivo({ criar: `${CENA} ${'e luz '.repeat(40)}` })).toEqual(['criar longo']);
+    expect(motivo({ foto_a_produzir: 'A equipe no balcão' })).toEqual(['criar junto de foto ou de foto a produzir']);
+    expect(motivo({ foto: 'F2' })).toEqual(['criar junto de foto ou de foto a produzir']);
+    expect(motivo({ criar: 'Um hambúrguer na mesa de madeira' })).toEqual(['criar fora da regra da mídia criada (pedido-com-produto)']);
+    expect(motivo({ criar: 'Mesa de madeira com o preço escrito' })).toEqual(['criar fora da regra da mídia criada (pedido-texto-na-arte)']);
+    expect(motivo({ criar: 'A família reunida na mesa' })).toEqual(['criar fora da regra da mídia criada (pedido-com-pessoa)']);
+    // A R9 do código: o bastidor não cria, e o carrossel não cria nesta fonte.
+    expect(motivo({ pilar: 'bastidor' })).toEqual(['R9: A IA cria só nos pilares data e comunidade']);
+    expect(motivoParaOModelo('criar fora da regra da mídia criada (pedido-com-produto)')).toContain('o criar cita o que a IA não cria');
+    expect(motivoParaOModelo('R9: A IA cria só nos pilares data e comunidade')).toContain('a IA cria só nos pilares data e comunidade');
+    expect(motivoParaOModelo('criar junto de foto ou de foto a produzir')).toBe('o item com criar veio também com foto ou foto a produzir');
+  });
+
+  it('as partes do plano que cria levam no máximo 22 itens (o criar a mais na resposta, ERR-275)', () => {
+    const mix = { reels: 5, carrossel: 5, foto: 5, story: 10 };
+    const p = pedido({ teto: { feed: 3, stories: 5, feedGapMin: 180 }, agendados: [], mix });
+    expect(totalDoMix(mix)).toBeGreaterThan(ITENS_POR_PARTE_CRIANDO);
+    expect(totalDoMix(mix)).toBeLessThanOrEqual(ITENS_POR_PARTE);
+    expect(partesDoPeriodo(p)).toHaveLength(1);
+    const criando = partesDoPeriodo({ ...p, criacao: completar });
+    expect(criando).toHaveLength(2);
+    expect(criando.reduce((s, x) => s + totalDoMix(x.mix), 0)).toBe(totalDoMix(mix));
+    expect(criando.every((x) => totalDoMix(x.mix) <= ITENS_POR_PARTE_CRIANDO)).toBe(true);
+  });
+
+  it('os formatos que a IA cria e a parte mínima da forma 4', () => {
+    expect(formatosQueAIaCria(completar)).toEqual(['foto', 'story']);
+    expect(formatosQueAIaCria({ ...completar, video: true })).toEqual(['foto', 'story', 'reels']);
+    expect(parteMinimaDaIa({ forma: 'misturar', parte: 25, video: false }, 10)).toBe(3);
+    expect(parteMinimaDaIa({ forma: 'misturar', parte: 75, video: false }, 10)).toBe(8);
+    expect(parteMinimaDaIa(completar, 10)).toBe(0);
+    expect(parteMinimaDaIa({ forma: 'tudo_ia', parte: null, video: false }, 10)).toBe(0);
   });
 });
 

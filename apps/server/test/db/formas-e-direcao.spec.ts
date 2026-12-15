@@ -3,11 +3,12 @@ import { resolve } from 'node:path';
 import { ContentDirectionModelsResponse, ContentPlanDetailResponse, ContentPlanDirectionReading, ContentPlanMaterialCheck, ContentPlansResponse } from '@liame/contracts';
 import { runMigrations } from '@liame/database';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModelosIa } from '../../src/ai/modelos.js';
 import { shaDoTexto } from '../../src/ai/pesquisador/direcao.js';
 import { TAREFA_PESQUISADOR_DIRECAO } from '../../src/ai/pesquisador/prompt.js';
 import { loadConfig } from '../../src/config.js';
+import { CriarMidiaDoItemService } from '../../src/conteudo/criar-midia.service.js';
 import { diaNoFuso, somarDias } from '../../src/conteudo/pecas.js';
 import { DATABASE } from '../../src/database/database.module.js';
 import { Mailer } from '../../src/mail/mailer.js';
@@ -180,22 +181,40 @@ describe.skipIf(!hasDb)('as formas de criar e a direção do plano (PC18)', () =
     expect(ContentPlanMaterialCheck.parse((await conferir(e)).body).creation).toEqual({ source: null, reason: 'funcao', video: false });
     await ligarFlagDaEmpresa(api, 'criacao_ia', e.tenantId, true);
 
-    // O pedido certo: a forma, a parte e os originais no plano e na resposta; as marcas na auditoria.
-    const ok = await pedir(e, { ai_level: 'misturar', ai_share: 75, ai_adjust_originals: true });
-    expect(ok.status, codigo(ok)).toBe(201);
-    expect(ok.body).toMatchObject({ ai_level: 'misturar', ai_share: 75, ai_adjust_originals: true, direction: null });
-    const [linha] = await ownerQuery<{ ai_level: string; ai_share: number; ai_adjust_originals: boolean; direction: string | null }>(
-      `select ai_level, ai_share, ai_adjust_originals, direction from liame.content_plan where id = $1`,
-      [ok.body.id],
-    );
-    expect(linha).toEqual({ ai_level: 'misturar', ai_share: 75, ai_adjust_originals: true, direction: null });
-    expect((await trilha(e, 'plano_conteudo.pedir')).at(-1)!.after).toMatchObject({ ai_level: 'misturar', ai_share: 75, ai_adjust_originals: true });
+    // As formas que criam sem por onde criar (PC20; §19.5): 409 com o que resolve, e nada gravado.
+    const semFonte = await pedir(e, { ai_level: 'misturar', ai_share: 75, ai_adjust_originals: true });
+    expect(semFonte.status, codigo(semFonte)).toBe(409);
+    expect(codigo(semFonte)).toContain('sem-fonte-para-criar');
+    expect(await planos(e)).toBe(0);
+    // A ligação do Graph e da chave têm os testes delas (W15d e W15g): aqui a fonte vem pronta.
+    const fonte = vi.spyOn(api.app.get(CriarMidiaDoItemService), 'fonteDaCriacao').mockResolvedValue({ source: 'graph', reason: null, imagem: 'google', video: null });
+    try {
+      // O pedido certo: a forma, a parte e os originais no plano e na resposta; as marcas na auditoria; a fonte guardada.
+      const ok = await pedir(e, { ai_level: 'misturar', ai_share: 75, ai_adjust_originals: true });
+      expect(ok.status, codigo(ok)).toBe(201);
+      expect(ok.body).toMatchObject({ ai_level: 'misturar', ai_share: 75, ai_adjust_originals: true, direction: null });
+      const [linha] = await ownerQuery<Record<string, unknown>>(
+        `select ai_level, ai_share, ai_adjust_originals, direction, ai_create_source, ai_create_image_provider, ai_create_video_provider from liame.content_plan where id = $1`,
+        [ok.body.id],
+      );
+      expect(linha).toEqual({ ai_level: 'misturar', ai_share: 75, ai_adjust_originals: true, direction: null, ai_create_source: 'graph', ai_create_image_provider: 'google', ai_create_video_provider: null });
+      expect((await trilha(e, 'plano_conteudo.pedir')).at(-1)!.after).toMatchObject({ ai_level: 'misturar', ai_share: 75, ai_adjust_originals: true });
 
-    // "Tudo com IA" (a forma 5), sem a parte e sem os originais.
-    await cancelar(ok.body.id);
-    const tudo = await pedir(e, { ai_level: 'tudo_ia' });
-    expect(tudo.status, codigo(tudo)).toBe(201);
-    expect(tudo.body).toMatchObject({ ai_level: 'tudo_ia', ai_adjust_originals: false });
+      // "Tudo com IA" (a forma 5), sem a parte e sem os originais.
+      await cancelar(ok.body.id);
+      const tudo = await pedir(e, { ai_level: 'tudo_ia' });
+      expect(tudo.status, codigo(tudo)).toBe(201);
+      expect(tudo.body).toMatchObject({ ai_level: 'tudo_ia', ai_adjust_originals: false });
+      await cancelar(tudo.body.id);
+      // As formas 1 e 2 nem leem a fonte, e o plano fica sem ela.
+      fonte.mockClear();
+      const ajustes = await pedir(e, { ai_level: 'ajustes' });
+      expect(ajustes.status, codigo(ajustes)).toBe(201);
+      expect(fonte).not.toHaveBeenCalled();
+      expect((await ownerQuery(`select ai_create_source from liame.content_plan where id = $1`, [ajustes.body.id]))[0]).toEqual({ ai_create_source: null });
+    } finally {
+      fonte.mockRestore();
+    }
   });
 
   // ---------------------------------------------------------------- a leitura

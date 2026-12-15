@@ -37,7 +37,7 @@ import { GavetaFotoQueChegou, useFotoQueChegou } from './foto-que-chegou';
 import { type CriarComIaDaGaveta, GavetaDoItem, type IaNaMidiaDaGaveta, type Recusar } from './gaveta-do-item';
 import { GavetaTrocar } from './gaveta-trocar';
 import type { AcaoDaIa } from './ia-na-midia-do-item';
-import { AVISO_DO_REFAZER, avisoDaEscolha, avisoDoNivel, erroDaIaNaMidia, FORMATOS_COM_AJUSTE, IA_EM_CURSO, nivelQueVale, type SituacaoDoGraph } from './ia-na-midia-textos';
+import { AVISO_DO_REFAZER, avisoDaEscolha, avisoDoNivel, erroDaIaNaMidia, FORMATOS_COM_AJUSTE, fotoCriadaPelaIa, IA_EM_CURSO, nivelQueVale, type SituacaoDoGraph } from './ia-na-midia-textos';
 import type { CargaDasPecas } from './lotes-do-plano';
 import { avisoDoOriginal, erroDoUsarOriginal } from './ver-e-analisar';
 import {
@@ -282,7 +282,7 @@ export function CalendarioTela() {
     decide &&
     !!d?.items.some((i) => i.status !== 'tirado' && ((!!i.ai_work && IA_EM_CURSO.includes(i.ai_work.status)) || (!!i.ai_create && CRIACAO_EM_CURSO.includes(i.ai_create.status))));
   const iaPorAbrir =
-    decide && !!d && d.items.some((i) => i.status !== 'tirado' && !i.ai_work && !!i.photo_id && FORMATOS_COM_AJUSTE.includes(i.format) && nivelQueVale(i, d.plan) === 'ajustes');
+    decide && !!d && d.items.some((i) => i.status !== 'tirado' && !i.ai_work && !!i.photo_id && !fotoCriadaPelaIa(i) && FORMATOS_COM_AJUSTE.includes(i.format) && nivelQueVale(i, d.plan) === 'ajustes');
   const esperaDesde = useRef<{ plano: string; desde: number } | null>(null);
   useEffect(() => {
     if (!planoId || (!iaEmCurso && !iaPorAbrir)) return;

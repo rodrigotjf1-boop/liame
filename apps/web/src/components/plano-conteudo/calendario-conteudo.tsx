@@ -19,6 +19,7 @@ import { linhaDoPlano } from './campanhas-do-plano-textos';
 import { aceitaveis, contaDaDecisao, foraPelaDecisao, itensDecididos, linhaDoQueLeva, podeAceitar, podeDesfazerAceite } from './decisao-textos';
 import { ArrobaDaConta } from './arroba-da-conta';
 import { andamentoDasContas, oQueOCustoSoma } from './contas-de-referencia-textos';
+import { andamentoDaCriacaoDoPlano } from './criar-com-ia-textos';
 import { ItemDoCalendario } from './item-do-calendario';
 import { type CargaDasPecas, LotesDoPlano } from './lotes-do-plano';
 import { escolhaEmPalavras, linhaDoMixAjustado } from './material-textos';
@@ -707,6 +708,7 @@ function ResumoDoPlano({
   ];
   // "O que o plano cobre" (P51; PC12, parte 2): o "de → para" do mix ajustado ao material.
   const mixAjustado = linhaDoMixAjustado(p.mix_changes);
+  const criando = andamentoDaCriacaoDoPlano(d.items);
   return (
     <section className="card p47-card" aria-labelledby="p47-resumo-t">
       <div className="p47-card-cab">
@@ -776,6 +778,13 @@ function ResumoDoPlano({
           <span>
             <b>O que o Estrategista propõe:</b> {p.summary}
           </span>
+        </p>
+      )}
+      {/* As mídias que o plano pôs para a IA criar (PC20; D-PC-90): o andamento, enquanto alguma ainda está sendo criada. */}
+      {criando && (
+        <p className="p47-porque" role="status">
+          <Icone nome="sparkles" pequeno />
+          <span>{criando}</span>
         </p>
       )}
       {/* O padrão do nicho (PC16): só no plano pedido com contas de referência. */}

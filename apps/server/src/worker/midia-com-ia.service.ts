@@ -11,7 +11,7 @@ import { funcionarioAtivo } from '../ai/registro/ativacao.js';
 import { conferirImagem, contextoDaImagem, mensagemDaImagem, oQueOAjustePediu, PROMPT_COMPLIANCE_IMAGEM, RespostaDaImagem, TAREFA_COMPLIANCE_IMAGEM, WORKFLOW_DO_COMPLIANCE_IMAGEM } from '../ai/revisor/imagem.js';
 import { activeTraceId, writeAudit } from '../audit/audit.js';
 import { ITENS_NO_CALENDARIO, criacaoLigada } from '../conteudo/criacao-ia.js';
-import { FORMATOS_COM_AJUSTE, IA_NA_MIDIA_EM_CURSO, nivelQueVale } from '../conteudo/ia-na-midia.js';
+import { FORMATOS_COM_AJUSTE, fotoCriadaPelaIa, IA_NA_MIDIA_EM_CURSO, nivelQueVale } from '../conteudo/ia-na-midia.js';
 import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
 import { DmsGraphService } from '../dms-graph/dms-graph.service.js';
@@ -88,7 +88,7 @@ export class MidiaComIaService {
         with novos as materialized (
           select i.id, i.format from liame.content_plan_item i
             join liame.content_plan p on p.id = i.plan_id and p.tenant_id = i.tenant_id
-           where i.ai_media_status is null and i.photo_id is not null and i.post_id is null
+           where i.ai_media_status is null and i.photo_id is not null and i.post_id is null and not ${fotoCriadaPelaIa(sql`i`)}
              and i.status in ${[...ITENS_NO_CALENDARIO]} and p.status in ('proposto', 'aprovado')
              and ${nivelQueVale(sql`i`, sql`p`)} = 'ajustes'
              ${tenantFilter(scope, sql`i.tenant_id`)}

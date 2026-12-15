@@ -40,10 +40,22 @@ export const NOME_DO_NIVEL_DO_ITEM: Readonly<Record<ContentAiLevel, string>> = {
 
 export const ehNivel = (x: unknown): x is ContentAiLevel => x === 'originais' || x === 'ajustes';
 
+/**
+ * O nível que o plano dá aos itens com material da marca (PC20; a mesma régua do servidor, `nivelDoPlano`): "Ajustes com
+ * IA" na forma 2, na forma 5 e nas formas 3 e 4 com "Ajustar também os originais"; "Só os originais" no resto.
+ */
+export function nivelDoPlano(plano: Pick<ContentPlan, 'ai_level' | 'ai_adjust_originals'>): ContentAiLevel {
+  if (plano.ai_level === 'ajustes' || plano.ai_level === 'tudo_ia') return 'ajustes';
+  return (plano.ai_level === 'completar' || plano.ai_level === 'misturar') && plano.ai_adjust_originals === true ? 'ajustes' : 'originais';
+}
+
+/** A foto do item é a criada do zero pela IA (W15g; PC20): ela não passa pelos ajustes (a mesma régua do servidor). */
+export const fotoCriadaPelaIa = (i: Pick<ContentPlanItem, 'photo_id' | 'ai_create'>): boolean => !!i.photo_id && i.ai_create?.media_id === i.photo_id;
+
 /** O nível que vale no item: o dele, senão o do plano, senão "Só os originais" (a mesma régua do servidor). */
-export function nivelQueVale(item: Pick<ContentPlanItem, 'ai_level'>, plano: Pick<ContentPlan, 'ai_level'>): ContentAiLevel {
+export function nivelQueVale(item: Pick<ContentPlanItem, 'ai_level'>, plano: Pick<ContentPlan, 'ai_level' | 'ai_adjust_originals'>): ContentAiLevel {
   if (ehNivel(item.ai_level)) return item.ai_level;
-  return ehNivel(plano.ai_level) ? plano.ai_level : 'originais';
+  return nivelDoPlano(plano);
 }
 
 /** O Graph pronto para editar: a função dele ligada e a conexão feita. */

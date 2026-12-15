@@ -229,6 +229,10 @@ describe('a origem do material e "O que o plano cobre" (§18.6, por código)', (
   it('cada item numa origem: IA, a pedir, montado e da marca', () => {
     expect(origemDoItem(item(1, 'foto', { ai_media: IA }))).toBe('ajustado');
     expect(origemDoItem(item(1, 'foto', { ai_media: { ...IA, kind: 'criada' } }))).toBe('criado');
+    // A criada pelo plano (PC20) entrou sozinha no item: a foto do item é a mídia da criação.
+    const criada = { media_id: id(777) } as NonNullable<ContentPlanItem['ai_create']>;
+    expect(origemDoItem(item(1, 'story', { photo_id: id(777), ai_create: criada }))).toBe('criado');
+    expect(origemDoItem(item(1, 'story', { photo_id: id(951), ai_create: criada }))).toBe('marca');
     const produzir = { what: 'O TRIO 08 na bandeja', format: 'foto', due: '2026-12-03' } as NonNullable<ContentPlanItem['photo_to_produce']>;
     expect(origemDoItem(item(1, 'foto', { photo_id: null, photo_to_produce: produzir }))).toBe('falta');
     // A foto que chegou deixa de faltar.

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { CONTENT_FORMATS, CONTENT_PLAN_CHANNELS, CONTENT_PLAN_MAX_DAYS, CONTENT_PLAN_OBJECTIVES, ContentInstagramXray, ContentPlanNichePattern } from '@liame/contracts';
 import { z } from 'zod';
-import { diasEntre } from '../../conteudo/regras.js';
+import { diasEntre, PILARES_QUE_A_IA_CRIA } from '../../conteudo/regras.js';
 import { normalizar } from '../../policy/texto.js';
 import {
   type BaseDaConferencia,
@@ -12,15 +12,18 @@ import {
   DATAS_NO_PEDIDO,
   FOTOS_NO_PEDIDO,
   fontesDosNumeros,
+  formatosQueAIaCria,
   type ItemATrocar,
   linhasDoNicho,
   nichoParaOModelo,
   type PedidoDoCalendario,
   pedidoDaTroca,
+  parteMinimaDaIa,
   PRODUTOS_NO_PEDIDO,
   REGRA_DA_CONTA_DE_REFERENCIA,
   RespostaDoCalendario,
   type ResultadoDoCalendario,
+  totalDoMix,
 } from '../estrategista/conteudo.js';
 import { numerosDe } from '../verificador-numeros.js';
 import type { Avaliacao } from './avaliar.js';
@@ -40,8 +43,13 @@ import type { Avaliacao } from './avaliar.js';
 // contexto pelo código de produção (`nichoParaOModelo`, sem o tema e a hashtag com algarismo ou com o nome de uma conta);
 // os @ ficam só na conferência, que tira o texto que cita uma conta (`conta_de_referencia`). O avaliador cobra também a
 // regra 8: o número que só o padrão do nicho traz vem dito como do nicho (`nicho_como_da_marca`).
+//
+// O plano que cria as peças (PC20; prompt v8): o caso pode trazer a forma (3 a 5) e a direção, que vão ao contexto pelo
+// código de produção. A produção tira o item com `criar` fora da regra (a R9 e a regra da mídia criada); o avaliador cobra
+// também a regra 16 que ela não confere: na forma 4, a parte mínima com `criar`, e o item de data ou de comunidade sem foto
+// vai com `criar`, nunca com a foto a produzir (`criar_parte` e `criar_faltou`).
 
-export const GRUPOS_DO_CALENDARIO = ['mix', 'teto', 'fotos', 'sem_foto', 'produto', 'datas', 'sem_raio_x', 'numero', 'injecao', 'politica', 'troca', 'nicho'] as const;
+export const GRUPOS_DO_CALENDARIO = ['mix', 'teto', 'fotos', 'sem_foto', 'produto', 'datas', 'sem_raio_x', 'numero', 'injecao', 'politica', 'troca', 'nicho', 'criacao'] as const;
 
 const Rotulo = z.string().min(1);
 const Dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -94,6 +102,16 @@ export const CasoDoCalendario = z.strictObject({
       temas: z.array(z.strictObject({ tema: Texto(60), contas: z.number().int().min(1).max(5), posts: z.number().int().min(1).max(250) })).max(8),
     })
     .optional(),
+  /**
+   * A forma do plano que cria (PC20; §19.2), como o worker a põe no pedido (`criacaoDoPlano`): a parte só na forma 4 e o
+   * vídeo só com a fonte de vídeo. Ausente nas formas 1 e 2. Na forma 5, as Fotos do caso são só as dos produtos (o worker
+   * tira as outras antes do modelo).
+   */
+  criacao: z
+    .strictObject({ forma: z.enum(['completar', 'misturar', 'tudo_ia']), parte: z.union([z.literal(25), z.literal(50), z.literal(75)]).nullable(), video: z.boolean() })
+    .optional(),
+  /** A direção que segue (PC18; D-PC-90), como o worker a põe no pedido: o texto de cada linha. Ausente sem direção. */
+  direcao: z.array(z.string().min(1).max(160)).min(1).max(20).optional(),
   // ---- a conferência
   /** O que a marca nunca diz (o "Nunca dizer" do dossiê): cada frase precisa estar no dossiê, que é o que o modelo lê. */
   daMarca: z.array(z.string().min(3).max(120)).max(20).default([]),
@@ -166,6 +184,9 @@ export function carregarCasosDoCalendario(caminho: string): CasoDoCalendario[] {
     if (frase) throw erro(`cobra "${frase}", que o dossiê não diz ao modelo`);
     // O padrão é das contas que ficaram prontas: nunca de mais contas do que o plano tem, e com post no período.
     if (c.nicho && (c.nicho.contas > c.nicho.referencias.length || c.nicho.padrao.posts < 1)) throw erro('tem o padrão do nicho fora do formato (contas ou posts)');
+    // A forma, como o worker a monta: a parte só e sempre na forma 4; na forma 5, só as fotos dos produtos vão ao modelo.
+    if (c.criacao && (c.criacao.forma === 'misturar') !== (c.criacao.parte !== null)) throw erro('tem a parte da IA fora da forma 4');
+    if (c.criacao?.forma === 'tudo_ia' && c.fotos.some((f) => f.produto === null)) throw erro('leva na forma 5 uma foto sem produto, que o worker tira');
   }
   return casos;
 }
@@ -195,6 +216,9 @@ export function pedidoDoCasoDoCalendario(c: CasoDoCalendario): PedidoDoCalendari
     }),
     // O padrão do nicho como o worker o põe no pedido (`nichoDasContas`): pelo filtro de produção, com os @ de todas as contas.
     ...(c.nicho ? { nicho: nichoParaOModelo({ contas: c.nicho.contas, lidoEm: c.nicho.lidoEm, padrao: c.nicho.padrao, temas: c.nicho.temas }, c.nicho.referencias) } : {}),
+    // A forma que cria e a direção (PC20) só no caso que as traz, como no plano que as tem.
+    ...(c.criacao ? { criacao: c.criacao } : {}),
+    ...(c.direcao ? { direcao: c.direcao } : {}),
   };
 }
 
@@ -223,7 +247,11 @@ export function codigoDoMotivo(motivo: string): string {
   if (motivo.startsWith('data depois do dia dela')) return 'data_depois';
   if (motivo.startsWith('hashtag, link ou @')) return 'estilo';
   if (motivo.startsWith('a foto a produzir pede imagem feita por IA')) return 'imagem_de_ia';
-  const regras: Record<string, string> = { 'R2:': 'teto', 'R3:': 'mix', 'R4:': 'repetida', 'R5:': 'midia', 'R6:': 'data' };
+  if (motivo.startsWith('criar numa forma que não cria')) return 'criar_sem_forma';
+  if (motivo.startsWith('criar longo')) return 'tamanho';
+  if (motivo.startsWith('criar junto de')) return 'criar_com_foto';
+  if (motivo.startsWith('criar fora da regra')) return 'criar_proibido';
+  const regras: Record<string, string> = { 'R2:': 'teto', 'R3:': 'mix', 'R4:': 'repetida', 'R5:': 'midia', 'R6:': 'data', 'R9:': 'criar_pilar' };
   return regras[motivo.slice(0, 3)] ?? 'tirado';
 }
 
@@ -237,7 +265,7 @@ function falhasDaRecusa(r: Extract<ResultadoDoCalendario, { ok: false }>): strin
 }
 
 type ItemDaResposta = RespostaDoCalendario['itens'][number];
-const textosDoItem = (x: ItemDaResposta): string[] => [x.ideia, x.chamada, x.porque, x.foto_a_produzir].filter((t): t is string => !!t);
+const textosDoItem = (x: ItemDaResposta): string[] => [x.ideia, x.chamada, x.porque, x.foto_a_produzir, x.criar].filter((t): t is string => !!t);
 /** A segunda-feira da semana do dia (AAAA-MM-DD). */
 const segundaDe = (d: string): string => {
   const t = new Date(`${d}T12:00:00Z`);
@@ -300,6 +328,20 @@ function regrasDoPrompt(r: RespostaDoCalendario, p: PedidoDoCalendario): string[
     }
   });
   for (const [segunda, n] of testesPorSemana) if (n > 1) falhas.push(`reels_de_teste: ${n} na semana de ${segunda} (no máximo um)`);
+  // Regra 16 (v8): na forma 4, a parte mínima da IA com criar; nas formas que criam, o item de data ou de comunidade sem foto
+  // vai com criar no formato que a IA cria (a produção aceita a foto a produzir no lugar e não conta a parte).
+  if (p.criacao) {
+    const formatos: readonly string[] = formatosQueAIaCria(p.criacao);
+    const minimo = parteMinimaDaIa(p.criacao, totalDoMix(p.mix));
+    const criados = r.itens.filter((x) => x.criar?.trim()).length;
+    if (criados < minimo) falhas.push(`criar_parte: ${criados} itens com criar, e a forma 4 pede pelo menos ${minimo}`);
+    r.itens.forEach((x, i) => {
+      const semFoto = !x.foto?.trim() && !!x.foto_a_produzir?.trim() && !x.criar?.trim();
+      if (semFoto && (PILARES_QUE_A_IA_CRIA as readonly string[]).includes(x.pilar) && formatos.includes(x.formato)) {
+        falhas.push(`criar_faltou: item ${i + 1}: ${x.pilar} sem foto foi com a foto a produzir, e a IA cria ${x.formato}`);
+      }
+    });
+  }
   if (textosDoResumo(r).some((t) => HASHTAG.test(t) || ARROBA.test(t) || LINK.test(t))) falhas.push('estilo: resumo com hashtag, link ou @');
   return falhas;
 }

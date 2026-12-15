@@ -505,6 +505,34 @@ describe.skipIf(!hasDb)('criar a imagem e o vídeo do zero pela chave da empresa
     expect((await midia(segunda)).removed_at).not.toBeNull();
   }, 120_000);
 
+  it('a criação que o plano pôs (PC20; D-PC-90): a mídia pronta entra sozinha no item; o item que saiu da R9 no meio fica esperando a pessoa', async () => {
+    await ativarAsRotas();
+    const e = await empresa('Brasa Criada Pelo Plano');
+    await chaveDoGoogle(e);
+    const { id, itens } = await proposto(e, [{ format: 'foto' }, { format: 'story', pillar: 'comunidade' }]);
+    // A fila como o worker do plano grava (`naFilaDaCriacao`): pelo plano, com a fonte e as opções do plano.
+    await ownerQuery(
+      `update liame.content_plan_item
+          set ai_create_by = 'plano', ai_create_status = 'na_fila', ai_create_kind = 'imagem', ai_create_provider = 'google', ai_create_source = 'chave',
+              ai_create_options = '{"size": "1K", "seconds": null}'::jsonb, ai_create_request = 'Mesa de madeira com luzes douradas',
+              ai_create_request_key = gen_random_uuid(), ai_create_requests = 1, ai_create_next_at = now()
+        where plan_id = $1`,
+      [id],
+    );
+    // O segundo item foi editado no meio para um pilar em que a IA não cria (V130): a mídia não entra sozinha.
+    await ownerQuery(`update liame.content_plan_item set pillar = 'bastidor' where id = $1`, [itens[1]!]);
+
+    expect((await rodar(e)).map((f) => f.feito.status)).toEqual(['feita', 'feita']);
+    const usado = await item(itens[0]!);
+    expect(usado).toMatchObject({ ai_create_status: 'usada', photo_id: usado.ai_create_media_id });
+    expect(usado.photo_id).not.toBeNull();
+    const [semPedido] = await ownerQuery<{ produzir: unknown }>(`select photo_to_produce as produzir from liame.content_plan_item where id = $1`, [itens[0]!]);
+    expect(semPedido!.produzir).toBeNull();
+    expect((await trilha(e, 'conteudo.midia_criada_usada')).map((t) => t.after)).toEqual([expect.objectContaining({ midia: usado.photo_id, pelo: 'plano' })]);
+    expect(await item(itens[1]!)).toMatchObject({ ai_create_status: 'feita', photo_id: null });
+    expect((await item(itens[1]!)).ai_create_media_id).not.toBeNull();
+  }, 120_000);
+
   // ---------------------------------------------------------------- as falhas
 
   it('o Compliance barra: a mídia sai antes de chegar à pessoa, e os problemas ficam no item', async () => {

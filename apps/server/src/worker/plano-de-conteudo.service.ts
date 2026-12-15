@@ -1,4 +1,12 @@
-import { CONTENT_PLAN_REFERENCE_MAX, type ContentDate, type ContentInstagramXray } from '@liame/contracts';
+import {
+  CONTENT_PLAN_REFERENCE_MAX,
+  type ContentDate,
+  type ContentInstagramXray,
+  type ContentPlanDirectionItem,
+  type MediaCreateProvider,
+  type MediaCreateSource,
+  tipoDaCriacao,
+} from '@liame/contracts';
 import { type Database, type Tx, uuidv7 } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
@@ -11,6 +19,7 @@ import {
   chaveDaData,
   contextoDoCalendario,
   type CorrecaoDoCalendario,
+  type CriacaoDoPedido,
   correcaoDoCalendario,
   DATAS_NO_PEDIDO,
   type Formato,
@@ -107,7 +116,53 @@ type Lido =
       fuso: string;
       /** Os @ de todas as contas de referência do plano (PC16, parte 2): só para a conferência, nunca para o modelo. */
       contas: string[];
+      /** Por onde o plano cria (PC20), conferido no pedido; nulo nas formas que não criam e nos planos de antes da 0207. */
+      fonte: FonteDoPlano | null;
     };
+
+/** A fonte da criação gravada no plano (migration 0207): a chave da empresa ou o DMS Graph, com os provedores. */
+export interface FonteDoPlano {
+  source: MediaCreateSource;
+  imagem: MediaCreateProvider;
+  video: MediaCreateProvider | null;
+}
+
+/** As opções da criação que o plano pede (as mais baratas): a imagem em 1K; o vídeo de 6 segundos (D-A7-140). */
+export const OPCOES_DA_CRIACAO_DO_PLANO = { imagem: { size: '1K', seconds: null }, video: { size: null, seconds: 6 } } as const;
+
+/**
+ * As colunas da fila da criação (W15g) para o item que o Estrategista marcou com `criar` (PC20; D-PC-90): o plano põe na
+ * fila já na gravação do calendário, pela fonte do plano, e a mídia pronta entra sozinha no item (`ai_create_by = 'plano'`).
+ * A ordem dos dias vira a ordem da fila (D-PC-89: a franquia que acabar no meio deixa de fora os mais distantes). Sem a
+ * fonte, sem o tipo do formato ou sem o provedor do tipo, nada: o item segue com o pedido de material, a forma de baixo.
+ */
+export function naFilaDaCriacao(i: Pick<ItemDoCalendario, 'aiCreate' | 'format' | 'position'>, fonte: FonteDoPlano | null, agora: Date) {
+  const tipo = i.aiCreate ? tipoDaCriacao(i.format) : null;
+  const provedor = tipo === 'video' ? (fonte?.video ?? null) : tipo === 'imagem' ? (fonte?.imagem ?? null) : null;
+  if (!fonte || !tipo || !provedor || !i.aiCreate) return {};
+  return {
+    ai_create_by: 'plano',
+    ai_create_status: 'na_fila',
+    ai_create_kind: tipo,
+    ai_create_provider: provedor,
+    ai_create_source: fonte.source,
+    ai_create_options: OPCOES_DA_CRIACAO_DO_PLANO[tipo],
+    ai_create_request: i.aiCreate,
+    ai_create_request_key: uuidv7(),
+    ai_create_requests: 1,
+    ai_create_next_at: new Date(agora.getTime() + i.position).toISOString(),
+  };
+}
+
+/**
+ * Como o plano cria (PC20; §19.2): só nas formas 3 a 5 e com a fonte gravada no pedido (a constraint da 0207 garante a
+ * fonte só nelas). A parte da IA só na forma 4; o vídeo só com o provedor de vídeo. Nas outras, nulo: o item não cria.
+ */
+export function criacaoDoPlano(plano: { ai_level: string | null; ai_share: number | null; ai_create_source: string | null; ai_create_video_provider: string | null }): CriacaoDoPedido | null {
+  const forma = plano.ai_level;
+  if (!plano.ai_create_source || (forma !== 'completar' && forma !== 'misturar' && forma !== 'tudo_ia')) return null;
+  return { forma, parte: forma === 'misturar' ? plano.ai_share : null, video: plano.ai_create_video_provider !== null };
+}
 
 /** O item que espera alternativas (PC5, parte 3b), com o plano e a marca dele. */
 export interface AlvoDaTroca {
@@ -318,7 +373,7 @@ export class PlanoDeConteudoEstrategista {
       return { status: 'recusado', motivo: inteiro.recusa, custo: 0 };
     }
     const tirados = prontas.reduce((s, x) => s + x.tirados, 0) + inteiro.tirados.length;
-    return naEmpresa(() => this.gravar(item, { resumo: inteiro.resumo, itens: inteiro.itens, tirados, partes: prontas.length, usageId: prontas[prontas.length - 1]?.usageId ?? null, agora }));
+    return naEmpresa(() => this.gravar(item, { resumo: inteiro.resumo, itens: inteiro.itens, tirados, partes: prontas.length, usageId: prontas[prontas.length - 1]?.usageId ?? null, agora, fonte: lido.fonte }));
   }
 
   /**
@@ -502,9 +557,16 @@ export class PlanoDeConteudoEstrategista {
         daily_cap: { feed: number; stories: number; feed_gap_min: number };
         goal: { metric: string; target: number } | null;
         created_by: string | null;
+        ai_level: string | null;
+        ai_share: number | null;
+        direction_items: ContentPlanDirectionItem[] | null;
+        ai_create_source: MediaCreateSource | null;
+        ai_create_image_provider: MediaCreateProvider | null;
+        ai_create_video_provider: MediaCreateProvider | null;
       }>(sql`
         select status, unit_id, to_char(from_day, 'YYYY-MM-DD') as from_day, to_char(to_day, 'YYYY-MM-DD') as to_day, objective, highlight,
-               channels, mix, daily_cap, goal, created_by
+               channels, mix, daily_cap, goal, created_by, ai_level, ai_share, direction_items, ai_create_source, ai_create_image_provider,
+               ai_create_video_provider
           from liame.content_plan where id = ${item.id}`)
     ).rows[0];
     if (!plano || plano.status !== situacao) return { fim: { status: 'descartado', motivo: `o plano não está mais ${situacao}` } };
@@ -545,7 +607,11 @@ export class PlanoDeConteudoEstrategista {
          order by p.publish_at
          limit 200`)
     ).rows.map((a) => ({ day: a.day, time: a.time, format: a.format === 'story' ? ('story' as const) : ('feed' as const) }));
-    const fotos = await fotosDoCalendario(tx, item.brandId, fuso);
+    // As formas que criam (PC20; §19.2): com a fonte conferida no pedido. Na forma 5, o material da marca fica de fora, menos a
+    // foto real do produto (L1): só ela entra, no item do produto.
+    const criacao = criacaoDoPlano(plano);
+    const todasAsFotos = await fotosDoCalendario(tx, item.brandId, fuso);
+    const fotos = criacao?.forma === 'tudo_ia' ? todasAsFotos.filter((f) => f.produto !== null) : todasAsFotos;
     const dossie = await dossieParaOModelo(marca.id, marca.name);
     const ranking = produtos.ranking;
     // As contas de referência do plano (PC16, parte 2): o padrão das que o plano marcou como usadas vai ao Estrategista (na
@@ -581,6 +647,9 @@ export class PlanoDeConteudoEstrategista {
         arrobas,
         fuso,
       ),
+      criacao,
+      // A direção (D-PC-91 e D-PC-92): só as linhas que a leitura marcou como "Vai seguir"; o texto colado nunca vem.
+      direcao: (plano.direction_items ?? []).filter((d) => d.status === 'segue').map((d) => d.text),
     };
     const nomes = [marca.name, ...(pedido.produtos ?? []).flatMap((pr) => [pr.codigo, pr.nome]), ...fotos.flatMap((f) => [f.produto ?? '', f.descricao ?? '']).filter(Boolean)];
     // A R8 (PC12, parte 1): com o vídeo montado ligado, o Reels com foto vale como montagem; sem ele, vira o pedido de vídeo.
@@ -593,6 +662,9 @@ export class PlanoDeConteudoEstrategista {
       quem,
       fuso,
       contas: arrobas,
+      fonte: criacao && plano.ai_create_source && plano.ai_create_image_provider
+        ? { source: plano.ai_create_source, imagem: plano.ai_create_image_provider, video: plano.ai_create_video_provider }
+        : null,
     };
   }
 
@@ -602,13 +674,14 @@ export class PlanoDeConteudoEstrategista {
    */
   private async gravar(
     item: ItemDoPlanoDeConteudo,
-    g: { resumo: string; itens: ItemDoCalendario[]; tirados: number; partes: number; usageId: string | null; agora: Date },
+    g: { resumo: string; itens: ItemDoCalendario[]; tirados: number; partes: number; usageId: string | null; agora: Date; fonte: FonteDoPlano | null },
   ): Promise<ResultadoDoPlanoDeConteudo> {
     const tx = currentTx();
     const atual = (await tx.execute<{ status: string }>(sql`select status from liame.content_plan where id = ${item.id} for update`)).rows[0];
     if (!atual || atual.status !== 'montando') return { status: 'descartado', motivo: 'o plano não está mais montando' };
     // Os itens numa instrução só (1 request + set-based): a lista vai como JSON e o banco abre em linhas.
     const linhas = g.itens.map((i) => ({
+      ...naFilaDaCriacao(i, g.fonte, g.agora),
       id: uuidv7(),
       position: i.position,
       day: i.day,
@@ -629,12 +702,18 @@ export class PlanoDeConteudoEstrategista {
     }));
     await tx.execute(sql`
       insert into liame.content_plan_item (id, tenant_id, plan_id, position, day, time_local, format, pillar, metric, photo_id, photo_to_produce,
-                                           template, idea, cta, product_code, date_ref, why, trial_reel, checks)
+                                           template, idea, cta, product_code, date_ref, why, trial_reel, checks,
+                                           ai_create_by, ai_create_status, ai_create_kind, ai_create_provider, ai_create_source, ai_create_options,
+                                           ai_create_request, ai_create_request_key, ai_create_requests, ai_create_next_at)
       select x.id, ${item.tenantId}, ${item.id}, x.position, x.day, x.time::time, x.format, x.pillar, x.metric, x.photo_id, x.photo_to_produce,
-             x.template, x.idea, x.cta, x.product_code, x.date_ref, x.why, x.trial_reel, coalesce(x.checks, '[]'::jsonb)
+             x.template, x.idea, x.cta, x.product_code, x.date_ref, x.why, x.trial_reel, coalesce(x.checks, '[]'::jsonb),
+             x.ai_create_by, x.ai_create_status, x.ai_create_kind, x.ai_create_provider, x.ai_create_source, x.ai_create_options,
+             x.ai_create_request, x.ai_create_request_key, coalesce(x.ai_create_requests, 0), x.ai_create_next_at
         from jsonb_to_recordset(${JSON.stringify(linhas)}::jsonb) as x(
           id uuid, position smallint, day date, time text, format text, pillar text, metric text, photo_id uuid, photo_to_produce jsonb,
-          template text, idea text, cta text, product_code text, date_ref text, why text, trial_reel boolean, checks jsonb)`);
+          template text, idea text, cta text, product_code text, date_ref text, why text, trial_reel boolean, checks jsonb,
+          ai_create_by text, ai_create_status text, ai_create_kind text, ai_create_provider text, ai_create_source text, ai_create_options jsonb,
+          ai_create_request text, ai_create_request_key uuid, ai_create_requests smallint, ai_create_next_at timestamptz)`);
     await tx.execute(sql`
       update liame.content_plan
          set status = 'proposto', summary = ${g.resumo}, error = null, last_error = null, next_attempt_at = null,
@@ -692,7 +771,9 @@ export class PlanoDeConteudoEstrategista {
     if ('fim' in lido) return lido.fim;
     const datas = await this.conteudo.datas(lido.quem, { brand_id: alvo.brandId, unit_id: lido.unidade ?? undefined, from: lido.pedido.de, to: lido.pedido.ate }, agora);
     lido.pedido.datas = this.datasDoPedido(datas.dates);
-    const pedido = pedidoDaTroca(lido.pedido, lido.item, lido.outros);
+    // As alternativas não criam com a IA (PC20): a alternativa guardada não leva a fila da criação; na gaveta, a pessoa cria
+    // o item trocado pelo "Criar com IA", como na W15g.
+    const pedido = pedidoDaTroca({ ...lido.pedido, criacao: null }, lido.item, lido.outros);
     const contexto = contextoDoCalendario(pedido);
     lido.base.fontes = fontesDosNumeros(pedido);
 

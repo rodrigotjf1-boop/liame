@@ -12,8 +12,25 @@ export const FORMATOS_COM_AJUSTE = ['foto', 'story'] as const;
 /** As situações em que o item ainda espera a IA na foto (a peça espera junto). */
 export const IA_NA_MIDIA_EM_CURSO = ['na_fila', 'fazendo'] as const;
 
+/**
+ * O nível da mídia que o plano `p` dá aos itens com material da marca (PC20; §19.2): "Ajustes com IA" na forma 2, na forma
+ * 5 (a foto real do produto é a base da cena) e nas formas 3 e 4 com "Ajustar também os originais"; "Só os originais" no
+ * resto. O nível do item continua só esses dois.
+ */
+export const nivelDoPlano = (p: SQL): SQL =>
+  sql`(case when ${p}.ai_level = 'ajustes' or ${p}.ai_level = 'tudo_ia' or (${p}.ai_level in ('completar', 'misturar') and ${p}.ai_adjust_originals) then 'ajustes' else 'originais' end)`;
+
 /** O nível que vale no item `i` do plano `p`. */
-export const nivelQueVale = (i: SQL, p: SQL): SQL => sql`coalesce(${i}.ai_level, ${p}.ai_level, 'originais')`;
+export const nivelQueVale = (i: SQL, p: SQL): SQL => sql`coalesce(${i}.ai_level, ${nivelDoPlano(p)}, 'originais')`;
+
+/**
+ * A foto do item `i` é a que a IA criou do zero (W15g; PC20): ela não passa pelos ajustes da IA na mídia (já é da IA, e
+ * ajustar de novo só gasta). Nunca nulo (ERR-290).
+ */
+export const fotoCriadaPelaIa = (i: SQL): SQL => sql`coalesce(${i}.photo_id = ${i}.ai_create_media_id, false)`;
+
+/** As situações da criação do zero em que o item ainda espera a mídia (W15g): a peça do item que o plano criou espera junto. */
+export const CRIACAO_DO_PLANO_EM_CURSO = ['na_fila', 'fazendo', 'quadros', 'tirando', 'conferir', 'conferindo'] as const;
 
 /**
  * O item `i` espera a IA na foto antes da peça: na fila ou fazendo, ou ainda sem a vez aberta no nível "Ajustes com IA"
@@ -24,8 +41,9 @@ export const nivelQueVale = (i: SQL, p: SQL): SQL => sql`coalesce(${i}.ai_level,
  */
 export function esperaAIaNaMidia(i: SQL): SQL {
   return sql`(coalesce(${i}.ai_media_status in ${[...IA_NA_MIDIA_EM_CURSO]}, false)
-    or (${i}.ai_media_status is null and ${i}.photo_id is not null and ${i}.post_id is null
-        and coalesce(${i}.ai_level, (select pl.ai_level from liame.content_plan pl where pl.id = ${i}.plan_id and pl.tenant_id = ${i}.tenant_id), 'originais') = 'ajustes'))`;
+    or (${i}.ai_media_status is null and ${i}.photo_id is not null and ${i}.post_id is null and not ${fotoCriadaPelaIa(i)}
+        and coalesce(${i}.ai_level, (select ${nivelDoPlano(sql`pl`)} from liame.content_plan pl where pl.id = ${i}.plan_id and pl.tenant_id = ${i}.tenant_id), 'originais') = 'ajustes')
+    or (coalesce(${i}.ai_create_by = 'plano', false) and coalesce(${i}.ai_create_status in ${[...CRIACAO_DO_PLANO_EM_CURSO]}, false) and ${i}.post_id is null))`;
 }
 
 /** As colunas do trabalho da IA na foto, para a leitura do item (`paraOTrabalhoDaIa`). */

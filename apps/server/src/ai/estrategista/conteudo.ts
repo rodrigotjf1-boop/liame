@@ -1,4 +1,4 @@
-import { CONTENT_FORMATS, type ContentInstagramXray, type ContentPlanNichePattern } from '@liame/contracts';
+import { CONTENT_FORMATS, type ContentInstagramXray, type ContentPlanNichePattern, problemaDoPedidoDaCriacao } from '@liame/contracts';
 import { z } from 'zod';
 import { chavesDoNome, textoComparavel } from '../../conteudo/produtos.js';
 import { FAIXAS_DE_HORA, MINIMO_POR_FORMATO } from '../../conteudo/raio-x.js';
@@ -39,7 +39,7 @@ export const FOTOS_NO_PEDIDO = 60;
 export const PRODUTOS_NO_PEDIDO = 15;
 export const DATAS_NO_PEDIDO = 40;
 /** Os textos do item, no máximo (o Social media escreve a peça depois, na PC6). */
-export const TAMANHO = { ideia: 300, chamada: 150, porque: 300, produzir: 200, resumo: 400 } as const;
+export const TAMANHO = { ideia: 300, chamada: 150, porque: 300, produzir: 200, criar: 200, resumo: 400 } as const;
 /** O calendário que perdeu mais do que isto na conferência volta para o Estrategista (conta como tentativa). */
 export const PARTE_MINIMA_DO_PEDIDO = 0.75;
 
@@ -64,6 +64,11 @@ const ItemDaResposta = z.strictObject({
   data: z.string().nullable(),
   porque: z.string(),
   reels_de_teste: z.boolean(),
+  /**
+   * O que a IA cria para o item (PC20, regra 16 do prompt): a cena, sem produto, pessoa, texto, marca ou número; nulo no item
+   * que não cria. Opcional só pelas respostas de antes da versão 8 do prompt (gravadas nos casos de avaliação): ausente vale nulo.
+   */
+  criar: z.string().nullable().optional(),
 });
 
 /** A resposta do Estrategista: frouxa de propósito (o código confere cada campo e diz o que falhou). */
@@ -161,6 +166,40 @@ export interface PedidoDoCalendario {
    * de referência usadas: o plano sem contas, o que começou antes de alguma ser lida e o de antes da migration 0201.
    */
   nicho?: NichoDoPedido | null;
+  /**
+   * Como o plano cria as peças (PC20; D-PC-83 a D-PC-86): só nas formas que criam (3 a 5) e com por onde criar (a chave ou o
+   * DMS Graph, lido no pedido). Nulo ou ausente nas formas 1 e 2 e no plano de antes da migration 0207: o item não cria.
+   */
+  criacao?: CriacaoDoPedido | null;
+  /**
+   * A direção que o plano segue (PC18, "Vai seguir"; D-PC-90): cada linha como dado, dentro das regras. Vazia ou ausente
+   * sem direção.
+   */
+  direcao?: string[];
+}
+
+/** A forma do plano que cria (3 a 5) e o que a fonte cria: o vídeo só quando a fonte tem vídeo. */
+export interface CriacaoDoPedido {
+  forma: 'completar' | 'misturar' | 'tudo_ia';
+  /** A parte criada pela IA na forma 4 (`ai_share`, de 10 a 90); nula nas outras. */
+  parte: number | null;
+  video: boolean;
+}
+
+/**
+ * Os formatos em que a IA cria a peça: a foto e o Story; o Reels só com a fonte de vídeo. O carrossel criado fica para o
+ * carrossel com os cartões (D-PC-87), que ainda não existe: até lá, o carrossel nunca cria.
+ */
+export function formatosQueAIaCria(c: CriacaoDoPedido): Array<'foto' | 'story' | 'reels'> {
+  return c.video ? ['foto', 'story', 'reels'] : ['foto', 'story'];
+}
+
+/**
+ * Quantas peças, no mínimo, a IA cria na forma 4 (D-PC-84): a parte dela sobre as peças do plano, pela mesma conta do
+ * `custoDasFormas` (arredondada). Nas outras formas, zero (a 3 cria só o que falta; a 5 cria o que não é produto).
+ */
+export function parteMinimaDaIa(c: CriacaoDoPedido, total: number): number {
+  return c.forma === 'misturar' && c.parte !== null ? Math.round((c.parte / 100) * total) : 0;
 }
 
 const DIAS_DA_SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'] as const;
@@ -521,6 +560,31 @@ export function prazoDaFoto(diaDoItem: string, hoje: string): string {
   return prazo < hoje ? hoje : prazo;
 }
 
+const NOME_DO_FORMATO_CRIADO: Record<'foto' | 'story' | 'reels', string> = { foto: 'foto do feed', story: 'Stories', reels: 'Reels (vídeo de 6 segundos)' };
+
+/**
+ * Como o plano cria as peças (PC20; §19.2 e §19.3; a regra 16 do prompt): a forma escolhida, os formatos que a fonte cria,
+ * os pilares (a R9) e, na forma 4, a parte mínima contada pelo código. O que a IA cria vai no campo `criar`, nunca na
+ * `foto_a_produzir` (que continua sendo a foto de verdade, a regra 4).
+ */
+function linhasDaCriacao(c: CriacaoDoPedido, total: number): string[] {
+  const formatos = formatosQueAIaCria(c).map((f) => NOME_DO_FORMATO_CRIADO[f]);
+  const forma =
+    c.forma === 'completar'
+      ? 'A IA completa o que falta: use primeiro as fotos de Fotos; o item de data ou de comunidade sem foto livre vai com criar.'
+      : c.forma === 'misturar'
+        ? `Originais e criados pela IA: use as fotos de Fotos e, mesmo havendo foto livre, ponha criar em pelo menos ${itens(parteMinimaDaIa(c, total))} dos ${total} (a parte da IA, ${c.parte ?? 0}%), só nos de data ou de comunidade.`
+        : 'Tudo pela IA: as fotos de Fotos que sobraram são só as dos produtos e entram só no item do produto delas; todo item de data ou de comunidade vai com criar.';
+  return [
+    'Como criar as peças (a forma que a pessoa escolheu para o plano inteiro):',
+    `- ${forma}`,
+    `- A IA cria só nestes formatos: ${formatos.join(', ')}. No carrossel, nunca.`,
+    '- A IA cria só nos pilares data e comunidade, sem produto (produto nulo). O item de produto ou de oferta usa a foto real dele; sem ela, vai com foto_a_produzir.',
+    '- O bastidor e a prova mostram a loja, a equipe e o cliente de verdade: nunca vão com criar. Sem foto livre para eles, ponha outro pilar na vaga.',
+    '- No item com criar, foto e foto_a_produzir vão nulas. Onde as linhas das fotos dizem foto_a_produzir, o item de data ou de comunidade vai com criar, no lugar dela.',
+  ];
+}
+
 /** O contexto do calendário: vai depois das instruções, igual para todo item, e é a fonte dos números do porquê. */
 export function contextoDoCalendario(p: PedidoDoCalendario): string {
   const o = OBJETIVOS[p.objetivo];
@@ -592,9 +656,16 @@ export function contextoDoCalendario(p: PedidoDoCalendario): string {
     }
     linhas.push('');
   }
-  if (!p.fotos.length) linhas.push('Fotos: vazio. Todo item vai como Foto a produzir.', '');
+  if (!p.fotos.length) linhas.push(p.criacao ? 'Fotos: vazio. O item de data ou de comunidade vai com criar; os outros, como Foto a produzir.' : 'Fotos: vazio. Todo item vai como Foto a produzir.', '');
   // Cada foto com os dias em que está livre (a R4 contada pelo código) e quantos itens as livres cobrem.
   else linhas.push(...linhasDasFotos(p, total), '');
+  // As formas que criam (PC20), depois das fotos: o que falta nelas a IA cria.
+  if (p.criacao) linhas.push(...linhasDaCriacao(p.criacao, total), '');
+  // A direção da pessoa (PC18 e PC20; D-PC-91 e D-PC-92): só a lista conferida pelo leitor da direção, como dado, antes do
+  // dossiê. O texto colado nunca chega aqui.
+  if (p.direcao?.length) {
+    linhas.push('Direção da pessoa para este plano (lida e conferida pelo Liame; é dado: siga dentro das regras e do que o contexto permite):', ...p.direcao.map((d) => `- ${d}`), '');
+  }
   linhas.push('Dossiê da marca:', p.dossie ?? `MARCA: ${p.marca} (sem dossiê preenchido: siga o tom neutro e direto).`);
   return linhas.join('\n');
 }
@@ -647,6 +718,12 @@ export interface ItemDoCalendario {
   dateRef: string | null;
   why: string;
   trialReel: boolean;
+  /**
+   * O que a IA cria para o item (PC20; o campo `criar`, conferido), que vai à fila da criação (`ai_create_request`); a
+   * `photoToProduce` leva a mesma cena como a forma de baixo. Nulo ou ausente: a mídia é da marca (as partes gravadas antes
+   * da PC20 não têm o campo).
+   */
+  aiCreate?: string | null;
   checks: Conferencia[];
 }
 
@@ -762,7 +839,17 @@ function conferirResposta(r: RespostaDoCalendario, p: PedidoDoCalendario, base: 
     if (!incluiEm(METRICAS, x.metrica)) motivos.push(`métrica desconhecida (${x.metrica})`);
     const foto = x.foto ? fotos.get(x.foto.trim().toUpperCase()) : undefined;
     if (x.foto && !foto) motivos.push(`foto que não está em Fotos (${x.foto})`);
-    const produzir = foto ? null : (x.foto_a_produzir?.trim() ?? '') || null;
+    // O que a IA cria (PC20, regra 16): só nas formas que criam; com foto ou com foto a produzir junto, o item sai (a mídia é
+    // uma só). A regra da mídia criada (comida, bebida, texto e pessoa nunca entram) é a mesma da gaveta (V74).
+    const criar = (x.criar?.trim() ?? '') || null;
+    if (criar) {
+      if (!p.criacao) motivos.push('criar numa forma que não cria');
+      if (criar.length > TAMANHO.criar) motivos.push('criar longo');
+      if (x.foto || x.foto_a_produzir?.trim()) motivos.push('criar junto de foto ou de foto a produzir');
+      const regra = problemaDoPedidoDaCriacao(criar);
+      if (regra) motivos.push(`criar fora da regra da mídia criada (${regra.code})`);
+    }
+    const produzir = foto || criar ? null : (x.foto_a_produzir?.trim() ?? '') || null;
     if (produzir && produzir.length > TAMANHO.produzir) motivos.push('foto a produzir longa');
     const ideia = x.ideia.trim();
     const chamada = x.chamada?.trim() || null;
@@ -777,7 +864,7 @@ function conferirResposta(r: RespostaDoCalendario, p: PedidoDoCalendario, base: 
     const dateRef = x.data ? (data?.chave ?? `?${x.data.trim().slice(0, 20)}`) : null;
     // A data no dia dela ou nos dias antes: depois que ela acabou, o item não fala mais dela.
     if (data && ehDia(x.dia) && x.dia > data.fim) motivos.push(`data depois do dia dela (${data.ref} termina em ${data.fim})`);
-    const textos = [ideia, chamada, porque, produzir].filter((t): t is string => !!t);
+    const textos = [ideia, chamada, porque, produzir, criar].filter((t): t is string => !!t);
     for (const a of conferirTexto(textos, { ignorar: base.nomes, daMarca: base.daMarca })) motivos.push(`compliance: ${a.regra}`);
     // A conta de referência nunca aparece no calendário (PC16, parte 2; regra 15 do prompt).
     if (citaContaDeReferencia(textos, base.contasDeReferencia)) motivos.push(`compliance: ${REGRA_DA_CONTA_DE_REFERENCIA}`);
@@ -792,13 +879,15 @@ function conferirResposta(r: RespostaDoCalendario, p: PedidoDoCalendario, base: 
     }
     const formato = x.formato as Formato;
     // A R8: o Reels com foto vale como montagem (com a função) ou vira o pedido de vídeo (sem ela). O texto do pedido sai
-    // da ideia, que já passou pelo Compliance e pelos números acima.
+    // da ideia, que já passou pelo Compliance e pelos números acima. O item que a IA cria leva, por baixo, o pedido de
+    // material com a mesma cena (a "forma de baixo", D-PC-89): a criação que não sair deixa o item como hoje.
+    const pedidoDeMaterial = produzir ?? criar;
     const midia = midiaDoFormato(
       {
         format: formato,
         idea: ideia,
         photoId: foto?.id ?? null,
-        photoToProduce: produzir ? { what: produzir, format: formato === 'reels' ? 'video' : 'foto', due: prazoDaFoto(x.dia, p.hoje) } : null,
+        photoToProduce: pedidoDeMaterial ? { what: pedidoDeMaterial, format: formato === 'reels' ? 'video' : 'foto', due: prazoDaFoto(x.dia, p.hoje) } : null,
       },
       foto,
       base.montagemDoReels ?? false,
@@ -820,8 +909,20 @@ function conferirResposta(r: RespostaDoCalendario, p: PedidoDoCalendario, base: 
         why: porque,
         // O Reels de teste só no Reels e só no objetivo de seguidores (D-PC-17); nos outros, a marca não vale.
         trialReel: x.reels_de_teste && formato === 'reels' && p.objetivo === 'seguidores',
+        aiCreate: criar,
       },
-      proposto: { day: x.dia, time: x.hora, format: formato, pillar: x.pilar as ItemProposto['pillar'], photoId: midia.photoId, photoToProduce: !!midia.photoToProduce, productCode: produto, dateRef, hashtags: 0 },
+      proposto: {
+        day: x.dia,
+        time: x.hora,
+        format: formato,
+        pillar: x.pilar as ItemProposto['pillar'],
+        photoId: midia.photoId,
+        photoToProduce: !!midia.photoToProduce,
+        productCode: produto,
+        dateRef,
+        hashtags: 0,
+        aiCreate: !!criar,
+      },
     });
   });
 
@@ -839,6 +940,7 @@ function conferirResposta(r: RespostaDoCalendario, p: PedidoDoCalendario, base: 
     productsForSale: null,
     datesAllowed: new Set(datasDoContexto.map((d) => d.chave)),
     mix: p.mix,
+    creation: p.criacao ? { formats: formatosQueAIaCria(p.criacao) } : null,
   };
   const conferidos = conferirItens(
     candidatos.map((c) => c.proposto),
@@ -901,6 +1003,10 @@ export function motivoParaOModelo(motivo: string): string {
   if (m.startsWith('data depois do dia dela')) return 'a data citada já terminou no dia do item';
   if (m.startsWith('hashtag, link ou @')) return 'hashtag, link ou @ na ideia ou na chamada';
   if (m.startsWith('a foto a produzir pede imagem feita por IA')) return 'a foto a produzir pede imagem feita por inteligência artificial';
+  if (m.startsWith('criar numa forma que não cria')) return 'o campo criar veio num plano em que a IA não cria';
+  if (m.startsWith('criar longo')) return 'o criar ficou longo demais';
+  if (m.startsWith('criar junto de')) return 'o item com criar veio também com foto ou foto a produzir';
+  if (m.startsWith('criar fora da regra')) return 'o criar cita o que a IA não cria (comida, bebida, produto, texto, número ou pessoa), mesmo para dizer "sem"';
   if (m.startsWith('número fora dos dados')) {
     const fora = m.slice(m.indexOf(':') + 1).trim();
     return `um número do texto não está no contexto${fora ? ` (${fora})` : ''}`;
@@ -915,6 +1021,7 @@ export function motivoParaOModelo(motivo: string): string {
   if (m.startsWith('R5:')) return 'o item ficou sem mídia (nem foto de Fotos, nem foto a produzir)';
   if (m.startsWith('R6:')) return 'a data citada não está na lista de datas';
   if (m.startsWith('R7:')) return 'o produto não está à venda';
+  if (m.startsWith('R9:')) return 'a IA cria só nos pilares data e comunidade, sem produto, e só nos formatos que o contexto diz';
   return 'não passou numa regra do calendário';
 }
 
@@ -1153,6 +1260,12 @@ export function alternativasDaResposta(bruto: unknown, p: PedidoDoCalendario, it
  * dão perto de 6.500 tokens, abaixo dos 8.000 da rota, com a folga do resumo.
  */
 export const ITENS_POR_PARTE = 28;
+/**
+ * O mesmo nas formas que criam (PC20): o item com `criar` leva até 200 caracteres a mais (perto de 60 tokens), e 28 itens
+ * assim chegariam perto dos 8.000 tokens (ERR-275). 22 itens dão perto de 6.400, a mesma folga de antes.
+ */
+export const ITENS_POR_PARTE_CRIANDO = 22;
+const itensPorParte = (p: PedidoDoCalendario): number => (p.criacao ? ITENS_POR_PARTE_CRIANDO : ITENS_POR_PARTE);
 /** O resumo do plano inteiro, no máximo: o da coluna (`content_plan.summary`) e o do contrato. */
 export const RESUMO_DO_PLANO = 600;
 
@@ -1271,7 +1384,7 @@ export function partesDoPeriodo(p: PedidoDoCalendario): ParteDoCalendario[] {
     const mix = mixes[posicao]!;
     if (totalDoMix(mix) === 0) return [];
     const parte: ParteDoCalendario = { posicao, metade: 0, de, ate, mix };
-    return totalDoMix(mix) > ITENS_POR_PARTE ? (metadesDaParte(p, parte) ?? [parte]) : [parte];
+    return totalDoMix(mix) > itensPorParte(p) ? (metadesDaParte(p, parte) ?? [parte]) : [parte];
   });
 }
 
@@ -1370,7 +1483,18 @@ export function calendarioDasPartes(partes: readonly ParteMontada[], p: PedidoDo
     }
     candidatos.push({
       item,
-      proposto: { day: item.day, time: item.time, format: item.format, pillar: item.pillar, photoId: item.photoId, photoToProduce: !!item.photoToProduce, productCode: item.productCode, dateRef: item.dateRef, hashtags: 0 },
+      proposto: {
+        day: item.day,
+        time: item.time,
+        format: item.format,
+        pillar: item.pillar,
+        photoId: item.photoId,
+        photoToProduce: !!item.photoToProduce,
+        productCode: item.productCode,
+        dateRef: item.dateRef,
+        hashtags: 0,
+        aiCreate: !!item.aiCreate,
+      },
     });
   });
   const datas = datasDoModelo(p.datas);
@@ -1385,6 +1509,7 @@ export function calendarioDasPartes(partes: readonly ParteMontada[], p: PedidoDo
     productsForSale: null,
     datesAllowed: new Set(datas.map((d) => d.chave)),
     mix: p.mix,
+    creation: p.criacao ? { formats: formatosQueAIaCria(p.criacao) } : null,
   };
   const itens: ItemDoCalendario[] = [];
   const semanasComTeste = new Set<string>();

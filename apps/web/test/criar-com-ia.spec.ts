@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CriarComIaDoItem } from '@/components/plano-conteudo/criar-com-ia-do-item';
 import {
+  andamentoDaCriacaoDoPlano,
   avisoDaCriacao,
   avisoDaEscolhaCriada,
   conferirPedidoDaCriacaoNaTela,
@@ -188,6 +189,20 @@ describe('o pedido para a IA (a mesma régua do servidor)', () => {
 });
 
 describe('a situação da criação', () => {
+  it('o andamento da criação pelo plano (PC20): só os itens que o plano pôs, só enquanto algum ainda cria', () => {
+    const doPlano = (status: string, extra: Partial<ContentPlanItem> = {}) => item({ ai_create: criacao({ status, by: 'plano' }), ...extra });
+    expect(andamentoDaCriacaoDoPlano([doPlano('na_fila'), doPlano('usada'), doPlano('feita'), doPlano('falhou')])).toBe(
+      'Criando as peças: 2 de 4. Cada uma aparece no item quando fica pronta; a que não der fica esperando o material.',
+    );
+    // O item tirado não conta; o pedido na gaveta (sem o "por") também não.
+    expect(andamentoDaCriacaoDoPlano([doPlano('fazendo'), doPlano('na_fila', { status: 'tirado' }), item({ ai_create: criacao({ status: 'na_fila' }) })])).toBe(
+      'Criando as peças: 0 de 1. Cada uma aparece no item quando fica pronta; a que não der fica esperando o material.',
+    );
+    expect(andamentoDaCriacaoDoPlano([doPlano('usada'), doPlano('barrada')])).toBeNull();
+    expect(andamentoDaCriacaoDoPlano([item({ ai_create: criacao({ status: 'fazendo' }) })])).toBeNull();
+    expect(andamentoDaCriacaoDoPlano([])).toBeNull();
+  });
+
   it('as etapas em curso são as do servidor e leem o plano de novo', () => {
     expect(CRIACAO_EM_CURSO).toEqual(['na_fila', 'fazendo', 'quadros', 'tirando', 'conferir', 'conferindo']);
     for (const status of CRIACAO_EM_CURSO) expect(situacaoDaCriacao(criacao({ status, media_id: null })).emCurso).toBe(true);

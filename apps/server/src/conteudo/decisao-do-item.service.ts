@@ -29,7 +29,7 @@ import { diaParaOModelo } from '../worker/posts-sugeridos.service.js';
 import { type ItemDoAjuste, type Mix, mixComOFormato } from './ajuste.js';
 import { lerItensDoAjuste, lerPlanoParaOAjuste } from './ajuste-leitura.js';
 import { pecaAprovadaNoBanco } from './criacao-ia.js';
-import { FORMATOS_COM_AJUSTE, IA_NA_MIDIA_EM_CURSO } from './ia-na-midia.js';
+import { FORMATOS_COM_AJUSTE, IA_NA_MIDIA_EM_CURSO, nivelDoPlano } from './ia-na-midia.js';
 import { limitesDoTexto, recusasDasRegras, recusasDoTexto, textoDaEdicao } from './edicao.js';
 import { instanteLocal, itemParaOSocial, midiaServe, modeloDoItemNoBanco, nomeDaData, nomeDoProdutoNoBanco } from './pecas.js';
 import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
@@ -336,7 +336,7 @@ export class DecisaoDoItemService {
     const i = (
       await currentTx().execute<ItemDaMidia>(sql`
         select i.status, i.format, i.photo_id, i.ai_level, i.ai_media_status, i.ai_media_request, i.ai_media_request_key::text as ai_media_request_key,
-               i.ai_media_candidate_id, i.ai_media_requests, pl.ai_level as nivel_do_plano, pl.ai_media_requests as pedidos_do_plano
+               i.ai_media_candidate_id, i.ai_media_requests, ${nivelDoPlano(sql`pl`)} as nivel_do_plano, pl.ai_media_requests as pedidos_do_plano
           from liame.content_plan_item i join liame.content_plan pl on pl.id = i.plan_id and pl.tenant_id = i.tenant_id
          where i.id = ${itemId} and i.plan_id = ${planId}
            for update of i`)

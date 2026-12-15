@@ -78,7 +78,7 @@ import { dadosDaMeta, janelaDaBase, METRICA_DO_OBJETIVO, NOME_DA_METRICA, pedido
 import { FUSO_DO_PLANO } from './ajuste-leitura.js';
 import { criacaoLigada } from './criacao-ia.js';
 import { conferirModeloNovo, custoDaLeituraNoPlano, formasLigadas, gravarModelo, itensDoBanco, leituraDoPedido, nomeDoModelo, nomeLimpo } from './direcao-do-plano.js';
-import { camposDaCriacao, COLUNAS_DA_CRIACAO, type LinhaDaCriacao } from './criar-do-zero.js';
+import { camposDaCriacao, COLUNAS_DA_CRIACAO, type FonteDaCriacao, type LinhaDaCriacao } from './criar-do-zero.js';
 import { camposDaIaNaMidia, COLUNAS_DA_IA_NA_MIDIA, type LinhaDaIaNaMidia } from './ia-na-midia.js';
 import { conferirContas, FONTE_DO_NICHO, juntarPadroes, normalizarConta, type PadraoGuardado, padraoParaResposta } from './padrao-do-nicho.js';
 import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
@@ -460,7 +460,11 @@ export class PlanoDeConteudoService {
    * mídia nunca começa sozinho); `ajustes` só com a função `criacao_ia` (sem ela, 409 `funcao-desligada` no campo, antes de
    * qualquer gravação). O contrato aceita o pedido de antes sem o campo (V97); a régua mora aqui.
    */
-  private async nivelDoPedido(auth: AuthContext, body: CreateContentPlanRequest): Promise<{ nivel: ContentPlanForm; parte: number | null; ajustar: boolean }> {
+  private async nivelDoPedido(
+    auth: AuthContext,
+    body: CreateContentPlanRequest,
+    fonte: FonteDaCriacao | null,
+  ): Promise<{ nivel: ContentPlanForm; parte: number | null; ajustar: boolean; fonte: FonteDaCriacao | null }> {
     const nivel = body.ai_level ?? 'originais';
     if (nivel !== 'originais' && !(await this.criacao(auth, body.brand_id))) {
       const frase = 'Os ajustes com IA ainda não estão ligados para esta empresa. Peça o plano com "Só os originais".';
@@ -482,7 +486,19 @@ export class PlanoDeConteudoService {
       const frase = '"Ajustar também os originais" vale só para "A IA completa o que falta" e "Originais e criados pela IA".';
       throw new AppProblem(422, 'ajustar-os-originais', 'Ajustar os originais', frase, {}, [{ path: 'ai_adjust_originals', message: frase }]);
     }
-    return { nivel, parte: body.ai_share ?? null, ajustar };
+    // A fonte da criação (PC20; §19.2): as formas que criam só com uma (a tela mostra as três desligadas, com o que resolve).
+    // Quem lê a fonte é a rota (`CriarMidiaDoItemService.fonteDaCriacao`); a régua do pedido mora aqui.
+    if (!CONTENT_PLAN_FORMS_THAT_CREATE.includes(nivel)) return { nivel, parte: body.ai_share ?? null, ajustar, fonte: null };
+    if (!fonte?.source || !fonte.imagem) {
+      const frase =
+        fonte?.reason === 'sem_permissao'
+          ? 'O DMS Graph está conectado só para ajustar as fotos. Libere "criar imagem e vídeo" no cartão dele, ou peça o plano com "Ajustes com IA".'
+          : fonte?.reason === 'em_avaliacao'
+            ? 'A criação pelo DMS Graph ainda está em avaliação no Liame. Peça o plano com "Ajustes com IA" por enquanto.'
+            : 'Para a IA criar as peças, conecte o DMS Graph ou informe a chave de IA da empresa em Contas conectadas. Ou peça o plano com "Ajustes com IA".';
+      throw new AppProblem(409, 'sem-fonte-para-criar', 'Sem por onde criar', frase, {}, [{ path: 'ai_level', message: frase }]);
+    }
+    return { nivel, parte: body.ai_share ?? null, ajustar, fonte };
   }
 
   /**
@@ -536,7 +552,7 @@ export class PlanoDeConteudoService {
   }
 
   /** Cria o pedido do plano (`montando`). Um por marca montando ou proposto, e o aprovado só se o pedido começa depois dele. */
-  async pedir(auth: AuthContext, body: CreateContentPlanRequest, agora = new Date()): Promise<ContentPlan> {
+  async pedir(auth: AuthContext, body: CreateContentPlanRequest, agora = new Date(), fonteLida: FonteDaCriacao | null = null): Promise<ContentPlan> {
     const tx = currentTx();
     const { loja, fuso } = await this.conferirPedido(auth, body, agora);
     // Os Stories desligados (D-PC-95, a PC17): o plano não promete o que não publica. Recusa antes de qualquer gravação, sem
@@ -550,7 +566,7 @@ export class PlanoDeConteudoService {
     const meta = await this.metaDoPedido(body, fuso, agora);
     // Como criar as peças (PC15, parte 2, e PC18; §18.4 e §19.2): sem a escolha, "Só os originais"; "Ajustes com IA" só com
     // a função `criacao_ia`; as formas 3 a 5 também com a `formas_e_direcao`.
-    const { nivel, parte, ajustar } = await this.nivelDoPedido(auth, body);
+    const { nivel, parte, ajustar, fonte } = await this.nivelDoPedido(auth, body, fonteLida);
     // A direção (PC18; §19.6): a leitura conferida e travada, e o modelo novo conferido, antes de qualquer gravação.
     const direcao = await this.direcaoDoPedido(auth, body, agora);
     const ocupada = await tx.execute<{ status: string; to_day: string }>(sql`
@@ -591,12 +607,13 @@ export class PlanoDeConteudoService {
       await tx.execute(sql`
         insert into liame.content_plan (id, tenant_id, brand_id, unit_id, status, from_day, to_day, objective, highlight, channels, mix, daily_cap, goal,
                                         material_choice, mix_changes, created_by, ai_level, ai_share, ai_adjust_originals,
-                                        direction, direction_items, direction_model_name)
+                                        direction, direction_items, direction_model_name, ai_create_source, ai_create_image_provider, ai_create_video_provider)
         values (${id}, ${auth.tenantId}, ${body.brand_id}, ${loja}, 'montando', ${body.from}::date, ${body.to}::date, ${body.objective},
                 ${body.highlight ? JSON.stringify(body.highlight) : null}::jsonb, ${JSON.stringify([...new Set(body.channels)])}::jsonb, ${JSON.stringify(mix)}::jsonb,
                 ${JSON.stringify(body.daily_cap ?? TETO_PADRAO)}::jsonb, ${meta ? JSON.stringify(meta) : null}::jsonb,
                 ${escolha}, ${mudancas.length ? JSON.stringify(mudancas) : null}::jsonb, ${auth.userId}, ${nivel}, ${parte}, ${ajustar},
-                ${direcao?.texto ?? null}, ${direcao ? JSON.stringify(direcao.itens) : null}::jsonb, ${direcao ? (direcao.guardarComo ?? direcao.modelo) : null})`);
+                ${direcao?.texto ?? null}, ${direcao ? JSON.stringify(direcao.itens) : null}::jsonb, ${direcao ? (direcao.guardarComo ?? direcao.modelo) : null},
+                ${fonte?.source ?? null}, ${fonte?.imagem ?? null}, ${fonte?.video ?? null})`);
     } catch (e) {
       if ((e as { code?: string }).code === '23505') throw problema(409, 'plano-em-andamento', 'Já há um plano', 'Há um plano montando ou esperando a sua aprovação.');
       throw e;
@@ -623,6 +640,7 @@ export class PlanoDeConteudoService {
       ...(nivel !== 'originais' ? { ai_level: nivel } : {}),
       ...(parte !== null ? { ai_share: parte } : {}),
       ...(ajustar ? { ai_adjust_originals: true } : {}),
+      ...(fonte?.source ? { ai_create_source: fonte.source, ai_create_video: fonte.video !== null } : {}),
       ...(direcao ? { direction_items: direcao.itens.length } : {}),
       ...(direcao?.guardarComo ? { direction_model_saved: true } : direcao?.modelo ? { direction_model_used: true } : {}),
     };
@@ -1009,7 +1027,9 @@ export class PlanoDeConteudoService {
              idea = ${escolhida.idea}, cta = ${escolhida.cta}, product_code = ${escolhida.product_code}, date_ref = ${escolhida.date_ref}, why = ${escolhida.why},
              trial_reel = ${escolhida.trial_reel}, checks = ${JSON.stringify(escolhida.checks)}::jsonb, status = 'trocado',
              alternatives_status = null, alternatives = null, alternatives_error = null, alternatives_requested_at = null,
-             decision = null, person_text = null, cover_photo_id = null, cover_offset_ms = null, updated_at = ${quando}::timestamptz
+             decision = null, person_text = null, cover_photo_id = null, cover_offset_ms = null, updated_at = ${quando}::timestamptz,
+             -- A criação que o plano pediu para o item de antes deixa de entrar sozinha (PC20): o que chegar espera a pessoa.
+             ai_create_by = null
        where id = ${itemId} and plan_id = ${id}`);
     await tx.execute(sql`update liame.content_plan set updated_at = ${quando}::timestamptz where id = ${id}`);
     // A peça já feita com o item de antes (PC13): o pedido dela sai de Aprovações e a peça se refaz com o item novo; as
