@@ -424,6 +424,14 @@ export function conferirPedidoDaCriacaoNaTela(texto: string): string | null {
   return problemaDoPedidoDaCriacao(t)?.frase ?? null;
 }
 
+/**
+ * Os cartões do carrossel criado (PC20, parte 3; D-PC-87): o título da seção na gaveta e a dica, como no P51 (sem o código
+ * da decisão, e "1 imagem criada" em vez de "da franquia": pela chave da empresa não há franquia, e o fundo é uma imagem só).
+ */
+export const TITULO_DOS_CARTOES = 'Os cartões';
+export const DICA_DOS_CARTOES =
+  'Um fundo criado pela IA, o mesmo em todos os cartões; o texto de cada um foi posto pelo código, com a fonte e as cores da marca. Conta como 1 imagem criada.';
+
 export const avisoDaCriacao = (tipo: MediaCreateKind): string =>
   tipo === 'imagem' ? 'Pedido mandado: a imagem chega aqui em alguns segundos, já conferida.' : 'Pedido mandado: o vídeo chega aqui em alguns minutos, já conferido.';
 

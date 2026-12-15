@@ -3,11 +3,11 @@
 import type { ContentPlan } from '@liame/contracts';
 import { Icone } from '@/components/ui/icone';
 import { contaDaLeitura, nomeDoAgente } from './direcao-textos';
-import { formaDoPlano } from './formas-textos';
+import { formaDoPlano, franquiaDoPlano } from './formas-textos';
 import { type Cobertura, type ContaDaOrigem, ORIGENS, ROTULO_DA_ORIGEM, partesDaOrigem } from './ver-e-analisar';
 
 /** A forma e a direção do plano (PC18): só com a função `formas_e_direcao`. */
-type FormaEDirecao = Pick<ContentPlan, 'ai_level' | 'ai_share' | 'ai_adjust_originals' | 'direction'>;
+type FormaEDirecao = Pick<ContentPlan, 'ai_level' | 'ai_share' | 'ai_adjust_originals' | 'direction' | 'create_source'>;
 
 // "O que o plano cobre" (PC15, parte 1; §18.6, "Analisar"; o P51; só com a função `criacao_ia`): o objetivo, a origem do
 // material, os formatos, os produtos e as datas dos itens que vão sair, contados pelo código (`oQueOPlanoCobre`). Cada barra
@@ -17,6 +17,10 @@ type FormaEDirecao = Pick<ContentPlan, 'ai_level' | 'ai_share' | 'ai_adjust_orig
 // A forma de criar e a direção do plano (PC18; o P51 v3): com a função `formas_e_direcao`, as duas primeiras partes dizem a
 // forma escolhida no pedido (com a parte da IA e o "Ajustar também os originais") e a lista conferida da direção, com o modelo
 // da marca usado. O texto da direção não aparece aqui: a lista é o que os agentes recebem.
+//
+// A franquia do DMS Graph (PC20, parte 3; D-PC-89): no plano que cria, as imagens e o vídeo que a IA criou nos itens que vão
+// sair, contra o que restava da franquia quando a pessoa pediu (o que o plano guardou). Pela chave da empresa, uma frase. A
+// franquia do mês, ao vivo, fica no cartão do DMS Graph em Contas conectadas: aqui não se lê o Graph de novo.
 
 const itens = (n: number): string => `${n} ${n === 1 ? 'item' : 'itens'}`;
 
@@ -35,6 +39,8 @@ export function OQueOPlanoCobre({ c, plano = null }: { c: Cobertura; plano?: For
   const origem = partesDaOrigem(c.origem);
   const forma = plano ? formaDoPlano(plano) : null;
   const direcao = plano?.direction ?? null;
+  const criadas = (f: (formato: string) => boolean): number => c.formatos.filter((x) => f(x.formato)).reduce((n, x) => n + x.origem.criado, 0);
+  const franquia = plano ? franquiaDoPlano(plano.create_source, criadas((x) => x !== 'reels'), criadas((x) => x === 'reels')) : null;
   return (
     <section className="card p47-card" aria-labelledby="p51-cobre-t" data-p51-cobre>
       <div className="p47-card-cab">
@@ -144,6 +150,43 @@ export function OQueOPlanoCobre({ c, plano = null }: { c: Cobertura; plano?: For
             ))}
           </ul>
         </section>
+        {franquia && (
+          <section aria-labelledby="p51-cb-franq" data-p51-franquia={franquia.via}>
+            <h3 id="p51-cb-franq">
+              <Icone nome="wallet" pequeno />
+              {franquia.via === 'chave' ? 'A criação pela chave da empresa' : 'A franquia do DMS Graph'}
+            </h3>
+            {franquia.via === 'chave' ? (
+              <p className="p51-linha">
+                <span>{franquia.texto}</span>
+              </p>
+            ) : (
+              <>
+                <ul className="p51-linhas">
+                  {franquia.linhas.map((l) => (
+                    <li key={l.nome} className="p51-linha">
+                      <span className="p51-linha-cab">
+                        <span>
+                          <b>{l.nome}</b> · {l.usou}
+                        </span>
+                        <span>{l.conta}</span>
+                      </span>
+                      {l.parte !== null && (
+                        <span className="p51-barra" role="img" aria-label={l.rotulo}>
+                          {l.parte > 0 && <i className="p51-b--criado" style={{ width: `${l.parte}%` }} />}
+                        </span>
+                      )}
+                      {l.nota && <small>{l.nota}</small>}
+                    </li>
+                  ))}
+                </ul>
+                {franquia.semLeitura && (
+                  <p className="campo-dica">O DMS Graph não respondeu quando o plano foi pedido: a franquia foi conferida a cada criação.</p>
+                )}
+              </>
+            )}
+          </section>
+        )}
         <section aria-labelledby="p51-cb-fmt">
           <h3 id="p51-cb-fmt">
             <Icone nome="image" pequeno />

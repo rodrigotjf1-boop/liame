@@ -2,6 +2,7 @@ import type { ContentPlanItem, ContentPlanItemMediaCreateResponse, MediaCreateOp
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { CartoesDoCarrossel } from '@/components/plano-conteudo/cartoes-do-carrossel';
 import { CriarComIaDoItem } from '@/components/plano-conteudo/criar-com-ia-do-item';
 import { FotoDoCelularDoItem } from '@/components/plano-conteudo/foto-do-celular-do-item';
 import { avisoDaVolta, erroDaVolta, fraseDoProdutoQueEspera, PRAZO_VENCIDO, prazoDaFoto, prazoPassou } from '@/components/plano-conteudo/foto-do-celular-textos';
@@ -13,6 +14,7 @@ import {
   CONTINUAR_A_CRIACAO,
   CRIACAO_EM_CURSO,
   custoDaCriada,
+  DICA_DOS_CARTOES,
   erroDaCriacao,
   erroDoContinuar,
   faixaDoTeto,
@@ -294,6 +296,18 @@ describe('as recusas do servidor', () => {
     expect(avisoDaCriacao('imagem')).toBe('Pedido mandado: a imagem chega aqui em alguns segundos, já conferida.');
     expect(avisoDaEscolhaCriada('previous', 'imagem', { changed: false, piece: null, unscheduled: false })).toBe('O item ficou com a mídia de antes, e a imagem criada saiu.');
     expect(avisoDaEscolhaCriada('new', 'imagem', { changed: true, piece: null, unscheduled: false })).toMatch(/^A imagem criada entrou no item, com o selo "Criado com IA"\. /);
+  });
+});
+
+describe('os cartões do carrossel criado (PC20, parte 3; D-PC-87)', () => {
+  it('o texto de cada cartão na ordem, com a posição só para quem vê, o título ligado à lista e a dica', () => {
+    const cartoes = ['A agenda de dezembro', '1. Natal na praça', '2. A ceia sem cozinhar', 'Salve para não esquecer'];
+    const h = renderToStaticMarkup(createElement(CartoesDoCarrossel, { cartoes, idTitulo: 'g-cart' }));
+    expect(h).toContain('<h3 id="g-cart">Os cartões</h3><ol class="p51-cartoes" aria-labelledby="g-cart">');
+    expect(h).toContain('<li class="p51-cartao"><small aria-hidden="true">2/4</small><span>1. Natal na praça</span></li>');
+    expect(h.match(/<li /g)).toHaveLength(4);
+    expect(h).toContain(DICA_DOS_CARTOES);
+    expect(DICA_DOS_CARTOES).not.toMatch(/D-PC-/);
   });
 });
 

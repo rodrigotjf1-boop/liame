@@ -22,6 +22,7 @@ import { PROMPT_SOCIAL_DIRECT } from '../social/direct.js';
 import { PROMPT_SOCIAL_ESTILO } from '../social/estilo.js';
 import { PROMPT_SOCIAL_COMENTARIO, PROMPT_SOCIAL_COMENTARIO_TIPO, PROMPT_SOCIAL_POST, PROMPT_SOCIAL_RESPOSTA, SOCIAL } from '../social/prompt.js';
 import { PROMPT_SOCIAL_STORY } from '../social/story.js';
+import { PROMPT_SOCIAL_CARTOES } from '../social/cartoes.js';
 import { PROMPT_SOCIAL_VIDEO } from '../social/video.js';
 import { LEITURAS } from './leituras.defs.js';
 
@@ -95,6 +96,9 @@ export interface FuncionarioDef {
  * O texto na imagem do Story (`social.story`, PC19) do mesmo jeito: o prompt, a conferência do código e o eval antes; a
  * rota da tarefa `social_story` entra pela migration 0206, ativa só depois das duas rodadas pagas, e sem ela o Story sai
  * só com a foto, como antes.
+ * Os cartões do carrossel criado (`social.cartoes`, PC20, parte 3; D-PC-87) do mesmo jeito: a rota da tarefa
+ * `social_cartoes` entra pela migration 0207, ativa só depois das duas rodadas pagas, e sem ela o carrossel criado sai
+ * como foto do fundo, com a nota.
  */
 export const PROMPTS: PromptDef[] = [
   PROMPT_EXPLICAR_RESULTADOS,
@@ -111,6 +115,7 @@ export const PROMPTS: PromptDef[] = [
   PROMPT_SOCIAL_RESPOSTA,
   PROMPT_SOCIAL_POST,
   PROMPT_SOCIAL_STORY,
+  PROMPT_SOCIAL_CARTOES,
   PROMPT_SOCIAL_COMENTARIO,
   PROMPT_SOCIAL_COMENTARIO_TIPO,
   PROMPT_SOCIAL_VIDEO,

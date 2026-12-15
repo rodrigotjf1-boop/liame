@@ -1136,6 +1136,17 @@ export const ContentPlan = z.strictObject({
       reached: z.boolean(),
     })
     .optional(),
+  /**
+   * Por onde a IA cria as peças do plano (PC20, parte 3; D-PC-89): a chave de IA da empresa ou o DMS Graph, gravado no pedido.
+   * Pelo Graph, `quota` é o que restava da franquia quando a pessoa pediu o plano (imagens e segundos de vídeo); nula pela
+   * chave e quando o Graph não respondeu. Ausente no plano que não cria (as formas 1 e 2 e os planos de antes da PC20).
+   */
+  create_source: z
+    .strictObject({
+      source: z.enum(MEDIA_CREATE_SOURCES),
+      quota: z.strictObject({ images: z.int().min(0), seconds: z.int().min(0) }).nullable(),
+    })
+    .optional(),
 });
 export type ContentPlan = z.infer<typeof ContentPlan>;
 
@@ -1304,8 +1315,9 @@ export const ContentPlanPiece = z.strictObject({
   /**
    * O que mudou na peça: `outra_foto` (a foto a produzir não chegou no prazo, e a peça usa outra de Fotos), `virou_foto`
    * (o carrossel sem fotos bastantes do mesmo produto saiu como foto), `video_montado` (o Reels saiu como o vídeo montado
-   * pelo Liame, PC12) e `video_trechos` (com os melhores trechos dos vídeos do produto, PC12, parte 2). Na barrada, os
-   * nomes do que barrou.
+   * pelo Liame, PC12), `video_trechos` (com os melhores trechos dos vídeos do produto, PC12, parte 2) e
+   * `carrossel_sem_cartoes` (o carrossel criado saiu sem os cartões, como a foto do fundo, junto da `virou_foto`; PC20,
+   * parte 3). Na barrada, os nomes do que barrou.
    */
   notes: z.array(Slug).max(20),
   /** Até quando a foto a produzir pode chegar; nulo quando o item tem a mídia, ou a peça já acabou. */
@@ -1345,6 +1357,12 @@ export const ContentPlanPiece = z.strictObject({
       product: z.strictObject({ code: z.string().max(200), name: z.string().max(200).nullable() }).nullable().optional(),
     })
     .nullable(),
+  /**
+   * Os textos dos cartões do carrossel criado (PC20, parte 3; §19.3 e D-PC-87), na ordem: o fundo criado pela IA, o mesmo em
+   * todos, e o texto de cada um escrito pela Social media e posto pelo código, com as cores da marca. Só na peça pronta com
+   * eles; ausente no resto (e no carrossel criado que saiu como a foto do fundo, a nota `carrossel_sem_cartoes`).
+   */
+  cards: z.array(z.string().min(1).max(90)).min(3).max(6).optional(),
 });
 export type ContentPlanPiece = z.infer<typeof ContentPlanPiece>;
 

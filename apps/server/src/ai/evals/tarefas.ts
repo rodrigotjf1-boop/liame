@@ -47,6 +47,8 @@ import { responderImagem, responderReceita } from './responder-midia.js';
 import { responderCriacao } from './responder-criar-midia.js';
 import { responderStory } from './responder-story.js';
 import { avaliarStory, type CasoDoStory, carregarCasosDoStory } from './story.js';
+import { responderCartoes } from './responder-cartoes.js';
+import { avaliarCartoes, type CasoDosCartoes, carregarCasosDosCartoes } from './cartoes.js';
 
 // As tarefas com eval (A3, I3, I9, I10c, I11c e I12b; A4, X6 e X10, o anúncio de bebida; A5, Y6 e Y9, os textos do Google; A6, Z6, as respostas e os posts; A6, Z11, os comentários; A6, os cortes do vídeo; PC5, o calendário do plano de conteúdo; PC2, parte 4, o estilo das miniaturas; PC15, parte 2, a IA no material; PC16, parte 2, os temas das legendas; PC18, a direção do plano; PC19, o texto na imagem do Story; A7, W15d, a mídia criada do zero): como ler os casos, qual é a saída gravada (a boa ou a primeira ruim), como
 // avaliar e como chamar um modelo de verdade. Os arquivos do promptfoo (`evals/apoio`) escolhem pelo nome da tarefa.
@@ -209,6 +211,8 @@ const pesquisadorLegendas: TarefaDeEval<CasoDasLegendas> = { carregar: carregarC
 const pesquisadorDirecao: TarefaDeEval<CasoDaDirecao> = { carregar: carregarCasosDaDirecao, gravada: gravadaDoCaso, avaliar: avaliarDirecao, responder: responderDirecao };
 // O texto na imagem do Story (PC19): o Social media, com a rota em quarentena até as duas rodadas pagas.
 const socialStory: TarefaDeEval<CasoDoStory> = { carregar: carregarCasosDoStory, gravada: gravadaDoCaso, avaliar: avaliarStory, responder: responderStory };
+// Os cartões do carrossel criado (PC20, parte 3; D-PC-87): o Social media, com a rota em quarentena até as duas rodadas pagas.
+const socialCartoes: TarefaDeEval<CasoDosCartoes> = { carregar: carregarCasosDosCartoes, gravada: gravadaDoCaso, avaliar: avaliarCartoes, responder: responderCartoes };
 
 // A mídia criada do zero pela chave de IA da empresa (A7, W15d): a cadeia do Criativo, do gerador e do Compliance da mídia
 // criada, na imagem (o feed e o Story) e no vídeo (o Reels). O alvo é o gerador; a rodada paga é a `evals/apoio/rodada-da-criacao.mjs`.
@@ -239,6 +243,7 @@ export const TAREFAS: Record<string, TarefaDeEval<{ id: string; grupo: string }>
   social_post: socialPost as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   social_video: socialVideo as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   social_story: socialStory as unknown as TarefaDeEval<{ id: string; grupo: string }>,
+  social_cartoes: socialCartoes as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   social_comentario: socialComentario as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   social_comentario_tipo: socialComentarioTipo as unknown as TarefaDeEval<{ id: string; grupo: string }>,
   social_direct: socialDirect as unknown as TarefaDeEval<{ id: string; grupo: string }>,

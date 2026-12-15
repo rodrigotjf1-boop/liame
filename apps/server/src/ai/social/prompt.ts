@@ -1,6 +1,7 @@
 import type { FuncionarioDef, PromptDef } from '../registro/definicoes.js';
 import { TAREFA_SOCIAL_CORTES } from './cortes.js';
 import { TAREFA_SOCIAL_DIRECT } from './direct.js';
+import { TAREFA_SOCIAL_CARTOES } from './cartoes.js';
 import { TAREFA_ESTILO_DAS_MINIATURAS } from './estilo.js';
 import { TAREFA_SOCIAL_STORY } from './story.js';
 import { TAREFA_SOCIAL_VIDEO } from './video.js';
@@ -199,7 +200,8 @@ export const PROMPT_SOCIAL_COMENTARIO_TIPO: PromptDef = {
  * deixa sem tipo. Desde a v5 (A6, Z15, parte 3b), também propõe os textos do vídeo montado pelo Liame. Desde a v8
  * (plano de conteúdo, PC2, parte 4; D-PC-7 e D-PC-33), também descreve o estilo da marca pelas miniaturas que o código
  * escolhe, na marca em que o Dono ou o Administrador ligou a descrição. Desde a v9 (plano de conteúdo, PC19; §19.8 e
- * D-PC-95), também escreve o texto curto que o código põe na imagem do Story do dia. Nenhuma ferramenta: quem confere é
+ * D-PC-95), também escreve o texto curto que o código põe na imagem do Story do dia e (PC20, parte 3; D-PC-87; a v9 não
+ * tinha ido ao ar, e a versão não sobe) os textos dos cartões do carrossel criado. Nenhuma ferramenta: quem confere é
  * o código, quem decide é uma pessoa.
  */
 export const SOCIAL: FuncionarioDef = {
@@ -211,6 +213,7 @@ export const SOCIAL: FuncionarioDef = {
     'Escrever sugestões de resposta da empresa às avaliações do perfil no Google, boas ou ruins, para uma pessoa escolher, ajustar e aprovar',
     'Transformar o item da pauta da semana aprovada em post: o texto de cada canal e a foto escolhida entre as Fotos da empresa, para uma pessoa aprovar com o código do app',
     'Escrever a pergunta ou a chamada curta que o sistema escreve na imagem do Story do dia, com as cores da marca, sem enquete nem figurinha, para uma pessoa aprovar com o Story',
+    'Escrever os textos dos cartões do carrossel criado (o título, as dicas ou a lista e a chamada do fim), que o sistema escreve sobre o fundo criado pela IA, com as cores da marca, para uma pessoa aprovar com o carrossel',
     'Escrever sugestões de resposta da marca aos comentários dos posts no Instagram e na Página: uma para a pergunta e três caminhos para a reclamação, para uma pessoa escolher, ajustar e aprovar',
     'Decidir o tipo do comentário que a regra do Liame não decide (pergunta, reclamação, elogio, marcação de amigo, ofensivo, golpe ou nenhum), sem receber o nome nem o perfil de ninguém',
     'Propor o título, a linha do preço e a chamada do vídeo montado pelo Liame sobre as fotos da loja, com o preço só o de uma oferta em vigor, para uma pessoa usar, ajustar e pedir o vídeo',
@@ -225,6 +228,7 @@ export const SOCIAL: FuncionarioDef = {
     { task: TAREFA_SOCIAL_RESPOSTA, prompt: 'social.resposta' },
     { task: TAREFA_SOCIAL_POST, prompt: 'social.post' },
     { task: TAREFA_SOCIAL_STORY, prompt: 'social.story' },
+    { task: TAREFA_SOCIAL_CARTOES, prompt: 'social.cartoes' },
     { task: TAREFA_SOCIAL_COMENTARIO, prompt: 'social.comentario' },
     { task: TAREFA_SOCIAL_COMENTARIO_TIPO, prompt: 'social.comentario_tipo' },
     { task: TAREFA_SOCIAL_VIDEO, prompt: 'social.video' },

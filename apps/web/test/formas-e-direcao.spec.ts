@@ -5,7 +5,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CampoDasFormas } from '@/components/plano-conteudo/campo-das-formas';
-import type { CargaDaConferencia } from '@/components/plano-conteudo/conferencia-do-material';
+import { type CargaDaConferencia, ConferenciaDoMaterial } from '@/components/plano-conteudo/conferencia-do-material';
 import { DialogoPlanejar } from '@/components/plano-conteudo/dialogo-planejar';
 import {
   conferirDirecao,
@@ -28,6 +28,7 @@ import {
   formaDoPlano,
   formasDoPedido,
   franquiaDaForma,
+  fraseDaCriacao,
   fraseDaParte,
   type GraphDasFormas,
   motivoSemFonte,
@@ -112,6 +113,31 @@ describe('as cinco formas: o custo pela conta do contrato e o que desliga as for
     expect(f.texto).toBe('Dá para criar 3 das 9.');
     expect(f.detalhe).toContain('Restam 2 imagens e 60 s de vídeo neste mês');
     expect(f.detalhe).toContain('As outras 6 seguem a forma de baixo');
+  });
+
+  it('"A IA cria N" na conferência do material (PC20, parte 3): pela forma escolhida, só com o que ela cria', () => {
+    const c = formasDoPedido(conferencia(PELO_GRAPH), GRAPH, escolha());
+    expect(fraseDaCriacao(c.formas.completar)).toBe('A IA cria 2: 1 imagem e 1 vídeo de 6 s.');
+    // As formas 1 e 2 não criam; a forma desligada também não; sem a forma escolhida, nada.
+    expect(fraseDaCriacao(c.formas.originais)).toBeNull();
+    expect(fraseDaCriacao(c.formas.ajustes)).toBeNull();
+    expect(fraseDaCriacao({ ...c.formas.completar, disponivel: false })).toBeNull();
+    expect(fraseDaCriacao(null)).toBeNull();
+    // Depois da frase do material, no mesmo parágrafo.
+    const html = sem(
+      renderToStaticMarkup(
+        createElement(ConferenciaDoMaterial, {
+          ids: 'x',
+          carga: { tipo: 'ok', c: conferencia(PELO_GRAPH) },
+          saida: 'montar_e_pedir',
+          enviando: false,
+          aoEscolher: nada,
+          aoTentar: nada,
+          criacao: fraseDaCriacao(c.formas.completar),
+        }),
+      ),
+    );
+    expect(html.replaceAll('<!-- -->', '')).toContain('Faltam 2. A IA cria 2: 1 imagem e 1 vídeo de 6 s.</p>');
   });
 
   it('sem a fonte para criar, as formas 3 a 5 ficam desligadas e dizem o que resolve; as formas 1 e 2 continuam', () => {
@@ -367,6 +393,37 @@ describe('"O que o plano cobre" com a forma e a direção', () => {
     const sem18 = sem(renderToStaticMarkup(createElement(OQueOPlanoCobre, { c })));
     expect(sem18).not.toContain('A forma de criar');
     expect(sem18).not.toContain('A direção do plano');
+  });
+
+  it('a franquia do DMS Graph (PC20, parte 3; D-PC-89): o que o plano criou contra o que restava no pedido', () => {
+    const fmt = (formato: string, criado: number) => ({ formato, nome: formato, n: criado + 1, origem: { ...zerada, criado, marca: 1 } });
+    const comCriadas: Cobertura = { ...c, total: 5, formatos: [fmt('foto', 2), fmt('reels', 1)] };
+    const ver = (create_source: ContentPlan['create_source']) =>
+      sem(renderToStaticMarkup(createElement(OQueOPlanoCobre, { c: comCriadas, plano: { ...plano(null), create_source } }))).replaceAll('<!-- -->', '');
+
+    const graph = ver({ source: 'graph', quota: { images: 10, seconds: 60 } });
+    expect(graph).toContain('A franquia do DMS Graph');
+    expect(graph).toContain('<b>Imagens</b> · este plano: 2</span><span>2 de 10</span>');
+    expect(graph).toContain('aria-label="2 das 10 imagens que restavam no pedido"');
+    expect(graph).toContain('width:20%');
+    expect(graph).toContain('Restavam 10 imagens quando o plano foi pedido, divididas com o Regem e com a edição de foto.');
+    expect(graph).toContain('<b>Vídeo</b> · este plano: 6 s</span><span>6 de 60 s</span>');
+    expect(graph).toContain('Restavam 60 s quando o plano foi pedido.');
+    expect(graph).not.toContain('não respondeu');
+
+    // O Graph não respondeu no pedido: o que o plano criou, sem a conta da franquia.
+    const semLeitura = ver({ source: 'graph', quota: null });
+    expect(semLeitura).toContain('<b>Imagens</b> · este plano: 2</span><span>2 imagens</span>');
+    expect(semLeitura).toContain('O DMS Graph não respondeu quando o plano foi pedido: a franquia foi conferida a cada criação.');
+    // Sem a franquia lida, a linha não tem a barra (a legenda das origens, mais acima, tem a cor do "criado").
+    expect(semLeitura).not.toContain('imagens criadas pelo plano"');
+    expect(semLeitura).not.toContain('das 10 imagens');
+
+    // Pela chave da empresa, uma frase, sem a franquia; o plano que não cria, nada.
+    const chave = ver({ source: 'chave', quota: null });
+    expect(chave).toContain('A criação pela chave da empresa');
+    expect(chave).toContain('Pela chave de IA da empresa: 2 imagens e 6 s. Não usa a franquia do DMS Graph; vale o preço do provedor da chave.');
+    expect(ver(undefined)).not.toContain('p51-cb-franq');
   });
 });
 

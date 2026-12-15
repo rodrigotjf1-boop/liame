@@ -39,7 +39,7 @@ import { CampoDasFormas } from './campo-das-formas';
 import { type CargaDaConferencia, ConferenciaDoMaterial } from './conferencia-do-material';
 import { contasIniciais, type ErrosDasContas, errosDasContas } from './contas-de-referencia-textos';
 import { CONFIRA_A_LEITURA, conferirDirecao, erroDaDirecao, LEITURA_NAO_SAIU_AO_PEDIR, leituraVale } from './direcao-textos';
-import { corpoDasFormas, criaDoZero, ERRO_SEM_FORMA, erroDaForma, formasDoPedido, type GraphDasFormas, motivoSemFonte, numeroDaForma } from './formas-textos';
+import { corpoDasFormas, criaDoZero, ERRO_SEM_FORMA, erroDaForma, formasDoPedido, fraseDaCriacao, type GraphDasFormas, motivoSemFonte, numeroDaForma } from './formas-textos';
 import { ERRO_SEM_NIVEL, erroDoNivel, opcoesDoNivel } from './ia-na-midia-textos';
 import { chaveDaConferencia, enderecoDoEnvio, escolhaDoMaterial, faltaMaterial, pedidoDaConferencia, type SaidaDoMaterial } from './material-textos';
 import { type CargaDaMeta, dicaDaMeta, METRICA_DO_OBJETIVO, UNIDADE_DA_META, valorDaProposta } from './meta-textos';
@@ -758,6 +758,7 @@ export function DialogoPlanejar({
             carga={carga}
             saida={saidaNaTela}
             enviando={enviando}
+            criacao={comFormas && forma && carga.tipo === 'ok' ? fraseDaCriacao(formasDoPedido(carga.c, graph, { parte, ajustar, direcao: !!dir.texto.trim() }).formas[forma]) : null}
             aoEscolher={(s) => {
               setSaida(s);
               setErroGeral(null);

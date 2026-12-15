@@ -156,6 +156,9 @@ type LinhaDoPlano = {
   /** A estimativa e o teto do custo (D-PC-79; 0207, parte 5): nulos nos planos de antes. */
   ai_cost_estimate_usd_micros: string | null;
   ai_cost_cap_usd_micros: string | null;
+  /** Por onde a IA cria e a franquia lida no pedido (PC20; 0207, partes 1 e 3): nulas no plano que não cria. */
+  ai_create_source: string | null;
+  ai_create_quota: { images?: unknown; seconds?: unknown } | null;
 };
 
 /** Os formatos da conferência do material, como o contrato os mostra (a mesma lista na rota e na estimativa do pedido). */
@@ -186,10 +189,22 @@ const COLUNAS = sql`
   (select coalesce(jsonb_agg(r.username order by r.position), '[]'::jsonb) from liame.content_plan_reference r
     where r.plan_id = p.id and r.tenant_id = p.tenant_id) as reference_accounts, p.ai_level, p.ai_media_requests,
   p.ai_share, p.ai_adjust_originals, p.direction, p.direction_items, p.direction_model_name,
-  p.ai_cost_estimate_usd_micros::text as ai_cost_estimate_usd_micros, p.ai_cost_cap_usd_micros::text as ai_cost_cap_usd_micros`;
+  p.ai_cost_estimate_usd_micros::text as ai_cost_estimate_usd_micros, p.ai_cost_cap_usd_micros::text as ai_cost_cap_usd_micros,
+  p.ai_create_source, p.ai_create_quota`;
+
+/** A fonte da criação do plano como o contrato mostra (PC20, parte 3): a franquia só com os dois números inteiros. */
+function fonteParaResposta(l: Pick<LinhaDoPlano, 'ai_create_source' | 'ai_create_quota'>): ContentPlan['create_source'] {
+  if (l.ai_create_source !== 'chave' && l.ai_create_source !== 'graph') return undefined;
+  const q = l.ai_create_quota;
+  const inteiro = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
+  const images = q ? inteiro(q.images) : null;
+  const seconds = q ? inteiro(q.seconds) : null;
+  return { source: l.ai_create_source, quota: l.ai_create_source === 'graph' && images !== null && seconds !== null ? { images, seconds } : null };
+}
 
 function paraResposta(l: LinhaDoPlano): ContentPlan {
   const teto = tetoParaResposta(l);
+  const criacao = fonteParaResposta(l);
   return {
     id: l.id,
     brand_id: l.brand_id,
@@ -223,6 +238,8 @@ function paraResposta(l: LinhaDoPlano): ContentPlan {
     direction: l.direction ? { text: l.direction, items: itensDoBanco(l.direction_items), model_name: l.direction_model_name } : null,
     // O teto do custo (D-PC-79): só no plano que tem (os de antes ficam só com o `ai_budget`).
     ...(teto ? { cost_cap: teto } : {}),
+    // Por onde a IA cria e a franquia lida no pedido (PC20, parte 3; D-PC-89): só no plano que cria.
+    ...(criacao ? { create_source: criacao } : {}),
   };
 }
 
@@ -1165,7 +1182,7 @@ export class PlanoDeConteudoService {
       update liame.content_plan_item
          set piece_status = 'esperando', piece_reason = null, piece_notes = null, piece_attempts = 0, piece_next_at = ${quando}::timestamptz,
              piece_done_at = null, post_id = null, piece_rules_version = null, piece_approved_at = null, piece_checked_at = null, piece_check_failed = null,
-             updated_at = ${quando}::timestamptz
+             piece_cards = null, updated_at = ${quando}::timestamptz
        where id = ${itemId} and plan_id = ${planId} and piece_status is not null
       returning to_char(day, 'YYYY-MM-DD') as day`);
     const item = r.rows[0];
@@ -1343,6 +1360,7 @@ export class PlanoDeConteudoService {
       piece_approved_at: Date | string | null;
       piece_checked_at: Date | string | null;
       piece_check_failed: string[] | null;
+      piece_cards: string[] | null;
       product_code: string | null;
     };
     // Com a função `criacao_ia` (PC13), as peças nascem com o calendário proposto: os itens que estão nele (proposto ou
@@ -1358,7 +1376,7 @@ export class PlanoDeConteudoService {
                p.id as post_id, p.media as post_media, p.format as post_format, p.photo_id as post_photo_id, p.publish_at,
                case when p.id is null then false else ${postComMidiaDeIa(sql`p`)} end as post_ia,
                case when p.id is null then false else ${postComMidiaCriada(sql`p`)} end as post_ia_criada,
-               a.id as request_id, a.status as request_status, a.plan_hash, i.piece_approved_at, i.piece_checked_at, i.piece_check_failed, i.product_code
+               a.id as request_id, a.status as request_status, a.plan_hash, i.piece_approved_at, i.piece_checked_at, i.piece_check_failed, i.product_code, i.piece_cards
           from liame.content_plan_item i
           left join liame.social_post p on p.id = i.post_id
           left join liame.action_request a on a.id = p.action_id
@@ -1420,6 +1438,8 @@ export class PlanoDeConteudoService {
                   product: foraDeVenda(l) ? { code: l.product_code, name: nomes.get(l.product_code) ?? null } : null,
                 }
               : null,
+            // Os textos dos cartões do carrossel criado (PC20, parte 3), só com o post da peça; sem eles, sem a chave.
+            ...(l.post_id && l.piece_cards?.length ? { cards: l.piece_cards } : {}),
           };
         });
       return {

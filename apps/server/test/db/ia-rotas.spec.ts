@@ -21,6 +21,7 @@ import { TAREFA_REVISAO } from '../../src/ai/revisor/prompt.js';
 import { TAREFA_SOCIAL_COMENTARIO, TAREFA_SOCIAL_COMENTARIO_TIPO, TAREFA_SOCIAL_POST, TAREFA_SOCIAL_RESPOSTA } from '../../src/ai/social/prompt.js';
 import { TAREFA_SOCIAL_CORTES } from '../../src/ai/social/cortes.js';
 import { TAREFA_SOCIAL_DIRECT } from '../../src/ai/social/direct.js';
+import { TAREFA_SOCIAL_CARTOES } from '../../src/ai/social/cartoes.js';
 import { TAREFA_SOCIAL_STORY } from '../../src/ai/social/story.js';
 import { TAREFA_SOCIAL_VIDEO } from '../../src/ai/social/video.js';
 import { ownerQuery } from '../helpers/api.js';
@@ -36,7 +37,7 @@ import { hasDb, OWNER_URL } from './env.js';
 // contas de referência; 0202, a mídia criada do zero, em rascunho até os evals; 0203, a criação pela franquia do DMS Graph,
 // também em rascunho; 0204, o piloto da criação pelo Graph: a versão 2 do Criativo e do Compliance da criação e dos dois
 // geradores do Graph, valendo sem a nota do eval, por decisão do dono em 12/12/2026, D-A7-142; 0205, o Pesquisador na
-// direção do plano de conteúdo; 0206, a Social media no texto na imagem do Story): uma
+// direção do plano de conteúdo; 0206, a Social media no texto na imagem do Story; 0207, nos cartões do carrossel criado): uma
 // por tarefa de IA do código, com o modelo que passou no eval da tarefa. No banco de teste a linha da distribuição pode
 // estar em três situações: ativa (banco novo), aposentada (outro arquivo a tirou do caminho para usar o modelo simulado)
 // ou rascunho (a migration achou uma rota de teste ativa na tarefa e não a derrubou). Em produção não há rota de teste:
@@ -64,6 +65,8 @@ const BLOCO_DAS_ROTAS: Readonly<Record<string, readonly [string, string]>> = {
   '0205_formas_e_direcao.sql': ['-- ------------------------------------------------------------ (6) a rota do leitor da direção', '-- ------------------------------------------------------------ conferência'],
   // Na 0206, a rota do texto do Story; as colunas do texto e das cores no `social_post` vêm antes.
   '0206_texto_na_imagem.sql': ['-- ------------------------------------------------------------ (2) a rota do texto do Story', '-- ------------------------------------------------------------ conferência'],
+  // Na 0207, a rota dos cartões do carrossel; as colunas do plano e do item vêm antes.
+  '0207_plano_completo.sql': ['-- ------------------------------------------------------------ (7) a rota dos cartões do carrossel', '-- ------------------------------------------------------------ conferência'],
 };
 
 /**
@@ -139,10 +142,11 @@ const SAIDA_DA_RODADA: Record<string, number> = {
   [TAREFA_CRIATIVO_BEBIDA]: 2000,
   [TAREFA_PESQUISADOR_DIRECAO]: 2000,
   [TAREFA_SOCIAL_STORY]: 300,
+  [TAREFA_SOCIAL_CARTOES]: 500,
 };
 const SAIDA_MINIMA = (task: string): number => SAIDA_DA_RODADA[task] ?? 1500;
 
-describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10; A5, Y6 e Y9; A6, Z6, Z11, Z15 e Z16; PC16; migrations 0046, 0051, 0061, 0084, 0113, 0116, 0126, 0127, 0153, 0158, 0166, 0182, 0196, 0199, 0200, 0202, 0203, 0204, 0205 e 0206) e o preço novo do Sonnet (0083)', () => {
+describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10; A5, Y6 e Y9; A6, Z6, Z11, Z15 e Z16; PC16; migrations 0046, 0051, 0061, 0084, 0113, 0116, 0126, 0127, 0153, 0158, 0166, 0182, 0196, 0199, 0200, 0202, 0203, 0204, 0205, 0206 e 0207) e o preço novo do Sonnet (0083)', () => {
   /** A versão mais nova da distribuição em cada tarefa (a 0113 aposenta a 1 e põe a 2 nas tarefas com o econômico). */
   const rotas = () =>
     ownerQuery<Rota>(
@@ -174,6 +178,7 @@ describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10
         TAREFA_PESQUISADOR,
         TAREFA_PESQUISADOR_DIRECAO,
         TAREFA_PESQUISADOR_LEGENDAS,
+        TAREFA_SOCIAL_CARTOES,
         TAREFA_SOCIAL_COMENTARIO,
         TAREFA_SOCIAL_COMENTARIO_TIPO,
         TAREFA_SOCIAL_CORTES,
@@ -253,6 +258,8 @@ describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10
       // E a pergunta ou a chamada escrita na imagem do Story do plano (migration 0206, sem modelo econômico: o Haiku 5.5 não
       // foi medido nesta tarefa).
       [TAREFA_SOCIAL_STORY]: 'texto',
+      // E os textos dos cartões do carrossel criado (migration 0207, sem modelo econômico pelo mesmo motivo).
+      [TAREFA_SOCIAL_CARTOES]: 'texto',
       // E a sugestão do Social media numa conversa do Direct ou do Messenger, a pedido de quem atende (migration 0158, sem
       // modelo econômico: o volume é pequeno e o Haiku 5.5 não foi medido nesta tarefa).
       [TAREFA_SOCIAL_DIRECT]: 'texto',
@@ -300,14 +307,14 @@ describe.skipIf(!hasDb)('rotas de modelo da distribuição (A3, I3; A4, X6 e X10
 
   it('a migration é idempotente: rodar de novo não duplica a rota nem reativa a que saiu do caminho', async () => {
     const antes = await ownerQuery<{ task: string; status: string }>(`select task, status from liame.ai_model_route where ${DA_DISTRIBUICAO} order by task`);
-    for (const arquivo of ['0046_rotas_de_modelo.sql', '0051_rota_do_criativo.sql', '0061_rota_do_crm.sql', '0084_rota_do_social.sql', '0113_haiku_economico.sql', '0116_rota_dos_posts.sql', '0126_rota_dos_comentarios.sql', '0127_rota_do_tipo_do_comentario.sql', '0153_rotas_dos_textos_do_google_e_do_video.sql', '0158_rota_da_sugestao_no_direct.sql', '0166_rota_dos_cortes.sql', '0182_rota_do_estrategista_do_calendario.sql', '0196_ia_no_material.sql', '0199_anuncio_bebida.sql', '0200_temas_do_nicho.sql', '0202_criar_do_zero.sql', '0203_criar_pelo_graph.sql', '0204_piloto_do_graph.sql', '0205_formas_e_direcao.sql', '0206_texto_na_imagem.sql']) {
+    for (const arquivo of ['0046_rotas_de_modelo.sql', '0051_rota_do_criativo.sql', '0061_rota_do_crm.sql', '0084_rota_do_social.sql', '0113_haiku_economico.sql', '0116_rota_dos_posts.sql', '0126_rota_dos_comentarios.sql', '0127_rota_do_tipo_do_comentario.sql', '0153_rotas_dos_textos_do_google_e_do_video.sql', '0158_rota_da_sugestao_no_direct.sql', '0166_rota_dos_cortes.sql', '0182_rota_do_estrategista_do_calendario.sql', '0196_ia_no_material.sql', '0199_anuncio_bebida.sql', '0200_temas_do_nicho.sql', '0202_criar_do_zero.sql', '0203_criar_pelo_graph.sql', '0204_piloto_do_graph.sql', '0205_formas_e_direcao.sql', '0206_texto_na_imagem.sql', '0207_plano_completo.sql']) {
       const sql = soAsRotas(arquivo, readFileSync(resolve(MIGRATIONS, arquivo), 'utf8'));
       await ownerQuery(sql);
       await ownerQuery(sql);
     }
     const depois = await ownerQuery<{ task: string; status: string }>(`select task, status from liame.ai_model_route where ${DA_DISTRIBUICAO} order by task`);
     expect(depois.map((x) => x.task)).toEqual(antes.map((x) => x.task));
-    expect(new Set(depois.map((x) => x.task)).size).toBe(28);
+    expect(new Set(depois.map((x) => x.task)).size).toBe(29);
     // Nunca duas ativas na mesma tarefa (o índice único garante; aqui fica dito).
     const ativas = await ownerQuery<{ task: string; n: number }>(`select task, count(*)::int as n from liame.ai_model_route where status = 'ativa' group by task having count(*) > 1`);
     expect(ativas).toEqual([]);

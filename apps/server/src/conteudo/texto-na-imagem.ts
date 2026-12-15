@@ -16,6 +16,8 @@ export const STORY = Object.freeze({ largura: 1080, altura: 1920, livreEmCima: 2
 export const CARTAO = Object.freeze({ largura: 1080, altura: 1350 });
 /** O texto do Story: até 80 letras (§19.8). */
 export const TEXTO_DO_STORY_MAX = 80;
+/** O texto de cada cartão do carrossel criado (D-PC-87), no máximo: cabe em 5 linhas no menor tamanho, com folga. */
+export const TEXTO_DO_CARTAO_MAX = 90;
 
 const MARGEM = 72;
 const RESPIRO_X = 40;
@@ -143,6 +145,20 @@ const PALETA_DA_MEDIDA: PaletaDoTexto = { fundo: '#000000', faixa: '#000000', fa
 export function foraDoStory(texto: string): TextoForaDaImagem | null {
   try {
     faixaDoTexto(texto, STORY.largura - 2 * MARGEM, PALETA_DA_MEDIDA, TAMANHOS_DO_STORY, 3, 0);
+    return null;
+  } catch (e) {
+    if (e instanceof TextoForaDaImagem) return e;
+    throw e;
+  }
+}
+
+/**
+ * Por que o texto não vai escrito no cartão do carrossel criado (vazio, caractere que a letra não desenha, não cabe em 5
+ * linhas), ou nulo quando vai: a MESMA faixa do desenho (`cartaoComTexto`), para a conferência e o desenho não discordarem.
+ */
+export function foraDoCartao(texto: string): TextoForaDaImagem | null {
+  try {
+    faixaDoTexto(texto, CARTAO.largura - 2 * MARGEM, PALETA_DA_MEDIDA, TAMANHOS_DO_CARTAO, 5, 0);
     return null;
   } catch (e) {
     if (e instanceof TextoForaDaImagem) return e;

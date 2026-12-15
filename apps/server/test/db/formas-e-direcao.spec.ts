@@ -195,6 +195,8 @@ describe.skipIf(!hasDb)('as formas de criar e a direção do plano (PC18)', () =
       const ok = await pedir(e, { ai_level: 'misturar', ai_share: 75, ai_adjust_originals: true });
       expect(ok.status, codigo(ok)).toBe(201);
       expect(ok.body).toMatchObject({ ai_level: 'misturar', ai_share: 75, ai_adjust_originals: true, direction: null });
+      // A fonte e a franquia lida no pedido voltam na resposta (PC20, parte 3): "O que o plano cobre" as mostra.
+      expect(ok.body.create_source).toEqual({ source: 'graph', quota: { images: 3, seconds: 0 } });
       const [linha] = await ownerQuery<Record<string, unknown>>(
         `select ai_level, ai_share, ai_adjust_originals, direction, ai_create_source, ai_create_image_provider, ai_create_video_provider, ai_create_quota from liame.content_plan where id = $1`,
         [ok.body.id],
@@ -218,12 +220,14 @@ describe.skipIf(!hasDb)('as formas de criar e a direção do plano (PC18)', () =
       expect(pelaChave.status, codigo(pelaChave)).toBe(201);
       expect(franquia).not.toHaveBeenCalled();
       expect((await ownerQuery(`select ai_create_source, ai_create_quota from liame.content_plan where id = $1`, [pelaChave.body.id]))[0]).toEqual({ ai_create_source: 'chave', ai_create_quota: null });
+      expect(pelaChave.body.create_source).toEqual({ source: 'chave', quota: null });
       await cancelar(pelaChave.body.id);
       // Sem a leitura da franquia (o Graph não respondeu), o plano segue sem a cota: o Graph decide na hora de criar.
       franquia.mockResolvedValueOnce(null);
       const semLeitura = await pedir(e, { ai_level: 'completar' });
       expect(semLeitura.status, codigo(semLeitura)).toBe(201);
       expect((await ownerQuery(`select ai_create_quota from liame.content_plan where id = $1`, [semLeitura.body.id]))[0]).toEqual({ ai_create_quota: null });
+      expect(semLeitura.body.create_source).toEqual({ source: 'graph', quota: null });
       await cancelar(semLeitura.body.id);
       // "Tudo com IA" (a forma 5), sem a parte e sem os originais.
       const tudo = await pedir(e, { ai_level: 'tudo_ia' });
@@ -236,6 +240,7 @@ describe.skipIf(!hasDb)('as formas de criar e a direção do plano (PC18)', () =
       expect(ajustes.status, codigo(ajustes)).toBe(201);
       expect(fonte).not.toHaveBeenCalled();
       expect((await ownerQuery(`select ai_create_source from liame.content_plan where id = $1`, [ajustes.body.id]))[0]).toEqual({ ai_create_source: null });
+      expect(ajustes.body).not.toHaveProperty('create_source');
     } finally {
       fonte.mockRestore();
       franquia.mockRestore();

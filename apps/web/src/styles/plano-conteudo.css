@@ -453,6 +453,11 @@
 .p51-chave-or { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-xs); color: var(--text-muted); }
 .p51-chave-or li { display: inline-flex; align-items: center; gap: 6px; }
 .p51-chave-or i { width: 18px; height: 10px; flex: none; border-radius: 3px; }
+/* o carrossel criado: um fundo da IA e o texto de cada cartão pelo código (PC20, parte 3; D-PC-87), como no P51 */
+.p51-cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 96px), 1fr)); gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.p51-cartao { position: relative; display: grid; place-items: center; min-width: 0; aspect-ratio: 4 / 5; padding: 18px 8px 8px; border-radius: var(--radius-sm); overflow: hidden; background: radial-gradient(circle at 22% 20%, var(--ai-fill) 0 3px, transparent 4px), radial-gradient(circle at 80% 78%, var(--ai-fill) 0 3px, transparent 4px), var(--ai-soft); color: var(--text); font-size: 11px; font-weight: 600; line-height: 1.3; text-align: center; }
+.p51-cartao > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.p51-cartao small { position: absolute; top: 4px; right: 6px; font-family: var(--font-mono); font-size: 10px; font-weight: 600; color: var(--text-muted); }
 /* a aprovação única: os itens recusados (409) e a conferência antes de publicar */
 .p51-lista { display: grid; gap: 4px; margin: 0; padding: 0 0 0 1.25rem; font-size: var(--text-sm); }
 .p51-lista li { overflow-wrap: anywhere; }

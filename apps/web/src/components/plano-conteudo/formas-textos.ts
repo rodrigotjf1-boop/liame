@@ -10,6 +10,7 @@ import {
   type CustoDasFormas,
   custoDasFormas,
   type DmsGraphSituation,
+  SEGUNDOS_DO_VIDEO_CRIADO,
 } from '@liame/contracts';
 import type { Problema } from '@/lib/api';
 import { usdEstimado } from './criar-com-ia-textos';
@@ -210,6 +211,63 @@ export function fraseDaParte(cf: CustoDaForma, parte: ContentPlanAiShare): strin
   const alvo = Math.round((parte / 100) * cf.pecas);
   const menos = cf.criadas < alvo ? ': o máximo sem o produto, que ela não cria' : '';
   return `Neste plano, a IA cria ${cf.criadas} das ${cf.pecas} peças${menos}. Se o seu material não der, ela cria o resto, nunca o produto.`;
+}
+
+/**
+ * "A IA cria N" na conferência do material (PC20, parte 3; o P51 v3), depois da frase do material: pela forma escolhida, as
+ * imagens e os vídeos que a IA cria e cabem (na franquia, ou pela chave). Nula sem a forma, com a forma que não cria ou
+ * desligada, e quando ela não cria nenhuma.
+ */
+export function fraseDaCriacao(cf: Pick<CustoDaForma, 'disponivel' | 'criadas' | 'imagens' | 'videos'> | null): string | null {
+  if (!cf || !cf.disponivel || !cf.criadas) return null;
+  const partes = [
+    cf.imagens.cabem ? plural(cf.imagens.cabem, 'imagem', 'imagens') : '',
+    cf.videos.cabem ? `${plural(cf.videos.cabem, 'vídeo', 'vídeos')} de ${SEGUNDOS_DO_VIDEO_CRIADO} s` : '',
+  ].filter(Boolean);
+  return `A IA cria ${cf.criadas}: ${partes.join(' e ')}.`;
+}
+
+/** Uma linha de "A franquia do DMS Graph" em "O que o plano cobre": o que o plano criou e o que restava no pedido. */
+export type LinhaDaFranquia = { nome: string; usou: string; conta: string; parte: number | null; rotulo: string; nota: string };
+
+/**
+ * "A franquia do DMS Graph" em "O que o plano cobre" (PC20, parte 3; D-PC-89; o P51 v3): pela chave da empresa, uma frase;
+ * pelo Graph, as imagens e o vídeo que o plano criou contra o que restava da franquia quando a pessoa pediu (o que o plano
+ * guardou; a franquia do mês, ao vivo, fica no cartão do DMS Graph). Nula no plano que não cria.
+ */
+export function franquiaDoPlano(
+  criacao: ContentPlan['create_source'],
+  imagens: number,
+  videos: number,
+): { via: 'chave'; texto: string } | { via: 'graph'; linhas: LinhaDaFranquia[]; semLeitura: boolean } | null {
+  if (!criacao) return null;
+  const segundos = videos * SEGUNDOS_DO_VIDEO_CRIADO;
+  if (criacao.source === 'chave') {
+    const usou = imagens || segundos ? franquiaCurta(imagens, segundos) : 'nenhuma peça criada até agora';
+    return { via: 'chave', texto: `Pela chave de IA da empresa: ${usou}. Não usa a franquia do DMS Graph; vale o preço do provedor da chave.` };
+  }
+  const q = criacao.quota;
+  const parte = (n: number, total: number | undefined): number | null => (total ? Math.min(100, Math.round((n / total) * 100)) : null);
+  const linhas: LinhaDaFranquia[] = [
+    {
+      nome: 'Imagens',
+      usou: `este plano: ${imagens}`,
+      conta: q ? `${imagens} de ${q.images}` : plural(imagens, 'imagem', 'imagens'),
+      parte: parte(imagens, q?.images),
+      rotulo: q ? `${imagens} das ${q.images} imagens que restavam no pedido` : `${plural(imagens, 'imagem criada', 'imagens criadas')} pelo plano`,
+      nota: q ? `Restavam ${plural(q.images, 'imagem', 'imagens')} quando o plano foi pedido, divididas com o Regem e com a edição de foto.` : '',
+    },
+  ];
+  if (segundos || (q && q.seconds > 0))
+    linhas.push({
+      nome: 'Vídeo',
+      usou: `este plano: ${segundos} s`,
+      conta: q ? `${segundos} de ${q.seconds} s` : `${segundos} s`,
+      parte: parte(segundos, q?.seconds),
+      rotulo: q ? `${segundos} dos ${q.seconds} segundos de vídeo que restavam no pedido` : `${segundos} segundos de vídeo criados pelo plano`,
+      nota: q ? `Restavam ${q.seconds} s quando o plano foi pedido.` : '',
+    });
+  return { via: 'graph', linhas, semLeitura: !q };
 }
 
 /** A etiqueta "Para quem está começando" (D-PC-84): a conta do material, sem marcar a forma. */

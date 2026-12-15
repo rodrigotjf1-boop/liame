@@ -154298,6 +154298,46 @@
                         "reached"
                       ],
                       "additionalProperties": false
+                    },
+                    "create_source": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "chave",
+                            "graph"
+                          ]
+                        },
+                        "quota": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "images": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "seconds": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "images",
+                            "seconds"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "quota"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -155094,6 +155134,46 @@
                               "estimate_usd_micros",
                               "cap_usd_micros",
                               "reached"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "create_source": {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "chave",
+                                  "graph"
+                                ]
+                              },
+                              "quota": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "images": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "seconds": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "images",
+                                  "seconds"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "quota"
                             ],
                             "additionalProperties": false
                           }
@@ -156892,6 +156972,46 @@
                             "estimate_usd_micros",
                             "cap_usd_micros",
                             "reached"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "create_source": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "chave",
+                                "graph"
+                              ]
+                            },
+                            "quota": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "images": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "images",
+                                "seconds"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "quota"
                           ],
                           "additionalProperties": false
                         }
@@ -158891,6 +159011,46 @@
                         "reached"
                       ],
                       "additionalProperties": false
+                    },
+                    "create_source": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "chave",
+                            "graph"
+                          ]
+                        },
+                        "quota": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "images": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "seconds": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "images",
+                            "seconds"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "quota"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -159558,6 +159718,46 @@
                             "estimate_usd_micros",
                             "cap_usd_micros",
                             "reached"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "create_source": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "chave",
+                                "graph"
+                              ]
+                            },
+                            "quota": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "images": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "images",
+                                "seconds"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "quota"
                           ],
                           "additionalProperties": false
                         }
@@ -161706,6 +161906,46 @@
                             "estimate_usd_micros",
                             "cap_usd_micros",
                             "reached"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "create_source": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "chave",
+                                "graph"
+                              ]
+                            },
+                            "quota": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "images": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "images",
+                                "seconds"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "quota"
                           ],
                           "additionalProperties": false
                         }
@@ -164266,6 +164506,46 @@
                         "reached"
                       ],
                       "additionalProperties": false
+                    },
+                    "create_source": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "chave",
+                            "graph"
+                          ]
+                        },
+                        "quota": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "images": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "seconds": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "images",
+                            "seconds"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "quota"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -164947,6 +165227,46 @@
                             "estimate_usd_micros",
                             "cap_usd_micros",
                             "reached"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "create_source": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "chave",
+                                "graph"
+                              ]
+                            },
+                            "quota": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "images": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "images",
+                                "seconds"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "quota"
                           ],
                           "additionalProperties": false
                         }
@@ -167085,6 +167405,46 @@
                             "reached"
                           ],
                           "additionalProperties": false
+                        },
+                        "create_source": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "chave",
+                                "graph"
+                              ]
+                            },
+                            "quota": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "images": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "images",
+                                "seconds"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "quota"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -169155,6 +169515,46 @@
                             "estimate_usd_micros",
                             "cap_usd_micros",
                             "reached"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "create_source": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "chave",
+                                "graph"
+                              ]
+                            },
+                            "quota": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "images": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "images",
+                                "seconds"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "quota"
                           ],
                           "additionalProperties": false
                         }
@@ -171231,6 +171631,46 @@
                                 "estimate_usd_micros",
                                 "cap_usd_micros",
                                 "reached"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "create_source": {
+                              "type": "object",
+                              "properties": {
+                                "source": {
+                                  "type": "string",
+                                  "enum": [
+                                    "chave",
+                                    "graph"
+                                  ]
+                                },
+                                "quota": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "images": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "seconds": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "images",
+                                    "seconds"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "source",
+                                "quota"
                               ],
                               "additionalProperties": false
                             }
@@ -173340,6 +173780,46 @@
                                 "estimate_usd_micros",
                                 "cap_usd_micros",
                                 "reached"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "create_source": {
+                              "type": "object",
+                              "properties": {
+                                "source": {
+                                  "type": "string",
+                                  "enum": [
+                                    "chave",
+                                    "graph"
+                                  ]
+                                },
+                                "quota": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "images": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "seconds": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "images",
+                                    "seconds"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "source",
+                                "quota"
                               ],
                               "additionalProperties": false
                             }
@@ -175571,6 +176051,46 @@
                                 "estimate_usd_micros",
                                 "cap_usd_micros",
                                 "reached"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "create_source": {
+                              "type": "object",
+                              "properties": {
+                                "source": {
+                                  "type": "string",
+                                  "enum": [
+                                    "chave",
+                                    "graph"
+                                  ]
+                                },
+                                "quota": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "images": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "seconds": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "images",
+                                    "seconds"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "source",
+                                "quota"
                               ],
                               "additionalProperties": false
                             }
@@ -177814,6 +178334,46 @@
                             "reached"
                           ],
                           "additionalProperties": false
+                        },
+                        "create_source": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "chave",
+                                "graph"
+                              ]
+                            },
+                            "quota": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "images": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "images",
+                                "seconds"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "quota"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -180043,6 +180603,46 @@
                             "estimate_usd_micros",
                             "cap_usd_micros",
                             "reached"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "create_source": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "chave",
+                                "graph"
+                              ]
+                            },
+                            "quota": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "images": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "images",
+                                "seconds"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "quota"
                           ],
                           "additionalProperties": false
                         }
@@ -182288,6 +182888,46 @@
                                 "estimate_usd_micros",
                                 "cap_usd_micros",
                                 "reached"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "create_source": {
+                              "type": "object",
+                              "properties": {
+                                "source": {
+                                  "type": "string",
+                                  "enum": [
+                                    "chave",
+                                    "graph"
+                                  ]
+                                },
+                                "quota": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "images": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "seconds": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "images",
+                                    "seconds"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "source",
+                                "quota"
                               ],
                               "additionalProperties": false
                             }
@@ -184540,6 +185180,46 @@
                                 "estimate_usd_micros",
                                 "cap_usd_micros",
                                 "reached"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "create_source": {
+                              "type": "object",
+                              "properties": {
+                                "source": {
+                                  "type": "string",
+                                  "enum": [
+                                    "chave",
+                                    "graph"
+                                  ]
+                                },
+                                "quota": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "images": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "seconds": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "images",
+                                    "seconds"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "source",
+                                "quota"
                               ],
                               "additionalProperties": false
                             }
@@ -187206,6 +187886,46 @@
                             "reached"
                           ],
                           "additionalProperties": false
+                        },
+                        "create_source": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "chave",
+                                "graph"
+                              ]
+                            },
+                            "quota": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "images": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "images",
+                                "seconds"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "quota"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -189451,6 +190171,46 @@
                                 "reached"
                               ],
                               "additionalProperties": false
+                            },
+                            "create_source": {
+                              "type": "object",
+                              "properties": {
+                                "source": {
+                                  "type": "string",
+                                  "enum": [
+                                    "chave",
+                                    "graph"
+                                  ]
+                                },
+                                "quota": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "images": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "seconds": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "images",
+                                    "seconds"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "source",
+                                "quota"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -191684,6 +192444,46 @@
                             "reached"
                           ],
                           "additionalProperties": false
+                        },
+                        "create_source": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "chave",
+                                "graph"
+                              ]
+                            },
+                            "quota": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "images": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "images",
+                                "seconds"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "quota"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -193820,6 +194620,46 @@
                             "reached"
                           ],
                           "additionalProperties": false
+                        },
+                        "create_source": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "chave",
+                                "graph"
+                              ]
+                            },
+                            "quota": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "images": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "images",
+                                "seconds"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "quota"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -195892,6 +196732,46 @@
                             "reached"
                           ],
                           "additionalProperties": false
+                        },
+                        "create_source": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "chave",
+                                "graph"
+                              ]
+                            },
+                            "quota": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "images": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "images",
+                                "seconds"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "quota"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -197962,6 +198842,46 @@
                             "estimate_usd_micros",
                             "cap_usd_micros",
                             "reached"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "create_source": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "chave",
+                                "graph"
+                              ]
+                            },
+                            "quota": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "images": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "images",
+                                "seconds"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "quota"
                           ],
                           "additionalProperties": false
                         }
@@ -200057,6 +200977,46 @@
                             "reached"
                           ],
                           "additionalProperties": false
+                        },
+                        "create_source": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "chave",
+                                "graph"
+                              ]
+                            },
+                            "quota": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "images": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "images",
+                                "seconds"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "source",
+                            "quota"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -202048,6 +203008,16 @@
                                     "failed"
                                   ],
                                   "additionalProperties": false
+                                },
+                                "cards": {
+                                  "minItems": 3,
+                                  "maxItems": 6,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 90
+                                  }
                                 }
                               },
                               "required": [
@@ -202598,6 +203568,16 @@
                                     "failed"
                                   ],
                                   "additionalProperties": false
+                                },
+                                "cards": {
+                                  "minItems": 3,
+                                  "maxItems": 6,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 90
+                                  }
                                 }
                               },
                               "required": [

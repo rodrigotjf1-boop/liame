@@ -8,6 +8,7 @@ import { useDialogo } from '@/components/ui/use-dialogo';
 import { disparar } from '@/lib/disparar';
 import { ComoVaiSair } from './como-vai-sair';
 import { corpoDaRecusa, MOTIVOS_DA_RECUSA, motivoDaRecusa, NOME_DO_MOTIVO, NOTA_DA_RECUSA_MAX, seloDaDecisao } from './decisao-textos';
+import { CartoesDoCarrossel } from './cartoes-do-carrossel';
 import { CriarComIaDoItem } from './criar-com-ia-do-item';
 import { FotoDoCelularDoItem } from './foto-do-celular-do-item';
 import { IaNaMidiaDoItem } from './ia-na-midia-do-item';
@@ -307,6 +308,7 @@ export function GavetaDoItem({
           )}
           {ver && iaNaMidia && <IaNaMidiaDoItem item={item} podeDecidir={decidir} podeVerFotos={podeVerFotos} algumIndo={algumIndo} idBase={`${ids}-ia`} {...iaNaMidia} />}
           {ver && criarComIa && <CriarComIaDoItem item={item} podeDecidir={decidir} podeVerFotos={podeVerFotos} algumIndo={algumIndo} idBase={`${ids}-criar`} {...criarComIa} />}
+          {ver && peca?.cards && peca.cards.length > 0 && <CartoesDoCarrossel cartoes={peca.cards} idTitulo={`${ids}-cart`} />}
           {ver && fotoDoCelular && item.product_waiting && (
             <FotoDoCelularDoItem
               item={item}
