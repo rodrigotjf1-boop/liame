@@ -62,7 +62,7 @@ const IG = 'Bateu a fome? Sai quentinho da chapa. 🍔\nPassa aqui no Centro.';
 const FB = 'Bateu a fome? Sai quentinho da chapa.\nPassa aqui no Centro.';
 const NOVO_IG = 'Smash na chapa, pão da casa. Pede pelo delivery hoje. 🍔';
 const NOVO_FB = 'Smash na chapa, pão da casa. Pede pelo delivery hoje.';
-const CHAVES = ['plano_conteudo', 'ia', 'stories', 'videos', 'criacao_ia'] as const;
+const CHAVES = ['plano_conteudo', 'ia', 'stories', 'videos', 'criacao_ia', 'formas_e_direcao'] as const;
 const MIX = { reels: 2, carrossel: 2, foto: 6, story: 2 };
 
 type ItemDoBanco = {
@@ -287,6 +287,22 @@ describe.skipIf(!hasDb)('"Pedir alteração" de um item (PC21, parte 1): o texto
     let d = await detalhe(e, id);
     const pedir =(itemId: string, body: Record<string, unknown>) => enviar(e.cookie, caminho(id, `items/${itemId}/change`), { content_hash: d.content_hash, key: randomUUID(), ...body });
     const escolher = (itemId: string, keep: string) => enviar(e.cookie, caminho(id, `items/${itemId}/change-choice`), { content_hash: d.content_hash, keep });
+
+    // ---- Sem a função `formas_e_direcao` (a Política 7.20 nova ainda não vale; §19.13), com a `criacao_ia` ligada: o pedido
+    // do item e o do dia voltam 409 `funcao-desligada` antes de tudo, sem gravar nada e sem contar pedido.
+    await ligarFlagDaEmpresa(api, 'formas_e_direcao', e.tenantId, false);
+    const antesDaFuncao = await Promise.all(itens.map(item));
+    const semAFuncao = [
+      await pedir(itens[0]!, { text: 'Mais curto', text_to: 'social' }),
+      await enviar(e.cookie, caminho(id, 'day-change'), { content_hash: d.content_hash, key: randomUUID(), day: dia(1), request: 'Mais curto', parts: { idea: false, text: true, media: false } }),
+    ];
+    expect(semAFuncao.map((r) => [r.status, r.body.code])).toEqual([
+      [409, 'funcao-desligada'],
+      [409, 'funcao-desligada'],
+    ]);
+    expect(await Promise.all(itens.map(item))).toEqual(antesDaFuncao);
+    expect(await doPlano(id)).toMatchObject({ ai_media_requests: 0 });
+    await ligarFlagDaEmpresa(api, 'formas_e_direcao', e.tenantId, true);
 
     // ---- As recusas: cada uma no campo dela, sem gravar nada e sem contar pedido.
     const recusas: Array<[string, Record<string, unknown>, number, string, string | null]> = [
