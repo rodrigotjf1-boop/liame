@@ -232,6 +232,17 @@ export class DecisaoDoItemService {
     return { ...atual, situacoes };
   }
 
+  /**
+   * O pedido de alteração (do item e do dia) só liga com o texto novo da Política 7.20 em vigor (§19.13), como as formas 3 a
+   * 5 e a direção: também a função `formas_e_direcao` (409 `funcao-desligada`, antes de qualquer gravação; V86). "Ficar com
+   * esta" e "Ficar com as novas" seguem só com a `criacao_ia`: o que já foi pedido se decide.
+   */
+  private async exigirOPedido(auth: AuthContext, brandId: string): Promise<void> {
+    if (!(await this.planos.formas(auth, brandId))) {
+      throw problema(409, 'funcao-desligada', 'Função desligada', 'O pedido de alteração ainda não está ligado para esta empresa.');
+    }
+  }
+
   /** O item do plano, travado, com a decisão e a peça; 404 fora do plano e 409 `item-fora` fora do calendário. */
   private async itemDoPlano(
     planId: string,
@@ -641,6 +652,7 @@ export class DecisaoDoItemService {
    */
   async pedirAlteracao(auth: AuthContext, planId: string, itemId: string, body: ChangeContentPlanItemRequest, agora = new Date()): Promise<ContentPlanDetailResponse> {
     const p = await this.preparar(auth, planId);
+    await this.exigirOPedido(auth, p.brand_id);
     const i = await this.itemDaAlteracao(planId, itemId, p.situacoes);
     const texto = body.text?.trim() ?? '';
     const midia = body.media?.trim() ?? '';
@@ -820,6 +832,7 @@ export class DecisaoDoItemService {
    */
   async pedirAlteracaoDoDia(auth: AuthContext, planId: string, body: ChangeContentPlanDayRequest, agora = new Date()): Promise<ChangeContentPlanDayResponse> {
     const p = await this.preparar(auth, planId);
+    await this.exigirOPedido(auth, p.brand_id);
     const posts = await this.postsDoDia(planId, body.day, p.situacoes);
     const pedido = body.request.trim();
     const daChave = posts.filter((i) => i.change_key === body.key);

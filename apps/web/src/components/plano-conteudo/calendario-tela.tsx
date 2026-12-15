@@ -1111,10 +1111,14 @@ export function CalendarioTela() {
   // O pedido do dia (PC21, parte 2): cada post do dia lido como o servidor lê (o item e a peça), os dias em que o pedido cabe
   // e os dias com 2 ou mais versões novas prontas. Só para quem decide, no calendário proposto ou no aprovado.
   const decideAqui = decide && podeOperar && (d?.plan.status === 'proposto' || d?.plan.status === 'aprovado');
+  // O pedido de alteração (do item e do dia) só liga com o texto novo da Política 7.20 em vigor (§19.13): a função
+  // `formas_e_direcao`, como o servidor confere. Sem ela, os botões do pedido não aparecem; "Ficar com esta" e "Ficar com as
+  // novas" seguem para o que já foi pedido.
+  const pedeAlteracao = d?.forms_and_direction === true;
   const mapaDasPecas = cargaDasPecas?.tipo === 'ok' ? pecasPorItem(cargaDasPecas.r.weeks) : null;
   const postsDoDia = (dia: string): PostDoDia[] =>
     d ? d.items.filter((i) => i.day === dia).map((item) => ({ item, post: postDoPedidoDoDia(item, mapaDasPecas?.get(item.id), d.plan) })) : [];
-  const diasQuePedem = new Set(decideAqui && d ? [...new Set(d.items.map((i) => i.day))].filter((dia) => podePedirODia(postsDoDia(dia), d.plan)) : []);
+  const diasQuePedem = new Set(decideAqui && pedeAlteracao && d ? [...new Set(d.items.map((i) => i.day))].filter((dia) => podePedirODia(postsDoDia(dia), d.plan)) : []);
   const comNovas = decideAqui && d ? diasComNovas(d.items) : [];
 
   let corpo: ReactNode;
@@ -1262,7 +1266,7 @@ export function CalendarioTela() {
             }
           : {})}
         teto={podeOperar && (d.plan.status === 'proposto' || d.plan.status === 'aprovado') ? { continuando: ocupado === 'teto', erro: erroDoTeto, aoContinuar: () => disparar(continuarCriacao()) } : null}
-        pedidoDoDia={decideAqui ? { dias: diasQuePedem, aberto: diaAlterando, aoAbrir: setDiaAlterando } : null}
+        pedidoDoDia={decideAqui && pedeAlteracao ? { dias: diasQuePedem, aberto: diaAlterando, aoAbrir: setDiaAlterando } : null}
         novasDoDia={
           decideAqui && comNovas.length
             ? {
@@ -1410,7 +1414,7 @@ export function CalendarioTela() {
                 aoEditar: (id: string) => setEditando(id),
                 editando: editando === itemAberto.id,
                 aoUsarOriginal: (id: string, originalId: string) => disparar(usarOriginal(id, originalId)),
-                aoPedirAlteracao: (id: string) => setAlterando(id),
+                ...(pedeAlteracao ? { aoPedirAlteracao: (id: string) => setAlterando(id) } : {}),
                 alterando: alterando === itemAberto.id,
                 alteracao: alteracaoDaGaveta(itemAberto.id),
                 doDia: doDiaDaGaveta(itemAberto),
