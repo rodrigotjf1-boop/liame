@@ -282,6 +282,10 @@
       "version": 3,
       "hash": "d172e7b3de49a407fea592d2b2d89d95c2f8b96455db275b05aaff08ee126c59"
     },
+    "social.story": {
+      "version": 1,
+      "hash": "581376a002bac6f866257b7ffee8501245bfe6ea446ff21c65a76666d12c374a"
+    },
     "social.video": {
       "version": 2,
       "hash": "2a9dc031514ff48bf2dbb61b600dfe7367a3c2efae3c811ac61f96cf69c79d59"
@@ -313,8 +317,8 @@
       "hash": "758cf7c9d192039eee209aa900ff2a4cb42443a140661dc3a2a1bd60f330306f"
     },
     "social": {
-      "version": 8,
-      "hash": "2b5724089421c0e436728f6df1d505aca20ffaf112640550fbc8056e3821d606"
+      "version": 9,
+      "hash": "a361219cf26aac8e44b755aa07b8cf736c3bd56d102927194649248940d8779e"
     }
   }
 }

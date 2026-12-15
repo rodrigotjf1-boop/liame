@@ -205,14 +205,23 @@ describe.skipIf(!hasDb)('os números de cada post nas redes (A6 · Z7, parte c)'
     );
     // A mídia é um Story: pedir `likes`, `comments` ou `saved` derruba a chamada inteira (o pior caso, V125).
     ig.midiasDeStory.add(midia);
-    ig.numeros.set(midia, [metrica('views', 420), metrica('reach', 300), metrica('shares', 2)]);
+    ig.numeros.set(midia, [metrica('views', 420), metrica('reach', 300), metrica('shares', 2), metrica('replies', 7)]);
     const agora = new Date();
     const vezes = await ler(e, agora);
     expect(vezes.find((v) => v.canal === id)?.situacao).toBe('lido');
-    const c = await canal(id);
-    expect(c.metrics).toMatchObject({ views: 420, reach: 300, shares: 2, likes: null, comments: null, saves: null });
+    let c = await canal(id);
+    // As respostas (PC19; D-PC-95) vêm numa chamada à parte: o "comentário" do Story na medida do plano.
+    expect(c.metrics).toMatchObject({ views: 420, reach: 300, shares: 2, replies: 7, likes: null, comments: null, saves: null });
     expect(c.metrics_status).toBe('lido');
-    expect(ig.chamadas.filter((x) => x.caminho.endsWith(`${midia}/insights`)).map((x) => x.params.metric)).toEqual(['views,reach,shares']);
+    const pedidas = () => ig.chamadas.filter((x) => x.caminho.endsWith(`${midia}/insights`)).map((x) => x.params.metric);
+    expect(pedidas()).toEqual(['views,reach,shares', 'replies']);
+    // Menos de 5 respostas: a Meta recusa só a chamada delas (o código 10), e o Story continua lido, sem as respostas.
+    ig.storiesComPoucasRespostas.add(midia);
+    const depois = new Date(agora.getTime() + DIA_MS);
+    expect((await ler(e, depois)).find((v) => v.canal === id)?.situacao).toBe('lido');
+    c = await canal(id);
+    expect(c.metrics).toEqual({ views: 420, reach: 300, shares: 2, likes: null, comments: null, saves: null, clicks: null, reactions: null, lidos_em: depois.toISOString() });
+    expect(pedidas()).toEqual(['views,reach,shares', 'replies', 'views,reach,shares', 'replies']);
     expect(ig.defeitos).toEqual([]);
   }, 120_000);
 

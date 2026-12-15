@@ -286,6 +286,11 @@ export class InstagramDeMentira {
    * de permissão, sem subcódigo.
    */
   readonly storiesComPoucasPessoas = new Set<string>();
+  /**
+   * Os Stories com menos de 5 respostas (PC19): pela mesma referência, a métrica `replies` abaixo de 5 volta o código 10;
+   * aqui, o pior caso (V125) — o 403 sem subcódigo — e só quando o pedido leva `replies`.
+   */
+  readonly storiesComPoucasRespostas = new Set<string>();
   /** A autorização sem a permissão de ler os números do Instagram (`instagram_manage_insights`): a recusa (#10). */
   semPermissaoDeNumeros = false;
   /** A autorização sem a permissão de apagar no Instagram (`instagram_manage_contents`): a recusa (#10). */
@@ -390,6 +395,7 @@ export class InstagramDeMentira {
     this.semPermissaoDeNumeros = false;
     this.midiasDeStory.clear();
     this.storiesComPoucasPessoas.clear();
+    this.storiesComPoucasRespostas.clear();
     this.semPermissaoDeApagar = false;
     this.videoDaPaginaAoTerminar = 'publicado';
     this.perderARespostaDoVideo = false;
@@ -1192,6 +1198,9 @@ export class InstagramDeMentira {
         if (fora) return erro(400, 100, `(#100) The Media Insights API does not support the ${fora} metric for this media product type`);
         // O Story visto por poucas pessoas (PC8, arremate): o código 10 com o texto da referência, no status do pior caso.
         if (this.storiesComPoucasPessoas.has(id!)) return erro(403, 10, '(#10) Not enough viewers for the media to show insights');
+        if (this.storiesComPoucasRespostas.has(id!) && params.metric.split(',').includes('replies')) {
+          return erro(403, 10, '(#10) Not enough viewers for the media to show insights');
+        }
       }
       return { status: 200, corpo: { data: this.numeros.get(id!) ?? [], paging: {} } };
     }

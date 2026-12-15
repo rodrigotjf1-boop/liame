@@ -1,4 +1,4 @@
-import { type CreatePostRequest, VIDEO_MONTAGE_LIMITS, type VideoCut } from '@liame/contracts';
+import { type CreatePostRequest, VIDEO_MONTAGE_LIMITS, type VideoCut, videoPalette } from '@liame/contracts';
 import { type Database, type Tx, uuidv7, withSystem } from '@liame/database';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { type SQL, sql } from 'drizzle-orm';
@@ -10,6 +10,7 @@ import { registrarRecusa } from '../ai/recusas.js';
 import { type BaseDoPost, conferirTextoDoPost, type PostConferido, postDaResposta, RespostaDoPost } from '../ai/social/post.js';
 import { baseDoPedidoDePost, contextoDoPost, FOTOS_NO_PEDIDO, mensagemDoPost, type PedidoDePostDoSocial, refDaFoto } from '../ai/social/post-contexto.js';
 import { PROMPT_SOCIAL_POST, SOCIAL, TAREFA_SOCIAL_POST, WORKFLOW_DO_SOCIAL_POST } from '../ai/social/prompt.js';
+import { type BaseDoStory, conferirTextoDoStory, contextoDoStory, mensagemDoStory, type PedidoDoStory, PROMPT_SOCIAL_STORY, RespostaDoStory, TAREFA_SOCIAL_STORY, WORKFLOW_DO_SOCIAL_STORY } from '../ai/social/story.js';
 import { activeTraceId, writeAudit } from '../audit/audit.js';
 import { codigoDoMotivo, esperaDaIa, minutosAteATentativa } from '../avaliacoes/sugestoes.js';
 import { contaConectada } from '../connections/conectada.js';
@@ -17,6 +18,7 @@ import { FLAG_DOS_STORIES } from '../connectors/meta/publicacao.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
 import { criacaoLigada, ITENS_NO_CALENDARIO } from '../conteudo/criacao-ia.js';
 import { esperaAIaNaMidia } from '../conteudo/ia-na-midia.js';
+import type { PaletaDoTexto } from '../conteudo/texto-na-imagem.js';
 import {
   aberturaDoLote,
   diaNoFuso,
@@ -69,10 +71,11 @@ import { FLAG_VIDEOS } from '../fotos/fotos.service.js';
 import { umaPorGrupo } from '../fotos/qualidade.js';
 import { destinoDoPost } from '../posts/link-do-post.js';
 import { type CanalDaMeta, PROVEDOR_DO_CANAL } from '../posts/post-plano.js';
-import { PostsService } from '../posts/posts.service.js';
+import { PostsService, type TextoNoStory } from '../posts/posts.service.js';
 import { achadosQueBarraramOPost, itensQueBarraramOPost } from '../posts/sugestoes-de-post.js';
 import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
 import { FLAG_DOS_MELHORES_MOMENTOS } from '../video/cortes-do-social.service.js';
+import { coresDoVideoDaMarca } from '../video/cores-do-video.js';
 import { textoParaConferir, videosMontadosHoje } from '../video/video-montado.service.js';
 import { type JobScope, tenantFilter } from './outbox-publisher.js';
 import { diaParaOModelo } from './posts-sugeridos.service.js';
@@ -202,7 +205,18 @@ type PedidoDaMontagem = {
 
 type PecaLida =
   | { fim: VezDaPeca }
-  | { story: true; midia: MidiaLida; publicarEm: string; notas: string[]; versao: string }
+  | {
+      story: true;
+      midia: MidiaLida;
+      publicarEm: string;
+      notas: string[];
+      versao: string;
+      /**
+       * O texto na imagem (PC19; §19.8 e D-PC-95): o pedido à Social media, a base da conferência, as cores da marca e o texto
+       * que a pessoa escreveu na edição (a IA nunca o reescreve). Nulo no Story de vídeo: ele sai como hoje, sem texto.
+       */
+      texto: { pedido: PedidoDoStory; base: BaseDoStory; cores: PaletaDoTexto; daPessoa: string | null } | null;
+    }
   | {
       story: false;
       formato: FormatoDaPeca;
@@ -614,7 +628,7 @@ export class PecasDaSemanaService {
     // ---- 1. O banco: o item, a mídia, o prazo da foto e as Fotos que servem.
     const lida = await naTransacaoDaEmpresa<PecaLida>(this.banco(), quem, () => this.lerPeca(s, itemId, agora));
     if ('fim' in lida) return lida.fim;
-    if (lida.story) return this.gravar(s, itemId, { formato: 'story', midia: lida.midia, publicarEm: lida.publicarEm, textos: null, notas: lida.notas, usageId: null, versao: lida.versao }, agora);
+    if (lida.story) return this.pecaDoStory(s, itemId, lida, agora);
     // O texto que a pessoa escreveu na edição (PC14): a IA nunca o reescreve. A peça é montada com ele, sem chamar o
     // Social media (US$ 0), pela mesma conferência dos posts dele e o mesmo "Novo post"; a mídia é a do item.
     if (lida.textoDaPessoa !== null) return this.comOTextoDaPessoa(s, itemId, lida, lida.textoDaPessoa, agora);
@@ -689,6 +703,64 @@ export class PecasDaSemanaService {
       },
       agora,
     );
+  }
+
+  /**
+   * A peça do Story (A6, Z13; PC19 — §19.8 e D-PC-95): no Story de foto, a pergunta ou a chamada curta escrita na imagem,
+   * com as cores da marca, pela Social media (`social_story`) ou, se a pessoa escreveu na edição, o texto dela; conferido
+   * (`conferirTextoDoStory`) antes de ir ao post. Qualquer falha (a IA fora, sem rota — a 0206 —, a resposta que não passa)
+   * não segura a peça: o Story sai só com a foto, como antes, com a nota `story_sem_texto`. O Story de vídeo, sem texto.
+   */
+  private async pecaDoStory(s: SemanaLida, itemId: string, lida: Extract<PecaLida, { story: true }>, agora: Date): Promise<VezDaPeca> {
+    const sair = (naImagem: TextoNoStory | null, notas: string[], usageId: string | null) =>
+      this.gravar(s, itemId, { formato: 'story', midia: lida.midia, publicarEm: lida.publicarEm, textos: null, notas: [...lida.notas, ...notas], usageId, versao: lida.versao, textoNoStory: naImagem }, agora);
+    const t = lida.texto;
+    if (!t) return sair(null, [], null);
+    if (t.daPessoa !== null) {
+      const daPessoa = conferirTextoDoStory(t.daPessoa, t.base);
+      return daPessoa.ok ? sair({ texto: daPessoa.texto, cores: t.cores }, ['texto_da_pessoa'], null) : sair(null, ['story_sem_texto'], null);
+    }
+    let r: Awaited<ReturnType<AiGateway['structured']>>;
+    try {
+      r = await this.gateway.structured({
+        tenantId: s.alvo.tenantId,
+        brandId: s.brandId,
+        // Rotina do sistema, como o texto do post: fora do limite por pessoa, o custo vai ao plano.
+        userId: null,
+        workflow: WORKFLOW_DO_SOCIAL_STORY,
+        task: TAREFA_SOCIAL_STORY,
+        promptVersion: `${PROMPT_SOCIAL_STORY.key}@${PROMPT_SOCIAL_STORY.version}`,
+        instructions: PROMPT_SOCIAL_STORY.content,
+        context: contextoDoStory(t.pedido),
+        messages: [{ role: 'user', content: mensagemDoStory(t.pedido) }],
+        schema: RespostaDoStory,
+      });
+    } catch (err) {
+      if (!(err instanceof AiError)) throw err;
+      this.logger.log(`peça ${itemId}: o Story sai só com a foto (${err.code})`);
+      return sair(null, ['story_sem_texto'], null);
+    }
+    await this.somarCusto(s, r.costUsdMicros);
+    const resposta = RespostaDoStory.safeParse(r.object);
+    const conferido = resposta.success ? conferirTextoDoStory(resposta.data.texto, t.base) : null;
+    if (conferido?.ok) return sair({ texto: conferido.texto, cores: t.cores }, [], r.usageId);
+    // O texto que não passou conta em Sua equipe, sem o texto (como o do post); o Story sai só com a foto.
+    const motivo = conferido && !conferido.ok ? conferido.motivo : 'formato';
+    const doCompliance = motivo === 'compliance' || motivo === 'dado_pessoal';
+    // As regras que barraram (os tipos dos achados; o dado pessoal sem achado conta como ele mesmo), nunca o trecho.
+    const regras = conferido && !conferido.ok ? (conferido.achados.length ? [...new Set(conferido.achados.map((a) => a.tipo))] : [conferido.motivo]) : [];
+    await registrarRecusa(this.banco(), {
+      tenantId: s.alvo.tenantId,
+      brandId: s.brandId,
+      userId: null,
+      usageId: r.usageId,
+      member: SOCIAL.key,
+      workflow: WORKFLOW_DO_SOCIAL_STORY,
+      kind: doCompliance ? 'compliance' : motivo,
+      rules: doCompliance ? regras : [],
+      rulesVersion: doCompliance ? REGRAS_DE_TEXTO_VERSAO : null,
+    });
+    return sair(null, ['story_sem_texto'], r.usageId);
   }
 
   /**
@@ -814,7 +886,26 @@ export class PecasDaSemanaService {
       // O Story sem texto: a mídia do item ou, trocada, a primeira livre com o produto do item (sem produto, não há como saber).
       const midia = propria ?? candidatas.find((c) => produtoCombina(produto, c.product));
       if (!midia) return { fim: await this.pecaFora(tx, s, itemId, 'sem_foto_que_sirva', agora) };
-      return { story: true, midia, publicarEm: publicarEm.toISOString(), notas: propria ? [] : ['outra_foto'], versao: item.versao };
+      // O texto na imagem (PC19): só no Story de foto; as cores da marca (as do vídeo montado, com a tinta legível, ou as
+      // do Liame) e a base da conferência, lidas aqui, na transação da empresa.
+      let texto: Extract<PecaLida, { story: true }>['texto'] = null;
+      if (midia.kind !== 'video') {
+        const paleta = videoPalette(await coresDoVideoDaMarca(this.flags, { tenantId: s.alvo.tenantId, brandId: s.brandId, userId: null }));
+        const pedido: PedidoDoStory = {
+          marca: s.marca.nome,
+          dossie: s.marca.dossie,
+          dia: diaParaOModelo(item.day),
+          item: itemParaOSocial({ ideia: item.idea, chamada: item.cta, pilar: item.pillar, produto, data: nomeDaData(item.date_ref) }),
+          foto: { produto: midia.product, descricao: midia.description.trim() || null },
+        };
+        texto = {
+          pedido,
+          base: { item: pedido.item, dia: pedido.dia, foto: pedido.foto, fatos: s.marca.fatos, proibidas: s.marca.proibidas, concorrentes: s.marca.concorrentes },
+          cores: { fundo: paleta.fundo, faixa: paleta.faixa, faixaTinta: paleta.faixaTinta },
+          daPessoa: item.person_text,
+        };
+      }
+      return { story: true, midia, publicarEm: publicarEm.toISOString(), notas: propria ? [] : ['outra_foto'], versao: item.versao, texto };
     }
     // A lista vai ao Social media com as do mesmo produto primeiro (ele escolhe pelo produto e pela descrição).
     const fotos = propria ? [propria] : [...candidatas.filter((c) => produtoCombina(produto, c.product)), ...candidatas.filter((c) => !produtoCombina(produto, c.product))];
@@ -1037,7 +1128,18 @@ export class PecasDaSemanaService {
   private async gravar(
     s: SemanaLida,
     itemId: string,
-    g: { formato: FormatoDaPeca; midia: MidiaLida; publicarEm: string; textos: PostConferido['textos'] | null; notas: string[]; usageId: string | null; versao: string; capa?: CapaDaPeca | null },
+    g: {
+      formato: FormatoDaPeca;
+      midia: MidiaLida;
+      publicarEm: string;
+      textos: PostConferido['textos'] | null;
+      notas: string[];
+      usageId: string | null;
+      versao: string;
+      capa?: CapaDaPeca | null;
+      /** O texto na imagem do Story de foto (PC19), já conferido; nulo sem ele. */
+      textoNoStory?: TextoNoStory | null;
+    },
     agora: Date,
   ): Promise<VezDaPeca> {
     const funcionario = { tenantId: s.alvo.tenantId, agentKey: SOCIAL.key, agentLabel: SOCIAL.name, emNomeDe: s.emNomeDe };
@@ -1075,11 +1177,11 @@ export class PecasDaSemanaService {
             body = { brand_id: s.brandId, photo_id: g.midia.id, publish_at: g.publicarEm, crop_pos: RECORTE_DA_PECA, channels: canais };
           }
         }
-        const feito = await this.posts.criarPeloFuncionario(funcionario, body, agora);
+        const feito = await this.posts.criarPeloFuncionario(funcionario, body, agora, g.textoNoStory ?? undefined);
         const quando = agora.toISOString();
-        // Com a função `criacao_ia` (PC13): a peça guarda a versão das regras de texto com que foi conferida (o Story, sem
-        // texto, não tem), para a aprovação única e a conferência antes de publicar saberem se as regras mudaram depois.
-        const versaoDasRegras = s.criacao && g.textos ? REGRAS_DE_TEXTO_VERSAO : null;
+        // Com a função `criacao_ia` (PC13): a peça guarda a versão das regras de texto com que foi conferida (o Story sem
+        // texto na imagem não tem), para a aprovação única e a conferência antes de publicar saberem se as regras mudaram.
+        const versaoDasRegras = s.criacao && (g.textos || g.textoNoStory) ? REGRAS_DE_TEXTO_VERSAO : null;
         const r = await tx.execute(sql`
           update liame.content_plan_item
              set piece_status = 'pronta', piece_reason = null, piece_notes = ${notas.length ? `{${notas.join(',')}}` : null}::text[], post_id = ${feito.post},
@@ -1104,6 +1206,8 @@ export class PecasDaSemanaService {
           avisos: g.textos ? [...new Set(g.textos.flatMap((t) => t.conferencia.itens.filter((i) => i.situacao === 'aviso').map((i) => i.item)))] : [],
           usage_id: g.usageId,
           link_do_post: feito.auditoria.link_do_post ?? null,
+          // O Story com o texto na imagem (PC19): só a marca, o texto fica no post; sem ele a chave não existe.
+          ...(g.textoNoStory ? { texto_na_imagem: true } : {}),
         });
         return { status: 'pronta', post: feito.post, pedido: feito.pedido, notas };
       });

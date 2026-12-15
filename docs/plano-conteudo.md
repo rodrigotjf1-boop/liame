@@ -1428,7 +1428,7 @@ D-PC-83 a D-PC-96, propostas em 12/12/2026 e seguidas na recomendada (regra do d
 | --- | --- | --- | --- |
 | **PC17 · Os Stories no pedido** · feita em 14/12/2026 | O pedido sem Story com a função desligada: o diálogo e o 422. Sem IA | Nenhuma | P |
 | **PC18 · As formas e a direção** · feita em 14/12/2026 | As cinco formas no pedido, com o custo e a franquia; a direção com "O que o Liame entendeu" (a tarefa nova do leitor, em quarentena); os modelos da marca | 1: o `ai_level` com as formas novas e a parte, a direção e a leitura no plano, a tabela dos modelos e a rota do leitor em rascunho | M |
-| **PC19 · O texto na imagem** | A pergunta e a chamada do Story e os cartões do carrossel criado, pelo código; as regras 6 e 7 do prompt; a medida pelas respostas | Talvez 1: o texto da peça | M |
+| **PC19 · O texto na imagem** · feita em 14/12/2026 | A pergunta e a chamada do Story e os cartões do carrossel criado, pelo código; as regras 6 e 7 do prompt; a medida pelas respostas. Feito: o texto do Story (a tarefa `social_story`), o desenho do Story e o do cartão e a medida pelas respostas; os cartões no carrossel criado e as regras 6 e 7 vão na PC20, junto do carrossel criado | 1 (0206): o texto e as cores no Story e a rota do texto | M |
 | **PC20 · O plano completo** | O Estrategista com as formas (o prompt e a R9); a mídia criada junto do calendário, pela fila da W15g; o produto sem foto; o andamento; as origens | 1, se a fila da criação precisar marcar quem pediu: o plano ou a pessoa | G |
 | **PC21 · Pedir alteração** | Do post (D-PC-82) e do dia (D-PC-94), com as versões lado a lado e os limites | 1: os pedidos e as versões | M |
 

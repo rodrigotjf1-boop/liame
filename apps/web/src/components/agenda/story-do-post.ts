@@ -23,6 +23,13 @@ export const HORAS_NO_AR = 24;
 export const NOTA_DO_STORY =
   'O Story sai sem texto, sem link e sem figurinha: a Meta não deixa pôr pela API. O que a marca quer dizer vai na própria foto ou no vídeo. Para pôr o link ou uma enquete, publique pelo app.';
 
+/** A frase do Story do plano com o texto na imagem (PC19; D-PC-95), na prévia e em Aprovações. */
+export const NOTA_DO_STORY_COM_TEXTO =
+  'O texto vai escrito na imagem, nas cores da marca, e a resposta chega pelo Direct. Sem link e sem figurinha: a Meta não deixa pôr pela API.';
+
+/** A nota do Story pelo que ele leva: com o texto na imagem, a frase dele; sem, a de sempre. */
+export const notaDoStory = (p: Pick<PostResponse, 'story_text'>): string => (p.story_text ? NOTA_DO_STORY_COM_TEXTO : NOTA_DO_STORY);
+
 /** As medidas da mídia como ela aparece: as do vídeo gravado, ou as da foto. */
 function medidas(m: BrandPhoto): { largura: number; altura: number } {
   return ehVideoPronto(m) ? { largura: m.video.width, altura: m.video.height } : { largura: m.width, altura: m.height };

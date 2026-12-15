@@ -16,6 +16,11 @@ export type NumerosDoPost = {
   clicks: number | null;
   /** As reações da Página, somadas por tipo (curtir, amei, uau…). */
   reactions: number | null;
+  /**
+   * As respostas ao Story (PC19; §19.8 e D-PC-95): só o Story tem (`replies`), e é o "comentário" dele na medida do plano.
+   * Lidas numa chamada à parte (`METRICA_DAS_RESPOSTAS_DO_STORY`); ausentes quando a Meta não deu o número.
+   */
+  replies?: number;
 };
 
 /** As métricas do post do feed (e do Reels) no Instagram (`GET /{ig-media-id}/insights`). */
@@ -23,11 +28,17 @@ export const METRICAS_DO_INSTAGRAM = ['views', 'reach', 'likes', 'comments', 'sa
 /**
  * As métricas do Story no Instagram (PC8, parte 2; ERR-257). A referência de Media Insights da v27.0, conferida em
  * 29/11/2026 (base §2.2), lista `likes`, `comments` e `saved` só para FEED e REELS; o Story tem `views`, `reach` e `shares`
- * (e `replies`, `navigation`, que o Liame não guarda). A página não diz o que a Meta responde quando se pede uma métrica que
- * o tipo da mídia não tem [NC]: no pior caso (V125), a chamada inteira é recusada e o Story fica sem número nenhum. Por
- * isso o Story pede só o que ele tem.
+ * (e `replies`, lida à parte desde a PC19, e `navigation`, que o Liame não guarda). A página não diz o que a Meta responde
+ * quando se pede uma métrica que o tipo da mídia não tem [NC]: no pior caso (V125), a chamada inteira é recusada e o Story
+ * fica sem número nenhum. Por isso o Story pede só o que ele tem.
  */
 export const METRICAS_DO_STORY = ['views', 'reach', 'shares'] as const;
+/**
+ * As respostas ao Story (PC19; §19.8 e D-PC-95), pedidas SOZINHAS: a referência de Media Insights (base §2.2) diz que a
+ * métrica do Story com valor abaixo de 5 volta o código 10 ("Not enough viewers") — pedida com as outras, poucas respostas
+ * levariam junto o alcance e as vezes vistas. A recusa desta chamada não muda a leitura do Story.
+ */
+export const METRICA_DAS_RESPOSTAS_DO_STORY = 'replies';
 
 /** As métricas que se pedem à mídia do Instagram, pelo formato do post: o Story tem a lista dele. */
 export const metricasDoInstagram = (formato: string | null): readonly string[] => (formato === 'story' ? METRICAS_DO_STORY : METRICAS_DO_INSTAGRAM);
@@ -85,6 +96,11 @@ export function numerosDoInstagram(resposta: unknown): NumerosDoPost | null {
   return temAlgum(n) ? n : null;
 }
 
+/** As respostas ao Story na resposta da chamada à parte (PC19); nulo sem o número. */
+export function respostasDoStory(resposta: unknown): number | null {
+  return metricas(resposta).get(METRICA_DAS_RESPOSTAS_DO_STORY) ?? null;
+}
+
 /** Os números do post da Página; nulo quando a resposta não tem nenhum (a Página com menos de 100 curtidas não tem). */
 export function numerosDaPagina(resposta: unknown): NumerosDoPost | null {
   const m = metricas(resposta);
@@ -111,7 +127,7 @@ export function horaDosNumeros(guardados: Record<string, unknown> | null): Date 
 }
 
 /** Os campos de número de `NumerosDoPost` (o que não é número, como as horas guardadas junto, fica de fora). */
-const CAMPOS_DE_NUMERO = ['views', 'reach', 'likes', 'comments', 'shares', 'saves', 'clicks', 'reactions'] as const;
+const CAMPOS_DE_NUMERO = ['views', 'reach', 'likes', 'comments', 'shares', 'saves', 'clicks', 'reactions', 'replies'] as const;
 
 /** Os números guardados têm algum número (e não só as horas e as marcas que andam junto). */
 export function temNumeros(guardados: Record<string, unknown> | null): boolean {

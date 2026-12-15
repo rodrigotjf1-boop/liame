@@ -25023,6 +25023,34 @@
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
                         },
+                        "story_text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "story_colors": {
+                          "type": "object",
+                          "properties": {
+                            "fundo": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa_tinta": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            }
+                          },
+                          "required": [
+                            "fundo",
+                            "faixa",
+                            "faixa_tinta"
+                          ],
+                          "additionalProperties": false
+                        },
                         "timezone": {
                           "type": "string",
                           "minLength": 1,
@@ -27190,6 +27218,34 @@
                               "ai_media": {
                                 "type": "string",
                                 "pattern": "^[a-z_]{2,30}$"
+                              },
+                              "story_text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80
+                              },
+                              "story_colors": {
+                                "type": "object",
+                                "properties": {
+                                  "fundo": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-f]{6}$"
+                                  },
+                                  "faixa": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-f]{6}$"
+                                  },
+                                  "faixa_tinta": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-f]{6}$"
+                                  }
+                                },
+                                "required": [
+                                  "fundo",
+                                  "faixa",
+                                  "faixa_tinta"
+                                ],
+                                "additionalProperties": false
                               },
                               "timezone": {
                                 "type": "string",
@@ -30011,6 +30067,34 @@
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
                         },
+                        "story_text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "story_colors": {
+                          "type": "object",
+                          "properties": {
+                            "fundo": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa_tinta": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            }
+                          },
+                          "required": [
+                            "fundo",
+                            "faixa",
+                            "faixa_tinta"
+                          ],
+                          "additionalProperties": false
+                        },
                         "timezone": {
                           "type": "string",
                           "minLength": 1,
@@ -31994,6 +32078,34 @@
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
                         },
+                        "story_text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "story_colors": {
+                          "type": "object",
+                          "properties": {
+                            "fundo": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa_tinta": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            }
+                          },
+                          "required": [
+                            "fundo",
+                            "faixa",
+                            "faixa_tinta"
+                          ],
+                          "additionalProperties": false
+                        },
                         "timezone": {
                           "type": "string",
                           "minLength": 1,
@@ -33958,6 +34070,34 @@
                         "ai_media": {
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
+                        },
+                        "story_text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "story_colors": {
+                          "type": "object",
+                          "properties": {
+                            "fundo": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa_tinta": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            }
+                          },
+                          "required": [
+                            "fundo",
+                            "faixa",
+                            "faixa_tinta"
+                          ],
+                          "additionalProperties": false
                         },
                         "timezone": {
                           "type": "string",
@@ -36031,6 +36171,34 @@
                         "ai_media": {
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
+                        },
+                        "story_text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "story_colors": {
+                          "type": "object",
+                          "properties": {
+                            "fundo": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa_tinta": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            }
+                          },
+                          "required": [
+                            "fundo",
+                            "faixa",
+                            "faixa_tinta"
+                          ],
+                          "additionalProperties": false
                         },
                         "timezone": {
                           "type": "string",
@@ -38118,6 +38286,34 @@
                               "ai_media": {
                                 "type": "string",
                                 "pattern": "^[a-z_]{2,30}$"
+                              },
+                              "story_text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80
+                              },
+                              "story_colors": {
+                                "type": "object",
+                                "properties": {
+                                  "fundo": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-f]{6}$"
+                                  },
+                                  "faixa": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-f]{6}$"
+                                  },
+                                  "faixa_tinta": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-f]{6}$"
+                                  }
+                                },
+                                "required": [
+                                  "fundo",
+                                  "faixa",
+                                  "faixa_tinta"
+                                ],
+                                "additionalProperties": false
                               },
                               "timezone": {
                                 "type": "string",
@@ -40245,6 +40441,34 @@
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
                         },
+                        "story_text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "story_colors": {
+                          "type": "object",
+                          "properties": {
+                            "fundo": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa_tinta": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            }
+                          },
+                          "required": [
+                            "fundo",
+                            "faixa",
+                            "faixa_tinta"
+                          ],
+                          "additionalProperties": false
+                        },
                         "timezone": {
                           "type": "string",
                           "minLength": 1,
@@ -42337,6 +42561,34 @@
                         "ai_media": {
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
+                        },
+                        "story_text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "story_colors": {
+                          "type": "object",
+                          "properties": {
+                            "fundo": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa_tinta": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            }
+                          },
+                          "required": [
+                            "fundo",
+                            "faixa",
+                            "faixa_tinta"
+                          ],
+                          "additionalProperties": false
                         },
                         "timezone": {
                           "type": "string",
@@ -44431,6 +44683,34 @@
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
                         },
+                        "story_text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "story_colors": {
+                          "type": "object",
+                          "properties": {
+                            "fundo": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa_tinta": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            }
+                          },
+                          "required": [
+                            "fundo",
+                            "faixa",
+                            "faixa_tinta"
+                          ],
+                          "additionalProperties": false
+                        },
                         "timezone": {
                           "type": "string",
                           "minLength": 1,
@@ -46395,6 +46675,34 @@
                         "ai_media": {
                           "type": "string",
                           "pattern": "^[a-z_]{2,30}$"
+                        },
+                        "story_text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "story_colors": {
+                          "type": "object",
+                          "properties": {
+                            "fundo": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            },
+                            "faixa_tinta": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-f]{6}$"
+                            }
+                          },
+                          "required": [
+                            "fundo",
+                            "faixa",
+                            "faixa_tinta"
+                          ],
+                          "additionalProperties": false
                         },
                         "timezone": {
                           "type": "string",
@@ -128322,6 +128630,34 @@
                           "ai_media": {
                             "type": "string",
                             "pattern": "^[a-z_]{2,30}$"
+                          },
+                          "story_text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80
+                          },
+                          "story_colors": {
+                            "type": "object",
+                            "properties": {
+                              "fundo": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "faixa": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              },
+                              "faixa_tinta": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-f]{6}$"
+                              }
+                            },
+                            "required": [
+                              "fundo",
+                              "faixa",
+                              "faixa_tinta"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -129195,6 +129531,34 @@
                     "ai_media": {
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
+                    },
+                    "story_text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "story_colors": {
+                      "type": "object",
+                      "properties": {
+                        "fundo": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "faixa": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "faixa_tinta": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        }
+                      },
+                      "required": [
+                        "fundo",
+                        "faixa",
+                        "faixa_tinta"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -129949,6 +130313,34 @@
                     "ai_media": {
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
+                    },
+                    "story_text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "story_colors": {
+                      "type": "object",
+                      "properties": {
+                        "fundo": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "faixa": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "faixa_tinta": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        }
+                      },
+                      "required": [
+                        "fundo",
+                        "faixa",
+                        "faixa_tinta"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -130955,6 +131347,34 @@
                     "ai_media": {
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
+                    },
+                    "story_text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "story_colors": {
+                      "type": "object",
+                      "properties": {
+                        "fundo": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "faixa": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "faixa_tinta": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        }
+                      },
+                      "required": [
+                        "fundo",
+                        "faixa",
+                        "faixa_tinta"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -131645,6 +132065,34 @@
                     "ai_media": {
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
+                    },
+                    "story_text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "story_colors": {
+                      "type": "object",
+                      "properties": {
+                        "fundo": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "faixa": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "faixa_tinta": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        }
+                      },
+                      "required": [
+                        "fundo",
+                        "faixa",
+                        "faixa_tinta"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -132335,6 +132783,34 @@
                     "ai_media": {
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
+                    },
+                    "story_text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "story_colors": {
+                      "type": "object",
+                      "properties": {
+                        "fundo": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "faixa": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "faixa_tinta": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        }
+                      },
+                      "required": [
+                        "fundo",
+                        "faixa",
+                        "faixa_tinta"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -133134,6 +133610,34 @@
                     "ai_media": {
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
+                    },
+                    "story_text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "story_colors": {
+                      "type": "object",
+                      "properties": {
+                        "fundo": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "faixa": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "faixa_tinta": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        }
+                      },
+                      "required": [
+                        "fundo",
+                        "faixa",
+                        "faixa_tinta"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -133989,6 +134493,34 @@
                     "ai_media": {
                       "type": "string",
                       "pattern": "^[a-z_]{2,30}$"
+                    },
+                    "story_text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "story_colors": {
+                      "type": "object",
+                      "properties": {
+                        "fundo": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "faixa": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "faixa_tinta": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        }
+                      },
+                      "required": [
+                        "fundo",
+                        "faixa",
+                        "faixa_tinta"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [

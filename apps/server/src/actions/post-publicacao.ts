@@ -40,6 +40,7 @@ import {
 } from '../connectors/meta/publicacao.js';
 import { FLAG_PERFIL_GOOGLE } from '../connectors/google-business/perfil-google.js';
 import { conferirAntesDePublicar, pecaAgendadaDoPost } from '../conteudo/criacao-ia.js';
+import { storyComTexto, TextoForaDaImagem } from '../conteudo/texto-na-imagem.js';
 import { chaveDaMiniatura, chaveDoRecorteDoItem, chaveDoRecorteDoPost, recorteDoInstagram } from '../fotos/conferencia.js';
 import { type ArquivoDoInstagram, arquivoDoInstagram } from '../fotos/versao-do-instagram.js';
 import { VALIDADE_DO_ENDERECO_S } from '../fotos/fotos.service.js';
@@ -274,6 +275,11 @@ const STORY_GRANDE: Record<CanalDaMeta, string> = {
   instagram: `O Story do Instagram aceita a foto até 8 MB e o vídeo de até 60 segundos e 100 MB. ${NAO_SAIU.instagram} Faça um Story novo com outra mídia.`,
   facebook: `O Story da Página aceita a foto até 10 MB e o vídeo de até 90 segundos. ${NAO_SAIU.facebook} Faça um Story novo com outra mídia.`,
 };
+/** O texto na imagem do Story (PC19) que não coube na hora de sair: o Story aprovado tinha o texto, e sem ele seria outro. */
+const TEXTO_DO_STORY_FORA: Record<CanalDaMeta, string> = {
+  instagram: `O texto na imagem deste Story não coube na foto. ${NAO_SAIU.instagram} Faça um Story novo com um texto mais curto.`,
+  facebook: `O texto na imagem deste Story não coube na foto. ${NAO_SAIU.facebook} Faça um Story novo com um texto mais curto.`,
+};
 const VIDEO_SUMIU = (c: CanalDoPost) => `O arquivo do vídeo deste post não está mais guardado no Liame. ${NAO_SAIU[c]} Faça um post novo.`;
 /** O vídeo maior que o Instagram aceita sem a cópia reduzida pronta (A6, Z10, parte 3b; D-A6-149). */
 const SEM_COPIA_DO_INSTAGRAM = `Este vídeo passa do que o Instagram aceita (até 1.920 px de largura e 25 Mbps), e a versão reduzida dele não está pronta. ${NAO_SAIU.instagram} Faça um post novo quando ela estiver pronta, ou publique só na Página.`;
@@ -348,6 +354,9 @@ type LinhaDoPost = {
   capa_foto_chave: string | null;
   // O Story (A6, Z13): `post` ou `story`.
   format: string;
+  // O texto na imagem do Story (PC19): o texto e as cores dele, ou nulos (a regra da 0206 deixa os dois juntos).
+  story_text: string | null;
+  story_colors: { fundo: string; faixa: string; faixa_tinta: string } | null;
   // A cópia do vídeo para o Instagram (A6, Z10, parte 3b).
   instagram_status: string | null;
   instagram_bytes: number | string | null;
@@ -465,7 +474,7 @@ export async function lerEstadoDoPost(tx: Tx, tenantId: string, resourceId: stri
            p.media, (f.kind = 'video' and f.status = 'pronta' and f.removed_at is null) as video_pronto, f.duration_ms as video_duracao,
            f.has_cover as video_tem_capa, f.cover_version as video_capa_versao, p.cover_photo_id, p.cover_sha256, p.cover_version, p.cover_offset_ms,
            (cf.status = 'pronta' and cf.removed_at is null and cf.sha256 = p.cover_sha256) as capa_foto_pronta, cf.object_key as capa_foto_chave,
-           p.format, f.instagram_status, f.instagram_bytes, f.instagram_width, f.instagram_height, p.carousel_aspect,
+           p.format, p.story_text, p.story_colors, f.instagram_status, f.instagram_bytes, f.instagram_width, f.instagram_height, p.carousel_aspect,
            ${postComMidiaDeIa(sql`p`)} as midia_de_ia, p.ai_mark as simbolo,
            case when f.ai_created_at is not null and f.ai_mark_key is not null then f.ai_mark_key end as simbolo_chave, f.ai_mark_bytes as simbolo_bytes,
            tl.destination_url as link_destino, tl.utm_source as link_origem, tl.utm_medium as link_meio, tl.utm_campaign as link_campanha, tl.code as link_codigo
@@ -520,6 +529,8 @@ export async function lerEstadoDoPost(tx: Tx, tenantId: string, resourceId: stri
   if (post.media === 'video') estado.video = video ? { id: post.photo_id!, capa: video.capaNoEstado } : null;
   // O Story (A6, Z13): a chave `formato` só existe nele; o post segue com o estado de antes.
   if (post.format === 'story') estado.formato = 'story';
+  // O texto na imagem do Story (PC19): a chave só existe com ele; o Story sem texto segue com o estado de antes.
+  if (post.format === 'story' && post.story_text && post.story_colors) estado.texto_na_imagem = { texto: post.story_text, cores: post.story_colors };
   if (comSimbolo) estado.simbolo = true;
   // O carrossel (PC7, parte 1): as chaves `itens` e `proporcao` só existem nele; o post segue com o estado de antes.
   const itens = post.media === 'carrossel' ? await itensDoCarrossel(tx, tenantId, post.id) : null;
@@ -912,7 +923,7 @@ export class PostPublicacaoConnector implements Connector {
       // ela prepara antes de deixar publicar. A mídia que a IA mexeu leva a marca de IA (PC15, parte 1), só aqui.
       const corpo = comAMarcaDeIa(
         post.story
-          ? await this.storyDoInstagram(post, deps)
+          ? await this.storyDoInstagram(tx, ref, post, deps)
           : post.video
             ? await this.reelsDoInstagram(post.video, canal.body, deps)
             : post.itens
@@ -1067,7 +1078,7 @@ export class PostPublicacaoConnector implements Connector {
    * sem legenda (a Meta não leva texto no Story). Fora dos limites (a foto até 8 MB; o vídeo até 60 s e 100 MB), o canal
    * não sai.
    */
-  private async storyDoInstagram(post: PostLido, deps: DependenciasDoPost): Promise<Record<string, string>> {
+  private async storyDoInstagram(tx: Tx, ref: ResourceRef, post: PostLido, deps: DependenciasDoPost): Promise<Record<string, string>> {
     if (post.video) {
       // No Instagram, o vídeo que não cabe como está vai pela cópia reduzida (A6, Z10, parte 3b), e os limites valem para ela.
       const noInstagram = post.video.instagram;
@@ -1080,13 +1091,45 @@ export class PostPublicacaoConnector implements Connector {
         throw err;
       }
     }
+    return { media_type: 'STORIES', image_url: await this.imagemDoStory(tx, ref, post, deps, 'instagram') };
+  }
+
+  /**
+   * O endereço assinado da foto do Story (A6, Z13): a foto inteira, como ela é; com o texto na imagem (PC19; §19.8 e
+   * D-PC-95), a foto com a pergunta ou a chamada desenhada nas cores da marca (`storyComTexto`, 1080×1920, fora das faixas
+   * que o Instagram cobre), gravada ao lado das fotos da marca como o recorte do post (o arquivo de passagem: sai com o
+   * `limparRecorte`, depois que a Meta buscou). O Instagram e a Página levam a mesma imagem; a do canal anterior é
+   * reaproveitada enquanto está guardada. O texto foi medido quando o Story nasceu: se não couber agora, o canal não sai
+   * (sair sem ele seria outro Story que não o aprovado).
+   */
+  private async imagemDoStory(tx: Tx, ref: ResourceRef, post: PostLido, deps: DependenciasDoPost, qual: CanalDaMeta): Promise<string> {
     const foto = post.foto;
-    if (!foto) throw new CanalNaoSaiu(SEM_ARQUIVO('instagram'));
-    if (foto.bytes > STORY_DO_INSTAGRAM.fotoBytes) throw new CanalNaoSaiu(STORY_GRANDE.instagram);
+    if (!foto) throw new CanalNaoSaiu(SEM_ARQUIVO(qual));
+    const limite = qual === 'instagram' ? STORY_DO_INSTAGRAM.fotoBytes : STORY_DA_PAGINA.fotoBytes;
+    const texto = post.estado.texto_na_imagem;
     try {
-      return { media_type: 'STORIES', image_url: await deps.armazem.enderecoDeLeitura(foto.chave, VALIDADE_DO_ENDERECO_S) };
+      if (!texto) {
+        if (foto.bytes > limite) throw new CanalNaoSaiu(STORY_GRANDE[qual]);
+        return await deps.armazem.enderecoDeLeitura(foto.chave, VALIDADE_DO_ENDERECO_S);
+      }
+      if (post.recorteGuardado) return await deps.armazem.enderecoDeLeitura(post.recorteGuardado, VALIDADE_DO_ENDERECO_S);
+      const paleta = { fundo: texto.cores.fundo, faixa: texto.cores.faixa, faixaTinta: texto.cores.faixa_tinta };
+      let desenhada: Buffer;
+      try {
+        desenhada = (await storyComTexto(await deps.armazem.ler(foto.chave), texto.texto, paleta)).bytes;
+      } catch (err) {
+        if (err instanceof TextoForaDaImagem) throw new CanalNaoSaiu(TEXTO_DO_STORY_FORA[qual]);
+        throw err;
+      }
+      if (desenhada.length > limite) throw new CanalNaoSaiu(STORY_GRANDE[qual]);
+      const chave = chaveDoRecorteDoPost(ref.tenantId, post.marca, post.estado.post);
+      await deps.armazem.gravar(chave, desenhada);
+      // Guardar a chave não muda a versão do post: é o arquivo de passagem, não o que o post é.
+      await tx.execute(sql`update liame.social_post set instagram_object_key = ${chave}, updated_at = now() where id = ${post.estado.post} and tenant_id = ${ref.tenantId}`);
+      post.recorteGuardado = chave;
+      return await deps.armazem.enderecoDeLeitura(chave, VALIDADE_DO_ENDERECO_S);
     } catch (err) {
-      if (err instanceof FalhaDoArmazem && err.semArquivo) throw new CanalNaoSaiu(SEM_ARQUIVO('instagram'));
+      if (err instanceof FalhaDoArmazem && err.semArquivo) throw new CanalNaoSaiu(SEM_ARQUIVO(qual));
       throw err;
     }
   }
@@ -1375,16 +1418,7 @@ export class PostPublicacaoConnector implements Connector {
     // 2. A foto: a da tentativa anterior (enviada sem post e ainda sem Story) ou uma nova, até 10 MB.
     let fotoId = canal.container_id;
     if (!fotoId) {
-      const foto = post.foto;
-      if (!foto) throw new CanalNaoSaiu(SEM_ARQUIVO('facebook'));
-      if (foto.bytes > STORY_DA_PAGINA.fotoBytes) throw new CanalNaoSaiu(STORY_GRANDE.facebook);
-      let imagem: string;
-      try {
-        imagem = await g.deps.armazem.enderecoDeLeitura(foto.chave, VALIDADE_DO_ENDERECO_S);
-      } catch (err) {
-        if (err instanceof FalhaDoArmazem && err.semArquivo) throw new CanalNaoSaiu(SEM_ARQUIVO('facebook'));
-        throw err;
-      }
+      const imagem = await this.imagemDoStory(tx, ref, post, g.deps, 'facebook');
       await tx.execute(sql`update liame.social_post_channel set status = 'publicando', attempted_at = now(), error = null, updated_at = now() where id = ${canal.id}`);
       fotoId = idDaResposta(await this.chamar<unknown>(g, 'POST', `${pagina}/photos`, 'pagina_publish', { corpo: { url: imagem, published: 'false' }, custo: 3 }));
       if (!fotoId) throw new CanalNaoSaiu(NAO_ACEITOU('facebook'));

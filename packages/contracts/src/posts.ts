@@ -325,6 +325,20 @@ export const PostResponse = z.strictObject({
    * IA (como antes). A lista pode crescer (`criada`, a imagem criada pela IA).
    */
   ai_media: z.string().regex(/^[a-z_]{2,30}$/).optional(),
+  /**
+   * O texto escrito na imagem do Story de foto (PC19; D-PC-95 do `plano-conteudo.md` §19.8): a pergunta ou a chamada, numa
+   * faixa com as cores da marca, desenhada pelo Liame na hora de publicar. Ausente sem texto (como antes da PC19), no
+   * Story de vídeo e fora do Story.
+   */
+  story_text: z.string().min(1).max(80).optional(),
+  /** As cores da faixa do texto do Story (o fundo, a faixa e a letra), como `#rrggbb`; ausente sem `story_text`. */
+  story_colors: z
+    .strictObject({
+      fundo: z.string().regex(/^#[0-9a-f]{6}$/),
+      faixa: z.string().regex(/^#[0-9a-f]{6}$/),
+      faixa_tinta: z.string().regex(/^#[0-9a-f]{6}$/),
+    })
+    .optional(),
 });
 export type PostResponse = z.infer<typeof PostResponse>;
 

@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ApagarDasRedes } from '@/components/agenda/apagar-das-redes';
 import { GavetaNovoPost } from '@/components/agenda/gaveta-novo-post';
-import { canalNoStory, ehStory, emPeNoStory, fimDoStory, foraDoStory, storyNoAr } from '@/components/agenda/story-do-post';
+import { PreviaDoStory } from '@/components/agenda/previa-do-story';
+import { canalNoStory, ehStory, emPeNoStory, fimDoStory, foraDoStory, NOTA_DO_STORY, NOTA_DO_STORY_COM_TEXTO, notaDoStory, storyNoAr } from '@/components/agenda/story-do-post';
 import {
   avisoDoApagar,
   campoDaRecusa,
@@ -130,6 +131,22 @@ describe('o Story na tela (A6 · Z13, parte 2)', () => {
     const item = tela.tipo === 'semana' ? tela.dias.flatMap((d) => d.posts)[0]! : null;
     expect(item).toMatchObject({ story: true });
     expect(item!.rotulo).toBe('Story de hoje, às 10:00, Instagram e Página do Facebook: no ar até 10:00');
+  });
+
+  it('o texto na imagem (PC19; D-PC-95): a prévia desenha a faixa nas cores da marca e a nota diz que a resposta vem pelo Direct; sem texto, como antes', () => {
+    const cores = { fundo: '#0f2230', faixa: '#e2a340', faixa_tinta: '#0f2230' };
+    const comTexto = story({ story_text: 'Qual smash você pede hoje? Responda aqui', story_colors: cores });
+    const previa = renderToStaticMarkup(createElement(PreviaDoStory, { canal: 'instagram', conta: '@misterburgers', midia: midia(1080, 1350), texto: { texto: comTexto.story_text!, cores } }));
+    expect(previa).toContain('po-story--texto');
+    expect(previa).toContain('--story-faixa:#e2a340');
+    expect(previa).toContain('<span class="po-story-faixa" aria-hidden="true">Qual smash você pede hoje? Responda aqui</span>');
+    expect(previa).toContain('aria-label="Como sai: Instagram, como Story, com o texto na imagem: Qual smash você pede hoje? Responda aqui"');
+    expect(notaDoStory(comTexto)).toBe(NOTA_DO_STORY_COM_TEXTO);
+    // O vídeo não leva a faixa (o texto é só do Story de foto), e o Story sem texto segue com a nota de sempre.
+    const doVideo = renderToStaticMarkup(createElement(PreviaDoStory, { canal: 'instagram', conta: null, midia: video(20_000), texto: { texto: 'Qualquer', cores } }));
+    expect(doVideo).not.toContain('po-story-faixa');
+    expect(notaDoStory(story())).toBe(NOTA_DO_STORY);
+    expect(renderToStaticMarkup(createElement(PreviaDoStory, { canal: 'facebook', conta: null, midia: midia(1080, 1920) }))).not.toContain('po-story--texto');
   });
 
   it('o novo post: o formato "Post ou Story" só com a função ligada; começa no post', () => {

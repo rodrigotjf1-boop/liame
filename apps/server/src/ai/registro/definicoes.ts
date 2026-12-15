@@ -21,6 +21,7 @@ import { PROMPT_SOCIAL_CORTES } from '../social/cortes.js';
 import { PROMPT_SOCIAL_DIRECT } from '../social/direct.js';
 import { PROMPT_SOCIAL_ESTILO } from '../social/estilo.js';
 import { PROMPT_SOCIAL_COMENTARIO, PROMPT_SOCIAL_COMENTARIO_TIPO, PROMPT_SOCIAL_POST, PROMPT_SOCIAL_RESPOSTA, SOCIAL } from '../social/prompt.js';
+import { PROMPT_SOCIAL_STORY } from '../social/story.js';
 import { PROMPT_SOCIAL_VIDEO } from '../social/video.js';
 import { LEITURAS } from './leituras.defs.js';
 
@@ -91,6 +92,9 @@ export interface FuncionarioDef {
  * A direção do plano de conteúdo (`pesquisador.direcao`, PC18) do mesmo jeito: o prompt, a conferência do código e o eval
  * antes; a rota da tarefa `pesquisador_direcao` entra pela migration 0205, ativa só depois das duas rodadas pagas, e sem
  * ela a leitura responde `sem_rota` e o plano não leva a direção.
+ * O texto na imagem do Story (`social.story`, PC19) do mesmo jeito: o prompt, a conferência do código e o eval antes; a
+ * rota da tarefa `social_story` entra pela migration 0206, ativa só depois das duas rodadas pagas, e sem ela o Story sai
+ * só com a foto, como antes.
  */
 export const PROMPTS: PromptDef[] = [
   PROMPT_EXPLICAR_RESULTADOS,
@@ -106,6 +110,7 @@ export const PROMPTS: PromptDef[] = [
   PROMPT_CRM_MENSAGEM,
   PROMPT_SOCIAL_RESPOSTA,
   PROMPT_SOCIAL_POST,
+  PROMPT_SOCIAL_STORY,
   PROMPT_SOCIAL_COMENTARIO,
   PROMPT_SOCIAL_COMENTARIO_TIPO,
   PROMPT_SOCIAL_VIDEO,

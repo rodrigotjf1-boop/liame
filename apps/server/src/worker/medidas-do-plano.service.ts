@@ -240,7 +240,8 @@ export class MedidasDoPlanoService {
       reach: contagem(meta?.reach),
       views: contagem(meta?.views),
       likes: contagem(meta?.likes),
-      comments: contagem(meta?.comments),
+      // O Story não tem comentários: a conversa dele são as respostas (PC19; D-PC-95), lidas à parte pelo leitor.
+      comments: contagem(m.format === 'story' ? meta?.replies : meta?.comments),
       shares: contagem(meta?.shares),
       saves: contagem(meta?.saves),
       orders: await this.pedidosAteAMarca(tenantId, m.post_id, vence),

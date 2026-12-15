@@ -10,7 +10,7 @@ import { FotosDoCarrossel } from '@/components/agenda/fotos-do-carrossel';
 import { MarcadoComoIa, SeloDeIa } from '@/components/agenda/marca-de-ia';
 import { PreviasDoPost } from '@/components/agenda/previas-do-post';
 import { SituacaoDosCanais } from '@/components/agenda/situacao-dos-canais';
-import { ehStory, NOTA_DO_STORY } from '@/components/agenda/story-do-post';
+import { ehStory, notaDoStory } from '@/components/agenda/story-do-post';
 import { avisoDoApagar, deOndeSai, noFuso, podeApagar, podeTentarDeNovo, storyFicaNaPagina } from '@/components/agenda/textos';
 import { CABE_NO_REELS, conferidoDoVideo, duracaoDoVideo, ehPostComVideo, ehVideoPronto, PREPARO_ANTES, SEM_PREPARO, videoSemPreparo } from '@/components/agenda/video-do-post';
 import { ConfirmaNaLinha } from '@/components/ui/confirma-na-linha';
@@ -405,7 +405,7 @@ export function DetalhePost({
         {ehStory(post) ? (
           <p className="nota">
             <Icone nome="info" />
-            <span>{NOTA_DO_STORY}</span>
+            <span>{notaDoStory(post)}</span>
           </p>
         ) : (
           <p className="nota">

@@ -143,6 +143,8 @@ export function notasDaPeca(p: Pick<ContentPlanPiece, 'status' | 'notes'>): stri
   if (p.notes.includes('virou_foto')) n.push('Faltaram fotos do mesmo produto em Fotos: o carrossel saiu como foto.');
   if (p.notes.includes('video_trechos')) n.push('Vídeo montado com os melhores trechos dos vídeos do produto.');
   else if (p.notes.includes('video_montado')) n.push('Vídeo montado com as fotos do produto.');
+  // O texto na imagem do Story (PC19): o do Liame não passou na conferência, ou a IA não respondeu; sai só com a foto.
+  if (p.notes.includes('story_sem_texto')) n.push('O texto na imagem ficou de fora (a conferência barrou ou a IA não respondeu): o Story sai só com a foto.');
   return n;
 }
 

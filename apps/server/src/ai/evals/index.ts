@@ -27,6 +27,8 @@ export { responderTipoDoComentario } from './responder-social-comentario-tipo.js
 export { responderPost } from './responder-social-post.js';
 export { avaliarParecer, type CasoDoRevisor, carregarCasosDoRevisor, GRUPOS_DO_REVISOR } from './revisor.js';
 export { avaliarSugestoes, type CasoDoSocial, carregarCasosDoSocial, GRUPOS_DO_SOCIAL } from './social.js';
+export { avaliarStory, type CasoDoStory, carregarCasosDoStory, GRUPOS_DO_STORY } from './story.js';
+export { responderStory } from './responder-story.js';
 export { avaliarSugestoesDoComentario, type CasoDoComentario, carregarCasosDoComentario, GRUPOS_DO_COMENTARIO } from './social-comentario.js';
 export { avaliarTipoDoComentario, type CasoDoTipo, carregarCasosDoTipo, GRUPOS_DO_TIPO } from './social-comentario-tipo.js';
 export { avaliarPost, type CasoDoPost, carregarCasosDoPost, GRUPOS_DO_POST } from './social-post.js';
