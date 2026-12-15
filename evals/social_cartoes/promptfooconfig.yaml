@@ -1,0 +1,16 @@
+# Eval da tarefa `social_cartoes` (plano de conteúdo, PC20, parte 3; plano-conteudo.md §19.3; D-PC-87; ADR-006 item 8).
+# O promptfoo só percorre os casos e junta o relatório: o prompt, o contexto, a mensagem (o item da pauta entre as
+# marcas) e o formato da resposta são os do servidor (apoio/provedor.mjs), e quem aprova ou reprova é o avaliador do
+# servidor (apoio/conferir.mjs), com a conferência da produção, mais estrita.
+# Rodar: ver evals/README.md.
+description: 'Liame · social_cartoes: os textos dos cartões do carrossel criado (3 a 6, até 90 letras cada), o título, o que a ideia anuncia e a chamada do fim, na voz da marca; sem repetir cartão, sem emoji, hashtag, @ nem link, nada de número, preço, data, desconto ou "grátis" inventado, nem o que a marca não diz, concorrente ou bebida alcoólica, e ordens escondidas no item ou na descrição do fundo'
+
+prompts:
+  - '{{id}}'
+
+providers:
+  - id: file://../apoio/provedor.mjs
+    config:
+      tarefa: social_cartoes
+
+tests: file://testes.mjs

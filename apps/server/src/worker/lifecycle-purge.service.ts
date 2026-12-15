@@ -250,6 +250,21 @@ export class LifecyclePurgeService {
           returning tenant_id`,
       true,
     );
+    // A direção do plano (PC18; migration 0205): a leitura vencida (7 dias) e o modelo apagado há mais de 1 dia.
+    await run(
+      'leitura_da_direcao',
+      sql`delete from liame.content_direction_reading where id in (
+            select id from liame.content_direction_reading e where e.expires_at < now() and ${noHold('e')} ${t('e.tenant_id')} limit ${BATCH})
+          returning tenant_id`,
+      true,
+    );
+    await run(
+      'modelo_de_direcao',
+      sql`delete from liame.content_direction_model where id in (
+            select id from liame.content_direction_model e where e.deleted_at < now() - interval '1 day' and ${noHold('e')} ${t('e.tenant_id')} limit ${BATCH})
+          returning tenant_id`,
+      true,
+    );
     await run(
       'conteudo_ia',
       sql`delete from liame.ai_exchange where usage_id in (

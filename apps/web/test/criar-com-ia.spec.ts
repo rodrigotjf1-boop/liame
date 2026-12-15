@@ -2,14 +2,23 @@ import type { ContentPlanItem, ContentPlanItemMediaCreateResponse, MediaCreateOp
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { CartoesDoCarrossel } from '@/components/plano-conteudo/cartoes-do-carrossel';
 import { CriarComIaDoItem } from '@/components/plano-conteudo/criar-com-ia-do-item';
+import { FotoDoCelularDoItem } from '@/components/plano-conteudo/foto-do-celular-do-item';
+import { avisoDaVolta, erroDaVolta, fraseDoProdutoQueEspera, PRAZO_VENCIDO, prazoDaFoto, prazoPassou } from '@/components/plano-conteudo/foto-do-celular-textos';
 import {
+  andamentoDaCriacaoDoPlano,
   avisoDaCriacao,
   avisoDaEscolhaCriada,
   conferirPedidoDaCriacaoNaTela,
+  CONTINUAR_A_CRIACAO,
   CRIACAO_EM_CURSO,
   custoDaCriada,
+  DICA_DOS_CARTOES,
   erroDaCriacao,
+  erroDoContinuar,
+  faixaDoTeto,
+  linhaDaEstimativa,
   motivoDaCriacao,
   motivoDaOpcao,
   opcaoInicial,
@@ -188,6 +197,50 @@ describe('o pedido para a IA (a mesma régua do servidor)', () => {
 });
 
 describe('a situação da criação', () => {
+  it('o andamento da criação pelo plano (PC20): só os itens que o plano pôs, só enquanto algum ainda cria', () => {
+    const doPlano = (status: string, extra: Partial<ContentPlanItem> = {}) => item({ ai_create: criacao({ status, by: 'plano' }), ...extra });
+    expect(andamentoDaCriacaoDoPlano([doPlano('na_fila'), doPlano('usada'), doPlano('feita'), doPlano('falhou')])).toBe(
+      'Criando as peças: 2 de 4. Cada uma aparece no item quando fica pronta; a que não der fica esperando o material.',
+    );
+    // O item tirado não conta; o pedido na gaveta (sem o "por") também não.
+    expect(andamentoDaCriacaoDoPlano([doPlano('fazendo'), doPlano('na_fila', { status: 'tirado' }), item({ ai_create: criacao({ status: 'na_fila' }) })])).toBe(
+      'Criando as peças: 0 de 1. Cada uma aparece no item quando fica pronta; a que não der fica esperando o material.',
+    );
+    expect(andamentoDaCriacaoDoPlano([doPlano('usada'), doPlano('barrada')])).toBeNull();
+    expect(andamentoDaCriacaoDoPlano([item({ ai_create: criacao({ status: 'fazendo' }) })])).toBeNull();
+    expect(andamentoDaCriacaoDoPlano([])).toBeNull();
+  });
+
+  it('o teto do custo (D-PC-79): a estimativa ao lado do custo, a faixa só no teto com peça esperando, o botão e as recusas', () => {
+    const teto = { estimate_usd_micros: 333_000, cap_usd_micros: 400_000, reached: true };
+    const doPlano = (status: string, extra: Partial<ContentPlanItem> = {}) => item({ ai_create: criacao({ status, by: 'plano' }), ...extra });
+    expect(linhaDaEstimativa({ cost_cap: teto })).toBe('estimativa de US$ 0,333; a IA para em US$ 0,400 e pergunta antes de continuar');
+    expect(linhaDaEstimativa({})).toBeNull();
+    // Duas esperando: a criação do plano na fila e o ajuste na fila; a pedida na gaveta e o item tirado não contam.
+    const itens = [
+      doPlano('na_fila'),
+      doPlano('feita'),
+      doPlano('na_fila', { status: 'tirado' }),
+      item({ ai_create: criacao({ status: 'na_fila' }) }),
+      item({ ai_create: null, ai_work: { status: 'na_fila', reason: null, explanation: null, steps: [], compliance: [], request: null, candidate_id: null, requests_used: 0 } as unknown as ContentPlanItem['ai_work'] }),
+    ];
+    expect(faixaDoTeto({ cost_cap: teto, ai_cost_usd: 0.4 }, itens)).toEqual({
+      titulo: 'A criação parou em 120% da estimativa',
+      texto:
+        'Gastou US$ 0,400; a estimativa era US$ 0,333, e o teto, US$ 0,400. Antes de gastar mais, o Liame pergunta. As 2 peças da IA que faltam esperam no plano; o resto já pode ser decidido, e o post segue com a original ou com o pedido de material até a peça ficar pronta. Nada foi publicado.',
+    });
+    expect(faixaDoTeto({ cost_cap: teto, ai_cost_usd: 0.4 }, [doPlano('na_fila')])!.texto).toContain('A peça da IA que falta espera no plano');
+    // Abaixo do teto, sem teto ou sem nada esperando: nada.
+    expect(faixaDoTeto({ cost_cap: { ...teto, reached: false }, ai_cost_usd: 0.3 }, itens)).toBeNull();
+    expect(faixaDoTeto({ ai_cost_usd: 0.4 }, itens)).toBeNull();
+    expect(faixaDoTeto({ cost_cap: teto, ai_cost_usd: 0.4 }, [doPlano('feita')])).toBeNull();
+    expect(CONTINUAR_A_CRIACAO).toBe('Continuar, até mais US$ 0,30');
+    const recusa = (code: string, status = 409): Problema => ({ status, code, title: 'Recusa', detail: `O detalhe de ${code}.` });
+    expect(erroDoContinuar(recusa('teto-mudou'))).toEqual({ texto: 'O detalhe de teto-mudou.', reler: true });
+    expect(erroDoContinuar(recusa('nao-parou'))).toEqual({ texto: 'O detalhe de nao-parou.', reler: true });
+    expect(erroDoContinuar(recusa('erro-interno', 500))).toEqual({ texto: 'O detalhe de erro-interno.', reler: false });
+  });
+
   it('as etapas em curso são as do servidor e leem o plano de novo', () => {
     expect(CRIACAO_EM_CURSO).toEqual(['na_fila', 'fazendo', 'quadros', 'tirando', 'conferir', 'conferindo']);
     for (const status of CRIACAO_EM_CURSO) expect(situacaoDaCriacao(criacao({ status, media_id: null })).emCurso).toBe(true);
@@ -243,6 +296,18 @@ describe('as recusas do servidor', () => {
     expect(avisoDaCriacao('imagem')).toBe('Pedido mandado: a imagem chega aqui em alguns segundos, já conferida.');
     expect(avisoDaEscolhaCriada('previous', 'imagem', { changed: false, piece: null, unscheduled: false })).toBe('O item ficou com a mídia de antes, e a imagem criada saiu.');
     expect(avisoDaEscolhaCriada('new', 'imagem', { changed: true, piece: null, unscheduled: false })).toMatch(/^A imagem criada entrou no item, com o selo "Criado com IA"\. /);
+  });
+});
+
+describe('os cartões do carrossel criado (PC20, parte 3; D-PC-87)', () => {
+  it('o texto de cada cartão na ordem, com a posição só para quem vê, o título ligado à lista e a dica', () => {
+    const cartoes = ['A agenda de dezembro', '1. Natal na praça', '2. A ceia sem cozinhar', 'Salve para não esquecer'];
+    const h = renderToStaticMarkup(createElement(CartoesDoCarrossel, { cartoes, idTitulo: 'g-cart' }));
+    expect(h).toContain('<h3 id="g-cart">Os cartões</h3><ol class="p51-cartoes" aria-labelledby="g-cart">');
+    expect(h).toContain('<li class="p51-cartao"><small aria-hidden="true">2/4</small><span>1. Natal na praça</span></li>');
+    expect(h.match(/<li /g)).toHaveLength(4);
+    expect(h).toContain(DICA_DOS_CARTOES);
+    expect(DICA_DOS_CARTOES).not.toMatch(/D-PC-/);
   });
 });
 
@@ -366,5 +431,61 @@ describe('a parte "Criar do zero com IA" da gaveta', () => {
     expect(html({ erro: { texto: 'Este provedor ainda está em avaliação no Liame.', noCampo: false } })).toContain('role="alert" tabindex="-1">Este provedor ainda está em avaliação no Liame.</p>');
     const h = html({ erro: { texto: 'A IA não cria pessoas, mãos nem rostos.', noCampo: true } });
     expect(h).toContain('aria-invalid="true" aria-describedby="g1-criar-pedido-n g1-criar-pedido-erro"');
+  });
+});
+
+describe('"A foto do produto" e "Voltar ao produto" (D-PC-88; PC20, parte 2)', () => {
+  const espera = { product_code: 'SHAKE03', photo_request: 'O milk-shake de frente, no balcão', due: '2026-12-23' };
+  const html = (extra: Partial<Parameters<typeof FotoDoCelularDoItem>[0]> = {}) =>
+    renderToStaticMarkup(
+      createElement(FotoDoCelularDoItem, {
+        item: item({ format: 'foto', pillar: 'comunidade', date_ref: null, photo_id: null, product_waiting: espera }),
+        marca: id(7),
+        hoje: '2026-12-20',
+        nomeDoProduto: 'Milk-shake 400 ml',
+        custo: 'Perto de R$ 0,30 por foto editada.',
+        podeDecidir: true,
+        podeVerFotos: true,
+        algumIndo: false,
+        idBase: 'g1-cel',
+        voltando: false,
+        erro: null,
+        aoVoltar: () => undefined,
+        ...extra,
+      }),
+    );
+
+  it('as frases: o prazo na véspera às 14h, o dia do prazo que ainda vale e o aviso depois da volta', () => {
+    expect(prazoDaFoto(espera)).toBe('quarta, 23/12, às 14:00');
+    expect([prazoPassou(espera, '2026-12-23'), prazoPassou(espera, '2026-12-24')]).toEqual([false, true]);
+    expect(fraseDoProdutoQueEspera('Milk-shake 400 ml', espera)).toContain('No lugar de "Milk-shake 400 ml", a IA criou um post sem produto: ela não cria o produto (L1).');
+    expect(avisoDaVolta({ changed: true, piece: 'refeita', unscheduled: false })).toMatch(/^O item voltou ao produto com a foto do celular: .* A peça é feita de novo pelo Social media\.$/);
+  });
+
+  it('as recusas: o produto que não espera mais, o prazo, a criação no meio e o calendário que mudou leem de novo; o 422 diz o campo', () => {
+    for (const code of ['sem-produto-esperando', 'prazo-da-foto', 'criacao-em-curso', 'plano-mudou']) expect(erroDaVolta(problema({ code })).reler).toBe(true);
+    expect(erroDaVolta(problema({ code: 'prazo-da-foto' })).texto).toBe(PRAZO_VENCIDO);
+    const r = erroDaVolta(problema({ status: 422, code: 'edicao-barrada', detail: 'x', errors: [{ path: 'photo_id', message: 'R4: a mesma foto sai em 20/12.' }] }));
+    expect(r.texto).toContain('R4: a mesma foto sai em 20/12.');
+  });
+
+  it('a parte da gaveta: o que fotografar, o prazo e as duas ações; as Fotos só abrem pela escolha', () => {
+    const h = html();
+    expect(h).toContain('A foto do produto (opcional)');
+    expect(h).toContain('<dt>O que fotografar</dt><dd>O milk-shake de frente, no balcão</dd>');
+    expect(h).toContain('<dt>Prazo</dt><dd>quarta, 23/12, às 14:00 (opcional)</dd>');
+    expect(h).toContain('href="/fotos"');
+    expect(h).toContain('aria-expanded="false" aria-controls="g1-cel-escolha"');
+    // Sem a foto escolhida, "Voltar ao produto" não aparece.
+    expect(h).not.toContain('data-p51-voltar-produto');
+  });
+
+  it('depois do prazo, a parte só informa; sem decidir, sem ações; sem o produto que espera, nada', () => {
+    const passou = html({ hoje: '2026-12-24' });
+    expect(passou).toContain(PRAZO_VENCIDO);
+    expect(passou).not.toContain('href="/fotos"');
+    expect(html({ podeDecidir: false })).not.toContain('Escolher a foto que chegou');
+    expect(html({ item: item({ product_waiting: undefined }) })).toBe('');
+    expect(html({ erro: 'O prazo da foto do celular passou.' })).toContain('role="alert" tabindex="-1">O prazo da foto do celular passou.</p>');
   });
 });

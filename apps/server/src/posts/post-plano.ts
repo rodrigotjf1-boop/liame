@@ -12,6 +12,8 @@ import { localClock } from '../policy/engine.js';
 
 export const PREFIXO_DO_POST = 'post:';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Uma cor `#rrggbb` (as cores do texto na imagem do Story, PC19). */
+const COR = /^#[0-9a-f]{6}$/;
 
 /** O recurso do post no trilho, para quem monta o pedido. */
 export const recursoDoPost = (id: string): string => `${PREFIXO_DO_POST}${id}`;
@@ -133,6 +135,18 @@ export const EstadoDoPost = z.object({
    */
   formato: z.literal('story').optional(),
   /**
+   * O texto na imagem do Story (PC19; §19.8 e D-PC-95): a pergunta ou a chamada curta que a Social media escreveu, com as
+   * cores da marca, desenhada na foto na hora de sair. Só no Story de foto que tem o texto: sem ele a chave não existe, e o
+   * estado é o mesmo de antes (o pedido aprovado não muda de plano). O texto entra no texto do plano (as palavras que a
+   * empresa ou a marca proíbem valem para ele).
+   */
+  texto_na_imagem: z
+    .object({
+      texto: z.string().min(1).max(80),
+      cores: z.object({ fundo: z.string().regex(COR), faixa: z.string().regex(COR), faixa_tinta: z.string().regex(COR) }),
+    })
+    .optional(),
+  /**
    * O símbolo de IA (A7, W15g; D-A7-137): o post com a mídia criada do zero que nasceu com o chip "IA" sai com a cópia com
    * ele. Só nele: sem o símbolo a chave não existe, e o estado é o mesmo de antes (o pedido aprovado não muda de plano).
    */
@@ -201,8 +215,13 @@ export function planoDoPost(before: unknown): PlanoDoPost {
   return {
     ok: true,
     desejado: { ...e, canais: e.canais.map((c) => ({ ...c, situacao: 'publicado' as const })) },
-    texto: e.canais.map((c) => c.texto).join('\n\n'),
+    texto: comOTextoNaImagem(e, e.canais.map((c) => c.texto).join('\n\n')),
   };
+}
+
+/** O texto do plano com o texto na imagem do Story (PC19), quando há: as palavras proibidas valem para ele também. */
+function comOTextoNaImagem(e: EstadoDoPost, texto: string): string {
+  return e.texto_na_imagem ? [texto, e.texto_na_imagem.texto].filter((t) => t.trim() !== '').join('\n\n') : texto;
 }
 
 /**
@@ -334,7 +353,7 @@ export function planoDeTentarDeNovo(before: unknown): PlanoDoPost {
     const doTexto = recusaDoTexto(e, c);
     if (doTexto) return { ok: false, motivo: doTexto };
   }
-  return { ok: true, desejado: { ...e, canais: e.canais.map((x) => ({ ...x, situacao: 'publicado' as const })) }, texto: faltam.map((c) => c.texto).join('\n\n') };
+  return { ok: true, desejado: { ...e, canais: e.canais.map((x) => ({ ...x, situacao: 'publicado' as const })) }, texto: comOTextoNaImagem(e, faltam.map((c) => c.texto).join('\n\n')) };
 }
 const contaFora = (canal: CanalDoPost): string =>
   `A conta ${DO_CANAL[canal]} deste post não está conectada à marca agora: o post não sai ${NO_CANAL[canal]}. Confira em Contas conectadas.`;

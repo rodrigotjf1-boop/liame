@@ -11,6 +11,7 @@ import {
   type MediaCreateEstimate,
   type MediaCreateGraphOption,
   type MediaCreateOption,
+  type MediaCreateProvider,
   problemaDoPedidoDaCriacao,
   type SetContentPlanItemMediaMarkRequest,
   tipoDaCriacao,
@@ -26,7 +27,7 @@ import { AppProblem } from '../errors/problems.js';
 import { chaveDaMiniatura } from '../fotos/conferencia.js';
 import { VALIDADE_DO_ENDERECO_S } from '../fotos/fotos.service.js';
 import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens } from '../imagens/armazem.js';
-import { CRIACAO_EM_CURSO, itemForaDaCriacao } from './criar-do-zero.js';
+import { CRIACAO_EM_CURSO, type FonteDaCriacao, itemForaDaCriacao } from './criar-do-zero.js';
 import { DecisaoDoItemService, NO_CALENDARIO } from './decisao-do-item.service.js';
 import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
 
@@ -169,6 +170,55 @@ export class CriarMidiaDoItemService {
     if (!rota) return null;
     const reason = !rota.ativa ? 'em_avaliacao' : situacao === 'pronta' ? null : situacao;
     return { model: rota.model, available: reason === null, reason, can_release: auth.permissions.has('contas.conectar') };
+  }
+
+  /**
+   * A fonte da criação para as formas 3 a 5 do pedido do plano (PC18; §19.2; a regra `fonteDe` do P51): sem a função
+   * `criacao_ia`, `funcao`; a chave de IA da empresa com um gerador de imagem pronto agora; o DMS Graph com a criação de
+   * imagem pronta e a rota ativa; sem nenhuma, o motivo pelo Graph (a tela diz o que resolve): `sem_permissao` (conectado só
+   * para ajustar: "Liberar criar imagem e vídeo"), `em_avaliacao` (pronto, com a rota do Liame ainda não liberada) ou
+   * `sem_conexao` (sem o Graph). `video`: a mesma fonte cria o Reels agora. A franquia do Graph quem conta é a tela
+   * (`custoDasFormas`, com `GET /v1/dms-graph`). Só lê, na transação da rota.
+   */
+  async fonteDoPlano(
+    auth: AuthContext,
+    brandId: string,
+  ): Promise<{ source: 'chave' | 'graph' | null; reason: 'funcao' | 'sem_conexao' | 'sem_permissao' | 'em_avaliacao' | null; video: boolean }> {
+    const f = await this.fonteDaCriacao(auth, brandId);
+    return { source: f.source, reason: f.reason, video: f.video !== null };
+  }
+
+  /**
+   * A mesma fonte de `fonteDoPlano`, com o provedor pronto de cada tipo (PC20; §19.5): o pedido do plano das formas 3 a 5 a
+   * guarda no plano (`content_plan.ai_create_*`), e o worker do calendário põe na fila da criação os itens que o
+   * Estrategista marcou, por ela. Pela chave, o primeiro provedor que cria agora (a ordem de `MEDIA_CREATE_PROVIDERS_OF`);
+   * pelo Graph, o `google` (o gerador do Graph; o provedor só diz o tipo do pedido). `video` nulo: o Reels não se cria.
+   */
+  async fonteDaCriacao(auth: AuthContext, brandId: string): Promise<FonteDaCriacao> {
+    const nenhum = { imagem: null, video: null };
+    if (!(await this.planos.criacao(auth, brandId))) return { source: null, reason: 'funcao', ...nenhum };
+    const tx = currentTx();
+    if (await this.comChave(auth)) {
+      const pronto = async (kind: 'imagem' | 'video'): Promise<MediaCreateProvider | null> => {
+        for (const provider of MEDIA_CREATE_PROVIDERS_OF[kind]) if ((await this.gerador.opcaoParaATela(tx, empresaDe(auth), kind, provider))?.available) return provider;
+        return null;
+      };
+      const imagem = await pronto('imagem');
+      if (imagem) return { source: 'chave', reason: null, imagem, video: await pronto('video') };
+    }
+    const graphPronto = async (kind: 'imagem' | 'video') => (await this.situacaoDoGraph(auth, kind)) === 'pronta' && Boolean((await rotaDoGraph(tx, kind))?.ativa);
+    if (await graphPronto('imagem')) return { source: 'graph', reason: null, imagem: 'google', video: (await graphPronto('video')) ? 'google' : null };
+    const situacao = await this.situacaoDoGraph(auth, 'imagem');
+    const reason = situacao === 'sem_permissao' ? 'sem_permissao' : situacao === 'pronta' ? 'em_avaliacao' : 'sem_conexao';
+    return { source: null, reason, ...nenhum };
+  }
+
+  /**
+   * O que resta da franquia do DMS Graph para o pedido do plano (D-PC-89): só o pedido lê (a conferência do material não),
+   * e só quando a fonte é o Graph. Nulo sem o Graph ou sem leitura.
+   */
+  async franquiaDoGraph(auth: AuthContext): Promise<{ imagens: number; segundos: number } | null> {
+    return this.graph ? this.graph.franquiaDaCriacao(empresaDe(auth)) : null;
   }
 
   /** O padrão de Minha marca (D-A7-137): a mídia criada sai com o símbolo de IA. */
@@ -325,7 +375,9 @@ export class CriarMidiaDoItemService {
                ai_create_status = 'na_fila', ai_create_reason = null, ai_create_explanation = null, ai_create_compliance = null,
                ai_create_request = ${pedido || null}, ai_create_request_key = ${body.key}::uuid, ai_create_media_id = null,
                ai_create_requests = ai_create_requests + 1, ai_create_attempts = 0, ai_create_frames = 0, ai_create_next_at = ${quando}, updated_at = ${quando},
-               ai_create_source = ${fonte}, ai_create_prompt = null, ai_create_graph_task = null, ai_create_graph_at = null
+               ai_create_source = ${fonte}, ai_create_prompt = null, ai_create_graph_task = null, ai_create_graph_at = null,
+               -- A criação pedida na gaveta é da pessoa (PC20): a mídia espera o "Usar esta imagem", mesmo no item que o plano criou.
+               ai_create_by = null
          where id = ${itemId} and plan_id = ${planId} and ai_create_requests < ${MEDIA_CREATE_ITEM_MAX}
         returning ai_create_requests as n`)
     ).rows[0];

@@ -14,8 +14,10 @@ import { registrarRecusa } from '../ai/recusas.js';
 import { funcionarioAtivo } from '../ai/registro/ativacao.js';
 import { type ConferenciaDaCriada, conferirCriada, contextoDaCriada, mensagemDaCriada, PROMPT_COMPLIANCE_CRIADA, RespostaDaCriada, TAREFA_COMPLIANCE_CRIADA, WORKFLOW_DO_COMPLIANCE_CRIADA } from '../ai/revisor/criada.js';
 import { activeTraceId, writeAudit } from '../audit/audit.js';
-import { criacaoLigada } from '../conteudo/criacao-ia.js';
+import { criacaoLigada, ITENS_NO_CALENDARIO } from '../conteudo/criacao-ia.js';
+import { PILARES_QUE_A_IA_CRIA } from '../conteudo/regras.js';
 import { CRIACAO_NO_WORKER, itemForaDaCriacao } from '../conteudo/criar-do-zero.js';
+import { planoDoItemNoTeto } from '../conteudo/ia-na-midia.js';
 import { montarChaveIdempotencia } from '../connectors/dms/integracao-dms.js';
 import { currentTx } from '../context/request-context.js';
 import { DATABASE } from '../database/database.module.js';
@@ -133,6 +135,9 @@ export class CriarDoZeroService {
           with devidos as materialized (
             select i.id, ${vezNaFila(sql`i.ai_create_next_at`)} as vez from liame.content_plan_item i
              where i.ai_create_status in ${[...CRIACAO_NO_WORKER]} and i.ai_create_next_at <= ${quando}::timestamptz
+               -- O teto do plano (D-PC-79): a criação que o plano pôs e ainda não começou espera o "Continuar" quando o gasto
+               -- chegou a 120% da estimativa (no where, antes do limit: V84). A pedida na gaveta e a que já começou seguem.
+               and not (coalesce(i.ai_create_by = 'plano', false) and i.ai_create_status = 'na_fila' and ${planoDoItemNoTeto(sql`i`)})
                ${tenantFilter(scope, sql`i.tenant_id`)}
              order by i.ai_create_next_at, i.id
              limit ${limite}
@@ -552,6 +557,31 @@ export class CriarDoZeroService {
                ai_mark = case when ai_mark_key is null then false else ai_mark end
          where id = ${midia.id} and tenant_id = ${item.tenant_id} and status = 'enviando' and ai_created_at is not null and removed_at is null`);
       await this.auditar(tx, item, 'conteudo.midia_criada_feita', { midia: midia.id, tipo: item.ai_create_kind, provider: item.ai_create_provider });
+      // O item que o plano pôs para criar (PC20; D-PC-90): a mídia pronta entra sozinha, sem o "Usar esta imagem", se o item
+      // ainda está no calendário, sem mídia própria e dentro da R9 de agora (V130: o item trocado ou editado no meio fica com
+      // a mídia esperando a pessoa, como na W15g). A peça que esperava a mídia acorda, como na foto a produzir que chega.
+      const usada = (
+        await tx.execute<{ day: string; plan_id: string }>(sql`
+          update liame.content_plan_item i
+             set photo_id = ${midia.id}, photo_to_produce = null, produced_photo_id = null, ai_create_status = 'usada',
+                 piece_status = case when i.piece_status = 'esperando_foto' then 'esperando' else i.piece_status end,
+                 piece_reason = case when i.piece_status = 'esperando_foto' then null else i.piece_reason end,
+                 piece_next_at = case when i.piece_status in ('esperando', 'esperando_foto') then ${q}::timestamptz else i.piece_next_at end,
+                 updated_at = ${q}::timestamptz
+           where i.id = ${item.id} and i.tenant_id = ${item.tenant_id} and i.ai_create_by = 'plano' and i.ai_create_status = 'feita'
+             and i.ai_create_media_id = ${midia.id} and i.photo_id is null and i.post_id is null
+             and i.status in ${[...ITENS_NO_CALENDARIO]} and i.product_code is null and i.pillar in ${[...PILARES_QUE_A_IA_CRIA]}
+             and exists (select 1 from liame.content_plan p where p.id = i.plan_id and p.tenant_id = i.tenant_id and p.status in ('proposto', 'aprovado'))
+          returning to_char(i.day, 'YYYY-MM-DD') as day, i.plan_id`)
+      ).rows[0];
+      if (usada) {
+        // A semana que prepara olha de novo na hora: a peça que esperava a mídia entra no lote seguinte.
+        await tx.execute(sql`
+          update liame.content_plan_week set next_attempt_at = ${q}::timestamptz, updated_at = ${q}::timestamptz
+           where plan_id = ${usada.plan_id} and tenant_id = ${item.tenant_id} and status = 'preparando'
+             and week_start <= ${usada.day}::date and week_start + 6 >= ${usada.day}::date`);
+        await this.auditar(tx, item, 'conteudo.midia_criada_usada', { midia: midia.id, pelo: 'plano' });
+      }
       return { status: 'feita' };
     });
     if (etapa === 'conferindo' && feito.status !== 'ocupada') await this.apagarQuadros(item, item.ai_create_frames);

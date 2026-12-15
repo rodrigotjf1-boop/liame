@@ -1,4 +1,5 @@
 import type { Database } from '@liame/database';
+import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { BudgetService } from '../../src/actions/budget.service.js';
 import { type DependenciasDoPost, postNaPaginaConnector, postNoInstagramConnector } from '../../src/actions/post-publicacao.js';
@@ -255,6 +256,40 @@ describe.skipIf(!hasDb)('o Story (A6 · Z13, parte 1)', () => {
     expect(ig.chamadas.filter((c) => c.caminho.startsWith('/rupload/'))).toHaveLength(1);
     expect(ig.stories.filter((s) => s.onde === pagina).map((s) => s.media_type)).toEqual(['video', 'photo']);
     expect(ig.defeitos).toEqual([]);
+  }, 120_000);
+
+  it('o texto na imagem (PC19; D-PC-95): o Instagram e a Página levam a mesma foto 1080×1920 com o texto desenhado, e o arquivo de passagem sai', async () => {
+    const e = await empresa('Brasa Story Texto');
+    const foto = await fotoGuardada(e, armazem, { largura: 1080, altura: 1350 });
+    const { post, pedido } = await storyAprovado(e, foto.id, ['instagram', 'facebook']);
+    // O texto e as cores que a peça do plano grava (a Social media escreveu e a conferência passou), no post e no estado do pedido.
+    const naImagem = { texto: 'Qual smash você pede hoje? Responda aqui', cores: { fundo: '#0f2230', faixa: '#e2a340', faixa_tinta: '#0f2230' } };
+    // A regra da 0206 (ERR-314): as cores com uma chave a menos ou a mais não gravam, nem o texto sem as cores.
+    for (const cores of [{ fundo: '#0f2230', faixa: '#e2a340' }, { ...naImagem.cores, borda: '#ffffff' }, null]) {
+      await expect(ownerQuery(`update liame.social_post set story_text = $2, story_colors = $3::jsonb where id = $1`, [post, naImagem.texto, cores && JSON.stringify(cores)])).rejects.toThrow(/social_post_texto_na_imagem/);
+    }
+    await ownerQuery(`update liame.social_post set story_text = $2, story_colors = $3::jsonb where id = $1`, [post, naImagem.texto, JSON.stringify(naImagem.cores)]);
+    await ownerQuery(`update liame.action_request set before_state = before_state || jsonb_build_object('texto_na_imagem', $2::jsonb) where id = $1`, [pedido, JSON.stringify(naImagem)]);
+    await executar(e);
+    expect((await pedidoDe(pedido)).status).toBe('executada');
+    // O corpo que vai à Meta (ERR-283): o mesmo Story de sempre, com a imagem desenhada no lugar da foto.
+    const criar = chamadasA('/media');
+    expect(criar).toHaveLength(1);
+    expect(Object.keys(criar[0]!.corpo ?? {}).sort()).toEqual(['image_url', 'media_type']);
+    expect(String(criar[0]!.corpo!.image_url)).toContain(`/post/${post}-instagram.jpg`);
+    const noInstagram = ig.stories.find((s) => s.onde === e.instagram!.externo)!;
+    const naPagina = ig.fotosSemPost.find((f) => f.pagina === e.pagina!.externo)!;
+    expect(await sharp(noInstagram.imagem!).metadata()).toMatchObject({ width: 1080, height: 1920, format: 'jpeg' });
+    expect(naPagina.imagem!.equals(noInstagram.imagem!)).toBe(true);
+    // O arquivo de passagem sai depois que a Meta o buscou, como o recorte do post.
+    const [linha] = await ownerQuery<{ instagram_object_key: string | null }>(`select instagram_object_key from liame.social_post where id = $1`, [post]);
+    expect(linha!.instagram_object_key).toBeNull();
+    expect([...armazem.objetos.keys()].some((k) => k.endsWith(`/post/${post}-instagram.jpg`))).toBe(false);
+    expect(ig.defeitos).toEqual([]);
+    // A Agenda e Aprovações recebem o texto e as cores (a prévia com a faixa).
+    const lido = await api.call('GET', `/v1/posts/${post}`, { cookie: e.cookie });
+    expect(lido.status).toBe(200);
+    expect(lido.body).toMatchObject({ format: 'story', story_text: naImagem.texto, story_colors: naImagem.cores });
   }, 120_000);
 
   /** "Tirar do ar" com o código do app de agora (o mesmo passo já aprovou a publicação). */

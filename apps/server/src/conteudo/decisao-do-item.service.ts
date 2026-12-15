@@ -1,19 +1,32 @@
 import {
+  type BackToProductContentPlanItemRequest,
+  type ChangeContentPlanDayRequest,
+  type ChangeContentPlanDayResponse,
+  type ChangeContentPlanItemRequest,
+  type ChooseContentPlanDayChangesRequest,
+  type ChooseContentPlanDayChangesResponse,
+  type ChooseContentPlanItemChangeRequest,
   type ChooseContentPlanItemMediaRequest,
   CONTENT_MEDIA_REDO_LIMITS,
   type ContentAiLevel,
+  type ContentDayChangeTarget,
   type ContentPlanDecisionsResponse,
   type ContentPlanDetailResponse,
+  conferirPedidoDoDia,
+  destinoNoPedidoDoDia,
   type EditContentPlanItemRequest,
   type EditContentPlanItemResponse,
+  type PartesDoPedidoDoDia,
+  type PostDoPedidoDoDia,
   problemaDoPedidoDaFoto,
+  prontoParaFicarComAsNovas,
   type RedoContentPlanItemMediaRequest,
   type SetContentPlanItemAiLevelRequest,
   type UndoContentPlanAcceptsRequest,
 } from '@liame/contracts';
 import type { Tx } from '@liame/database';
 import { Injectable } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 import { ActionService } from '../actions/action.service.js';
 import { type BaseDoPost, conferirTextoDoPost } from '../ai/social/post.js';
 import { CAPA_DO_REELS_BYTES, FLAG_DOS_STORIES } from '../connectors/meta/publicacao.js';
@@ -25,13 +38,15 @@ import { aindaConferindo, usoQuePrendeAFoto } from '../fotos/biblioteca.js';
 import { FLAG_VIDEOS } from '../fotos/fotos.service.js';
 import type { CanalDaMeta } from '../posts/post-plano.js';
 import { destinoDoPost } from '../posts/link-do-post.js';
+import { diasAntes } from '../regiao/demanda.js';
 import { diaParaOModelo } from '../worker/posts-sugeridos.service.js';
 import { type ItemDoAjuste, type Mix, mixComOFormato } from './ajuste.js';
 import { lerItensDoAjuste, lerPlanoParaOAjuste } from './ajuste-leitura.js';
 import { pecaAprovadaNoBanco } from './criacao-ia.js';
-import { FORMATOS_COM_AJUSTE, IA_NA_MIDIA_EM_CURSO } from './ia-na-midia.js';
+import { CRIACAO_DO_PLANO_EM_CURSO, FORMATOS_COM_AJUSTE, IA_NA_MIDIA_EM_CURSO, nivelDoPlano } from './ia-na-midia.js';
 import { limitesDoTexto, recusasDasRegras, recusasDoTexto, textoDaEdicao } from './edicao.js';
 import { instanteLocal, itemParaOSocial, midiaServe, modeloDoItemNoBanco, nomeDaData, nomeDoProdutoNoBanco } from './pecas.js';
+import { situacaoDaAlteracao } from './pedido-de-alteracao.js';
 import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
 import { conferirItens, type ItemProposto } from './regras.js';
 
@@ -87,7 +102,87 @@ type ItemDaMidia = {
   ai_media_requests: number;
   nivel_do_plano: ContentAiLevel | null;
   pedidos_do_plano: number;
+  /** O destino do pedido de alteração em aberto (PC21): com a ideia nova esperando, a foto não muda por aqui. */
+  change_to: string | null;
 };
+
+/** O item travado para o pedido de alteração (PC21, parte 1): o da mídia, com a peça, a decisão e o pedido em aberto. */
+type ItemDaAlteracao = ItemDaMidia & {
+  decision: string | null;
+  piece_status: string | null;
+  post_id: string | null;
+  agendado: boolean;
+  action_id: string | null;
+  action_status: string | null;
+  person_text: string | null;
+  texto_do_post: string | null;
+  alternatives_status: string | null;
+  alternatives: unknown[] | null;
+  change_request: string | null;
+  change_key: string | null;
+  change_previous_text: string | null;
+};
+
+/** O tamanho do texto de antes guardado com o pedido ao Social media (a coluna da 0208). */
+const TEXTO_ANTERIOR_MAX = 4000;
+
+/** Um post do dia travado para o pedido do dia (PC21, parte 2): o do pedido de um item, com a hora, a foto que chegou e a criação. */
+type PostDoDia = ItemDaAlteracao & { id: string; time: string; produced_photo_id: string | null; ai_create_status: string | null };
+
+const EM_CURSO_NA_FOTO = IA_NA_MIDIA_EM_CURSO as readonly string[];
+
+/** O post do dia como a régua do pedido do dia lê (`destinoNoPedidoDoDia`; a tela traduz o item e a peça para o mesmo). */
+function postParaOPedidoDoDia(i: PostDoDia): PostDoPedidoDoDia {
+  const anterior = (i.person_text ?? i.texto_do_post)?.trim() ?? '';
+  return {
+    tirado: i.status === 'tirado',
+    saindo: i.action_status === 'executando' || i.action_status === 'executada',
+    criando: i.ai_create_status !== null && (CRIACAO_DO_PLANO_EM_CURSO as readonly string[]).includes(i.ai_create_status),
+    semMidia: i.photo_id === null && i.produced_photo_id === null,
+    alteracaoAberta:
+      i.change_request !== null ||
+      i.alternatives_status === 'pedido' ||
+      i.alternatives_status === 'pronto' ||
+      (i.ai_media_status !== null && EM_CURSO_NA_FOTO.includes(i.ai_media_status)) ||
+      i.ai_media_candidate_id !== null,
+    pedidosUsados: Number(i.ai_media_requests),
+    textoRefazivel: i.format !== 'story' && i.piece_status === 'pronta' && i.post_id !== null && anterior.length > 0 && anterior.length <= TEXTO_ANTERIOR_MAX,
+    midiaRefazivel: (i.ai_level ?? i.nivel_do_plano ?? 'originais') === 'ajustes' && (FORMATOS_COM_AJUSTE as readonly string[]).includes(i.format) && i.photo_id !== null,
+  };
+}
+
+/** Quem refaz o post pelo pedido gravado com a chave (a repetição do pedido do dia devolve o que a primeira fez). */
+function destinosGravados(i: PostDoDia, key: string): ContentDayChangeTarget[] {
+  const to: ContentDayChangeTarget[] = [];
+  if (i.change_to === 'estrategista') to.push('estrategista');
+  if (i.change_to === 'social') to.push('social');
+  if (i.ai_media_request_key === key) to.push('criativo');
+  return to;
+}
+
+/** A repetição com a mesma chave é o mesmo pedido: o mesmo texto e as mesmas partes, em cada post que ele refez (V149). */
+function mesmoPedidoDoDia(i: PostDoDia, to: readonly ContentDayChangeTarget[], pedido: string, partes: PartesDoPedidoDoDia): boolean {
+  if (!to.length) return false;
+  if (to.includes('estrategista')) return partes.idea && i.change_request === pedido;
+  if (partes.idea) return false;
+  if (to.includes('social') && !(partes.text && i.change_request === pedido)) return false;
+  if (to.includes('criativo') && !(partes.media && i.ai_media_request === pedido)) return false;
+  return true;
+}
+
+/** As versões novas do post, como o "Ficar com as novas (N)" lê (`prontoParaFicarComAsNovas`; a tela lê o mesmo do item). */
+function versoesDoPost(i: PostDoDia): Parameters<typeof prontoParaFicarComAsNovas>[0] {
+  const para = i.change_request !== null && (i.change_to === 'social' || i.change_to === 'estrategista') ? i.change_to : null;
+  const estado = para
+    ? situacaoDaAlteracao(para, { alternatives_status: i.alternatives_status, change_piece_status: i.piece_status, change_new_text: i.piece_status === 'pronta' ? i.texto_do_post : null })
+    : null;
+  return {
+    textoNovo: estado === 'nova',
+    textoChegando: estado === 'refazendo',
+    fotoNova: i.ai_media_candidate_id !== null,
+    fotoChegando: i.ai_media_status !== null && EM_CURSO_NA_FOTO.includes(i.ai_media_status),
+  };
+}
 
 /** O item travado para decidir, com o que a edição confere. */
 type ItemTravado = {
@@ -108,6 +203,7 @@ type ItemTravado = {
   cover_photo_id: string | null;
   cover_offset_ms: number | null;
   decision: string | null;
+  change_to: string | null;
   agendado: boolean;
   action_id: string | null;
   action_status: string | null;
@@ -137,10 +233,14 @@ export class DecisaoDoItemService {
   }
 
   /** O item do plano, travado, com a decisão e a peça; 404 fora do plano e 409 `item-fora` fora do calendário. */
-  private async itemDoPlano(planId: string, itemId: string, situacoes: readonly string[]): Promise<{ status: string; decision: string | null; piece_status: string | null; post_id: string | null; agendado: boolean }> {
+  private async itemDoPlano(
+    planId: string,
+    itemId: string,
+    situacoes: readonly string[],
+  ): Promise<{ status: string; decision: string | null; piece_status: string | null; post_id: string | null; agendado: boolean; change_request: string | null }> {
     const i = (
-      await currentTx().execute<{ status: string; decision: string | null; piece_status: string | null; post_id: string | null; agendado: boolean }>(sql`
-        select i.status, i.decision, i.piece_status, i.post_id, ${pecaAprovadaNoBanco(sql`i`)} as agendado
+      await currentTx().execute<{ status: string; decision: string | null; piece_status: string | null; post_id: string | null; agendado: boolean; change_request: string | null }>(sql`
+        select i.status, i.decision, i.piece_status, i.post_id, ${pecaAprovadaNoBanco(sql`i`)} as agendado, i.change_request
           from liame.content_plan_item i where i.id = ${itemId} and i.plan_id = ${planId} for update of i`)
     ).rows[0];
     if (!i) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
@@ -156,6 +256,8 @@ export class DecisaoDoItemService {
     const p = await this.preparar(auth, planId);
     const i = await this.itemDoPlano(planId, itemId, p.situacoes);
     if (i.decision === null) {
+      // O pedido de alteração em aberto (PC21): a pessoa fica com uma das versões, e isso decide o item.
+      if (i.change_request !== null) throw problema(409, 'alteracao-esperando', 'Uma alteração espera', 'Este item tem um pedido de alteração: fique com uma das versões antes de aceitar.');
       if (i.piece_status !== 'pronta' || !i.post_id) {
         throw problema(409, 'peca-nao-pronta', 'A peça ainda não está pronta', 'A peça deste item ainda espera o material ou está sendo feita: aceite quando ela ficar pronta.');
       }
@@ -194,6 +296,7 @@ export class DecisaoDoItemService {
        where i.plan_id = ${planId} and i.status in ${p.situacoes} and i.decision is null
          and i.piece_status = 'pronta' and i.post_id is not null and not ${pecaAprovadaNoBanco(sql`i`)}
          and i.ai_media_candidate_id is null and (i.ai_media_status is null or i.ai_media_status not in ${[...IA_NA_MIDIA_EM_CURSO]})
+         and i.change_request is null
       returning i.id`);
     const ids = r.rows.map((l) => l.id).sort();
     auditDetail({ after: { aceitos: ids.length, itens: ids } });
@@ -222,7 +325,17 @@ export class DecisaoDoItemService {
    * recebeu o post dá 409 `post-saindo` e nada muda); o pedido que esperava sai de Aprovações (como no tirar) e a peça é
    * refeita pela rotina das peças: com o texto da pessoa, sem IA; sem ele, pelo Social media, como na troca.
    */
-  async editar(auth: AuthContext, planId: string, itemId: string, body: EditContentPlanItemRequest, agora = new Date()): Promise<EditContentPlanItemResponse> {
+  async editar(
+    auth: AuthContext,
+    planId: string,
+    itemId: string,
+    body: EditContentPlanItemRequest,
+    agora = new Date(),
+    // O calendário que a pessoa viu já foi conferido antes (`vistoConferido`: a volta ao produto, D-PC-88, e o "Ficar com as
+    // novas" do dia, PC21). Na volta ao produto (`produto`) o item mudou de pilar, e a peça
+    // se refaz mesmo com a mesma mídia (o pilar, o produto e a ideia mudaram).
+    volta: { vistoConferido: boolean; produto?: boolean } | null = null,
+  ): Promise<EditContentPlanItemResponse> {
     const tx = currentTx();
     const p = await this.preparar(auth, planId);
     const plano = await lerPlanoParaOAjuste(planId);
@@ -230,7 +343,7 @@ export class DecisaoDoItemService {
     const i = (
       await tx.execute<ItemTravado>(sql`
         select i.id, i.status, to_char(i.day, 'YYYY-MM-DD') as day, to_char(i.time_local, 'HH24:MI') as time, i.format, i.pillar, i.idea, i.cta,
-               i.product_code, i.date_ref, i.photo_id, i.piece_status, i.post_id, i.person_text, i.cover_photo_id, i.cover_offset_ms, i.decision,
+               i.product_code, i.date_ref, i.photo_id, i.piece_status, i.post_id, i.person_text, i.cover_photo_id, i.cover_offset_ms, i.decision, i.change_to,
                ${pecaAprovadaNoBanco(sql`i`)} as agendado, a.id as action_id, a.status as action_status,
                (select c.body from liame.social_post_channel c where c.post_id = i.post_id and c.tenant_id = i.tenant_id
                  order by (c.channel = 'instagram') desc, c.channel limit 1) as texto_do_post
@@ -242,6 +355,8 @@ export class DecisaoDoItemService {
     ).rows[0];
     if (!i) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
     if (!p.situacoes.includes(i.status)) throw problema(409, 'item-fora', 'O item saiu', 'Este item não está no calendário: volte o item antes de editar.');
+    // A ideia nova pedida ao Estrategista (PC21) vale para o item como ele está: a edição espera a escolha.
+    if (i.change_to === 'estrategista') throw problema(409, 'alteracao-esperando', 'Uma ideia nova espera', 'Fique com uma das versões da ideia deste item antes de editar.');
 
     // ---- 1. O item depois da edição (os campos que não vieram ficam como estão).
     const erros: FieldError[] = [];
@@ -273,22 +388,24 @@ export class DecisaoDoItemService {
       .filter(([, m]) => m)
       .map(([c]) => c);
     // A repetição do pedido já feito (ou o pedido que não muda nada): nada a mais, sem a conferência do hash.
-    if (!campos.length && !erros.length) {
+    if (!campos.length && !erros.length && !volta?.produto) {
       auditDetail({ after: { item_id: itemId, changed: false } });
       return { changed: false, piece: null, unscheduled: false, detail: await this.planos.detalhe(auth, planId) };
     }
 
     // ---- 2. O calendário que a pessoa viu (a trava do plano já segura a outra edição até esta acabar).
-    const visto = await this.planos.detalhe(auth, planId);
-    // O hash do calendário que a pessoa viu, não um segredo: comparar direto não vaza nada.
-    // nosemgrep: ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack
-    if (visto.content_hash !== body.content_hash) throw problema(409, 'plano-mudou', 'O calendário mudou', 'O calendário mudou desde que você abriu. Confira o item de novo e edite.');
+    if (!volta?.vistoConferido) {
+      const visto = await this.planos.detalhe(auth, planId);
+      // O hash do calendário que a pessoa viu, não um segredo: comparar direto não vaza nada.
+      // nosemgrep: ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack
+      if (visto.content_hash !== body.content_hash) throw problema(409, 'plano-mudou', 'O calendário mudou', 'O calendário mudou desde que você abriu. Confira o item de novo e edite.');
+    }
     if (i.action_status === 'executando' || i.action_status === 'executada') {
       throw problema(409, 'post-saindo', 'O post já está saindo', 'O post deste item já está saindo ou já saiu: a edição não muda mais nada.');
     }
 
     // ---- 3. A reconferência do item inteiro: nada é salvo se algo barrar.
-    erros.push(...(await this.reconferir(auth, p.brand_id, plano, i, novo, mudou, body, agora)));
+    erros.push(...(await this.reconferir(auth, p.brand_id, plano, i, novo, mudou, body, agora, volta?.produto === true)));
     if (erros.length) {
       const n = erros.length;
       throw new AppProblem(422, 'edicao-barrada', 'A reconferência barrou', `A reconferência barrou ${n} ${n === 1 ? 'ponto' : 'pontos'}; nada foi salvo.`, {}, erros);
@@ -336,7 +453,7 @@ export class DecisaoDoItemService {
     const i = (
       await currentTx().execute<ItemDaMidia>(sql`
         select i.status, i.format, i.photo_id, i.ai_level, i.ai_media_status, i.ai_media_request, i.ai_media_request_key::text as ai_media_request_key,
-               i.ai_media_candidate_id, i.ai_media_requests, pl.ai_level as nivel_do_plano, pl.ai_media_requests as pedidos_do_plano
+               i.ai_media_candidate_id, i.ai_media_requests, ${nivelDoPlano(sql`pl`)} as nivel_do_plano, pl.ai_media_requests as pedidos_do_plano, i.change_to
           from liame.content_plan_item i join liame.content_plan pl on pl.id = i.plan_id and pl.tenant_id = i.tenant_id
          where i.id = ${itemId} and i.plan_id = ${planId}
            for update of i`)
@@ -344,6 +461,86 @@ export class DecisaoDoItemService {
     if (!i) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
     if (!situacoes.includes(i.status)) throw problema(409, 'item-fora', 'O item saiu', 'Este item não está no calendário: volte o item antes de mudar a mídia.');
     return i;
+  }
+
+  /** O item travado para o pedido de alteração (PC21, parte 1): a mídia, a peça (o pedido dela) e o pedido em aberto. */
+  private async itemDaAlteracao(planId: string, itemId: string, situacoes: readonly string[]): Promise<ItemDaAlteracao> {
+    const i = (
+      await currentTx().execute<ItemDaAlteracao>(sql`
+        select i.status, i.format, i.photo_id, i.ai_level, i.ai_media_status, i.ai_media_request, i.ai_media_request_key::text as ai_media_request_key,
+               i.ai_media_candidate_id, i.ai_media_requests, ${nivelDoPlano(sql`pl`)} as nivel_do_plano, pl.ai_media_requests as pedidos_do_plano,
+               i.decision, i.piece_status, i.post_id, ${pecaAprovadaNoBanco(sql`i`)} as agendado, a.id as action_id, a.status as action_status,
+               i.person_text, (select c.body from liame.social_post_channel c where c.post_id = i.post_id and c.tenant_id = i.tenant_id
+                                order by (c.channel = 'instagram') desc, c.channel limit 1) as texto_do_post,
+               i.alternatives_status, i.alternatives, i.change_request, i.change_to, i.change_key::text as change_key, i.change_previous_text
+          from liame.content_plan_item i
+          join liame.content_plan pl on pl.id = i.plan_id and pl.tenant_id = i.tenant_id
+          left join liame.social_post sp on sp.id = i.post_id and sp.tenant_id = i.tenant_id
+          left join liame.action_request a on a.id = sp.action_id and a.tenant_id = sp.tenant_id
+         where i.id = ${itemId} and i.plan_id = ${planId}
+           for update of i`)
+    ).rows[0];
+    if (!i) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
+    if (!situacoes.includes(i.status)) throw problema(409, 'item-fora', 'O item saiu', 'Este item não está no calendário: volte o item antes de pedir uma alteração.');
+    return i;
+  }
+
+  /**
+   * O que a IA na foto do item confere antes de gastar (PC15, parte 2; o "Refazer esta mídia" e o campo da mídia do "Pedir
+   * alteração"): o nível "Ajustes com IA" (409 `nivel-sem-ia`), o formato (422 `nivel-fora-do-formato`), a foto (409
+   * `sem-foto`), um pedido por vez (409 `midia-em-andamento`), a versão nova que ainda espera a escolha (409
+   * `versao-esperando`) e a ideia nova que espera a escolha (409 `alteracao-esperando`: ela pode trazer outra foto).
+   */
+  private conferirAMidia(i: ItemDaMidia): void {
+    if ((i.ai_level ?? i.nivel_do_plano ?? 'originais') !== 'ajustes') {
+      throw problema(409, 'nivel-sem-ia', 'O item está com os originais', 'O pedido para a imagem vale no nível "Ajustes com IA". Mude o nível do item antes.');
+    }
+    if (!(FORMATOS_COM_AJUSTE as readonly string[]).includes(i.format)) {
+      throw problema(422, 'nivel-fora-do-formato', 'Nível fora do formato', 'Os ajustes com IA valem, por enquanto, só na foto do feed e do Story.');
+    }
+    if (!i.photo_id) throw problema(409, 'sem-foto', 'O item não tem foto', 'Este item ainda não tem foto de Fotos para a IA ajustar.');
+    if (i.ai_media_status !== null && (IA_NA_MIDIA_EM_CURSO as readonly string[]).includes(i.ai_media_status)) {
+      throw problema(409, 'midia-em-andamento', 'A IA já está nesta foto', 'A IA ainda está fazendo a versão anterior desta foto. Espere ela chegar e peça de novo.');
+    }
+    if (i.ai_media_candidate_id) throw problema(409, 'versao-esperando', 'Uma versão nova espera', 'Fique com uma das duas versões desta foto antes de pedir outra.');
+    if (i.change_to === 'estrategista') {
+      throw problema(409, 'alteracao-esperando', 'Uma ideia nova espera', 'A ideia nova deste item pode trazer outra foto: fique com uma das versões da ideia antes de mudar a foto.');
+    }
+  }
+
+  /**
+   * A reserva de um pedido à IA (PC15, parte 2; PC21): 5 por item e 40 por plano, divididos entre o "Refazer esta mídia" e o
+   * "Pedir alteração" (os dois campos juntos contam 1). Na gravação, com o plano e o item travados; a condição segura o teto
+   * mesmo assim (409 `limite-de-pedidos`). Devolve quantos o item e o plano usaram.
+   */
+  private async reservarPedido(planId: string, itemId: string, usadosNoItem: number, quando: SQL): Promise<{ item: number; plano: number }> {
+    if (usadosNoItem >= CONTENT_MEDIA_REDO_LIMITS.item) {
+      throw problema(409, 'limite-de-pedidos', 'O limite do item acabou', `Este item já usou os ${CONTENT_MEDIA_REDO_LIMITS.item} pedidos para a IA.`);
+    }
+    const doPlano = (
+      await currentTx().execute<{ n: number }>(sql`
+        update liame.content_plan set ai_media_requests = ai_media_requests + 1, updated_at = ${quando}
+         where id = ${planId} and ai_media_requests < ${CONTENT_MEDIA_REDO_LIMITS.plan}
+        returning ai_media_requests as n`)
+    ).rows[0];
+    if (!doPlano) throw problema(409, 'limite-de-pedidos', 'O limite do plano acabou', `O plano já usou os ${CONTENT_MEDIA_REDO_LIMITS.plan} pedidos para a IA.`);
+    const doItem = (
+      await currentTx().execute<{ n: number }>(sql`
+        update liame.content_plan_item set ai_media_requests = ai_media_requests + 1, updated_at = ${quando}
+         where id = ${itemId} and plan_id = ${planId} and ai_media_requests < ${CONTENT_MEDIA_REDO_LIMITS.item}
+        returning ai_media_requests as n`)
+    ).rows[0];
+    if (!doItem) throw problema(409, 'limite-de-pedidos', 'O limite do item acabou', `Este item já usou os ${CONTENT_MEDIA_REDO_LIMITS.item} pedidos para a IA.`);
+    return { item: Number(doItem.n), plano: Number(doPlano.n) };
+  }
+
+  /** O pedido da pessoa na fila da IA na foto (PC15, parte 2): a vez abre na hora, com o pedido e a chave. */
+  private async pedidoNaFilaDaMidia(planId: string, itemId: string, pedido: string, key: string, quando: SQL): Promise<void> {
+    await currentTx().execute(sql`
+      update liame.content_plan_item
+         set ai_media_status = 'na_fila', ai_media_reason = null, ai_media_explanation = null, ai_media_steps = null, ai_media_compliance = null,
+             ai_media_request = ${pedido}, ai_media_request_key = ${key}::uuid, ai_media_attempts = 0, ai_media_next_at = ${quando}, updated_at = ${quando}
+       where id = ${itemId} and plan_id = ${planId}`);
   }
 
   /** O calendário que a pessoa viu (409 `plano-mudou` se ele mudou depois). */
@@ -419,41 +616,327 @@ export class DecisaoDoItemService {
     if (!pedido) throw campo(422, 'pedido-vazio', 'Escreva o pedido', 'Escreva o que mudar na foto: a luz, o fundo, o cenário ou o enquadramento.');
     const recusa = problemaDoPedidoDaFoto(pedido);
     if (recusa) throw campo(422, recusa.code, 'Este pedido não pode ir', recusa.frase);
-    if ((i.ai_level ?? i.nivel_do_plano ?? 'originais') !== 'ajustes') {
-      throw problema(409, 'nivel-sem-ia', 'O item está com os originais', 'O "Refazer esta mídia" vale no nível "Ajustes com IA". Mude o nível do item antes.');
-    }
-    if (!(FORMATOS_COM_AJUSTE as readonly string[]).includes(i.format)) {
-      throw problema(422, 'nivel-fora-do-formato', 'Nível fora do formato', 'Os ajustes com IA valem, por enquanto, só na foto do feed e do Story.');
-    }
-    if (!i.photo_id) throw problema(409, 'sem-foto', 'O item não tem foto', 'Este item ainda não tem foto de Fotos para a IA ajustar.');
-    if (i.ai_media_status !== null && (IA_NA_MIDIA_EM_CURSO as readonly string[]).includes(i.ai_media_status)) {
-      throw problema(409, 'midia-em-andamento', 'A IA já está nesta foto', 'A IA ainda está fazendo a versão anterior desta foto. Espere ela chegar e peça de novo.');
-    }
-    if (i.ai_media_candidate_id) throw problema(409, 'versao-esperando', 'Uma versão nova espera', 'Fique com uma das duas versões desta foto antes de pedir outra.');
-    if (Number(i.ai_media_requests) >= CONTENT_MEDIA_REDO_LIMITS.item) {
-      throw problema(409, 'limite-de-pedidos', 'O limite do item acabou', `Este item já usou os ${CONTENT_MEDIA_REDO_LIMITS.item} pedidos para a IA.`);
-    }
+    this.conferirAMidia(i);
     const quando = sql`${agora.toISOString()}::timestamptz`;
     // A reserva do plano na gravação: o plano está travado (`preparar`), e a condição segura o teto mesmo assim.
-    const doPlano = (
-      await currentTx().execute<{ n: number }>(sql`
-        update liame.content_plan set ai_media_requests = ai_media_requests + 1, updated_at = ${quando}
-         where id = ${planId} and ai_media_requests < ${CONTENT_MEDIA_REDO_LIMITS.plan}
-        returning ai_media_requests as n`)
-    ).rows[0];
-    if (!doPlano) throw problema(409, 'limite-de-pedidos', 'O limite do plano acabou', `O plano já usou os ${CONTENT_MEDIA_REDO_LIMITS.plan} pedidos para a IA.`);
-    const doItem = (
-      await currentTx().execute<{ n: number }>(sql`
-        update liame.content_plan_item
-           set ai_media_status = 'na_fila', ai_media_reason = null, ai_media_explanation = null, ai_media_steps = null, ai_media_compliance = null,
-               ai_media_request = ${pedido}, ai_media_request_key = ${body.key}::uuid, ai_media_requests = ai_media_requests + 1,
-               ai_media_attempts = 0, ai_media_next_at = ${quando}, updated_at = ${quando}
-         where id = ${itemId} and plan_id = ${planId} and ai_media_requests < ${CONTENT_MEDIA_REDO_LIMITS.item}
-        returning ai_media_requests as n`)
-    ).rows[0];
-    if (!doItem) throw problema(409, 'limite-de-pedidos', 'O limite do item acabou', `Este item já usou os ${CONTENT_MEDIA_REDO_LIMITS.item} pedidos para a IA.`);
-    auditDetail({ after: { item_id: itemId, changed: true, requests_used: Number(doItem.n), plan_requests_used: Number(doPlano.n), prompt_length: pedido.length } });
+    const usados = await this.reservarPedido(planId, itemId, Number(i.ai_media_requests), quando);
+    await this.pedidoNaFilaDaMidia(planId, itemId, pedido, body.key, quando);
+    auditDetail({ after: { item_id: itemId, changed: true, requests_used: usados.item, plan_requests_used: usados.plano, prompt_length: pedido.length } });
     return this.planos.detalhe(auth, planId);
+  }
+
+  /**
+   * "Pedir alteração" de um item (PC21, parte 1; §19.7; D-PC-82): só aquele item volta à equipe, e a versão nova chega ao
+   * lado da anterior. O que mudar no texto ou na ideia (até 300 letras) vai, como dado, ao Social media (`social`: o texto do
+   * post, escrito de novo pela rotina das peças, com o texto de antes guardado) ou ao Estrategista (`estrategista`: uma ideia
+   * nova no mesmo dia, hora e formato, pela fila das alternativas); o que mudar na imagem (até 200 letras) vai ao Criativo,
+   * como o "Refazer esta mídia". Os dois campos juntos contam 1 pedido, no limite de 5 por item e 40 por plano (dividido com
+   * o "Refazer esta mídia"), e nunca contam nas trocas. Antes de gastar, e antes da primeira gravação (V86): o pedido vazio,
+   * o destino, a régua da foto no campo da imagem (422), a ideia junto da imagem (422 `ideia-e-midia`: a ideia nova pode
+   * trazer outra mídia), o pedido que ainda espera (409 `alteracao-esperando`), a ideia fora do calendário proposto (409
+   * `ideia-so-no-proposto`), o texto sem a peça pronta (409 `peca-nao-pronta`), o post que já está saindo (409
+   * `post-saindo`) e as conferências da IA na foto. O pedido do texto tira a decisão do item (a versão nova se decide de
+   * novo); o do Social media também tira a peça de Aprovações (a aprovada perde a aprovação) e a refaz. A mesma chave de novo
+   * não conta de novo; com outro pedido, 409 `pedido-repetido` (V149). Na trilha, só os tamanhos e as contagens.
+   */
+  async pedirAlteracao(auth: AuthContext, planId: string, itemId: string, body: ChangeContentPlanItemRequest, agora = new Date()): Promise<ContentPlanDetailResponse> {
+    const p = await this.preparar(auth, planId);
+    const i = await this.itemDaAlteracao(planId, itemId, p.situacoes);
+    const texto = body.text?.trim() ?? '';
+    const midia = body.media?.trim() ?? '';
+    const destino = texto ? (body.text_to ?? null) : null;
+    if (i.change_key === body.key) {
+      const mesmo = (i.change_request ?? '') === texto && (i.change_to ?? null) === destino && (!midia || (i.ai_media_request === midia && i.ai_media_request_key === body.key));
+      if (!mesmo) throw problema(409, 'pedido-repetido', 'Este pedido já foi feito', 'Este pedido já foi mandado com outro texto. Abra o item de novo e peça outra vez.');
+      auditDetail({ after: { item_id: itemId, changed: false } });
+      return this.planos.detalhe(auth, planId);
+    }
+    await this.conferirOVisto(auth, planId, body.content_hash);
+    const campo = (codigo: string, titulo: string, path: string, frase: string): AppProblem => new AppProblem(422, codigo, titulo, frase, {}, [{ path, message: frase }]);
+    if (!texto && !midia) throw campo('pedido-vazio', 'Escreva o pedido', 'text', 'Escreva o que mudar em pelo menos um dos campos.');
+    if (texto && !destino) throw campo('sem-destino', 'Escolha a quem vai', 'text_to', 'Escolha a quem vai o pedido do texto: ao Social media (o texto do post) ou ao Estrategista (a ideia do item).');
+    if (!texto && body.text_to) throw campo('destino-sem-pedido', 'Falta o pedido', 'text', 'O destino vai com o pedido do texto ou da ideia: escreva o que mudar.');
+    if (midia) {
+      const recusa = problemaDoPedidoDaFoto(midia);
+      if (recusa) throw campo(recusa.code, 'Este pedido não pode ir', 'media', recusa.frase);
+    }
+    const ideia = destino === 'estrategista';
+    const doTexto = destino === 'social';
+    if (ideia && midia) {
+      throw campo('ideia-e-midia', 'Um pedido de cada vez', 'media', 'A ideia nova pode trazer outra mídia: peça a ideia agora e, depois de ficar com uma das versões, a mudança na imagem.');
+    }
+    if (i.change_request !== null) {
+      throw problema(409, 'alteracao-esperando', 'Uma alteração espera', 'Este item já tem um pedido de alteração: espere a versão nova e fique com uma das duas antes de pedir outra.');
+    }
+    if (ideia) {
+      if (p.status !== 'proposto') {
+        throw problema(409, 'ideia-so-no-proposto', 'A ideia muda no calendário proposto', 'A ideia do item muda só no calendário que espera a sua aprovação. No aprovado, peça a mudança do texto ao Social media ou use o "Editar".');
+      }
+      if (i.alternatives_status === 'pedido') throw problema(409, 'alternativas-em-andamento', 'Já estamos buscando', 'O Estrategista já está montando as alternativas deste item.');
+      const midiaEmCurso = i.ai_media_status !== null && (IA_NA_MIDIA_EM_CURSO as readonly string[]).includes(i.ai_media_status);
+      if (midiaEmCurso || i.ai_media_candidate_id) {
+        throw problema(409, 'midia-esperando', 'A foto espera', 'A IA ainda está nesta foto, ou a versão nova dela espera a sua escolha: resolva a foto antes de pedir outra ideia.');
+      }
+    }
+    let anterior: string | null = null;
+    if (doTexto) {
+      if (i.format === 'story') throw problema(409, 'peca-sem-texto', 'O Story não tem texto', 'O Story sai só com a foto ou o vídeo: não há texto para escrever de novo.');
+      if (i.piece_status !== 'pronta' || !i.post_id) {
+        throw problema(409, 'peca-nao-pronta', 'O texto chega com a peça', 'O texto do post chega com a peça: peça a alteração do texto quando ela estiver pronta.');
+      }
+      if (i.action_status === 'executando' || i.action_status === 'executada') {
+        throw problema(409, 'post-saindo', 'O post já está saindo', 'O post deste item já está saindo ou já saiu: a alteração não muda mais nada.');
+      }
+      anterior = (i.person_text ?? i.texto_do_post)?.trim() || null;
+      if (!anterior || anterior.length > TEXTO_ANTERIOR_MAX) throw problema(409, 'peca-sem-texto', 'A peça não tem texto', 'A peça deste item não tem um texto para escrever de novo.');
+    }
+    if (midia) this.conferirAMidia(i);
+
+    // ---- As gravações: a reserva, a mídia na fila, o pedido no item e, no texto, a peça refeita.
+    const quando = sql`${agora.toISOString()}::timestamptz`;
+    const usados = await this.reservarPedido(planId, itemId, Number(i.ai_media_requests), quando);
+    if (midia) await this.pedidoNaFilaDaMidia(planId, itemId, midia, body.key, quando);
+    await currentTx().execute(sql`
+      update liame.content_plan_item
+         set change_key = ${body.key}::uuid, change_request = ${texto || null}, change_to = ${destino}, change_previous_text = ${anterior},
+             ${texto ? sql`decision = null,` : sql``}
+             ${ideia ? sql`alternatives_status = 'pedido', alternatives = null, alternatives_error = null, alternatives_requested_at = ${quando},` : sql``}
+             ${doTexto ? sql`person_text = null,` : sql``}
+             updated_at = ${quando}
+       where id = ${itemId} and plan_id = ${planId}`);
+    let desagendar = false;
+    if (doTexto) {
+      desagendar = i.agendado && i.action_status === 'aprovada' && i.action_id !== null;
+      if (desagendar) {
+        await this.actions.cancel(auth, i.action_id!, 'Foi pedida uma alteração no texto do item no plano de conteúdo: ele volta para "Aprovar e agendar".');
+        // O post de antes não sai mais: deixa de prender a foto e a hora (ERR-278).
+        await this.planos.cancelarCanaisDosPosts(auth, i.post_id ? [i.post_id] : [], agora.toISOString());
+      }
+      await this.planos.retirarPecas(auth, planId, itemId, 'alteracao_pedida', agora);
+      await this.planos.refazerPecaDoItem(auth, planId, itemId, agora);
+    }
+    auditDetail({
+      before: { decision: i.decision, agendado: i.agendado },
+      after: {
+        item_id: itemId,
+        changed: true,
+        text_to: destino,
+        text_length: texto.length,
+        media_length: midia.length,
+        requests_used: usados.item,
+        plan_requests_used: usados.plano,
+        unscheduled: desagendar,
+        cancelled_action_id: desagendar ? i.action_id : null,
+      },
+    });
+    return this.planos.detalhe(auth, planId);
+  }
+
+  /**
+   * "Ficar com esta" do pedido de alteração do texto ou da ideia (PC21, parte 1): `new` fica com a versão nova; `previous`,
+   * com a anterior. No Estrategista, a nova é a troca pela ideia que chegou (`PlanoDeConteudoService.trocar`: o dia, a hora e
+   * o formato ficam, e a peça se refaz com o item novo) e a anterior só larga a ideia nova; com a ideia ainda chegando, 409
+   * `versao-chegando`. No Social media, a nova deixa o texto que chegou e aceita o item (409 `versao-chegando` sem a peça
+   * pronta); a anterior volta ao texto de antes pela MESMA edição do "Editar" (a reconferência, o 422 sem salvar, a decisão
+   * `editado` e a peça refeita com o texto, sem IA). Em todos, o pedido em aberto sai do item. Sem pedido em aberto, 409
+   * `sem-versao-nova`; com o `content_hash` do calendário que a pessoa viu (409 `plano-mudou`).
+   */
+  async escolherAlteracao(auth: AuthContext, planId: string, itemId: string, body: ChooseContentPlanItemChangeRequest, agora = new Date()): Promise<EditContentPlanItemResponse> {
+    const p = await this.preparar(auth, planId);
+    const i = await this.itemDaAlteracao(planId, itemId, p.situacoes);
+    if (i.change_request === null || i.change_to === null) throw problema(409, 'sem-versao-nova', 'Não há versão nova', 'Não há pedido de alteração esperando neste item.');
+    await this.conferirOVisto(auth, planId, body.content_hash);
+    const chegando = (): AppProblem => problema(409, 'versao-chegando', 'A versão nova ainda está chegando', 'A versão nova deste item ainda está sendo feita. Espere ela chegar para escolher.');
+    const quando = agora.toISOString();
+    const largar = sql`change_request = null, change_to = null, change_previous_text = null, updated_at = ${quando}::timestamptz`;
+    const vazio = async (): Promise<EditContentPlanItemResponse> => ({ changed: false, piece: null, unscheduled: false, detail: await this.planos.detalhe(auth, planId) });
+
+    if (i.change_to === 'estrategista') {
+      const pronta = i.alternatives_status === 'pronto' && Array.isArray(i.alternatives) && i.alternatives.length > 0;
+      if (body.keep === 'new') {
+        if (!pronta) throw i.alternatives_status === 'pedido' ? chegando() : problema(409, 'sem-versao-nova', 'Não há versão nova', 'A ideia nova não chegou: fique com a anterior e peça de novo.');
+        await currentTx().execute(sql`update liame.content_plan_item set ${largar} where id = ${itemId} and plan_id = ${planId}`);
+        const detail = await this.planos.trocar(auth, planId, itemId, { alternative: 0 }, agora);
+        auditDetail({ after: { item_id: itemId, keep: 'new', to: 'estrategista' } });
+        return { changed: true, piece: i.piece_status !== null ? 'refeita' : 'sem_peca', unscheduled: false, detail };
+      }
+      await currentTx().execute(sql`
+        update liame.content_plan_item set ${largar}, alternatives_status = null, alternatives = null, alternatives_error = null, alternatives_requested_at = null
+         where id = ${itemId} and plan_id = ${planId}`);
+      auditDetail({ after: { item_id: itemId, keep: 'previous', to: 'estrategista' } });
+      return vazio();
+    }
+
+    // O Social media: a versão nova é o texto do post da peça pronta.
+    if (body.keep === 'new') {
+      if (i.piece_status !== 'pronta' || !i.post_id) throw chegando();
+      await currentTx().execute(sql`update liame.content_plan_item set ${largar}, decision = 'aceito' where id = ${itemId} and plan_id = ${planId}`);
+      auditDetail({ after: { item_id: itemId, keep: 'new', to: 'social', decision: 'aceito' } });
+      return vazio();
+    }
+    const anterior = i.change_previous_text;
+    await currentTx().execute(sql`update liame.content_plan_item set ${largar} where id = ${itemId} and plan_id = ${planId}`);
+    if (!anterior) {
+      auditDetail({ after: { item_id: itemId, keep: 'previous', to: 'social', sem_texto: true } });
+      return vazio();
+    }
+    const r = await this.editar(auth, planId, itemId, { content_hash: body.content_hash, text: anterior }, agora);
+    auditDetail({ after: { item_id: itemId, keep: 'previous', to: 'social', changed: r.changed, piece: r.piece, unscheduled: r.unscheduled } });
+    return r;
+  }
+
+  /** Os posts de um dia do plano, travados na ordem da hora (PC21, parte 2): os do calendário e os tirados (que ficam de fora). */
+  private async postsDoDia(planId: string, dia: string, situacoes: readonly string[]): Promise<PostDoDia[]> {
+    return (
+      await currentTx().execute<PostDoDia>(sql`
+        select i.id, to_char(i.time_local, 'HH24:MI') as time, i.status, i.format, i.photo_id, i.produced_photo_id, i.ai_level, i.ai_media_status, i.ai_media_request,
+               i.ai_media_request_key::text as ai_media_request_key, i.ai_media_candidate_id, i.ai_media_requests, ${nivelDoPlano(sql`pl`)} as nivel_do_plano,
+               pl.ai_media_requests as pedidos_do_plano, i.decision, i.piece_status, i.post_id, ${pecaAprovadaNoBanco(sql`i`)} as agendado,
+               a.id as action_id, a.status as action_status, i.person_text,
+               (select c.body from liame.social_post_channel c where c.post_id = i.post_id and c.tenant_id = i.tenant_id
+                 order by (c.channel = 'instagram') desc, c.channel limit 1) as texto_do_post,
+               i.alternatives_status, i.alternatives, i.change_request, i.change_to, i.change_key::text as change_key, i.change_previous_text, i.ai_create_status
+          from liame.content_plan_item i
+          join liame.content_plan pl on pl.id = i.plan_id and pl.tenant_id = i.tenant_id
+          left join liame.social_post sp on sp.id = i.post_id and sp.tenant_id = i.tenant_id
+          left join liame.action_request a on a.id = sp.action_id and a.tenant_id = sp.tenant_id
+         where i.plan_id = ${planId} and i.day = ${dia}::date and i.status in ${[...situacoes, 'tirado']}
+         order by i.time_local, i.id
+           for update of i`)
+    ).rows;
+  }
+
+  /**
+   * "Pedir alteração do dia" (PC21, parte 2; §19.7; D-PC-94): um pedido só para os posts de um dia. Cada post entra pela
+   * régua de `destinoNoPedidoDoDia` (a mesma da tela, V74), e os de fora voltam com o motivo (o tirado, o que já saiu, o que
+   * a IA ainda cria, o que espera material, o que tem alteração aberta, o que chegou aos 5 pedidos e o que não tem nenhuma
+   * das partes marcadas). A ideia vai ao Estrategista pela fila das alternativas, uma por post, e cada troca vê as ideias e as
+   * fotos dos outros posts do dia (`PlanoDeConteudoService.alternativas`); o texto vai ao Social media (a peça refeita, o
+   * agendado perde a aprovação) e a imagem ao Criativo, como no pedido de um item. Cada post conta 1 pedido no limite de 5
+   * por item e 40 por plano; o dia que não cabe no plano volta 409 `limite-de-pedidos` sem gravar nada. Antes de gastar e de
+   * gravar (V86): as recusas 422 de `conferirPedidoDoDia`, a ideia fora do calendário proposto (409 `ideia-so-no-proposto`)
+   * e o dia sem post para refazer (409 `nada-a-refazer`). A mesma chave de novo não conta de novo; com outro pedido, 409
+   * `pedido-repetido` (V149). Na trilha, só as contagens e o tamanho do pedido.
+   */
+  async pedirAlteracaoDoDia(auth: AuthContext, planId: string, body: ChangeContentPlanDayRequest, agora = new Date()): Promise<ChangeContentPlanDayResponse> {
+    const p = await this.preparar(auth, planId);
+    const posts = await this.postsDoDia(planId, body.day, p.situacoes);
+    const pedido = body.request.trim();
+    const daChave = posts.filter((i) => i.change_key === body.key);
+    if (daChave.length) {
+      const feitos = daChave.map((i) => ({ item_id: i.id, to: destinosGravados(i, body.key) }));
+      if (!daChave.every((i, n) => mesmoPedidoDoDia(i, feitos[n]!.to, pedido, body.parts))) {
+        throw problema(409, 'pedido-repetido', 'Este pedido já foi feito', 'Este pedido do dia já foi mandado com outro texto. Abra o dia de novo e peça outra vez.');
+      }
+      auditDetail({ after: { day: body.day, changed: false } });
+      return { changed: false, items: feitos, left_out: [], unscheduled: 0, detail: await this.planos.detalhe(auth, planId) };
+    }
+    await this.conferirOVisto(auth, planId, body.content_hash);
+    const recusa = conferirPedidoDoDia(pedido, body.parts);
+    if (recusa) throw new AppProblem(422, recusa.code, 'Este pedido não pode ir', recusa.frase, {}, [{ path: recusa.path, message: recusa.frase }]);
+    if (body.parts.idea && p.status !== 'proposto') {
+      throw problema(409, 'ideia-so-no-proposto', 'A ideia muda no calendário proposto', 'A ideia dos posts muda só no calendário que espera a sua aprovação. No aprovado, peça o texto ou a imagem.');
+    }
+    const decididos = posts.map((i) => ({ i, d: destinoNoPedidoDoDia(postParaOPedidoDoDia(i), body.parts) }));
+    const entram = decididos.flatMap((x) => (x.d.ok ? [{ i: x.i, to: x.d.to }] : []));
+    const fora = decididos.flatMap((x) => (x.d.ok ? [] : [{ item_id: x.i.id, reason: x.d.reason }]));
+    if (!entram.length) throw problema(409, 'nada-a-refazer', 'Nenhum post para refazer', 'Nenhum post deste dia pode ser refeito agora com o que foi marcado.');
+    const usadosNoPlano = Number(entram[0]!.i.pedidos_do_plano);
+    const resta = Math.max(CONTENT_MEDIA_REDO_LIMITS.plan - usadosNoPlano, 0);
+    if (entram.length > resta) {
+      throw problema(409, 'limite-de-pedidos', 'Faltam pedidos no plano', `Restam ${resta} pedidos no plano, e o dia tem ${entram.length} posts para refazer: peça a alteração de cada post na gaveta dele.`);
+    }
+
+    // ---- As gravações, post a post, na ordem da hora: a reserva, a imagem na fila, o pedido no item e, no texto, a peça refeita.
+    const quando = sql`${agora.toISOString()}::timestamptz`;
+    let noPlano = usadosNoPlano;
+    let desagendados = 0;
+    for (const { i, to } of entram) {
+      noPlano = (await this.reservarPedido(planId, i.id, Number(i.ai_media_requests), quando)).plano;
+      const ideia = to.includes('estrategista');
+      const doTexto = to.includes('social');
+      if (to.includes('criativo')) await this.pedidoNaFilaDaMidia(planId, i.id, pedido, body.key, quando);
+      const anterior = doTexto ? ((i.person_text ?? i.texto_do_post)?.trim() ?? null) : null;
+      await currentTx().execute(sql`
+        update liame.content_plan_item
+           set change_key = ${body.key}::uuid, change_request = ${ideia || doTexto ? pedido : null}, change_to = ${ideia ? 'estrategista' : doTexto ? 'social' : null},
+               change_previous_text = ${anterior},
+               ${ideia || doTexto ? sql`decision = null,` : sql``}
+               ${ideia ? sql`alternatives_status = 'pedido', alternatives = null, alternatives_error = null, alternatives_requested_at = ${quando},` : sql``}
+               ${doTexto ? sql`person_text = null,` : sql``}
+               updated_at = ${quando}
+         where id = ${i.id} and plan_id = ${planId}`);
+      if (doTexto) {
+        if (i.agendado && i.action_status === 'aprovada' && i.action_id !== null) {
+          await this.actions.cancel(auth, i.action_id, 'Foi pedida uma alteração no texto dos posts do dia no plano de conteúdo: ele volta para "Aprovar e agendar".');
+          // O post de antes não sai mais: deixa de prender a foto e a hora (ERR-278).
+          await this.planos.cancelarCanaisDosPosts(auth, i.post_id ? [i.post_id] : [], agora.toISOString());
+          desagendados += 1;
+        }
+        await this.planos.retirarPecas(auth, planId, i.id, 'alteracao_pedida', agora);
+        await this.planos.refazerPecaDoItem(auth, planId, i.id, agora);
+      }
+    }
+    auditDetail({
+      after: {
+        day: body.day,
+        changed: true,
+        idea: body.parts.idea,
+        text: body.parts.text,
+        media: body.parts.media,
+        items: entram.length,
+        left_out: fora.length,
+        request_length: pedido.length,
+        plan_requests_used: noPlano,
+        unscheduled: desagendados,
+      },
+    });
+    return { changed: true, items: entram.map((x) => ({ item_id: x.i.id, to: x.to })), left_out: fora, unscheduled: desagendados, detail: await this.planos.detalhe(auth, planId) };
+  }
+
+  /**
+   * "Ficar com as novas (N)" (PC21, parte 2; D-PC-94): nos posts de um dia em que a versão nova chegou e nenhuma outra
+   * ainda está chegando (`prontoParaFicarComAsNovas`, a régua da tela), cada versão fica como no "Ficar com esta": a ideia
+   * nova pela troca, o texto novo aceita o item e a foto nova pela edição do "Editar" (com o texto novo junto, quando os dois
+   * chegaram: a peça é montada com ele, sem chamar a IA de novo). O calendário que a pessoa viu é conferido uma vez, antes
+   * do primeiro (409 `plano-mudou`); sem versão nova pronta no dia, 409 `sem-versao-nova`. A reconferência que barra um post
+   * volta 409 `versao-barrada` sem gravar nada: a escolha daquele post fica na gaveta dele.
+   */
+  async ficarComAsNovasDoDia(auth: AuthContext, planId: string, body: ChooseContentPlanDayChangesRequest, agora = new Date()): Promise<ChooseContentPlanDayChangesResponse> {
+    const p = await this.preparar(auth, planId);
+    const prontos = (await this.postsDoDia(planId, body.day, p.situacoes)).filter((i) => i.status !== 'tirado' && prontoParaFicarComAsNovas(versoesDoPost(i)));
+    if (!prontos.length) throw problema(409, 'sem-versao-nova', 'Não há versão nova', 'Nenhuma versão nova chegou pronta nos posts deste dia: espere chegar, ou escolha post a post na gaveta.');
+    await this.conferirOVisto(auth, planId, body.content_hash);
+    const quando = agora.toISOString();
+    const largar = sql`change_request = null, change_to = null, change_previous_text = null, updated_at = ${quando}::timestamptz`;
+    let desagendados = 0;
+    for (const i of prontos) {
+      const v = versoesDoPost(i);
+      if (v.textoNovo && i.change_to === 'estrategista') {
+        // A troca larga o pedido e refaz a peça com o item novo (o mesmo dia, hora e formato).
+        await this.planos.trocar(auth, planId, i.id, { alternative: 0 }, agora);
+        continue;
+      }
+      if (v.fotoNova) {
+        const candidata = i.ai_media_candidate_id!;
+        const textoNovo = v.textoNovo ? i.texto_do_post : null;
+        await currentTx().execute(sql`
+          update liame.content_plan_item set ai_media_candidate_id = null, ${textoNovo ? largar : sql`updated_at = ${quando}::timestamptz`}
+           where id = ${i.id} and plan_id = ${planId}`);
+        try {
+          const r = await this.editar(auth, planId, i.id, { content_hash: body.content_hash, photo_id: candidata, ...(textoNovo ? { text: textoNovo } : {}) }, agora, { vistoConferido: true });
+          if (r.unscheduled) desagendados += 1;
+        } catch (err) {
+          if (!(err instanceof AppProblem) || err.getStatus() !== 422) throw err;
+          throw problema(409, 'versao-barrada', 'Uma versão nova não passou', `A versão nova do post das ${i.time} não passou na reconferência: nada foi salvo. Escolha a versão dele na gaveta.`);
+        }
+        continue;
+      }
+      // Só o texto novo do Social media: fica, e o item é aceito.
+      await currentTx().execute(sql`update liame.content_plan_item set ${largar}, decision = 'aceito' where id = ${i.id} and plan_id = ${planId}`);
+    }
+    auditDetail({ after: { day: body.day, kept: prontos.length, unscheduled: desagendados } });
+    return { kept: prontos.length, unscheduled: desagendados, detail: await this.planos.detalhe(auth, planId) };
   }
 
   /**
@@ -480,6 +963,89 @@ export class DecisaoDoItemService {
   }
 
   /**
+   * "Voltar ao produto" (D-PC-88; PC20, parte 2): o item criado no lugar do produto sem foto (o plano "Montar com o que
+   * tem") volta ao produto com a foto do celular que chegou em Fotos. Só no item que guarda o produto que espera (409
+   * `sem-produto-esperando`), até a véspera do item às 14h, no fuso da loja (409 `prazo-da-foto`), e sem a criação da IA
+   * no meio (409 `criacao-em-curso`). Com o `content_hash` do calendário que a pessoa viu (409 `plano-mudou`), conferido
+   * uma vez antes de o item mudar. O item vira o produto (o pilar, o código, a ideia e o porquê pelo código, sem IA), a
+   * criação do plano que não chegou a entrar sai (a mídia criada que não foi usada sai de Fotos), e a foto do celular entra
+   * pela mesma edição do "Editar à mão › outra mídia de Fotos" (a reconferência, o 422 sem salvar, a decisão `editado`, a
+   * peça refeita e o agendado que perde a aprovação). Depois, a IA ajusta a foto em volta do produto, sem mexer nele (L1):
+   * o nível do item vira "Ajustes com IA" e a vez dele abre na fila do ajuste.
+   */
+  async voltarAoProduto(auth: AuthContext, planId: string, itemId: string, body: BackToProductContentPlanItemRequest, agora = new Date()): Promise<EditContentPlanItemResponse> {
+    const tx = currentTx();
+    const p = await this.preparar(auth, planId);
+    const plano = await lerPlanoParaOAjuste(planId);
+    if (!plano) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Plano não encontrado nesta empresa.');
+    const i = (
+      await tx.execute<{
+        status: string;
+        day: string;
+        format: string;
+        waiting_product_code: string | null;
+        waiting_photo_request: string | null;
+        ai_create_status: string | null;
+        ai_create_media_id: string | null;
+        photo_id: string | null;
+      }>(sql`
+        select i.status, to_char(i.day, 'YYYY-MM-DD') as day, i.format, i.waiting_product_code, i.waiting_photo_request, i.ai_create_status,
+               i.ai_create_media_id, i.photo_id
+          from liame.content_plan_item i where i.id = ${itemId} and i.plan_id = ${planId} for update of i`)
+    ).rows[0];
+    if (!i) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
+    if (!p.situacoes.includes(i.status)) throw problema(409, 'item-fora', 'O item saiu', 'Este item não está no calendário: volte o item antes de mudar a mídia.');
+    if (!i.waiting_product_code || !i.waiting_photo_request) {
+      throw problema(409, 'sem-produto-esperando', 'O item não espera um produto', 'Este item não ficou no lugar de um produto sem foto: troque a mídia pelo "Editar à mão".');
+    }
+    const prazo = instanteLocal(diasAntes(i.day, 1), '14:00', plano.fuso);
+    if (agora.getTime() > prazo.getTime()) {
+      throw problema(409, 'prazo-da-foto', 'O prazo da foto passou', `A foto do celular valia até a véspera do item, às 14h (${ddmm(diasAntes(i.day, 1))}). O post sem produto sai como está.`);
+    }
+    if (i.ai_create_status !== null && (CRIACAO_DO_PLANO_EM_CURSO as readonly string[]).includes(i.ai_create_status) && i.ai_create_status !== 'na_fila') {
+      throw problema(409, 'criacao-em-curso', 'A IA está criando a mídia', 'A IA está criando a mídia deste item agora. Espere ela chegar e volte ao produto.');
+    }
+    await this.conferirOVisto(auth, planId, body.content_hash);
+
+    // O item vira o produto: tudo pelo código, sem IA; a peça nova o Social media escreve pela rotina das peças.
+    const quando = sql`${agora.toISOString()}::timestamptz`;
+    const codigo = i.waiting_product_code;
+    // O nome do produto pelas vendas; sem venda lida, "O produto" (o código não vai à ideia que a pessoa lê).
+    const nome = (await nomeDoProdutoNoBanco(tx, p.brand_id, codigo, agora)) ?? 'O produto';
+    const ideia = `${nome}, na foto do celular: ${i.waiting_photo_request}`.slice(0, 600);
+    // A criação do plano que ainda não entrou sai da fila; a que chegou e não foi usada sai de Fotos (como o "Ficar com a de antes").
+    const largarCriacao = i.ai_create_status === 'na_fila' || i.ai_create_status === 'feita' || i.ai_create_status === 'usada';
+    const midiaSemUso = i.ai_create_status === 'feita' && i.ai_create_media_id && i.ai_create_media_id !== i.photo_id ? i.ai_create_media_id : null;
+    await tx.execute(sql`
+      update liame.content_plan_item
+         set pillar = 'produto', product_code = ${codigo}, date_ref = null, idea = ${ideia}, cta = null,
+             why = 'A foto do celular chegou, e o item voltou ao produto.',
+             waiting_product_code = null, waiting_photo_request = null,
+             checks = coalesce((select jsonb_agg(c) from jsonb_array_elements(checks) c where c ->> 'rule' <> 'R9'), '[]'::jsonb),
+             ${largarCriacao ? sql`ai_create_status = 'deixada', ai_create_next_at = null, ai_create_media_id = null,` : sql``}
+             updated_at = ${quando}
+       where id = ${itemId} and plan_id = ${planId}`);
+    if (midiaSemUso) {
+      await tx.execute(sql`update liame.brand_photo set removed_at = ${quando}, updated_at = ${quando} where id = ${midiaSemUso} and ai_created_at is not null and removed_at is null`);
+    }
+
+    // A foto do celular entra pela edição de sempre; a peça se refaz mesmo se a pessoa já tinha posto a foto à mão.
+    const r = await this.editar(auth, planId, itemId, { content_hash: body.content_hash, photo_id: body.photo_id }, agora, { vistoConferido: true, produto: true });
+
+    // A IA ajusta a foto em volta do produto (a vez abre na hora, como no "Ajustes com IA" do item).
+    await tx.execute(sql`
+      update liame.content_plan_item
+         set ai_level = 'ajustes', ai_media_status = 'na_fila', ai_media_reason = null, ai_media_explanation = null, ai_media_steps = null,
+             ai_media_compliance = null, ai_media_request = null, ai_media_request_key = null, ai_media_candidate_id = null,
+             ai_media_attempts = 0, ai_media_next_at = ${quando}, updated_at = ${quando}
+       where id = ${itemId} and plan_id = ${planId} and format in ${[...FORMATOS_COM_AJUSTE]}`);
+    auditDetail({
+      after: { item_id: itemId, back_to_product: true, product_code: codigo, photo_id: body.photo_id, creation_left: largarCriacao, removed_media_id: midiaSemUso, piece: r.piece, unscheduled: r.unscheduled },
+    });
+    return { ...r, changed: true, detail: await this.planos.detalhe(auth, planId) };
+  }
+
+  /**
    * As conferências do item editado, campo a campo, com as mesmas funções do calendário e da troca: o período do plano e a
    * hora depois de agora (no fuso da loja), o formato com a função dele (Story e Reels), a mídia pronta em Fotos e da
    * mesma marca (já conferida na entrada), a R8 (`midiaServe`, com o formato novo), a R4 com a mídia e o dia novos (a regra
@@ -496,6 +1062,8 @@ export class DecisaoDoItemService {
     mudou: Record<'day' | 'time' | 'format' | 'photo' | 'texto' | 'capa', boolean>,
     body: EditContentPlanItemRequest,
     agora: Date,
+    // A volta ao produto: o item mudou de pilar e de produto, e as regras do calendário passam de novo mesmo sem mídia nova.
+    voltaAoProduto = false,
   ): Promise<FieldError[]> {
     const tx = currentTx();
     const erros: FieldError[] = [];
@@ -540,7 +1108,7 @@ export class DecisaoDoItemService {
     }
 
     // As R1 a R3, R5 e R6 sobre o calendário inteiro, com o item editado (o mix acompanha o formato novo).
-    if (mudou.day || mudou.time || mudou.format || mudou.photo) {
+    if (mudou.day || mudou.time || mudou.format || mudou.photo || voltaAoProduto) {
       const lido = await lerItensDoAjuste(plano, { refazerPecas: true, situacoes: NO_CALENDARIO[plano.status] ?? ['aprovado'] });
       const editado = (x: ItemDoAjuste): ItemDoAjuste =>
         x.id !== i.id ? x : { ...x, day: novo.day, time: novo.time, format: novo.format, photoId: novo.photoId, photoKind: tipo, photoToProduce: mudou.photo && novo.photoId ? null : x.photoToProduce };

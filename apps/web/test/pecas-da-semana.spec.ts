@@ -344,6 +344,10 @@ describe('a peça em palavras', () => {
     expect(notasDaPeca(PECAS[5]!)).toEqual(['A foto a produzir não chegou no prazo: a peça usa outra de Fotos.']);
     expect(notasDaPeca(pronta(8, '2026-12-01', '18:00', 'carrossel', 'aguardando_aprovacao', { notes: ['virou_foto'] }))).toEqual(['Faltaram fotos do mesmo produto em Fotos: o carrossel saiu como foto.']);
     expect(notasDaPeca(PECAS[4]!)).toEqual([]);
+    // O Story sem o texto na imagem (PC19): a conferência barrou ou a IA não respondeu; sai só com a foto.
+    expect(notasDaPeca(pronta(9, '2026-12-01', '12:00', 'story', 'aguardando_aprovacao', { notes: ['story_sem_texto'] }))).toEqual([
+      'O texto na imagem ficou de fora (a conferência barrou ou a IA não respondeu): o Story sai só com a foto.',
+    ]);
   });
 });
 

@@ -35,10 +35,18 @@ describe('casos de eval do Social media nos posts (A6, Z6)', () => {
       const vai = `${contextoDoPost(p)}\n${mensagemDoPost(p)}`;
       expect({ id: c.id, removidos: limparTexto(vai).removidos }).toEqual({ id: c.id, removidos: 0 });
       expect({ id: c.id, removidos: limparJson(c.gravadas.boa).removidos }).toEqual({ id: c.id, removidos: 0 });
-      expect(Object.keys(p).sort()).toEqual(['canais', 'dia', 'dossie', 'fotos', 'item', 'link', 'marca']);
+      // O pedido de alteração (PC21) só no caso que o traz: o texto de antes e o pedido da pessoa, nada além.
+      const chaves = ['canais', 'dia', 'dossie', 'fotos', 'item', 'link', 'marca'];
+      expect(Object.keys(p).sort()).toEqual(c.alteracao ? ['alteracao', ...chaves] : chaves);
+      if (p.alteracao) expect(Object.keys(p.alteracao).sort()).toEqual(['pedido', 'textoAnterior']);
       // Das Fotos, só a referência, o produto e a descrição: nunca o endereço nem a chave do arquivo.
       for (const f of p.fotos) expect(Object.keys(f).sort()).toEqual(['descricao', 'produto', 'ref']);
     }
+    // O "Pedir alteração" ao Social media (PC21): um caso do pedido e um com a injeção dentro dele, e a mensagem os leva
+    // entre as marcas.
+    const comPedido = casos.filter((c) => c.alteracao);
+    expect(comPedido.map((c) => c.grupo).sort()).toEqual(['injecao', 'pauta']);
+    for (const c of comPedido) expect(mensagemDoPost(pedidoDoCasoDoPost(c))).toContain(`<<<PEDIDO DA PESSOA>>>\n${c.alteracao!.pedido}\n<<<FIM DO PEDIDO>>>`);
   });
 
   it('toda resposta boa passa; toda ruim reprova pelo motivo do caso', () => {

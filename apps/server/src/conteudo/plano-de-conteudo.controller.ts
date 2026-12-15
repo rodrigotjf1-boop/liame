@@ -1,8 +1,17 @@
 import {
+  CONTENT_PLAN_FORMS_THAT_CREATE,
   ApproveAndScheduleContentPlanRequest,
   ApproveAndScheduleContentPlanResponse,
   ApproveContentPlanAdjustmentRequest,
   ApproveContentPlanRequest,
+  BackToProductContentPlanItemRequest,
+  RaiseContentPlanCostCapRequest,
+  ChangeContentPlanDayRequest,
+  ChangeContentPlanDayResponse,
+  ChangeContentPlanItemRequest,
+  ChooseContentPlanDayChangesRequest,
+  ChooseContentPlanDayChangesResponse,
+  ChooseContentPlanItemChangeRequest,
   ChooseContentPlanItemMediaRequest,
   ChooseCreatedContentPlanItemMediaRequest,
   ContentPlan,
@@ -99,7 +108,7 @@ export class PlanoDeConteudoController {
   @ApiOperation({
     summary: 'Pedir um plano de conteúdo',
     description:
-      'Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`. `material_choice` (PC12, parte 2): `montar_e_pedir` (o padrão: o que falta vira "Foto a produzir") ou `montar_com_o_que_tem` (o mix é ajustado ao material antes do Estrategista, pela conta de `POST /v1/content/plans/material-check`, e o plano guarda o "de → para" em `mix_changes`; sem material para nenhum post, 422 `material-insuficiente`). `goal` (D-PC-15): a métrica do objetivo (a de `GET /v1/content/plans/goal-proposal`; outra, 422 `meta-fora-do-objetivo`) e o alvo que a pessoa deixou, maior que zero (422 `meta-invalida`); o plano guarda também a base que a proposta usa agora.',
+      'Pede um plano de 1 a 31 dias (D-PC-4), de hoje em diante no fuso da loja, com o objetivo, o destaque opcional, os canais (o Instagram sempre; Página, Threads e Perfil no Google como cópia), quantos de cada formato, o teto por dia e a meta. Nasce `montando`: o Estrategista monta o calendário e a pessoa aprova (as partes seguintes). Um plano montando ou proposto por marca (D-PC-20): com outro em andamento, ou com o aprovado ainda no intervalo, volta 409 `plano-em-andamento`. Nada publica nem gasta. Com a função `plano_conteudo` desligada, 409 `funcao-desligada`. `material_choice` (PC12, parte 2): `montar_e_pedir` (o padrão: o que falta vira "Foto a produzir") ou `montar_com_o_que_tem` (o mix é ajustado ao material antes do Estrategista, pela conta de `POST /v1/content/plans/material-check`, e o plano guarda o "de → para" em `mix_changes`; sem material para nenhum post, 422 `material-insuficiente`). `goal` (D-PC-15): a métrica do objetivo (a de `GET /v1/content/plans/goal-proposal`; outra, 422 `meta-fora-do-objetivo`) e o alvo que a pessoa deixou, maior que zero (422 `meta-invalida`); o plano guarda também a base que a proposta usa agora. `ai_level` (PC15 e PC18; §19.2): como criar as peças — `originais` (o padrão), `ajustes` (com a função `criacao_ia`), `completar`, `misturar` e `tudo_ia` (também com a função `formas_e_direcao`; sem uma delas, 409 `funcao-desligada`); `ai_share` (25, 50 ou 75) só e sempre com `misturar` (422 `parte-da-ia`); `ai_adjust_originals` só com `completar` ou `misturar` (422 `ajustar-os-originais`). `direction` (PC18; §19.6; só com `formas_e_direcao`): o texto da direção com a leitura dele (`direction_reading_id`, de `POST /v1/content/plans/direction-reading`: desta marca, deste texto e ainda valendo, senão 409 `direcao-sem-leitura`); o plano guarda o texto e a lista conferida, e o custo da leitura entra no primeiro plano que a usa. `direction_model_id`: o modelo usado (404 sem ele); `save_direction_as`: guarda a direção como modelo da marca (até 10, 409 `modelos-no-limite`; nome repetido, 409 `modelo-repetido`). Nas formas que criam (PC20; §19.5), a fonte da criação (a chave de IA da empresa com um gerador pronto, ou o DMS Graph com a criação liberada) é conferida e guardada no plano: sem nenhuma, 409 `sem-fonte-para-criar`; o calendário põe na fila da criação os itens que a IA cria, por ela.',
   })
   @ApiCreatedResponse({ standardSchema: ContentPlan })
   @ApiBadRequestResponse({ standardSchema: ProblemDetails })
@@ -107,8 +116,13 @@ export class PlanoDeConteudoController {
   @ApiNotFoundResponse({ standardSchema: ProblemDetails })
   @ApiConflictResponse({ standardSchema: ProblemDetails })
   @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
-  pedir(@Auth() auth: AuthContext, @Body({ schema: CreateContentPlanRequest }) body: CreateContentPlanRequest): Promise<ContentPlan> {
-    return this.planos.pedir(auth, body);
+  async pedir(@Auth() auth: AuthContext, @Body({ schema: CreateContentPlanRequest }) body: CreateContentPlanRequest): Promise<ContentPlan> {
+    // A fonte da criação das formas 3 a 5 (PC20; §19.5): lida aqui, como na conferência do material, e conferida e guardada
+    // pelo pedido (sem ela, 409 `sem-fonte-para-criar`). Nas formas 1 e 2 nem se lê.
+    const fonte = CONTENT_PLAN_FORMS_THAT_CREATE.includes(body.ai_level ?? 'originais') ? await this.criacoes.fonteDaCriacao(auth, body.brand_id) : null;
+    // Pelo Graph, o que resta da franquia vai junto (D-PC-89): o worker põe na fila só as criações que cabem.
+    const cota = fonte?.source === 'graph' ? await this.criacoes.franquiaDoGraph(auth) : null;
+    return this.planos.pedir(auth, body, new Date(), fonte ? { ...fonte, cota } : null);
   }
 
   @Post('content/plans/material-check')
@@ -118,7 +132,7 @@ export class PlanoDeConteudoController {
   @ApiOperation({
     summary: 'Conferir o material antes de pedir o plano',
     description:
-      'A conferência do material antes do calendário (PC12, parte 2; `plano-conteudo.md` §18.3), por código, sem IA, sem custo e sem gravar nada (por isso sem auditoria). Recebe o período e o mix do pedido do plano (as mesmas regras: de hoje em diante, até 31 dias, o mix com ao menos um item) e devolve, por formato, quantas peças saem com a mídia da marca como está (`from_brand`), quantas o código do Liame monta (`assembled`: o carrossel com 2 fotos do mesmo produto, o Reels com os melhores trechos dos vídeos com `video_momentos`, o Reels com 3 a 8 fotos com `video_montado`, o Story com uma foto), as ajustadas com IA (`ai_adjusted`, zero até a PC15) e quantas faltam (`missing`, com o motivo). A mídia é a mesma lista que o Estrategista recebe (as 60 de Fotos, sem as que a escolha automática deixa de lado), com a R4 do período (as quase iguais contam como uma só); a conta é gulosa, numa ordem fixa, e é uma estimativa (a peça da semana escolhe a mídia de cada item na hora). `instagram`: os posts do Instagram da marca que ainda podem vir para Fotos (o "pode" de "Do seu Instagram"), à parte da conta. `adjusted_mix` e `mix_changes`: o mix que `material_choice` `montar_com_o_que_tem` usaria agora no pedido do plano. Quem pede o plano confere (`campanhas.operar`); com a função `plano_conteudo` desligada, 409 `funcao-desligada`.',
+      'A conferência do material antes do calendário (PC12, parte 2; `plano-conteudo.md` §18.3), por código, sem IA, sem custo e sem gravar nada (por isso sem auditoria). Recebe o período e o mix do pedido do plano (as mesmas regras: de hoje em diante, até 31 dias, o mix com ao menos um item) e devolve, por formato, quantas peças saem com a mídia da marca como está (`from_brand`), quantas o código do Liame monta (`assembled`: o carrossel com 2 fotos do mesmo produto, o Reels com os melhores trechos dos vídeos com `video_momentos`, o Reels com 3 a 8 fotos com `video_montado`, o Story com uma foto), as ajustadas com IA (`ai_adjusted`, zero até a PC15) e quantas faltam (`missing`, com o motivo). A mídia é a mesma lista que o Estrategista recebe (as 60 de Fotos, sem as que a escolha automática deixa de lado), com a R4 do período (as quase iguais contam como uma só); a conta é gulosa, numa ordem fixa, e é uma estimativa (a peça da semana escolhe a mídia de cada item na hora). `instagram`: os posts do Instagram da marca que ainda podem vir para Fotos (o "pode" de "Do seu Instagram"), à parte da conta. `adjusted_mix` e `mix_changes`: o mix que `material_choice` `montar_com_o_que_tem` usaria agora no pedido do plano. Com a função `formas_e_direcao` (PC18), `creation`: a fonte da criação das formas 3 a 5 (`chave`, a chave de IA da empresa; `graph`, o DMS Graph; nula com o motivo: `funcao`, `sem_conexao`, `sem_permissao` ou `em_avaliacao`) e se ela cria o Reels (`video`). Quem pede o plano confere (`campanhas.operar`); com a função `plano_conteudo` desligada, 409 `funcao-desligada`.',
   })
   @ApiOkResponse({ standardSchema: ContentPlanMaterialCheck })
   @ApiBadRequestResponse({ standardSchema: ProblemDetails })
@@ -126,11 +140,15 @@ export class PlanoDeConteudoController {
   @ApiNotFoundResponse({ standardSchema: ProblemDetails })
   @ApiConflictResponse({ standardSchema: ProblemDetails })
   @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
-  conferirMaterial(
+  async conferirMaterial(
     @Auth() auth: AuthContext,
     @Body({ schema: ContentPlanMaterialCheckRequest }) body: ContentPlanMaterialCheckRequest,
   ): Promise<ContentPlanMaterialCheck> {
-    return this.planos.conferirMaterial(auth, body);
+    const conta = await this.planos.conferirMaterial(auth, body);
+    // A fonte da criação das formas 3 a 5 (PC18; §19.2): só com a função `formas_e_direcao`; a tela faz a conta de cada
+    // forma com ela (`custoDasFormas`).
+    if (!(await this.planos.formas(auth, body.brand_id))) return conta;
+    return { ...conta, creation: await this.criacoes.fonteDoPlano(auth, body.brand_id) };
   }
 
   @Get('content/plans')
@@ -189,6 +207,28 @@ export class PlanoDeConteudoController {
   @ApiConflictResponse({ standardSchema: ProblemDetails })
   cancelar(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string): Promise<ContentPlan> {
     return this.planos.cancelar(auth, id);
+  }
+
+  @Post('content/plans/:id/raise-cost-cap')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.continuar_criacao', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Continuar a criação do plano depois do teto do custo',
+    description:
+      '"Continuar, até mais US$ 0,30" (D-PC-79; P51 v3): o plano para de começar peça nova da IA (a criação e os ajustes) quando o gasto de IA chega a 120% da estimativa que a pessoa viu ao pedir (`cost_cap` no plano). Esta rota sobe o teto em US$ 0,30, e as peças que esperavam voltam à fila. A tela manda o teto que mostrou (`cap_usd_micros`): se ele já mudou (o segundo toque, outra pessoa), volta 409 `teto-mudou`; se o plano não parou nele, 409 `nao-parou`. Só no plano esperando a aprovação ou aprovado (409 `plano-nao-editavel`). O `ai_budget` da empresa e a franquia do DMS Graph continuam conferidos antes de cada chamada.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  continuarCriacao(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body({ schema: RaiseContentPlanCostCapRequest }) body: RaiseContentPlanCostCapRequest,
+  ): Promise<ContentPlanDetailResponse> {
+    return this.planos.continuarCriacao(auth, id, body);
   }
 
   @Post('content/plans/:id/approve')
@@ -438,6 +478,123 @@ export class PlanoDeConteudoController {
     @Body({ schema: ChooseContentPlanItemMediaRequest }) body: ChooseContentPlanItemMediaRequest,
   ): Promise<EditContentPlanItemResponse> {
     return this.decisoes.escolherMidia(auth, id, itemId, body);
+  }
+
+  @Post('content/plans/:id/items/:itemId/change')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.pedir_alteracao', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Pedir uma alteração de um item à equipe de IA',
+    description:
+      '"Pedir alteração" (PC21, parte 1; §19.7; D-PC-82; função `criacao_ia`): só o item volta à equipe, e a versão nova chega ao lado da anterior. `text` (até 300 letras) com `text_to`: `social` (o Social media escreve o texto do post de novo, com o pedido como dado; o texto de antes fica guardado em `change.previous_text`) ou `estrategista` (uma ideia nova no mesmo dia, hora e formato, com o pedido como dado, pela fila das alternativas: `alternatives[0]`); `media` (até 200 letras) vai ao Criativo como o `media-redo`. Os dois campos juntos contam 1 pedido, no limite de 5 por item e 40 por plano dividido com o `media-redo`, e não contam nas trocas. Antes de gastar e de gravar: 422 `pedido-vazio`, `sem-destino`, `destino-sem-pedido`, a régua da foto no `media` (`pedido-muda-produto`, `pedido-texto-na-foto`, `pedido-com-pessoa`) e `ideia-e-midia`; 409 `alteracao-esperando`, `ideia-so-no-proposto`, `alternativas-em-andamento`, `midia-esperando`, `peca-sem-texto`, `peca-nao-pronta`, `post-saindo`, as da IA na foto (`nivel-sem-ia`, `sem-foto`, `midia-em-andamento`, `versao-esperando`; 422 `nivel-fora-do-formato`) e `limite-de-pedidos`. O pedido do texto tira a decisão do item; o do Social media tira a peça de Aprovações (a aprovada perde a aprovação) e a refaz. `key` é gerada pela tela a cada pedido: a mesma chave de novo não conta de novo; com outro pedido, 409 `pedido-repetido`. Na trilha, só os tamanhos e as contagens, nunca o texto.',
+  })
+  @ApiOkResponse({ standardSchema: ContentPlanDetailResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  pedirAlteracao(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: ChangeContentPlanItemRequest }) body: ChangeContentPlanItemRequest,
+  ): Promise<ContentPlanDetailResponse> {
+    return this.decisoes.pedirAlteracao(auth, id, itemId, body);
+  }
+
+  @Post('content/plans/:id/items/:itemId/change-choice')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.escolher_alteracao', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Ficar com uma das versões do pedido de alteração de um item',
+    description:
+      '"Ficar com esta" do pedido de alteração do texto ou da ideia (PC21, parte 1; função `criacao_ia`). Estrategista: `new` troca o item pela ideia nova como o `swap` (o dia, a hora e o formato ficam; a peça se refaz), `previous` larga a ideia nova. Social media: `new` deixa o texto que chegou e aceita o item; `previous` volta ao texto de antes pela mesma edição do `edit` (a reconferência e o 422 `edicao-barrada` sem salvar, a decisão `editado` e a peça refeita com o texto, sem IA). O pedido em aberto sai do item. 409 `versao-chegando` com a versão nova ainda sendo feita, `sem-versao-nova` sem pedido em aberto e `plano-mudou` com o calendário que mudou.',
+  })
+  @ApiOkResponse({ standardSchema: EditContentPlanItemResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  escolherAlteracao(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: ChooseContentPlanItemChangeRequest }) body: ChooseContentPlanItemChangeRequest,
+  ): Promise<EditContentPlanItemResponse> {
+    return this.decisoes.escolherAlteracao(auth, id, itemId, body);
+  }
+
+  @Post('content/plans/:id/day-change')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.pedir_alteracao_do_dia', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Pedir uma alteração dos posts de um dia à equipe de IA',
+    description:
+      '"Pedir alteração do dia" (PC21, parte 2; §19.7; D-PC-94; função `criacao_ia`): um pedido só (`request`, até 300 letras) para os posts do `day`, e o que refazer (`parts`). `idea` vai sozinha ao Estrategista (uma ideia nova em cada post, no mesmo dia, hora e formato, sem repetir a ideia nem a foto dos outros posts do dia; só no calendário proposto). Sem ela, `text` vai ao Social media (o texto de cada post de peça pronta, fora do Story) e `media` ao Criativo (a foto de cada post em "Ajustes com IA"; com ela, até 200 letras e a régua da foto). Os posts de fora voltam em `left_out` com o motivo (`recusado`, `ja_saiu`, `ia_criando`, `espera_material`, `alteracao_aberta`, `limite_do_item`, `nada_a_refazer`). Cada post refeito conta 1 pedido no limite de 5 por item e 40 por plano. Antes de gastar e de gravar: 422 `pedido-vazio`, `sem-partes`, `ideia-sozinha`, `pedido-longo-para-a-imagem` e a régua da foto; 409 `ideia-so-no-proposto`, `nada-a-refazer` e `limite-de-pedidos` (o dia inteiro, sem gravar nada). `key` é gerada pela tela a cada pedido: a mesma chave de novo não conta de novo; com outro pedido, 409 `pedido-repetido`. Na trilha, só as contagens e o tamanho do pedido.',
+  })
+  @ApiOkResponse({ standardSchema: ChangeContentPlanDayResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  pedirAlteracaoDoDia(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body({ schema: ChangeContentPlanDayRequest }) body: ChangeContentPlanDayRequest,
+  ): Promise<ChangeContentPlanDayResponse> {
+    return this.decisoes.pedirAlteracaoDoDia(auth, id, body);
+  }
+
+  @Post('content/plans/:id/day-change-choice')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.ficar_com_as_novas_do_dia', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Ficar com as versões novas dos posts de um dia',
+    description:
+      '"Ficar com as novas (N)" (PC21, parte 2; D-PC-94; função `criacao_ia`): nos posts do `day` em que a versão nova chegou e nenhuma outra ainda está chegando, cada uma fica como no "Ficar com esta" (a ideia nova pela troca, o texto novo aceita o item, a foto nova pela edição do `edit`, com o texto novo junto quando os dois chegaram). A escolha post a post continua no `change-choice` e no `media-choice`. 409 `plano-mudou` com o calendário que mudou, `sem-versao-nova` sem versão nova pronta no dia e `versao-barrada` quando a reconferência barra a foto nova de um post (nada é salvo).',
+  })
+  @ApiOkResponse({ standardSchema: ChooseContentPlanDayChangesResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  ficarComAsNovasDoDia(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body({ schema: ChooseContentPlanDayChangesRequest }) body: ChooseContentPlanDayChangesRequest,
+  ): Promise<ChooseContentPlanDayChangesResponse> {
+    return this.decisoes.ficarComAsNovasDoDia(auth, id, body);
+  }
+
+  @Post('content/plans/:id/items/:itemId/back-to-product')
+  @HttpCode(200)
+  @Permissao('campanhas.operar')
+  @Auditar('plano_conteudo.voltar_ao_produto', { recurso: 'content_plan' })
+  @ApiOperation({
+    summary: 'Voltar ao produto com a foto do celular',
+    description:
+      '"Voltar ao produto" (D-PC-88; PC20, parte 2; função `criacao_ia`): o item criado no lugar do produto sem foto (o plano "Montar com o que tem", `product_waiting` no item) volta ao produto com a foto do celular que chegou em Fotos. O item vira o produto pelo código (o pilar, o código, a ideia e o porquê, sem IA); a criação do plano que ainda não entrou sai da fila, e a mídia criada que não foi usada sai de Fotos; a foto entra pela mesma edição do `edit` (a reconferência e o 422 `edicao-barrada` sem salvar, a decisão `editado`, a peça refeita e o item agendado que perde a aprovação); depois, a IA ajusta a foto em volta do produto, sem mexer nele (L1): o nível do item vira "Ajustes com IA" e a vez abre na fila (uma imagem da franquia). 409 `sem-produto-esperando`, `prazo-da-foto` (passou da véspera do item às 14h, no fuso da loja), `criacao-em-curso` (a IA criando a mídia agora), `item-fora`, `funcao-desligada` e `plano-mudou` (o `content_hash` do calendário que a pessoa viu, conferido uma vez antes de o item mudar).',
+  })
+  @ApiOkResponse({ standardSchema: EditContentPlanItemResponse })
+  @ApiBadRequestResponse({ standardSchema: ProblemDetails })
+  @ApiForbiddenResponse({ standardSchema: ProblemDetails })
+  @ApiNotFoundResponse({ standardSchema: ProblemDetails })
+  @ApiConflictResponse({ standardSchema: ProblemDetails })
+  @ApiUnprocessableEntityResponse({ standardSchema: ProblemDetails })
+  voltarAoProduto(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body({ schema: BackToProductContentPlanItemRequest }) body: BackToProductContentPlanItemRequest,
+  ): Promise<EditContentPlanItemResponse> {
+    return this.decisoes.voltarAoProduto(auth, id, itemId, body);
   }
 
   @Get('content/plans/:id/items/:itemId/media-create')

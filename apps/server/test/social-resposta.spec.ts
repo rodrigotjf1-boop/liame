@@ -50,7 +50,7 @@ describe('Social media: o registro (A6 · Z6)', () => {
     expect(FUNCIONARIOS).toContain(SOCIAL);
     // Desde a v2 (A6, Z6, os posts), a tarefa dos posts vem junto (`social-post.spec.ts`); desde a v3 (A6, Z11), a dos
     // comentários (`social-comentario.spec.ts`); desde a v4, a do tipo do comentário (`social-comentario-tipo.spec.ts`); desde a v5 (A6, Z15), a dos textos do vídeo
-    // (`ai-evals-social-video.spec.ts`); desde a v6 (A6, Z12, parte 4b), a das sugestões do Direct (`ai-evals-social-direct.spec.ts`); desde a v7 (A6, o item 7 do dono), a dos cortes do vídeo com os vídeos da loja (`social-cortes.spec.ts`); desde a v8 (plano de conteúdo, PC2, parte 4), a do estilo das miniaturas (`social-estilo.spec.ts`).
+    // (`ai-evals-social-video.spec.ts`); desde a v6 (A6, Z12, parte 4b), a das sugestões do Direct (`ai-evals-social-direct.spec.ts`); desde a v7 (A6, o item 7 do dono), a dos cortes do vídeo com os vídeos da loja (`social-cortes.spec.ts`); desde a v8 (plano de conteúdo, PC2, parte 4), a do estilo das miniaturas (`social-estilo.spec.ts`); desde a v9 (PC19 e PC20), a do texto do Story e a dos cartões do carrossel (`ai-evals-cartoes.spec.ts`), logo depois da dos posts.
     expect(SOCIAL).toMatchObject({
       key: 'social',
       name: 'Social media',
@@ -59,6 +59,8 @@ describe('Social media: o registro (A6 · Z6)', () => {
       tarefas: [
         { task: 'social_resposta', prompt: 'social.resposta' },
         { task: 'social_post', prompt: 'social.post' },
+        { task: 'social_story', prompt: 'social.story' },
+        { task: 'social_cartoes', prompt: 'social.cartoes' },
         { task: 'social_comentario', prompt: 'social.comentario' },
         { task: 'social_comentario_tipo', prompt: 'social.comentario_tipo' },
         { task: 'social_video', prompt: 'social.video' },

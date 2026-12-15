@@ -3,17 +3,22 @@
 import type { ContentPlan, ContentPlanItem, ContentPlanPiece, ContentPlanReportEntry } from '@liame/contracts';
 import { type ComponentProps, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { MarcadoComoIa, SeloDeIa } from '@/components/agenda/marca-de-ia';
+import { ddmm } from '@/components/agenda/textos';
 import { Icone } from '@/components/ui/icone';
 import { useDialogo } from '@/components/ui/use-dialogo';
 import { disparar } from '@/lib/disparar';
+import { NOVAS_PARA_O_DIA } from './alteracao-do-dia-textos';
 import { ComoVaiSair } from './como-vai-sair';
 import { corpoDaRecusa, MOTIVOS_DA_RECUSA, motivoDaRecusa, NOME_DO_MOTIVO, NOTA_DA_RECUSA_MAX, seloDaDecisao } from './decisao-textos';
+import { CartoesDoCarrossel } from './cartoes-do-carrossel';
 import { CriarComIaDoItem } from './criar-com-ia-do-item';
+import { FotoDoCelularDoItem } from './foto-do-celular-do-item';
 import { IaNaMidiaDoItem } from './ia-na-midia-do-item';
 import { ajustadaPeloPlano } from './ia-na-midia-textos';
 import { ParadoNaConferencia } from './parado-na-conferencia';
 import { paradaNaConferencia } from './pecas-textos';
 import { ResultadoDoItem } from './resultado-do-item';
+import { VersoesDaAlteracao } from './versoes-da-alteracao';
 import { dataEmPalavras, diaCurto, diaLongo, formatoDoItem, midiaEmPalavras, nomeDaMetrica, nomeDaRegra, nomeDoModelo, nomeDoPilar, ondeSai, produtoEmPalavras } from './textos';
 import { custoDoItem, fonteDoPorque, fraseDoOriginal, midiaDeIaDoItem, objetivoDoItem, oQueFoiFeito } from './ver-e-analisar';
 
@@ -38,6 +43,13 @@ import { custoDoItem, fonteDoPorque, fraseDoOriginal, midiaDeIaDoItem, objetivoD
 // feito" diz que quem conferiu foi o Compliance da imagem.
 // Criar do zero com IA (A7, W15d; P52; com as funções `criacao_ia` e `chave_ia`): "Criar a imagem com IA" ou "Criar o
 // vídeo com IA" (`CriarComIaDoItem`), no item sem produto, pela chave da empresa, com o preço antes e "Usar esta imagem".
+// O produto sem foto (D-PC-88; PC20, parte 2): no item criado no lugar dele, "A foto do produto (opcional)"
+// (`FotoDoCelularDoItem`), com o que fotografar, o prazo e "Voltar ao produto" com a foto do celular escolhida em Fotos.
+// "Pedir alteração" (PC21, parte 1; P51 v3; só com a função): o botão abre o diálogo por cima da gaveta (pela tela), e só
+// aparece sem um pedido em aberto; com ele, "A versão nova ao lado da anterior" (`VersoesDaAlteracao`) e o "Aceitar" some
+// até a pessoa ficar com uma das versões (o servidor recusa com `alteracao-esperando`). O dia do item (PC21, parte 2; P51
+// v3): a parte "O dia dd/mm" com "Pedir alteração do dia todo" e, com 2 ou mais versões novas prontas no dia, "Ficar com as
+// novas (N)".
 
 /** A recusa que a tela faz: devolve nulo quando deu certo, ou a frase do erro (fica na parte da recusa). */
 export type Recusar = (id: string, corpo: ReturnType<typeof corpoDaRecusa>) => Promise<string | null>;
@@ -46,6 +58,10 @@ export type Recusar = (id: string, corpo: ReturnType<typeof corpoDaRecusa>) => P
 export type IaNaMidiaDaGaveta = Omit<ComponentProps<typeof IaNaMidiaDoItem>, 'item' | 'podeDecidir' | 'podeVerFotos' | 'algumIndo' | 'idBase'>;
 /** O que a tela passa para "Criar do zero com IA" (A7, W15d; o resto vem da gaveta). */
 export type CriarComIaDaGaveta = Omit<ComponentProps<typeof CriarComIaDoItem>, 'item' | 'podeDecidir' | 'podeVerFotos' | 'algumIndo' | 'idBase'>;
+/** O que a tela passa para "A foto do produto" (D-PC-88; PC20, parte 2; o resto vem da gaveta). */
+export type FotoDoCelularDaGaveta = Omit<ComponentProps<typeof FotoDoCelularDoItem>, 'item' | 'podeDecidir' | 'podeVerFotos' | 'algumIndo' | 'idBase' | 'hoje' | 'nomeDoProduto' | 'marca'>;
+/** O que a tela passa para "A versão nova ao lado da anterior" (PC21; o resto vem da gaveta). */
+export type AlteracaoDaGaveta = Pick<ComponentProps<typeof VersoesDaAlteracao>, 'ocupado' | 'erro' | 'aoEscolher'>;
 
 type Props = {
   item: ContentPlanItem;
@@ -92,6 +108,29 @@ type Props = {
   iaNaMidia?: IaNaMidiaDaGaveta | null;
   /** Criar a imagem ou o vídeo do zero com IA (A7, W15d): só com as funções `criacao_ia` e `chave_ia` (o servidor diz). */
   criarComIa?: CriarComIaDaGaveta | null;
+  /** "A foto do produto" e "Voltar ao produto" (D-PC-88): no item criado no lugar do produto sem foto. */
+  fotoDoCelular?: FotoDoCelularDaGaveta | null;
+  /** Abre o diálogo "Pedir alteração" por cima da gaveta (PC21); e se ele está aberto. */
+  aoPedirAlteracao?: (id: string) => void;
+  alterando?: boolean;
+  /** "Ficar com esta" da versão nova do texto ou da ideia (PC21): só com a função. */
+  alteracao?: AlteracaoDaGaveta | null;
+  /**
+   * O dia do item (PC21, parte 2; D-PC-94; só com a função): "Pedir alteração do dia todo" (o diálogo do dia por cima da
+   * gaveta), quando o pedido cabe no dia, e "Ficar com as novas (N)", com 2 ou mais versões novas prontas no dia.
+   */
+  doDia?: DoDiaDaGaveta | null;
+};
+
+/** O que a tela passa para a parte "O dia" da gaveta (PC21, parte 2). */
+export type DoDiaDaGaveta = {
+  podePedir: boolean;
+  pedindo: boolean;
+  aoPedir: () => void;
+  novas: number;
+  ficando: boolean;
+  erro: string | null;
+  aoFicar: () => void;
 };
 
 /** O que o item é agora, na frase do topo da gaveta. */
@@ -134,6 +173,11 @@ export function GavetaDoItem({
   erroDoOriginal = null,
   iaNaMidia = null,
   criarComIa = null,
+  fotoDoCelular = null,
+  aoPedirAlteracao,
+  alterando = false,
+  alteracao = null,
+  doDia = null,
 }: Props) {
   const ids = useId();
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -276,6 +320,36 @@ export function GavetaDoItem({
             </p>
           )}
           {peca && paradaNaConferencia(peca) && <ParadoNaConferencia peca={peca} produto={produto} agora={agora ?? new Date()} idTitulo={`${ids}-conf`} anunciar />}
+          {ver && alteracao && item.change && <VersoesDaAlteracao item={item} podeDecidir={decidir} algumIndo={algumIndo} idTitulo={`${ids}-alt`} {...alteracao} />}
+          {decidir && doDia && (doDia.podePedir || doDia.novas >= NOVAS_PARA_O_DIA) && (
+            <section className="p51-g-sec" aria-labelledby={`${ids}-dia`} data-p51-g-dia>
+              <h3 id={`${ids}-dia`}>O dia {ddmm(item.day)}</h3>
+              <p className="campo-dica">
+                {doDia.novas >= NOVAS_PARA_O_DIA
+                  ? `${doDia.novas} posts deste dia têm a versão nova pronta: fique com as novas de uma vez, ou escolha post a post.`
+                  : 'Refaz juntos os posts do dia com um pedido só; cada um ganha a versão nova ao lado da anterior e conta 1 pedido nos limites.'}
+              </p>
+              {doDia.erro && (
+                <p className="campo-erro" role="alert">
+                  {doDia.erro}
+                </p>
+              )}
+              <div className="p47-acoes">
+                {doDia.novas >= NOVAS_PARA_O_DIA && (
+                  <button className="btn btn--sm btn--primary" type="button" data-p51-g-ficar-dia onClick={doDia.aoFicar} disabled={algumIndo} aria-busy={doDia.ficando || undefined}>
+                    <Icone nome="check" pequeno />
+                    {doDia.ficando ? 'Ficando com as novas…' : `Ficar com as novas (${doDia.novas})`}
+                  </button>
+                )}
+                {doDia.podePedir && (
+                  <button className="btn btn--sm" type="button" data-p51-g-dia-pedir aria-haspopup="dialog" aria-expanded={doDia.pedindo} onClick={doDia.aoPedir} disabled={algumIndo}>
+                    <Icone nome="message" pequeno />
+                    Pedir alteração do dia todo
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
           {resultado && <ResultadoDoItem resultado={resultado.entrada} limite={resultado.limite} agora={resultado.agora} />}
           {ver && <ComoVaiSair item={item} peca={peca} marca={plano.brand_id ?? null} podeVerFotos={podeVerFotos} idTitulo={`${ids}-pv`} />}
           {ver && ia && (
@@ -299,6 +373,20 @@ export function GavetaDoItem({
           )}
           {ver && iaNaMidia && <IaNaMidiaDoItem item={item} podeDecidir={decidir} podeVerFotos={podeVerFotos} algumIndo={algumIndo} idBase={`${ids}-ia`} {...iaNaMidia} />}
           {ver && criarComIa && <CriarComIaDoItem item={item} podeDecidir={decidir} podeVerFotos={podeVerFotos} algumIndo={algumIndo} idBase={`${ids}-criar`} {...criarComIa} />}
+          {ver && peca?.cards && peca.cards.length > 0 && <CartoesDoCarrossel cartoes={peca.cards} idTitulo={`${ids}-cart`} />}
+          {ver && fotoDoCelular && item.product_waiting && (
+            <FotoDoCelularDoItem
+              item={item}
+              marca={plano.brand_id ?? null}
+              hoje={hoje}
+              nomeDoProduto={nomesDosProdutos.get(item.product_waiting.product_code) ?? `o produto de código ${item.product_waiting.product_code}`}
+              podeDecidir={decidir}
+              podeVerFotos={podeVerFotos}
+              algumIndo={algumIndo}
+              idBase={`${ids}-cel`}
+              {...fotoDoCelular}
+            />
+          )}
           {item.trial_reel && (
             <p className="p47-nota">
               <Icone nome="flask" pequeno />
@@ -418,7 +506,7 @@ export function GavetaDoItem({
           )}
         </div>
         <div className="dialogo-acoes">
-          {decidir && podeAceitar && aoAceitar && (
+          {decidir && podeAceitar && aoAceitar && !item.change && (
             <button className="btn btn--primary" type="button" data-p51-g-aceitar onClick={() => aoAceitar(item.id)} disabled={algumIndo} aria-busy={ocupado === 'aceitar' || undefined}>
               <Icone nome="check" pequeno />
               {ocupado === 'aceitar' ? 'Aceitando…' : 'Aceitar'}
@@ -434,6 +522,12 @@ export function GavetaDoItem({
             <button className="btn" type="button" data-p51-g-editar aria-haspopup="dialog" aria-expanded={editando} onClick={() => aoEditar(item.id)} disabled={algumIndo}>
               <Icone nome="pencil" pequeno />
               Editar
+            </button>
+          )}
+          {decidir && aoPedirAlteracao && !item.change && (
+            <button className="btn" type="button" data-p51-g-alterar aria-haspopup="dialog" aria-expanded={alterando} onClick={() => aoPedirAlteracao(item.id)} disabled={algumIndo}>
+              <Icone nome="sparkles" pequeno />
+              Pedir alteração
             </button>
           )}
           {usarOriginal && ia && (

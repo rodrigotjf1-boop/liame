@@ -499,12 +499,14 @@ describe.skipIf(!hasDb)('a medida de cada item do plano de conteúdo (PC8, parte
       x.ig.numeros.set(x.midia, [
         { name: 'views', period: 'lifetime', values: [{ value: 420 }] },
         { name: 'reach', period: 'lifetime', values: [{ value: 300 }] },
+        { name: 'replies', period: 'lifetime', values: [{ value: 6 }] },
       ]);
       expect((await x.lerNumeros(mais(saiu, 22, 41))).map((v) => v.situacao)).toEqual(['lido']);
       expect(await x.medir2(mais(saiu, 23))).toMatchObject([{ situacao: 'feito', resultado: 'sem_media' }]);
-      expect((await medidas(x.item))[0]).toMatchObject({ result: 'sem_media', value: 300 });
-      // Quatro leituras em 3 horas (antes, uma a cada 20 minutos: nove).
-      expect(x.ig.contar('insights')).toBe(4);
+      // No Story, o "comentário" da medida são as respostas (PC19; D-PC-95).
+      expect((await medidas(x.item))[0]).toMatchObject({ result: 'sem_media', value: 300, numbers: { reach: 300, views: 420, comments: 6 } });
+      // Quatro leituras em 3 horas (antes, uma a cada 20 minutos: nove), e a das respostas, à parte, na que deu número.
+      expect(x.ig.contar('insights')).toBe(5);
     } finally {
       await x.ig.desligar();
       await ligarFlagDaEmpresa(api, 'plano_conteudo', x.e2.tenantId, false);

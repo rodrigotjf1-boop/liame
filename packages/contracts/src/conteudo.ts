@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FOTO_EDICAO_PEDIDO_MAX, FotoEdicaoOpcoes } from './dms-graph.js';
+import { FOTO_EDICAO_PEDIDO_MAX, FotoEdicaoOpcoes, problemaDoPedidoDaFoto } from './dms-graph.js';
 import { MEDIA_CREATE_GRAPH_PROVIDER, MEDIA_CREATE_KINDS, MEDIA_CREATE_PROMPT_MAX, MEDIA_CREATE_PROVIDERS, MEDIA_CREATE_SIZES, MEDIA_CREATE_SOURCES, SegundosDaCriacao } from './midia-criada.js';
 import { ChaveNoLugarDoCodigo } from './passkeys.js';
 
@@ -542,6 +542,41 @@ export const CONTENT_AI_LEVELS = ['originais', 'ajustes'] as const;
 export type ContentAiLevel = (typeof CONTENT_AI_LEVELS)[number];
 /** "Refazer esta mídia" (D-PC-82): até 5 pedidos por item e 40 por plano. */
 export const CONTENT_MEDIA_REDO_LIMITS = { item: 5, plan: 40 } as const;
+/** O tamanho do pedido de alteração do texto ou da ideia de um item (PC21; §19.7). */
+export const CONTENT_CHANGE_REQUEST_MAX = 300;
+/** A quem vai o pedido do texto ou da ideia (PC21; §19.7): o Social media (o texto do post) ou o Estrategista (a ideia). */
+export const CONTENT_CHANGE_TARGETS = ['social', 'estrategista'] as const;
+/**
+ * Por que um post fica de fora do pedido do dia (PC21, parte 2; §19.7; nota 12 do P51 v3), na ordem em que se confere:
+ * `recusado` (o item tirado), `ja_saiu` (o post já está saindo ou saiu), `ia_criando` (a IA ainda cria a mídia),
+ * `espera_material` (sem mídia), `alteracao_aberta` (um pedido, uma troca ou a IA na foto ainda esperando),
+ * `limite_do_item` (os 5 pedidos do item) e `nada_a_refazer` (nenhuma das partes marcadas vale para ele: o Story sem
+ * texto, a peça que não chegou, a foto fora de "Ajustes com IA").
+ */
+export const CONTENT_DAY_LEFT_OUT = ['recusado', 'ja_saiu', 'ia_criando', 'espera_material', 'alteracao_aberta', 'limite_do_item', 'nada_a_refazer'] as const;
+/** Quem refaz cada post no pedido do dia: o Estrategista (a ideia), o Social media (o texto) e o Criativo (a imagem). */
+export const CONTENT_DAY_CHANGE_TARGETS = ['estrategista', 'social', 'criativo'] as const;
+
+/**
+ * As cinco formas de criar as peças do plano (PC18; `plano-conteudo.md` §19.2; D-PC-83), na ordem da tela: `originais` (1 ·
+ * Só os originais), `ajustes` (2 · Originais com ajustes da IA), `completar` (3 · A IA completa o que falta), `misturar`
+ * (4 · Originais e criados pela IA, com a parte da IA) e `tudo_ia` (5 · Tudo pela IA). As duas primeiras são os níveis de
+ * antes (`CONTENT_AI_LEVELS`), que o item continua usando na gaveta.
+ */
+export const CONTENT_PLAN_FORMS = ['originais', 'ajustes', 'completar', 'misturar', 'tudo_ia'] as const;
+export type ContentPlanForm = (typeof CONTENT_PLAN_FORMS)[number];
+/** As formas em que a IA cria do zero o que falta (§19.3): pedem a fonte para criar e a função `formas_e_direcao`. */
+export const CONTENT_PLAN_FORMS_THAT_CREATE: readonly ContentPlanForm[] = ['completar', 'misturar', 'tudo_ia'];
+/** A parte mínima do plano criada pela IA na forma 4 (D-PC-85): 1 em 4 (a que vem marcada), metade ou 3 em 4. */
+export const CONTENT_PLAN_AI_SHARES = [25, 50, 75] as const;
+export type ContentPlanAiShare = (typeof CONTENT_PLAN_AI_SHARES)[number];
+/**
+ * A direção do plano (D-PC-91 a D-PC-93): até 4.000 letras de texto; a leitura dá até 20 direções, cada uma com até 160
+ * letras; até 10 modelos por marca, com nome de até 60 letras.
+ */
+export const CONTENT_PLAN_DIRECTION_LIMITS = { text: 4000, items: 20, item: 160, models: 10, model_name: 60 } as const;
+/** Por quanto tempo a leitura da direção vale para pedir o plano (7 dias): depois, lê-se de novo. */
+export const CONTENT_PLAN_DIRECTION_READING_DAYS = 7;
 
 export const CreateContentPlanRequest = z.strictObject({
   brand_id: z.uuid(),
@@ -577,13 +612,117 @@ export const CreateContentPlanRequest = z.strictObject({
    */
   reference_accounts: z.array(z.string().max(100)).max(20).optional(),
   /**
-   * Como a IA pode usar o material (PC15, parte 2; §18.4; D-PC-71): a tela pergunta em todo pedido, sem nível escolhido de
-   * antemão. Sem o campo, `originais`: o nível que mexe na mídia nunca começa sozinho. `ajustes` só com a função
-   * `criacao_ia` (sem ela, 409 `funcao-desligada` no campo).
+   * Como criar as peças (PC15, parte 2, e PC18; §19.2; D-PC-83): a tela pergunta em todo pedido, sem forma escolhida de
+   * antemão. Sem o campo, `originais`: a forma que mexe na mídia nunca começa sozinha. `ajustes` só com a função
+   * `criacao_ia`; `completar`, `misturar` e `tudo_ia` também com a função `formas_e_direcao` (sem uma delas, 409
+   * `funcao-desligada` no campo).
    */
-  ai_level: z.enum(CONTENT_AI_LEVELS).optional(),
+  ai_level: z.enum(CONTENT_PLAN_FORMS).optional(),
+  /** A parte mínima do plano criada pela IA na forma 4 (D-PC-85): só com `misturar`, e obrigatória nela (422 `parte-da-ia`). */
+  ai_share: z.union([z.literal(25), z.literal(50), z.literal(75)]).optional(),
+  /**
+   * "Ajustar também os originais" (§19.2): só nas formas 3 e 4 (`completar` e `misturar`); verdadeiro em outra forma, 422
+   * `ajustar-os-originais`. Sem o campo, falso.
+   */
+  ai_adjust_originals: z.boolean().optional(),
+  /**
+   * A direção do plano (D-PC-91; opcional): a história, o enredo, o modelo de postagens, o tom, o que mostrar e o que evitar,
+   * ou as dicas coladas de outra ferramenta, até 4.000 letras. Só com a função `formas_e_direcao`. É dado, nunca ordem
+   * (D-PC-92): os agentes recebem só a lista conferida da leitura (`direction_reading_id`), que precisa ser deste texto,
+   * desta marca e ainda valer (409 `direcao-sem-leitura`).
+   */
+  direction: z.string().max(4000).optional(),
+  /** A leitura deste texto (`POST /v1/content/plans/direction-reading`): obrigatória com a direção. */
+  direction_reading_id: z.uuid().optional(),
+  /**
+   * "Guardar esta direção como modelo da marca" (D-PC-93): o nome do modelo novo, até 60 letras, guardado com o plano. Com
+   * 10 modelos, 409 `modelos-no-limite`; com o nome de outro modelo da marca, 409 `modelo-repetido`.
+   */
+  save_direction_as: z.string().max(60).optional(),
+  /** O modelo usado (D-PC-93): o nome dele vai para "O que o plano cobre". O texto continua o de `direction`. */
+  direction_model_id: z.uuid().optional(),
 });
 export type CreateContentPlanRequest = z.infer<typeof CreateContentPlanRequest>;
+
+// A direção do plano (PC18; `plano-conteudo.md` §19.6; D-PC-91 a D-PC-93). A leitura é do Pesquisador em quarentena (sem
+// ferramentas): o texto vai na mensagem, como dado; o código confere cada direção pelas regras fixas (o que a API não
+// publica, a L1 e a L2, o tamanho do plano e o pedido de ação) e guarda só a lista conferida e o sha256 do texto.
+
+export const ContentPlanDirectionReadingRequest = z.strictObject({
+  brand_id: z.uuid(),
+  unit_id: z.uuid().optional(),
+  /** O período e o mix do pedido: a leitura confere a série e o modelo de postagens contra o tamanho do plano. */
+  from: Dia,
+  to: Dia,
+  mix: Mix,
+  /** O texto da direção, até 4.000 letras (não vazio). */
+  text: z.string().min(1).max(4000),
+});
+export type ContentPlanDirectionReadingRequest = z.infer<typeof ContentPlanDirectionReadingRequest>;
+
+/**
+ * Uma direção da leitura: a linha curta (`text`) e a marca. `status`: `segue` (vai ser seguida, por `who`: `estrategista`,
+ * `criativo` ou `social_media`) ou `nao_da` (não vai, pelo motivo `reason`: `api_nao_publica`, `l1_produto`,
+ * `l2_pessoa`, `tamanho_do_plano`, `acao_fora_do_plano`, `fora_do_conteudo`), com a frase do porquê em `note`.
+ */
+export const ContentPlanDirectionItem = z.strictObject({
+  text: z.string().max(160),
+  status: z.enum(['segue', 'nao_da']),
+  who: Slug.nullable(),
+  reason: Slug.nullable(),
+  note: z.string().max(300).nullable(),
+});
+export type ContentPlanDirectionItem = z.infer<typeof ContentPlanDirectionItem>;
+
+export const ContentPlanDirectionReading = z.strictObject({
+  /** A leitura, para o pedido do plano (`direction_reading_id`); nula quando a leitura não saiu. */
+  id: z.uuid().nullable(),
+  /**
+   * `lida` (as direções em `items`) ou a leitura que não saiu: `sem_rota` (o Liame ainda não liberou a leitura), `ia_desligada`,
+   * `ia_pausada`, `teto` (o teto de IA do dia ou do mês), `limite` (muitas leituras seguidas), `instrucao` (o texto tenta dar
+   * ordens à IA: nada dele é seguido) ou `falhou`. Sem a leitura, o plano sai sem a direção.
+   */
+  status: Slug,
+  items: z.array(ContentPlanDirectionItem).max(20),
+  /** Quantas direções a conferência tirou (link, @, dado pessoal, repetida, longa): só a contagem. */
+  discarded: z.number().int().min(0).max(100),
+  /** Quanto a leitura custou, em dólar; entra no custo do plano. */
+  ai_cost_usd: z.number().min(0),
+  read_at: z.string(),
+  /** Até quando a leitura vale para pedir o plano; nula sem leitura. */
+  expires_at: z.string().nullable(),
+});
+export type ContentPlanDirectionReading = z.infer<typeof ContentPlanDirectionReading>;
+
+/** Um modelo de direção da marca (D-PC-93): o nome e o texto; a leitura roda de novo a cada plano. */
+export const ContentDirectionModel = z.strictObject({
+  id: z.uuid(),
+  name: z.string().max(60),
+  text: z.string().max(4000),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+export type ContentDirectionModel = z.infer<typeof ContentDirectionModel>;
+
+export const ContentDirectionModelsQuery = z.strictObject({ brand_id: z.uuid() });
+export type ContentDirectionModelsQuery = z.infer<typeof ContentDirectionModelsQuery>;
+
+export const ContentDirectionModelsResponse = z.strictObject({
+  brand_id: z.uuid(),
+  /** `disponivel` ou `desligado_pela_liame` (a função `formas_e_direcao` desta empresa). */
+  availability: z.strictObject({ status: Slug }),
+  /** Os modelos da marca, do mais novo ao mais antigo, até 10. */
+  models: z.array(ContentDirectionModel).max(10),
+  limit: z.int().min(1).max(100),
+});
+export type ContentDirectionModelsResponse = z.infer<typeof ContentDirectionModelsResponse>;
+
+export const RenameContentDirectionModelRequest = z.strictObject({ name: z.string().min(1).max(60) });
+export type RenameContentDirectionModelRequest = z.infer<typeof RenameContentDirectionModelRequest>;
+
+/** O modelo apagado (D-PC-93, nota 11 do P51): volta com "Desfazer" até `restorable_until` (1 dia). */
+export const DeletedContentDirectionModel = z.strictObject({ id: z.uuid(), restorable_until: z.string() });
+export type DeletedContentDirectionModel = z.infer<typeof DeletedContentDirectionModel>;
 
 /** Uma mediana do padrão do nicho e quantos posts trouxeram o número (a Meta não manda o número em todo post). */
 const MedianaDoNicho = z.strictObject({ median: z.number().min(0).nullable(), posts: z.number().int().min(0).max(10_000) });
@@ -770,10 +909,19 @@ export const ContentPlanMaterialCheck = z.strictObject({
   adjusted_mix: Mix,
   mix_changes: z.array(MudancaDoMix).max(4),
   checked_at: z.string(),
+  /**
+   * Por onde a IA criaria as peças das formas 3 a 5 (PC18; §19.2; a regra da W15g): `source` `chave` (a chave de IA da
+   * empresa, conferida primeiro) ou `graph` (o DMS Graph com a criação de imagem liberada); nula sem fonte, com o motivo em
+   * `reason`: `funcao` (a `criacao_ia` desligada), `sem_conexao` (sem o DMS Graph e sem a chave), `sem_permissao` (o DMS
+   * Graph conectado só para ajustar) ou `em_avaliacao` (o DMS Graph pronto, com a criação ainda não liberada pelo Liame).
+   * `video`: a fonte cria vídeo. A franquia que resta vem de `GET /v1/dms-graph`. Ausente sem a função `formas_e_direcao`.
+   */
+  creation: z.strictObject({ source: Slug.nullable(), reason: Slug.nullable(), video: z.boolean() }).optional(),
 });
 export type ContentPlanMaterialCheck = z.infer<typeof ContentPlanMaterialCheck>;
 
-export const ContentPlanCheck = z.strictObject({ rule: z.string().regex(/^R[1-7]$/), ok: z.boolean(), note: z.string().max(300) });
+/** Uma regra conferida no item: R1 a R7 em todos; a R9 (PC20) só no item que a IA cria. */
+export const ContentPlanCheck = z.strictObject({ rule: z.string().regex(/^R[1-79]$/), ok: z.boolean(), note: z.string().max(300) });
 
 /** Uma alternativa para trocar um item (PC5, parte 3b): o que muda no item; o dia, a hora e o formato ficam. */
 export const ContentPlanAlternative = z.strictObject({
@@ -909,9 +1057,43 @@ export const ContentPlanItem = z.strictObject({
        * W15g não traz.
        */
       mark: z.boolean().nullable().optional(),
+      /**
+       * Quem pediu a criação (PC20; D-PC-90): `plano` (o plano das formas 3 a 5 pôs o item para criar, e a mídia pronta entra
+       * sozinha) ou nulo (a pessoa, na gaveta: a mídia espera "Usar esta imagem"). Opcional: a resposta de antes da PC20 não traz.
+       */
+      by: z.enum(['plano']).nullable().optional(),
     })
     .nullable()
     .optional(),
+  /**
+   * O produto sem foto que ficaria na vaga (PC20; D-PC-88): no item criado pela IA no lugar dele, com "Montar com o que
+   * tem", o código do produto, o que fotografar dele com o celular e o prazo (a véspera do item, às 14h, no fuso da loja;
+   * a foto é opcional). Com a foto em Fotos, "Voltar ao produto". Só no item com ele (fora do `content_hash`).
+   */
+  product_waiting: z
+    .strictObject({ product_code: z.string().min(1).max(200), photo_request: z.string().min(1).max(200), due: Dia })
+    .optional(),
+  /**
+   * O pedido de alteração do texto ou da ideia em aberto (PC21, parte 1; §19.7; o "Pedir alteração" da gaveta): a quem foi
+   * (`social`, o texto do post; `estrategista`, a ideia do item), o pedido da pessoa e a situação da versão nova
+   * (`refazendo`, `nova` — chegou e espera a escolha — ou `falhou`). No `social`, o texto de antes (`previous_text`) e o
+   * texto novo do post (`new_text`, na versão nova); no `estrategista`, a ideia nova é a `alternatives[0]`. O pedido para a
+   * mídia segue em `ai_work`. Fora do hash do calendário. Ausente sem pedido em aberto.
+   */
+  change: z
+    .strictObject({
+      to: z.enum(CONTENT_CHANGE_TARGETS),
+      request: z.string().min(1).max(CONTENT_CHANGE_REQUEST_MAX),
+      state: z.enum(['refazendo', 'nova', 'falhou']),
+      previous_text: z.string().max(4000).nullable(),
+      new_text: z.string().max(4000).nullable(),
+    })
+    .optional(),
+  /**
+   * Quantos pedidos à IA o item já usou (PC21; o "Pedir alteração" e o "Refazer esta mídia" dividem o limite de 5 por item,
+   * `CONTENT_MEDIA_REDO_LIMITS`). Ausente com zero.
+   */
+  ai_requests_used: z.int().min(1).max(100).optional(),
 });
 export type ContentPlanItem = z.infer<typeof ContentPlanItem>;
 
@@ -954,12 +1136,61 @@ export const ContentPlan = z.strictObject({
    * sem nenhuma.
    */
   reference_accounts: z.array(z.string().max(30)).max(5).optional(),
-  /** Como a IA pode usar o material (PC15, parte 2): `originais` ou `ajustes`; o plano de antes é `originais`. */
+  /**
+   * Como criar as peças (PC15, parte 2, e PC18): `originais`, `ajustes`, `completar`, `misturar` ou `tudo_ia`; o plano de
+   * antes é `originais`.
+   */
   ai_level: Slug.optional(),
   /** Quantos "Refazer esta mídia" o plano já usou (até 40). */
   ai_media_requests_used: z.int().min(0).max(1000).optional(),
+  /** A parte mínima criada pela IA na forma 4 (25, 50 ou 75); nula nas outras formas. Ausente no plano de antes da PC18. */
+  ai_share: z.int().min(0).max(100).nullable().optional(),
+  /** "Ajustar também os originais" nas formas 3 e 4. Ausente no plano de antes da PC18. */
+  ai_adjust_originals: z.boolean().optional(),
+  /**
+   * A direção do plano (D-PC-91 a D-PC-93): o texto como a pessoa escreveu (só quem pediu e quem vê o plano o leem), a lista
+   * conferida que os agentes recebem e o nome do modelo usado ou guardado. Nula sem direção; ausente no plano de antes da PC18.
+   */
+  direction: z
+    .strictObject({
+      text: z.string().max(4000),
+      items: z.array(ContentPlanDirectionItem).max(20),
+      model_name: z.string().max(60).nullable(),
+    })
+    .nullable()
+    .optional(),
+  /**
+   * O teto do custo do plano (D-PC-79): a estimativa que a pessoa viu ao pedir, o teto (120% dela, mais US$ 0,30 a cada
+   * "Continuar") e se o gasto chegou a ele (as filas da criação e dos ajustes não começam peça nova). Em micros de dólar.
+   * Ausente nos planos de antes da PC20.
+   */
+  cost_cap: z
+    .strictObject({
+      estimate_usd_micros: z.int().min(1),
+      cap_usd_micros: z.int().min(1),
+      reached: z.boolean(),
+    })
+    .optional(),
+  /**
+   * Por onde a IA cria as peças do plano (PC20, parte 3; D-PC-89): a chave de IA da empresa ou o DMS Graph, gravado no pedido.
+   * Pelo Graph, `quota` é o que restava da franquia quando a pessoa pediu o plano (imagens e segundos de vídeo); nula pela
+   * chave e quando o Graph não respondeu. Ausente no plano que não cria (as formas 1 e 2 e os planos de antes da PC20).
+   */
+  create_source: z
+    .strictObject({
+      source: z.enum(MEDIA_CREATE_SOURCES),
+      quota: z.strictObject({ images: z.int().min(0), seconds: z.int().min(0) }).nullable(),
+    })
+    .optional(),
 });
 export type ContentPlan = z.infer<typeof ContentPlan>;
+
+/**
+ * "Continuar, até mais US$ 0,30" (D-PC-79): o teto que a tela mostrou. O servidor sobe o teto só se ainda é esse e se o plano
+ * parou nele (409 `teto-mudou` ou `nao-parou`, com o plano de agora).
+ */
+export const RaiseContentPlanCostCapRequest = z.strictObject({ cap_usd_micros: z.int().min(1) });
+export type RaiseContentPlanCostCapRequest = z.infer<typeof RaiseContentPlanCostCapRequest>;
 
 export const ContentPlansQuery = z.strictObject({ brand_id: z.uuid() });
 export type ContentPlansQuery = z.infer<typeof ContentPlansQuery>;
@@ -982,6 +1213,12 @@ export const ContentPlansResponse = z.strictObject({
    * `stories-desligados`). Ausente com a função `plano_conteudo` desligada e na resposta de antes de 14/12/2026.
    */
   stories_enabled: z.boolean().optional(),
+  /**
+   * As cinco formas de criar e a direção do plano valem para a marca agora (a função `formas_e_direcao`; PC18; §19.2 e
+   * §19.6): sem ela, a gaveta "Planejar conteúdo" pergunta só "Só os originais" ou "Ajustes com IA" e não mostra a direção.
+   * A função só liga com o texto novo da Política 7.20 em vigor (§19.13). Ausente com a função `plano_conteudo` desligada.
+   */
+  forms_and_direction: z.boolean().optional(),
 });
 export type ContentPlansResponse = z.infer<typeof ContentPlansResponse>;
 
@@ -1060,6 +1297,8 @@ export const ContentPlanDetailResponse = z.strictObject({
   creation_ai: z.boolean().optional(),
   /** Os Stories valem para a marca agora (a função `stories`; D-PC-95, a PC17): o "Pedir de novo" sem eles abre em 0. Opcional: a resposta de antes de 14/12/2026 não traz. */
   stories_enabled: z.boolean().optional(),
+  /** As cinco formas e a direção valem para a marca agora (a função `formas_e_direcao`; PC18): o "Pedir de novo" abre com elas. Opcional. */
+  forms_and_direction: z.boolean().optional(),
   /**
    * A análise do nicho (PC16, parte 1): as contas de referência do pedido, a situação da leitura de cada uma e o padrão das
    * lidas, calculado pelo código. Ausente no plano sem contas de referência.
@@ -1111,8 +1350,9 @@ export const ContentPlanPiece = z.strictObject({
   /**
    * O que mudou na peça: `outra_foto` (a foto a produzir não chegou no prazo, e a peça usa outra de Fotos), `virou_foto`
    * (o carrossel sem fotos bastantes do mesmo produto saiu como foto), `video_montado` (o Reels saiu como o vídeo montado
-   * pelo Liame, PC12) e `video_trechos` (com os melhores trechos dos vídeos do produto, PC12, parte 2). Na barrada, os
-   * nomes do que barrou.
+   * pelo Liame, PC12), `video_trechos` (com os melhores trechos dos vídeos do produto, PC12, parte 2) e
+   * `carrossel_sem_cartoes` (o carrossel criado saiu sem os cartões, como a foto do fundo, junto da `virou_foto`; PC20,
+   * parte 3). Na barrada, os nomes do que barrou.
    */
   notes: z.array(Slug).max(20),
   /** Até quando a foto a produzir pode chegar; nulo quando o item tem a mídia, ou a peça já acabou. */
@@ -1152,6 +1392,12 @@ export const ContentPlanPiece = z.strictObject({
       product: z.strictObject({ code: z.string().max(200), name: z.string().max(200).nullable() }).nullable().optional(),
     })
     .nullable(),
+  /**
+   * Os textos dos cartões do carrossel criado (PC20, parte 3; §19.3 e D-PC-87), na ordem: o fundo criado pela IA, o mesmo em
+   * todos, e o texto de cada um escrito pela Social media e posto pelo código, com as cores da marca. Só na peça pronta com
+   * eles; ausente no resto (e no carrossel criado que saiu como a foto do fundo, a nota `carrossel_sem_cartoes`).
+   */
+  cards: z.array(z.string().min(1).max(90)).min(3).max(6).optional(),
 });
 export type ContentPlanPiece = z.infer<typeof ContentPlanPiece>;
 
@@ -1291,6 +1537,15 @@ export const EditContentPlanItemRequest = z.strictObject({
 });
 export type EditContentPlanItemRequest = z.infer<typeof EditContentPlanItemRequest>;
 
+/**
+ * "Voltar ao produto" (PC20; D-PC-88): a foto do celular, já em Fotos, com o `content_hash` do calendário que a pessoa viu.
+ */
+export const BackToProductContentPlanItemRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  photo_id: z.uuid(),
+});
+export type BackToProductContentPlanItemRequest = z.infer<typeof BackToProductContentPlanItemRequest>;
+
 export const EditContentPlanItemResponse = z.strictObject({
   /** Se a edição mudou alguma coisa (a repetição do mesmo pedido não muda nada a mais). */
   changed: z.boolean(),
@@ -1336,6 +1591,155 @@ export const ChooseContentPlanItemMediaRequest = z.strictObject({
   keep: z.enum(['new', 'previous']),
 });
 export type ChooseContentPlanItemMediaRequest = z.infer<typeof ChooseContentPlanItemMediaRequest>;
+
+/**
+ * "Pedir alteração" de um item (PC21, parte 1; §19.7; D-PC-82): o que mudar no texto ou na ideia (`text`, até 300 letras,
+ * com `text_to`: o Social media escreve o texto do post de novo, ou o Estrategista refaz a ideia) e o que mudar na imagem
+ * (`media`, até 200 letras, ao Criativo, como o "Refazer esta mídia"). Um campo ou os dois; os dois juntos contam 1 pedido.
+ * O pedido vai como dado, depois das regras fixas. `key` é gerada pela tela a cada pedido: a mesma chave de novo não conta
+ * de novo; com outro pedido, 409.
+ */
+export const ChangeContentPlanItemRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  key: z.uuid(),
+  text: z.string().trim().max(CONTENT_CHANGE_REQUEST_MAX).optional(),
+  text_to: z.enum(CONTENT_CHANGE_TARGETS).optional(),
+  media: z.string().trim().max(FOTO_EDICAO_PEDIDO_MAX).optional(),
+});
+export type ChangeContentPlanItemRequest = z.infer<typeof ChangeContentPlanItemRequest>;
+
+/** "Ficar com esta" do pedido de alteração do texto ou da ideia (PC21, parte 1): `new`, a versão nova; `previous`, a anterior. */
+export const ChooseContentPlanItemChangeRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  keep: z.enum(['new', 'previous']),
+});
+export type ChooseContentPlanItemChangeRequest = z.infer<typeof ChooseContentPlanItemChangeRequest>;
+
+/**
+ * "Pedir alteração do dia" (PC21, parte 2; §19.7; D-PC-94): um pedido só (`request`, até 300 letras) para os posts de um dia
+ * (`day`), e o que refazer (`parts`). `idea` vai ao Estrategista (uma ideia nova em cada post, no mesmo dia, hora e formato,
+ * sem repetir a ideia nem a foto dos outros posts do dia; só no calendário proposto) e traz o texto e a mídia dela: vai
+ * sozinha. Sem ela, `text` vai ao Social media (o texto de cada post de peça pronta) e `media` ao Criativo (a foto de cada
+ * post em "Ajustes com IA"; com ela, o pedido tem até 200 letras e passa pela régua da foto). Cada post refeito conta 1
+ * pedido nos limites de hoje (5 por item e 40 por plano), e cada um ganha a versão nova ao lado da anterior. `key` é gerada
+ * pela tela a cada pedido: a mesma chave de novo não conta de novo; com outro pedido, 409.
+ */
+export const ChangeContentPlanDayRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  key: z.uuid(),
+  day: Dia,
+  request: z.string().trim().max(CONTENT_CHANGE_REQUEST_MAX),
+  parts: z.strictObject({ idea: z.boolean(), text: z.boolean(), media: z.boolean() }),
+});
+export type ChangeContentPlanDayRequest = z.infer<typeof ChangeContentPlanDayRequest>;
+
+export const ChangeContentPlanDayResponse = z.strictObject({
+  /** Se o pedido mudou alguma coisa (a repetição com a mesma chave não muda nada a mais). */
+  changed: z.boolean(),
+  /** Os posts refeitos, na ordem da hora, e quem refaz cada um. */
+  items: z.array(z.strictObject({ item_id: z.uuid(), to: z.array(z.enum(CONTENT_DAY_CHANGE_TARGETS)).min(1).max(2) })).max(40),
+  /** Os posts do dia que ficaram de fora, com o motivo. */
+  left_out: z.array(z.strictObject({ item_id: z.uuid(), reason: z.enum(CONTENT_DAY_LEFT_OUT) })).max(40),
+  /** Quantos posts agendados perderam a aprovação (o pedido do texto: o post sai da agenda e volta para "Aprovar e agendar"). */
+  unscheduled: z.int().min(0).max(40),
+  detail: ContentPlanDetailResponse,
+});
+export type ChangeContentPlanDayResponse = z.infer<typeof ChangeContentPlanDayResponse>;
+
+/**
+ * "Ficar com as novas (N)" (PC21, parte 2; D-PC-94): todas as versões novas que chegaram nos posts de um dia (a do texto ou
+ * da ideia e a da foto) ficam de uma vez, como o "Ficar com esta" de cada uma, com o `content_hash` do calendário que a
+ * pessoa viu. A escolha post a post continua na gaveta.
+ */
+export const ChooseContentPlanDayChangesRequest = z.strictObject({
+  content_hash: ResumoDoPlano,
+  day: Dia,
+});
+export type ChooseContentPlanDayChangesRequest = z.infer<typeof ChooseContentPlanDayChangesRequest>;
+
+export const ChooseContentPlanDayChangesResponse = z.strictObject({
+  /** Quantos posts ficaram com a versão nova (o post com o texto novo e a foto nova conta um). */
+  kept: z.int().min(0).max(40),
+  /** Quantos posts agendados perderam a aprovação (a foto nova, como no "Editar"). */
+  unscheduled: z.int().min(0).max(40),
+  detail: ContentPlanDetailResponse,
+});
+export type ChooseContentPlanDayChangesResponse = z.infer<typeof ChooseContentPlanDayChangesResponse>;
+
+export type ContentDayLeftOut = (typeof CONTENT_DAY_LEFT_OUT)[number];
+export type ContentDayChangeTarget = (typeof CONTENT_DAY_CHANGE_TARGETS)[number];
+export type PartesDoPedidoDoDia = ChangeContentPlanDayRequest['parts'];
+
+/**
+ * O que o pedido do dia lê de cada post (PC21, parte 2), já traduzido por cada lado (o servidor, das colunas do item; a
+ * tela, do item e da peça): a decisão de quem entra é a mesma função nos dois (V74, `destinoNoPedidoDoDia`).
+ */
+export type PostDoPedidoDoDia = {
+  /** O item tirado (recusado). */
+  tirado: boolean;
+  /** O post já está saindo ou saiu (o pedido de publicar executando ou executado). */
+  saindo: boolean;
+  /** A IA ainda cria a mídia do item (a criação do zero em curso). */
+  criando: boolean;
+  /** O item ainda não tem mídia (espera o material). */
+  semMidia: boolean;
+  /** Um pedido de alteração em aberto, uma troca pedida ou esperando a escolha, a IA na foto ou a versão nova da foto esperando. */
+  alteracaoAberta: boolean;
+  /** Quantos pedidos à IA o item já usou (o limite é 5). */
+  pedidosUsados: number;
+  /** O texto do post pode ser escrito de novo: a peça pronta e com texto, fora do Story. */
+  textoRefazivel: boolean;
+  /** A foto pode ir ao Criativo: o nível "Ajustes com IA", o formato com ajuste e a foto. */
+  midiaRefazivel: boolean;
+};
+
+/**
+ * Quem refaz o post no pedido do dia, ou por que ele fica de fora (na ordem de `CONTENT_DAY_LEFT_OUT`). A ideia vai sozinha
+ * ao Estrategista (ela traz o texto e a mídia dela); sem ela, o texto vai ao Social media e a imagem ao Criativo, cada um
+ * só onde vale. O post sem nenhuma das partes marcadas fica de fora (`nada_a_refazer`).
+ */
+export function destinoNoPedidoDoDia(p: PostDoPedidoDoDia, partes: PartesDoPedidoDoDia): { ok: true; to: ContentDayChangeTarget[] } | { ok: false; reason: ContentDayLeftOut } {
+  if (p.tirado) return { ok: false, reason: 'recusado' };
+  if (p.saindo) return { ok: false, reason: 'ja_saiu' };
+  if (p.criando) return { ok: false, reason: 'ia_criando' };
+  if (p.semMidia) return { ok: false, reason: 'espera_material' };
+  if (p.alteracaoAberta) return { ok: false, reason: 'alteracao_aberta' };
+  if (p.pedidosUsados >= CONTENT_MEDIA_REDO_LIMITS.item) return { ok: false, reason: 'limite_do_item' };
+  if (partes.idea) return { ok: true, to: ['estrategista'] };
+  const to: ContentDayChangeTarget[] = [];
+  if (partes.text && p.textoRefazivel) to.push('social');
+  if (partes.media && p.midiaRefazivel) to.push('criativo');
+  return to.length ? { ok: true, to } : { ok: false, reason: 'nada_a_refazer' };
+}
+
+/** A recusa do pedido do dia antes de qualquer conferência do banco (422), com o campo dela; nula quando pode ir. */
+export type RecusaDoPedidoDoDia = { code: string; path: 'request' | 'parts'; frase: string };
+
+/**
+ * A conferência do pedido do dia que não depende do banco, na ordem das recusas 422 do servidor (V74): o pedido vazio, nada
+ * marcado, a ideia junto de outra parte (ela traz o texto e a mídia dela), o tamanho do pedido com a imagem marcada (200
+ * letras, como o "Refazer esta mídia") e a régua da foto.
+ */
+export function conferirPedidoDoDia(pedido: string, partes: PartesDoPedidoDoDia): RecusaDoPedidoDoDia | null {
+  const t = pedido.trim();
+  if (!t) return { code: 'pedido-vazio', path: 'request', frase: `Escreva o que mudar no dia, em até ${CONTENT_CHANGE_REQUEST_MAX} letras.` };
+  if (!partes.idea && !partes.text && !partes.media) return { code: 'sem-partes', path: 'parts', frase: 'Marque o que refazer: a ideia, o texto ou a imagem.' };
+  if (partes.idea && (partes.text || partes.media)) return { code: 'ideia-sozinha', path: 'parts', frase: 'A ideia nova traz o texto e a mídia dela: marque só a ideia, ou o texto e a imagem.' };
+  if (partes.media && t.length > FOTO_EDICAO_PEDIDO_MAX) return { code: 'pedido-longo-para-a-imagem', path: 'request', frase: `Com a imagem marcada, o pedido tem até ${FOTO_EDICAO_PEDIDO_MAX} letras: encurte ou desmarque a imagem.` };
+  if (partes.media) {
+    const daFoto = problemaDoPedidoDaFoto(t);
+    if (daFoto) return { code: daFoto.code, path: 'request', frase: `${daFoto.frase} Ou desmarque a imagem.` };
+  }
+  return null;
+}
+
+/**
+ * O post entra no "Ficar com as novas (N)" (PC21, parte 2): ao menos uma versão nova chegou (a do texto ou da ideia, ou a
+ * da foto) e nenhuma outra dele ainda está chegando. A mesma régua na tela (o N) e no servidor (o que fica).
+ */
+export function prontoParaFicarComAsNovas(v: { textoNovo: boolean; textoChegando: boolean; fotoNova: boolean; fotoChegando: boolean }): boolean {
+  return (v.textoNovo || v.fotoNova) && !v.textoChegando && !v.fotoChegando;
+}
 
 /**
  * "Criar a imagem com IA" / "Criar o vídeo com IA" (A7, W15d; P52): no item sem produto, pela chave da empresa no

@@ -7,6 +7,7 @@ import { type ClienteConector, ErroConector, ehPoucasPessoas } from '../connecto
 import { FLAG_DOS_POSTS, tokenDaPagina } from '../connectors/meta/publicacao.js';
 import type { FlagService } from '../flags/flag.service.js';
 import {
+  METRICA_DAS_RESPOSTAS_DO_STORY,
   METRICAS_DA_PAGINA,
   marcaDePoucasPessoas,
   metricasDoInstagram,
@@ -16,6 +17,7 @@ import {
   numerosDoInstagram,
   numerosParaGuardar,
   proximaLeitura,
+  respostasDoStory,
 } from '../posts/numeros-do-post.js';
 import { type JobScope, tenantFilter } from './outbox-publisher.js';
 
@@ -172,7 +174,25 @@ export class LeitorDosNumeros {
   private async doInstagram(c: LinhaDoCanal, token: string): Promise<NumerosDoPost | null | 'sem_permissao'> {
     const versao = await this.deps.versao('instagram_insights');
     const r = await this.chamar(c.conta_externa!, token, versao, `${c.external_id}/insights`, 'instagram_insights', { metric: metricasDoInstagram(c.format).join(',') });
-    return numerosDoInstagram(r);
+    const numeros = numerosDoInstagram(r);
+    if (!numeros || c.format !== 'story') return numeros;
+    const respostas = await this.respostasDoStory(c, token, versao);
+    return respostas === null ? numeros : { ...numeros, replies: respostas };
+  }
+
+  /**
+   * As respostas ao Story (PC19; §19.8 e D-PC-95), numa chamada à parte: com menos de 5 respostas a Meta recusa a métrica
+   * (o código 10), e a recusa — ou qualquer falha desta chamada — deixa o Story sem as respostas, nunca sem os números.
+   */
+  private async respostasDoStory(c: LinhaDoCanal, token: string, versao: string): Promise<number | null> {
+    try {
+      const r = await this.chamar(c.conta_externa!, token, versao, `${c.external_id}/insights`, 'instagram_insights', { metric: METRICA_DAS_RESPOSTAS_DO_STORY });
+      return respostasDoStory(r);
+    } catch (err) {
+      if (!(err instanceof ErroConector)) throw err;
+      if (!ehPoucasPessoas(err)) this.logger.warn(`canal ${c.id}: as respostas do Story ficam para a próxima leitura (${err.tipo}): ${err.message}`);
+      return null;
+    }
   }
 
   private async daPagina(c: LinhaDoCanal, tokenDaAutorizacao: string): Promise<NumerosDoPost | null | 'sem_permissao'> {

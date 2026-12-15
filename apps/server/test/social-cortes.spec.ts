@@ -29,7 +29,7 @@ describe('a tarefa dos cortes do Social media', () => {
     expect(TAREFA_SOCIAL_CORTES).toBe('social_cortes');
     expect(PROMPTS).toContain(PROMPT_SOCIAL_CORTES);
     expect(FUNCIONARIOS).toContain(SOCIAL);
-    expect(SOCIAL.version).toBe(8);
+    expect(SOCIAL.version).toBe(9);
     expect(SOCIAL.tarefas).toContainEqual({ task: 'social_cortes', prompt: 'social.cortes' });
     // Desde a W15d (0202), também o Compliance da mídia criada (a imagem criada ou 6 quadros do vídeo criado).
     expect([...TAREFAS_COM_IMAGEM]).toEqual([TAREFA_SOCIAL_CORTES, 'estilo_das_miniaturas', 'criativo_midia', 'compliance_imagem', 'compliance_criada']);

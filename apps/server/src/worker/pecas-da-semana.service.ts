@@ -1,15 +1,18 @@
-import { type CreatePostRequest, VIDEO_MONTAGE_LIMITS, type VideoCut } from '@liame/contracts';
+import { type CreatePostRequest, VIDEO_MONTAGE_LIMITS, type VideoCut, videoPalette } from '@liame/contracts';
 import { type Database, type Tx, uuidv7, withSystem } from '@liame/database';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { type SQL, sql } from 'drizzle-orm';
 import { baseDoPedido } from '../ai/criativo/contexto.js';
 import { conferirPeca } from '../ai/criativo/peca.js';
 import { AiError, AiGateway } from '../ai/gateway.js';
+import { imagemComSimbolo } from '../ai/midia-criada/simbolo.js';
 import { naTransacaoDaEmpresa } from '../ai/na-empresa.js';
 import { registrarRecusa } from '../ai/recusas.js';
+import { type BaseDosCartoes, conferirCartoes, contextoDosCartoes, mensagemDosCartoes, type PedidoDosCartoes, PROMPT_SOCIAL_CARTOES, RespostaDosCartoes, TAREFA_SOCIAL_CARTOES, WORKFLOW_DO_SOCIAL_CARTOES } from '../ai/social/cartoes.js';
 import { type BaseDoPost, conferirTextoDoPost, type PostConferido, postDaResposta, RespostaDoPost } from '../ai/social/post.js';
 import { baseDoPedidoDePost, contextoDoPost, FOTOS_NO_PEDIDO, mensagemDoPost, type PedidoDePostDoSocial, refDaFoto } from '../ai/social/post-contexto.js';
 import { PROMPT_SOCIAL_POST, SOCIAL, TAREFA_SOCIAL_POST, WORKFLOW_DO_SOCIAL_POST } from '../ai/social/prompt.js';
+import { type BaseDoStory, conferirTextoDoStory, contextoDoStory, mensagemDoStory, type PedidoDoStory, PROMPT_SOCIAL_STORY, RespostaDoStory, TAREFA_SOCIAL_STORY, WORKFLOW_DO_SOCIAL_STORY } from '../ai/social/story.js';
 import { activeTraceId, writeAudit } from '../audit/audit.js';
 import { codigoDoMotivo, esperaDaIa, minutosAteATentativa } from '../avaliacoes/sugestoes.js';
 import { contaConectada } from '../connections/conectada.js';
@@ -17,6 +20,7 @@ import { FLAG_DOS_STORIES } from '../connectors/meta/publicacao.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
 import { criacaoLigada, ITENS_NO_CALENDARIO } from '../conteudo/criacao-ia.js';
 import { esperaAIaNaMidia } from '../conteudo/ia-na-midia.js';
+import { cartaoComTexto, type PaletaDoTexto } from '../conteudo/texto-na-imagem.js';
 import {
   aberturaDoLote,
   diaNoFuso,
@@ -65,14 +69,18 @@ import {
   postNaJanelaDaR4,
   postQueConta,
 } from '../fotos/biblioteca.js';
+import { chaveDaFoto, chaveDaMiniatura } from '../fotos/conferencia.js';
 import { FLAG_VIDEOS } from '../fotos/fotos.service.js';
+import { processarFoto } from '../fotos/processar.js';
 import { umaPorGrupo } from '../fotos/qualidade.js';
+import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens } from '../imagens/armazem.js';
 import { destinoDoPost } from '../posts/link-do-post.js';
 import { type CanalDaMeta, PROVEDOR_DO_CANAL } from '../posts/post-plano.js';
-import { PostsService } from '../posts/posts.service.js';
+import { PostsService, type TextoNoStory } from '../posts/posts.service.js';
 import { achadosQueBarraramOPost, itensQueBarraramOPost } from '../posts/sugestoes-de-post.js';
 import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
 import { FLAG_DOS_MELHORES_MOMENTOS } from '../video/cortes-do-social.service.js';
+import { coresDoVideoDaMarca } from '../video/cores-do-video.js';
 import { textoParaConferir, videosMontadosHoje } from '../video/video-montado.service.js';
 import { type JobScope, tenantFilter } from './outbox-publisher.js';
 import { diaParaOModelo } from './posts-sugeridos.service.js';
@@ -147,6 +155,10 @@ type ItemLido = {
   /** A capa do Reels escolhida na edição (PC14): uma foto de Fotos ou um quadro do vídeo do item. */
   cover_photo_id: string | null;
   cover_offset_ms: number | null;
+  /** O pedido de alteração do texto ao Social media (PC21): o que mudar e o texto de antes; nulos sem ele. */
+  change_request: string | null;
+  change_to: string | null;
+  change_previous_text: string | null;
 };
 
 /** A capa do Reels escolhida na edição do item (PC14): a foto, ou o quadro do vídeo do item (`video`, o id dele). */
@@ -202,7 +214,18 @@ type PedidoDaMontagem = {
 
 type PecaLida =
   | { fim: VezDaPeca }
-  | { story: true; midia: MidiaLida; publicarEm: string; notas: string[]; versao: string }
+  | {
+      story: true;
+      midia: MidiaLida;
+      publicarEm: string;
+      notas: string[];
+      versao: string;
+      /**
+       * O texto na imagem (PC19; §19.8 e D-PC-95): o pedido à Social media, a base da conferência, as cores da marca e o texto
+       * que a pessoa escreveu na edição (a IA nunca o reescreve). Nulo no Story de vídeo: ele sai como hoje, sem texto.
+       */
+      texto: { pedido: PedidoDoStory; base: BaseDoStory; cores: PaletaDoTexto; daPessoa: string | null } | null;
+    }
   | {
       story: false;
       formato: FormatoDaPeca;
@@ -221,7 +244,21 @@ type PecaLida =
       textoDaPessoa: string | null;
       /** A capa do Reels escolhida na edição (PC14). */
       capa: CapaDaPeca | null;
+      /**
+       * Os cartões do carrossel criado (PC20, parte 3; §19.3 e D-PC-87): a mídia do item é o fundo criado pela IA; o pedido à
+       * Social media (`social_cartoes`), a base da conferência, as cores da marca e o fundo. Nulo fora dele.
+       */
+      cartoes: { pedido: PedidoDosCartoes; base: BaseDosCartoes; cores: PaletaDoTexto; fundo: FundoDosCartoes } | null;
     };
+
+/**
+ * O fundo criado pela IA do carrossel (PC20, parte 3): o arquivo, a origem que os cartões herdam e se ele sai com o símbolo
+ * de IA (D-A7-137; com ele, cada cartão é desenhado sobre o fundo e leva o símbolo).
+ */
+type FundoDosCartoes = { id: string; chave: string; provider: string; model: string; prompt: string; fonte: string; simbolo: boolean };
+
+/** Os cartões prontos: as mídias guardadas, na ordem, e os textos que foram escritos nelas. */
+type CartoesDoCarrossel = { fotos: string[]; textos: string[]; usageId: string };
 
 /** O item saiu da espera enquanto a peça era montada (outra volta a tratou): o post não pode ficar. */
 class ForaDaFila extends Error {}
@@ -291,6 +328,9 @@ export class PecasDaSemanaService {
     private readonly flags: FlagService,
     private readonly gateway: AiGateway,
     private readonly posts: PostsService,
+    // O armazém das imagens (PC20, parte 3): os cartões do carrossel criado são desenhados sobre o fundo e guardados. Sem
+    // ele (um teste sem armazém), o carrossel criado sai como a foto do fundo, como antes.
+    @Optional() @Inject(ARMAZEM_DE_IMAGENS) private readonly armazem?: ArmazemDeImagens,
   ) {}
 
   // ---------------------------------------------------------------- abrir as semanas
@@ -614,7 +654,7 @@ export class PecasDaSemanaService {
     // ---- 1. O banco: o item, a mídia, o prazo da foto e as Fotos que servem.
     const lida = await naTransacaoDaEmpresa<PecaLida>(this.banco(), quem, () => this.lerPeca(s, itemId, agora));
     if ('fim' in lida) return lida.fim;
-    if (lida.story) return this.gravar(s, itemId, { formato: 'story', midia: lida.midia, publicarEm: lida.publicarEm, textos: null, notas: lida.notas, usageId: null, versao: lida.versao }, agora);
+    if (lida.story) return this.pecaDoStory(s, itemId, lida, agora);
     // O texto que a pessoa escreveu na edição (PC14): a IA nunca o reescreve. A peça é montada com ele, sem chamar o
     // Social media (US$ 0), pela mesma conferência dos posts dele e o mesmo "Novo post"; a mídia é a do item.
     if (lida.textoDaPessoa !== null) return this.comOTextoDaPessoa(s, itemId, lida, lida.textoDaPessoa, agora);
@@ -673,7 +713,9 @@ export class PecasDaSemanaService {
     const post = resultado.post;
     if (post.situacao === 'barrou') return this.naItem(s, (tx) => this.pecaBarrada(tx, s, itemId, post, agora));
     const midia = lida.fotoDa.get(post.foto)!;
-    // ---- 3. O post na Agenda, o pedido em Aprovações e o item ligado ao post, juntos.
+    // ---- 3. Os cartões do carrossel criado (PC20, parte 3), fora da transação: a Social media e o desenho.
+    const cartoes = await this.cartoesDaPeca(s, itemId, lida, midia);
+    // ---- 4. O post na Agenda, o pedido em Aprovações e o item ligado ao post, juntos.
     return this.gravar(
       s,
       itemId,
@@ -683,20 +725,212 @@ export class PecasDaSemanaService {
         midia,
         publicarEm: lida.publicarEm,
         textos: post.textos,
-        notas: [...(lida.substituta ? ['outra_foto'] : []), ...(lida.montada ? ['video_montado'] : []), ...(lida.trechos ? ['video_trechos'] : [])],
+        notas: [...(lida.substituta ? ['outra_foto'] : []), ...(lida.montada ? ['video_montado'] : []), ...(lida.trechos ? ['video_trechos'] : []), ...cartoes.notas],
         usageId: r.usageId,
         capa: lida.capa,
+        cartoes: cartoes.feitos,
       },
       agora,
     );
   }
 
   /**
+   * Os cartões da peça, quando ela é o carrossel criado e a mídia escolhida é o fundo (`cartoesDoCarrossel`). Sem eles, a
+   * nota `carrossel_sem_cartoes`, e o carrossel sai como a foto do fundo (a `virou_foto` do `gravar`).
+   */
+  private async cartoesDaPeca(s: SemanaLida, itemId: string, lida: Extract<PecaLida, { story: false }>, midia: MidiaLida): Promise<{ feitos: CartoesDoCarrossel | null; notas: string[] }> {
+    if (!lida.cartoes || lida.cartoes.fundo.id !== midia.id) return { feitos: null, notas: [] };
+    const feitos = await this.cartoesDoCarrossel(s, itemId, lida.cartoes);
+    return { feitos, notas: feitos ? [] : ['carrossel_sem_cartoes'] };
+  }
+
+  /**
+   * Os cartões do carrossel criado (PC20, parte 3; §19.3 e D-PC-87): a Social media escreve o texto de cada um
+   * (`social_cartoes`), conferido (`conferirCartoes`, a mesma régua do eval), e o código o põe no fundo criado pela IA, com
+   * as cores da marca (`cartaoComTexto`). Cada cartão fica guardado como mídia criada (fora de Fotos, como o fundo), com a
+   * origem do fundo; com o símbolo de IA no fundo, ele é desenhado em cada cartão. Qualquer falha (a IA fora, sem rota — a
+   * 0207 —, a resposta que não passa, o desenho ou a gravação) devolve nulo, com o motivo no log, sem o texto.
+   */
+  private async cartoesDoCarrossel(s: SemanaLida, itemId: string, c: NonNullable<Extract<PecaLida, { story: false }>['cartoes']>): Promise<CartoesDoCarrossel | null> {
+    let r: Awaited<ReturnType<AiGateway['structured']>>;
+    try {
+      r = await this.gateway.structured({
+        tenantId: s.alvo.tenantId,
+        brandId: s.brandId,
+        // Rotina do sistema, como o texto do post: fora do limite por pessoa, o custo vai ao plano.
+        userId: null,
+        workflow: WORKFLOW_DO_SOCIAL_CARTOES,
+        task: TAREFA_SOCIAL_CARTOES,
+        promptVersion: `${PROMPT_SOCIAL_CARTOES.key}@${PROMPT_SOCIAL_CARTOES.version}`,
+        instructions: PROMPT_SOCIAL_CARTOES.content,
+        context: contextoDosCartoes(c.pedido),
+        messages: [{ role: 'user', content: mensagemDosCartoes(c.pedido) }],
+        schema: RespostaDosCartoes,
+      });
+    } catch (err) {
+      if (!(err instanceof AiError)) throw err;
+      this.logger.log(`peça ${itemId}: o carrossel sai sem os cartões (${err.code})`);
+      return null;
+    }
+    await this.somarCusto(s, r.costUsdMicros);
+    const resposta = RespostaDosCartoes.safeParse(r.object);
+    const conferido = resposta.success ? conferirCartoes(resposta.data.cartoes, c.base) : null;
+    if (!conferido?.ok) {
+      // Os cartões que não passaram contam em Sua equipe, sem o texto (como o Story).
+      const motivo = conferido && !conferido.ok ? conferido.motivo : 'formato';
+      const doCompliance = motivo === 'compliance' || motivo === 'dado_pessoal';
+      const regras = conferido && !conferido.ok ? (conferido.achados.length ? [...new Set(conferido.achados.map((a) => a.tipo))] : [conferido.motivo]) : [];
+      await registrarRecusa(this.banco(), {
+        tenantId: s.alvo.tenantId,
+        brandId: s.brandId,
+        userId: null,
+        usageId: r.usageId,
+        member: SOCIAL.key,
+        workflow: WORKFLOW_DO_SOCIAL_CARTOES,
+        kind: doCompliance ? 'compliance' : motivo,
+        rules: doCompliance ? regras : [],
+        rulesVersion: doCompliance ? REGRAS_DE_TEXTO_VERSAO : null,
+      });
+      return null;
+    }
+    try {
+      return { fotos: await this.guardarOsCartoes(s, c.fundo, conferido.cartoes, c.cores), textos: conferido.cartoes, usageId: r.usageId };
+    } catch (err) {
+      this.logger.warn(`peça ${itemId}: os cartões não foram guardados (${err instanceof Error ? err.message : String(err)}); o carrossel sai como a foto do fundo`);
+      return null;
+    }
+  }
+
+  /**
+   * Desenha e guarda os cartões: cada um sobre o fundo (com o símbolo de IA desenhado quando o fundo o leva), processado como
+   * a foto enviada (a cópia e a miniatura). Os arquivos primeiro; as linhas depois, prontas e conferidas (o fundo passou pela
+   * conferência da imagem, e o texto, pela `conferirCartoes`), numa transação. O cartão igual a um que a marca já tem (a peça
+   * refeita com o mesmo texto) volta o de antes, e o arquivo novo sai. Devolve os ids, na ordem.
+   */
+  private async guardarOsCartoes(s: SemanaLida, fundo: FundoDosCartoes, textos: readonly string[], cores: PaletaDoTexto): Promise<string[]> {
+    const armazem = this.armazem!;
+    const base = await armazem.ler(fundo.chave);
+    const prontos: Array<{ id: string; chave: string; sha256: string; bytes: number; largura: number; altura: number }> = [];
+    const gravadas: string[] = [];
+    // Nada fica solto: o que falhar no meio (o desenho, um arquivo, a transação) tira os arquivos já gravados.
+    const desfazer = async (err: unknown): Promise<never> => {
+      if (gravadas.length) await armazem.apagar(gravadas).catch((e: unknown) => this.logger.warn(`os cartões que não ficaram não saíram do armazenamento (${e instanceof Error ? e.message : String(e)})`));
+      throw err;
+    };
+    try {
+      for (const texto of textos) {
+        const cartao = await cartaoComTexto(base, texto, cores);
+        const foto = await processarFoto(fundo.simbolo ? (await imagemComSimbolo(cartao.bytes)).bytes : cartao.bytes);
+        const id = uuidv7();
+        const chave = chaveDaFoto(s.alvo.tenantId, s.brandId, id);
+        gravadas.push(chave, chaveDaMiniatura(chave));
+        await armazem.gravar(chave, foto.copia.bytes);
+        await armazem.gravar(chaveDaMiniatura(chave), foto.miniatura.bytes);
+        prontos.push({ id, chave, sha256: foto.sha256, bytes: foto.copia.bytes.length, largura: foto.copia.largura, altura: foto.copia.altura });
+      }
+    } catch (err) {
+      return desfazer(err);
+    }
+    const quem = { tenantId: s.alvo.tenantId, userId: null };
+    const ids = await naTransacaoDaEmpresa(this.banco(), quem, async () => {
+      const tx = currentTx();
+      const saida: Array<{ id: string; repetido: boolean }> = [];
+      for (const p of prontos) {
+        // O símbolo (D-A7-137): já está desenhado no cartão; a cópia "com o símbolo" é o próprio arquivo.
+        const inserida = await tx.execute<{ id: string }>(sql`
+          insert into liame.brand_photo (id, tenant_id, brand_id, status, object_key, sha256, bytes, width, height, product, description, uploaded_by,
+                                         ai_created_at, ai_created_provider, ai_created_model, ai_created_prompt, ai_created_cost_usd_micros,
+                                         ai_created_source, ai_created_confirmed_at, ai_mark, ai_mark_key, ai_mark_bytes)
+          values (${p.id}, ${s.alvo.tenantId}, ${s.brandId}, 'pronta', ${p.chave}, ${p.sha256}, ${p.bytes}, ${p.largura}, ${p.altura}, null, '', null,
+                  now(), ${fundo.provider}, ${fundo.model}, ${fundo.prompt}, 0, ${fundo.fonte}, now(), ${fundo.simbolo},
+                  ${fundo.simbolo ? p.chave : null}, ${fundo.simbolo ? p.bytes : null})
+          on conflict do nothing
+          returning id`);
+        if (inserida.rows.length) {
+          saida.push({ id: p.id, repetido: false });
+          continue;
+        }
+        const ja = (
+          await tx.execute<{ id: string }>(sql`
+            select id from liame.brand_photo
+             where brand_id = ${s.brandId} and tenant_id = ${s.alvo.tenantId} and sha256 = ${p.sha256} and removed_at is null
+               and status = 'pronta' and ai_created_at is not null and kind = 'foto_produto'`)
+        ).rows[0];
+        if (!ja) throw new Error('cartao_repetido_fora_do_uso');
+        saida.push({ id: ja.id, repetido: true });
+      }
+      return saida;
+    }).catch(desfazer);
+    const sobrando = prontos.filter((_, i) => ids[i]!.repetido).flatMap((p) => [p.chave, chaveDaMiniatura(p.chave)]);
+    if (sobrando.length) await armazem.apagar(sobrando).catch((err: unknown) => this.logger.warn(`os cartões repetidos não saíram do armazenamento (${err instanceof Error ? err.message : String(err)})`));
+    return ids.map((x) => x.id);
+  }
+
+  /**
+   * A peça do Story (A6, Z13; PC19 — §19.8 e D-PC-95): no Story de foto, a pergunta ou a chamada curta escrita na imagem,
+   * com as cores da marca, pela Social media (`social_story`) ou, se a pessoa escreveu na edição, o texto dela; conferido
+   * (`conferirTextoDoStory`) antes de ir ao post. Qualquer falha (a IA fora, sem rota — a 0206 —, a resposta que não passa)
+   * não segura a peça: o Story sai só com a foto, como antes, com a nota `story_sem_texto`. O Story de vídeo, sem texto.
+   */
+  private async pecaDoStory(s: SemanaLida, itemId: string, lida: Extract<PecaLida, { story: true }>, agora: Date): Promise<VezDaPeca> {
+    const sair = (naImagem: TextoNoStory | null, notas: string[], usageId: string | null) =>
+      this.gravar(s, itemId, { formato: 'story', midia: lida.midia, publicarEm: lida.publicarEm, textos: null, notas: [...lida.notas, ...notas], usageId, versao: lida.versao, textoNoStory: naImagem }, agora);
+    const t = lida.texto;
+    if (!t) return sair(null, [], null);
+    if (t.daPessoa !== null) {
+      const daPessoa = conferirTextoDoStory(t.daPessoa, t.base);
+      return daPessoa.ok ? sair({ texto: daPessoa.texto, cores: t.cores }, ['texto_da_pessoa'], null) : sair(null, ['story_sem_texto'], null);
+    }
+    let r: Awaited<ReturnType<AiGateway['structured']>>;
+    try {
+      r = await this.gateway.structured({
+        tenantId: s.alvo.tenantId,
+        brandId: s.brandId,
+        // Rotina do sistema, como o texto do post: fora do limite por pessoa, o custo vai ao plano.
+        userId: null,
+        workflow: WORKFLOW_DO_SOCIAL_STORY,
+        task: TAREFA_SOCIAL_STORY,
+        promptVersion: `${PROMPT_SOCIAL_STORY.key}@${PROMPT_SOCIAL_STORY.version}`,
+        instructions: PROMPT_SOCIAL_STORY.content,
+        context: contextoDoStory(t.pedido),
+        messages: [{ role: 'user', content: mensagemDoStory(t.pedido) }],
+        schema: RespostaDoStory,
+      });
+    } catch (err) {
+      if (!(err instanceof AiError)) throw err;
+      this.logger.log(`peça ${itemId}: o Story sai só com a foto (${err.code})`);
+      return sair(null, ['story_sem_texto'], null);
+    }
+    await this.somarCusto(s, r.costUsdMicros);
+    const resposta = RespostaDoStory.safeParse(r.object);
+    const conferido = resposta.success ? conferirTextoDoStory(resposta.data.texto, t.base) : null;
+    if (conferido?.ok) return sair({ texto: conferido.texto, cores: t.cores }, [], r.usageId);
+    // O texto que não passou conta em Sua equipe, sem o texto (como o do post); o Story sai só com a foto.
+    const motivo = conferido && !conferido.ok ? conferido.motivo : 'formato';
+    const doCompliance = motivo === 'compliance' || motivo === 'dado_pessoal';
+    // As regras que barraram (os tipos dos achados; o dado pessoal sem achado conta como ele mesmo), nunca o trecho.
+    const regras = conferido && !conferido.ok ? (conferido.achados.length ? [...new Set(conferido.achados.map((a) => a.tipo))] : [conferido.motivo]) : [];
+    await registrarRecusa(this.banco(), {
+      tenantId: s.alvo.tenantId,
+      brandId: s.brandId,
+      userId: null,
+      usageId: r.usageId,
+      member: SOCIAL.key,
+      workflow: WORKFLOW_DO_SOCIAL_STORY,
+      kind: doCompliance ? 'compliance' : motivo,
+      rules: doCompliance ? regras : [],
+      rulesVersion: doCompliance ? REGRAS_DE_TEXTO_VERSAO : null,
+    });
+    return sair(null, ['story_sem_texto'], r.usageId);
+  }
+
+  /**
    * A peça com o texto da pessoa (PC14): o mesmo texto em cada canal do post, conferido como o do Social media
    * (`conferirTextoDoPost`, com a mesma base); barrou, a peça fica barrada como a dele. A mídia é a primeira da lista (a do
-   * item, quando ela serve). Nenhuma chamada de IA.
+   * item, quando ela serve). Nenhuma chamada de IA para o texto; no carrossel criado (PC20, parte 3), os cartões são da
+   * Social media, como sem o texto da pessoa (ela escreveu a legenda, não os cartões).
    */
-  private comOTextoDaPessoa(s: SemanaLida, itemId: string, lida: Extract<PecaLida, { story: false }>, texto: string, agora: Date): Promise<VezDaPeca> {
+  private async comOTextoDaPessoa(s: SemanaLida, itemId: string, lida: Extract<PecaLida, { story: false }>, texto: string, agora: Date): Promise<VezDaPeca> {
     const textos = s.canais.map((canal) => ({ canal, texto, conferencia: conferirTextoDoPost(texto, canal, lida.base) }));
     const situacao = textos.some((t) => t.conferencia.situacao === 'barrou') ? 'barrou' : textos.some((t) => t.conferencia.situacao === 'aviso') ? 'aviso' : 'passou';
     const primeira = lida.pedido.fotos[0];
@@ -704,6 +938,7 @@ export class PecasDaSemanaService {
     if (!primeira || !midia) return this.naItem(s, (tx) => this.pecaFora(tx, s, itemId, semMidiaQueSirva(lida.formato), agora));
     const post: PostConferido = { foto: primeira.ref, textos, situacao };
     if (situacao === 'barrou') return this.naItem(s, (tx) => this.pecaBarrada(tx, s, itemId, post, agora));
+    const cartoes = await this.cartoesDaPeca(s, itemId, lida, midia);
     return this.gravar(
       s,
       itemId,
@@ -713,9 +948,10 @@ export class PecasDaSemanaService {
         midia,
         publicarEm: lida.publicarEm,
         textos,
-        notas: [...(lida.substituta ? ['outra_foto'] : []), ...(lida.montada ? ['video_montado'] : []), ...(lida.trechos ? ['video_trechos'] : []), 'texto_da_pessoa'],
+        notas: [...(lida.substituta ? ['outra_foto'] : []), ...(lida.montada ? ['video_montado'] : []), ...(lida.trechos ? ['video_trechos'] : []), 'texto_da_pessoa', ...cartoes.notas],
         usageId: null,
         capa: lida.capa,
+        cartoes: cartoes.feitos,
       },
       agora,
     );
@@ -727,7 +963,8 @@ export class PecasDaSemanaService {
     const item = (
       await tx.execute<ItemLido>(sql`
         select id, to_char(day, 'YYYY-MM-DD') as day, to_char(time_local, 'HH24:MI') as time, format, pillar, idea, cta, product_code, date_ref,
-               status, piece_status, photo_id, produced_photo_id, updated_at::text as versao, person_text, cover_photo_id, cover_offset_ms
+               status, piece_status, photo_id, produced_photo_id, updated_at::text as versao, person_text, cover_photo_id, cover_offset_ms,
+               change_request, change_to, change_previous_text
           from liame.content_plan_item
          where id = ${itemId} and tenant_id = ${s.alvo.tenantId} and plan_id = ${s.planId}
          for update`)
@@ -814,7 +1051,26 @@ export class PecasDaSemanaService {
       // O Story sem texto: a mídia do item ou, trocada, a primeira livre com o produto do item (sem produto, não há como saber).
       const midia = propria ?? candidatas.find((c) => produtoCombina(produto, c.product));
       if (!midia) return { fim: await this.pecaFora(tx, s, itemId, 'sem_foto_que_sirva', agora) };
-      return { story: true, midia, publicarEm: publicarEm.toISOString(), notas: propria ? [] : ['outra_foto'], versao: item.versao };
+      // O texto na imagem (PC19): só no Story de foto; as cores da marca (as do vídeo montado, com a tinta legível, ou as
+      // do Liame) e a base da conferência, lidas aqui, na transação da empresa.
+      let texto: Extract<PecaLida, { story: true }>['texto'] = null;
+      if (midia.kind !== 'video') {
+        const paleta = videoPalette(await coresDoVideoDaMarca(this.flags, { tenantId: s.alvo.tenantId, brandId: s.brandId, userId: null }));
+        const pedido: PedidoDoStory = {
+          marca: s.marca.nome,
+          dossie: s.marca.dossie,
+          dia: diaParaOModelo(item.day),
+          item: itemParaOSocial({ ideia: item.idea, chamada: item.cta, pilar: item.pillar, produto, data: nomeDaData(item.date_ref) }),
+          foto: { produto: midia.product, descricao: midia.description.trim() || null },
+        };
+        texto = {
+          pedido,
+          base: { item: pedido.item, dia: pedido.dia, foto: pedido.foto, fatos: s.marca.fatos, proibidas: s.marca.proibidas, concorrentes: s.marca.concorrentes },
+          cores: { fundo: paleta.fundo, faixa: paleta.faixa, faixaTinta: paleta.faixaTinta },
+          daPessoa: item.person_text,
+        };
+      }
+      return { story: true, midia, publicarEm: publicarEm.toISOString(), notas: propria ? [] : ['outra_foto'], versao: item.versao, texto };
     }
     // A lista vai ao Social media com as do mesmo produto primeiro (ele escolhe pelo produto e pela descrição).
     const fotos = propria ? [propria] : [...candidatas.filter((c) => produtoCombina(produto, c.product)), ...candidatas.filter((c) => !produtoCombina(produto, c.product))];
@@ -830,6 +1086,9 @@ export class PecasDaSemanaService {
         fotoDa.set(refDaFoto(i), f);
         return { ref: refDaFoto(i), produto: f.product, descricao: f.description.trim() || null };
       }),
+      // O "Pedir alteração" ao Social media (PC21): o texto de antes e o pedido vão na mensagem, como dado.
+      alteracao:
+        item.change_to === 'social' && item.change_request && item.change_previous_text ? { pedido: item.change_request, textoAnterior: item.change_previous_text } : null,
     };
     // A capa do Reels escolhida na edição (PC14): a foto de Fotos vale para qualquer vídeo; o quadro, só para o vídeo do item.
     const capa: CapaDaPeca | null =
@@ -847,6 +1106,41 @@ export class PecasDaSemanaService {
       trechos,
       textoDaPessoa: item.person_text,
       capa,
+      cartoes: item.format === 'carrossel' && propria ? await this.pedidoDosCartoes(tx, s, propria, pedido) : null,
+    };
+  }
+
+  /**
+   * O carrossel criado (PC20, parte 3; §19.3 e D-PC-87): a mídia do item é uma imagem criada pela IA, pronta (o fundo; sem
+   * produto, não há outra foto do mesmo produto para juntar). Com o armazém, o pedido dos cartões à Social media, com o item
+   * e o dia do pedido do post, a cena pedida à criação e as cores da marca (as do vídeo montado, como no Story). Nulo na
+   * foto real, sem o armazém ou com o fundo que não está mais pronto.
+   */
+  private async pedidoDosCartoes(tx: Tx, s: SemanaLida, midia: MidiaLida, pedido: PedidoDePostDoSocial): Promise<Extract<PecaLida, { story: false }>['cartoes']> {
+    if (midia.kind !== 'foto_produto' || !this.armazem?.disponivel) return null;
+    const f = (
+      await tx.execute<{ object_key: string; ai_created_provider: string; ai_created_model: string; ai_created_prompt: string; ai_created_source: string; simbolo: boolean }>(sql`
+        select object_key, ai_created_provider, ai_created_model, ai_created_prompt, ai_created_source, coalesce(ai_mark and ai_mark_key is not null, false) as simbolo
+          from liame.brand_photo
+         where id = ${midia.id} and tenant_id = ${s.alvo.tenantId} and brand_id = ${s.brandId} and ai_created_at is not null
+           and status = 'pronta' and removed_at is null`)
+    ).rows[0];
+    if (!f) return null;
+    const paleta = videoPalette(await coresDoVideoDaMarca(this.flags, { tenantId: s.alvo.tenantId, brandId: s.brandId, userId: null }));
+    // O "Pedir alteração" ao Social media (PC21) também vale para os cartões: o pedido da pessoa vai junto, como dado.
+    const pedidoDosCartoes: PedidoDosCartoes = {
+      marca: s.marca.nome,
+      dossie: s.marca.dossie,
+      dia: pedido.dia,
+      item: pedido.item,
+      fundo: f.ai_created_prompt,
+      pedidoDaPessoa: pedido.alteracao?.pedido ?? null,
+    };
+    return {
+      pedido: pedidoDosCartoes,
+      base: { item: pedido.item, dia: pedido.dia, fatos: s.marca.fatos, proibidas: s.marca.proibidas, concorrentes: s.marca.concorrentes },
+      cores: { fundo: paleta.fundo, faixa: paleta.faixa, faixaTinta: paleta.faixaTinta },
+      fundo: { id: midia.id, chave: f.object_key, provider: f.ai_created_provider, model: f.ai_created_model, prompt: f.ai_created_prompt, fonte: f.ai_created_source, simbolo: f.simbolo },
     };
   }
 
@@ -1033,11 +1327,25 @@ export class PecasDaSemanaService {
    * O terceiro tempo: o post na Agenda e o pedido em Aprovações, pelo mesmo caminho do "Novo post", com o pedido feito
    * pelo funcionário em nome de quem aprovou o calendário, e o item ligado ao post, juntos (se um falhar, nenhum fica). O
    * carrossel leva a foto do item e as de Fotos do mesmo produto (de 2 a 5, livres pela R4); com menos de 2, sai como foto.
+   * O carrossel criado leva os cartões (PC20, parte 3), e o item guarda os textos deles (`piece_cards`), para a gaveta.
    */
   private async gravar(
     s: SemanaLida,
     itemId: string,
-    g: { formato: FormatoDaPeca; midia: MidiaLida; publicarEm: string; textos: PostConferido['textos'] | null; notas: string[]; usageId: string | null; versao: string; capa?: CapaDaPeca | null },
+    g: {
+      formato: FormatoDaPeca;
+      midia: MidiaLida;
+      publicarEm: string;
+      textos: PostConferido['textos'] | null;
+      notas: string[];
+      usageId: string | null;
+      versao: string;
+      capa?: CapaDaPeca | null;
+      /** O texto na imagem do Story de foto (PC19), já conferido; nulo sem ele. */
+      textoNoStory?: TextoNoStory | null;
+      /** Os cartões do carrossel criado (PC20, parte 3), já guardados; nulo sem eles. */
+      cartoes?: CartoesDoCarrossel | null;
+    },
     agora: Date,
   ): Promise<VezDaPeca> {
     const funcionario = { tenantId: s.alvo.tenantId, agentKey: SOCIAL.key, agentLabel: SOCIAL.name, emNomeDe: s.emNomeDe };
@@ -1064,7 +1372,10 @@ export class PecasDaSemanaService {
           const capa = g.capa && g.midia.kind === 'video' ? ('foto' in g.capa ? { cover_photo_id: g.capa.foto } : g.capa.video === g.midia.id ? { cover_offset_ms: g.capa.quadroMs } : {}) : {};
           body = { brand_id: s.brandId, photo_id: g.midia.id, publish_at: g.publicarEm, channels: canais, ...capa };
         }
-        else {
+        else if (g.formato === 'carrossel' && g.cartoes) {
+          // O carrossel criado (PC20, parte 3): os cartões desenhados sobre o fundo, na ordem.
+          body = { brand_id: s.brandId, items: g.cartoes.fotos.map((id) => ({ photo_id: id })), publish_at: g.publicarEm, channels: canais };
+        } else {
           // O carrossel não leva duas quase iguais (PC3, parte 1; D-PC-37): nenhuma do grupo da foto do item, uma de cada grupo.
           const fotos = g.formato === 'carrossel' ? await this.fotosDoMesmoProduto(tx, s, item, g.midia, FOTOS_NO_CARROSSEL_DA_PECA.max) : [g.midia];
           if (g.formato === 'carrossel' && fotos.length >= FOTOS_NO_CARROSSEL_DA_PECA.min) {
@@ -1075,15 +1386,16 @@ export class PecasDaSemanaService {
             body = { brand_id: s.brandId, photo_id: g.midia.id, publish_at: g.publicarEm, crop_pos: RECORTE_DA_PECA, channels: canais };
           }
         }
-        const feito = await this.posts.criarPeloFuncionario(funcionario, body, agora);
+        const feito = await this.posts.criarPeloFuncionario(funcionario, body, agora, g.textoNoStory ?? undefined);
         const quando = agora.toISOString();
-        // Com a função `criacao_ia` (PC13): a peça guarda a versão das regras de texto com que foi conferida (o Story, sem
-        // texto, não tem), para a aprovação única e a conferência antes de publicar saberem se as regras mudaram depois.
-        const versaoDasRegras = s.criacao && g.textos ? REGRAS_DE_TEXTO_VERSAO : null;
+        // Com a função `criacao_ia` (PC13): a peça guarda a versão das regras de texto com que foi conferida (o Story sem
+        // texto na imagem não tem), para a aprovação única e a conferência antes de publicar saberem se as regras mudaram.
+        const versaoDasRegras = s.criacao && (g.textos || g.textoNoStory) ? REGRAS_DE_TEXTO_VERSAO : null;
         const r = await tx.execute(sql`
           update liame.content_plan_item
              set piece_status = 'pronta', piece_reason = null, piece_notes = ${notas.length ? `{${notas.join(',')}}` : null}::text[], post_id = ${feito.post},
-                 piece_next_at = null, piece_done_at = ${quando}::timestamptz, piece_rules_version = ${versaoDasRegras}, updated_at = ${quando}::timestamptz
+                 piece_next_at = null, piece_done_at = ${quando}::timestamptz, piece_rules_version = ${versaoDasRegras}, updated_at = ${quando}::timestamptz,
+                 piece_cards = ${g.cartoes ? JSON.stringify(g.cartoes.textos) : null}::jsonb
            where id = ${itemId} and tenant_id = ${s.alvo.tenantId} and piece_status in ('esperando', 'esperando_foto')
           returning id`);
         if (!r.rows.length) throw new ForaDaFila();
@@ -1104,6 +1416,10 @@ export class PecasDaSemanaService {
           avisos: g.textos ? [...new Set(g.textos.flatMap((t) => t.conferencia.itens.filter((i) => i.situacao === 'aviso').map((i) => i.item)))] : [],
           usage_id: g.usageId,
           link_do_post: feito.auditoria.link_do_post ?? null,
+          // O Story com o texto na imagem (PC19): só a marca, o texto fica no post; sem ele a chave não existe.
+          ...(g.textoNoStory ? { texto_na_imagem: true } : {}),
+          // Os cartões do carrossel criado (PC20, parte 3): quantos e o uso da IA que os escreveu, sem o texto.
+          ...(g.cartoes ? { cartoes: g.cartoes.fotos.length, cartoes_usage_id: g.cartoes.usageId } : {}),
         });
         return { status: 'pronta', post: feito.post, pedido: feito.pedido, notas };
       });

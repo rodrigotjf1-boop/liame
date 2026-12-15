@@ -19,6 +19,7 @@ import { linhaDoPlano } from './campanhas-do-plano-textos';
 import { aceitaveis, contaDaDecisao, foraPelaDecisao, itensDecididos, linhaDoQueLeva, podeAceitar, podeDesfazerAceite } from './decisao-textos';
 import { ArrobaDaConta } from './arroba-da-conta';
 import { andamentoDasContas, oQueOCustoSoma } from './contas-de-referencia-textos';
+import { andamentoDaCriacaoDoPlano, CONTINUAR_A_CRIACAO, faixaDoTeto, linhaDaEstimativa } from './criar-com-ia-textos';
 import { ItemDoCalendario } from './item-do-calendario';
 import { type CargaDasPecas, LotesDoPlano } from './lotes-do-plano';
 import { escolhaEmPalavras, linhaDoMixAjustado } from './material-textos';
@@ -74,7 +75,10 @@ import { midiaDeIaDoItem, oQueOPlanoCobre } from './ver-e-analisar';
 // função `criacao_ia`): "Aprovar e agendar N itens" com a chave de acesso ou o código do app, a faixa do que foi agendado,
 // a faixa do item de hoje que parou na conferência antes de publicar e a etiqueta no item. A decisão de cada item (PC14,
 // parte 2; P51; também só com a função): "Aceitar todos (N)" no cabeçalho com a faixa do "Desfazer", o selo e os botões da
-// decisão em cada item, e o "Aprovar e agendar" que leva só os aceitos e os editados.
+// decisão em cada item, e o "Aprovar e agendar" que leva só os aceitos e os editados. O pedido do dia (PC21, parte 2; P51
+// v3; só com a função): "Pedir alteração do dia" no cabeçalho de cada dia em que ele cabe, e a faixa "As versões novas de
+// dd/mm chegaram" com "Ficar com as novas (N)" em cada dia com 2 ou mais prontas (o calendário da tela só tem a semana: o
+// botão de ícone do mês, do protótipo, não se aplica).
 
 export type AcaoDoCalendario = 'aprovar' | 'recusar' | 'cancelar';
 
@@ -152,6 +156,18 @@ type Props = {
   aoAceitarTodos?: () => void;
   /** A faixa do "Aceitar todos", com o "Desfazer" que manda os ids que o servidor devolveu. */
   desfazerAceites?: { titulo: string; texto: string; aoDesfazer: () => void } | null;
+  /**
+   * O teto do custo (D-PC-79): "Continuar, até mais US$ 0,30" na faixa "A criação parou em 120% da estimativa". Nulo para quem
+   * não decide (a faixa aparece sem o botão).
+   */
+  teto?: { continuando: boolean; erro: string | null; aoContinuar: () => void } | null;
+  /**
+   * "Pedir alteração do dia" (PC21, parte 2; D-PC-94; só com a função): os dias em que o pedido cabe (o botão no cabeçalho
+   * do dia) e o dia com o diálogo aberto. Nulo para quem não decide.
+   */
+  pedidoDoDia?: { dias: ReadonlySet<string>; aberto: string | null; aoAbrir: (dia: string) => void } | null;
+  /** "Ficar com as novas (N)": os dias com 2 ou mais versões novas prontas (uma faixa por dia), o que está indo e a recusa. */
+  novasDoDia?: { dias: ReadonlyArray<{ dia: string; n: number }>; ficando: string | null; erro: { dia: string; texto: string } | null; aoFicar: (dia: string) => void } | null;
 };
 
 export function CalendarioConteudo(props: Props) {
@@ -239,6 +255,33 @@ export function CalendarioConteudo(props: Props) {
               </span>
             </button>
           ) : undefined
+        }
+      />,
+    );
+  }
+  // As versões novas do dia (PC21, parte 2): uma faixa por dia com 2 ou mais prontas; a escolha post a post continua na gaveta.
+  for (const x of props.novasDoDia?.dias ?? []) {
+    const nv = props.novasDoDia!;
+    const erro = nv.erro?.dia === x.dia ? nv.erro.texto : null;
+    faixas.push(
+      <Faixa
+        key={`novas-${x.dia}`}
+        tipo={erro ? 'perigo' : 'atencao'}
+        icone={<Icone nome="swap" />}
+        titulo={`As versões novas de ${ddmm(x.dia)} chegaram`}
+        texto={erro ?? `${x.n} posts do dia têm a versão nova pronta. Compare cada um na gaveta dele, ou fique com as novas de uma vez.`}
+        acao={
+          <button
+            className="btn btn--sm btn--primary"
+            type="button"
+            data-p51-ficar-dia={x.dia}
+            onClick={() => nv.aoFicar(x.dia)}
+            disabled={ocupado !== null}
+            aria-busy={nv.ficando === x.dia || undefined}
+          >
+            <Icone nome="check" pequeno />
+            {nv.ficando === x.dia ? 'Ficando com as novas…' : `Ficar com as novas (${x.n})`}
+          </button>
         }
       />,
     );
@@ -396,12 +439,21 @@ export function CalendarioConteudo(props: Props) {
             </span>
           </p>
         )}
-        <ResumoDoPlano d={d} agora={agora} valem={valem.length} contagem={contagemDosFormatos(valem)} produzir={produzir.length} custo={custo} campanhas={campanhas?.campaigns ?? null} />
+        <ResumoDoPlano
+          d={d}
+          agora={agora}
+          valem={valem.length}
+          contagem={contagemDosFormatos(valem)}
+          produzir={produzir.length}
+          custo={custo}
+          campanhas={campanhas?.campaigns ?? null}
+          teto={props.teto ?? null}
+        />
         {campanhas && (campanhas.campaigns.count > 0 || hoje >= p.from) && <CartaoCampanhasDoPlano s={campanhas.campaigns} fuso={campanhas.timezone} de={p.from} />}
         {props.sugestoes}
         {pecas && <LotesDoPlano plano={p} carga={pecas} podeAprovar={podeAprovar} agora={agora} aoTentar={props.aoTentarPecas ?? (() => {})} aprovacaoUnica={unica} />}
         {/* "O que o plano cobre" (PC15, parte 1): com a função, contado pelo código a partir dos itens. */}
-        {decide && valem.length > 0 && <OQueOPlanoCobre c={oQueOPlanoCobre(d.items, pecaDoItem, p, nomesDosProdutos)} />}
+        {decide && valem.length > 0 && <OQueOPlanoCobre c={oQueOPlanoCobre(d.items, pecaDoItem, p, nomesDosProdutos)} plano={d.forms_and_direction === true ? p : null} />}
         {d.items.length > 0 && <RegrasConferidas d={d} />}
         {d.items.length > 0 && (
           <section className="card p47-card" aria-labelledby="p47-cal-t">
@@ -445,6 +497,23 @@ export function CalendarioConteudo(props: Props) {
                   <div key={dia} className="p47-dia">
                     <div className="p47-dia-cab">
                       <h3>{diaLongo(dia)}</h3>
+                      {props.pedidoDoDia?.dias.has(dia) && (
+                        <div className="p47-acoes p51-dia-acoes">
+                          <button
+                            className="btn btn--sm"
+                            type="button"
+                            data-p51-dia={dia}
+                            aria-haspopup="dialog"
+                            aria-expanded={props.pedidoDoDia.aberto === dia}
+                            aria-label={`Pedir alteração do dia ${ddmm(dia)}`}
+                            onClick={() => props.pedidoDoDia!.aoAbrir(dia)}
+                            disabled={ocupado !== null}
+                          >
+                            <Icone nome="message" pequeno />
+                            Pedir alteração do dia
+                          </button>
+                        </div>
+                      )}
                     </div>
                     <ul className="p47-itens" aria-label={`Itens de ${diaLongo(dia)}`}>
                       {daSemana
@@ -666,6 +735,7 @@ function ResumoDoPlano({
   produzir,
   custo,
   campanhas,
+  teto,
 }: {
   d: ContentPlanDetailResponse;
   agora: Date;
@@ -675,9 +745,14 @@ function ResumoDoPlano({
   custo: string | null;
   /** As campanhas do plano (PC9, parte 3; D-PC-64): a linha "Campanhas do plano"; nulas sem a leitura. */
   campanhas: ContentPlanCampaignsSummary | null;
+  /** O "Continuar" do teto do custo (D-PC-79); nulo para quem não decide. */
+  teto: { continuando: boolean; erro: string | null; aoContinuar: () => void } | null;
 }) {
   const { pro, aberto, mostraPro, alternar } = useDetalhes();
   const p = d.plan;
+  // O teto do custo (D-PC-79): a estimativa ao lado do custo, e a faixa quando a criação parou nele.
+  const parou = faixaDoTeto(p, d.items);
+  const estimativa = linhaDaEstimativa(p);
   const linhaDasCampanhas = campanhas ? linhaDoPlano(campanhas) : null;
   // A meta (D-PC-15; P47): o alvo, a média de antes e, no aprovado e no encerrado, o realizado que o servidor contou (V74).
   const meta = p.goal ? linhaDaMeta(p.goal, d.goal_progress) : null;
@@ -707,6 +782,7 @@ function ResumoDoPlano({
   ];
   // "O que o plano cobre" (P51; PC12, parte 2): o "de → para" do mix ajustado ao material.
   const mixAjustado = linhaDoMixAjustado(p.mix_changes);
+  const criando = andamentoDaCriacaoDoPlano(d.items);
   return (
     <section className="card p47-card" aria-labelledby="p47-resumo-t">
       <div className="p47-card-cab">
@@ -752,6 +828,7 @@ function ResumoDoPlano({
             <span className="p47-num-v">{custo ?? '—'}</span>
             {/* Com contas de referência, a leitura dos temas soma no custo do plano (PC16, parte 2). */}
             <span className="p47-num-o">{custo ? oQueOCustoSoma(p.reference_accounts) : 'o Estrategista ainda não foi chamado'}</span>
+            {estimativa && <span className="p47-num-o">{estimativa}</span>}
           </li>
           {linhaDasCampanhas && (
             <li className="p47-num">
@@ -777,6 +854,36 @@ function ResumoDoPlano({
             <b>O que o Estrategista propõe:</b> {p.summary}
           </span>
         </p>
+      )}
+      {/* As mídias que o plano pôs para a IA criar (PC20; D-PC-90): o andamento, enquanto alguma ainda está sendo criada. */}
+      {criando && !parou && (
+        <p className="p47-porque" role="status">
+          <Icone nome="sparkles" pequeno />
+          <span>{criando}</span>
+        </p>
+      )}
+      {/* O teto do custo (D-PC-79; P51 v3): a criação parou em 120% da estimativa e pergunta antes de gastar mais. */}
+      {parou && (
+        <div data-p51-teto>
+          <p className="p47-item-aviso" role="status">
+            <Icone nome="wallet" pequeno />
+            <span>
+              <b>{parou.titulo}.</b> {parou.texto}
+            </span>
+          </p>
+          {teto && (
+            <div className="p47-acoes">
+              <button className="btn btn--primary btn--sm" type="button" disabled={teto.continuando} aria-busy={teto.continuando || undefined} onClick={teto.aoContinuar} data-p51-continuar>
+                {teto.continuando ? 'Continuando…' : CONTINUAR_A_CRIACAO}
+              </button>
+            </div>
+          )}
+          {teto?.erro && (
+            <p className="campo-erro" role="alert">
+              {teto.erro}
+            </p>
+          )}
+        </div>
       )}
       {/* O padrão do nicho (PC16): só no plano pedido com contas de referência. */}
       {d.niche && <PadraoDoNicho nicho={d.niche} agora={agora} />}

@@ -272,6 +272,12 @@ a.ag-post { text-decoration: none; }
 .po-story-dur { position: absolute; z-index: 1; right: 8px; bottom: 8px; padding: 1px 6px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--reels-tela) 55%, transparent); color: var(--reels-tinta); font-family: var(--font-mono); font-size: 11px; font-weight: 600; }
 .po-story-tocar { position: absolute; z-index: 1; inset: 0; margin: auto; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--radius-full); background: color-mix(in srgb, var(--reels-tela) 45%, transparent); color: var(--reels-tinta); pointer-events: none; }
 .po-story-tocar .ic { width: 20px; height: 20px; margin-left: 2px; fill: currentColor; }
+/* O texto na imagem (PC19; a P51 v3): o fundo e a faixa nas cores da marca, como o Liame desenha na hora de publicar (a
+   faixa acima dos 20% de baixo da tela, com 72 px de margem em 1080; a foto que não é em pé fica entre os 14% de cima e a
+   faixa). A letra acompanha a largura da prévia; a cor da faixa e a da letra são as que a marca escolheu. */
+.po-story--texto { container-type: inline-size; background: var(--story-fundo); }
+.po-story--texto.po-story--faixas img { top: 14%; bottom: 34%; height: auto; }
+.po-story-faixa { position: absolute; z-index: 1; left: 6.7%; right: 6.7%; bottom: 20%; padding: 3.7cqi; border-radius: 2.2cqi; background: var(--story-faixa); color: var(--story-faixa-tinta); font-weight: 700; font-size: 6cqi; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
 .ag-story { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: var(--radius-full); background: var(--bg-subtle); color: var(--text); font-size: 11px; font-weight: 600; }
 
 /* ===== PC7, parte 2 · O carrossel (sem protótipo próprio: os padrões desta folha e a contagem "1/N" do P47) ===== */

@@ -74,4 +74,23 @@ describe('as regras do plano de conteúdo (PC5, parte 1)', () => {
     expect(regra(conferirItens([item({ productCode: 'trio-08' })], ctx({ productsForSale: new Set(['batata-g']) }))[0]!, 'R7').ok).toBe(false);
     expect(regra(conferirItens([item({ productCode: 'trio-08' })], ctx())[0]!, 'R7').note).toContain('ainda não é lido');
   });
+
+  it('R9 (PC20; D-PC-86): a IA cria só na forma que cria, nos pilares data e comunidade, sem produto e no formato da fonte', () => {
+    const criado = (o: Partial<ItemProposto> = {}) => item({ pillar: 'data', photoId: null, photoToProduce: true, aiCreate: true, ...o });
+    const cria = ctx({ creation: { formats: ['foto', 'story'] } });
+    const [bom] = conferirItens([criado()], cria);
+    expect(bom!.ok).toBe(true);
+    expect(regra(bom!, 'R9')).toMatchObject({ ok: true, note: 'Criada pela IA (data ou comunidade, sem produto)' });
+    expect(conferirItens([criado({ pillar: 'comunidade', format: 'story' })], cria)[0]!.ok).toBe(true);
+    // O item sem a criação não ganha a R9: as sete de antes, como antes.
+    expect(conferirItens([item()], cria)[0]!.checks.map((c) => c.rule)).toEqual(['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7']);
+    expect(regra(conferirItens([criado()], ctx())[0]!, 'R9')).toMatchObject({ ok: false, note: 'A forma do plano não cria com IA' });
+    for (const pillar of ['produto', 'oferta', 'bastidor', 'prova'] as const) {
+      expect(regra(conferirItens([criado({ pillar })], cria)[0]!, 'R9')).toMatchObject({ ok: false, note: 'A IA cria só nos pilares data e comunidade' });
+    }
+    expect(regra(conferirItens([criado({ productCode: 'trio-08' })], cria)[0]!, 'R9')).toMatchObject({ ok: false, note: 'A IA nunca cria o produto: ele vem da foto real' });
+    expect(regra(conferirItens([criado({ format: 'reels' })], cria)[0]!, 'R9')).toMatchObject({ ok: false, note: 'A IA não cria este formato neste plano' });
+    expect(conferirItens([criado({ format: 'reels' })], ctx({ creation: { formats: ['foto', 'story', 'reels'] } }))[0]!.ok).toBe(true);
+    expect(regra(conferirItens([criado({ format: 'carrossel' })], cria)[0]!, 'R9').ok).toBe(false);
+  });
 });

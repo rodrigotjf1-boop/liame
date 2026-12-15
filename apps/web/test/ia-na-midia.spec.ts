@@ -11,7 +11,9 @@ import {
   ERRO_SEM_NIVEL,
   erroDaIaNaMidia,
   erroDoNivel,
+  nivelDoPlano,
   nivelQueVale,
+  fotoCriadaPelaIa,
   opcoesDoNivel,
   pedidosUsados,
   podeRefazer,
@@ -164,6 +166,21 @@ describe('o nível que vale e o que a IA fez', () => {
     expect(nivelQueVale({ ai_level: null }, { ai_level: 'ajustes' })).toBe('ajustes');
     expect(nivelQueVale({}, {})).toBe('originais');
     expect(nivelQueVale({ ai_level: 'liberdade' }, { ai_level: 'outro' })).toBe('originais');
+  });
+
+  it('as formas que criam (PC20): a 5 ajusta os originais; a 3 e a 4 só com "Ajustar também os originais"; a foto criada nunca passa pelos ajustes', () => {
+    expect(nivelDoPlano({ ai_level: 'tudo_ia', ai_adjust_originals: false })).toBe('ajustes');
+    expect(nivelDoPlano({ ai_level: 'completar', ai_adjust_originals: true })).toBe('ajustes');
+    expect(nivelDoPlano({ ai_level: 'misturar', ai_adjust_originals: true })).toBe('ajustes');
+    expect(nivelDoPlano({ ai_level: 'completar', ai_adjust_originals: false })).toBe('originais');
+    expect(nivelDoPlano({ ai_level: 'misturar' })).toBe('originais');
+    expect(nivelQueVale({ ai_level: null }, { ai_level: 'misturar', ai_adjust_originals: true })).toBe('ajustes');
+    expect(nivelQueVale({ ai_level: 'originais' }, { ai_level: 'tudo_ia' })).toBe('originais');
+    const criada = { photo_id: 'a', ai_create: { media_id: 'a' } } as Parameters<typeof fotoCriadaPelaIa>[0];
+    expect(fotoCriadaPelaIa(criada)).toBe(true);
+    expect(fotoCriadaPelaIa({ ...criada, photo_id: 'b' })).toBe(false);
+    expect(fotoCriadaPelaIa({ ...criada, photo_id: null })).toBe(false);
+    expect(fotoCriadaPelaIa({ photo_id: 'a' })).toBe(false);
   });
 
   it('cada situação com o rótulo, a cor e se ainda vai mudar sozinha; o motivo que o servidor gravou, em palavras', () => {

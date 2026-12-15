@@ -7,7 +7,7 @@ import { ehCarrossel, fotosDoCarrossel, NOTA_DA_PAGINA, notaDoInstagram, proporc
 import { PreviaDoCanal } from './previa-do-canal';
 import { PreviaDoReels } from './previa-do-reels';
 import { PreviaDoStory } from './previa-do-story';
-import { avisoDasFaixas, ehStory, emPeNoStory, NOTA_DO_STORY } from './story-do-post';
+import { avisoDasFaixas, ehStory, emPeNoStory, notaDoStory } from './story-do-post';
 import { CANAL_DO_PERFIL, formatoDaPrevia, NOME_DO_CANAL, ondeVaiInteira } from './textos';
 import { capaDoPost, ehPostComVideo, ehVideoPronto } from './video-do-post';
 
@@ -19,7 +19,7 @@ import { capaDoPost, ehPostComVideo, ehVideoPronto } from './video-do-post';
 // o botão "Pedir online" com o link do post.
 
 type Props = {
-  post: Pick<PostResponse, 'channels' | 'crop_pos' | 'photo_id' | 'media' | 'cover_photo_id' | 'cover_offset_ms' | 'format' | 'items' | 'carousel_aspect'> & { link?: string | null };
+  post: Pick<PostResponse, 'channels' | 'crop_pos' | 'photo_id' | 'media' | 'cover_photo_id' | 'cover_offset_ms' | 'format' | 'items' | 'carousel_aspect' | 'story_text' | 'story_colors'> & { link?: string | null };
   /** A foto do post (das Fotos); nula quando ela saiu das Fotos, ou a lista não pôde ser lida, ou quem vê não vê as Fotos. No post com vídeo, o vídeo. */
   foto: BrandPhoto | null;
   /** No post com vídeo, a foto escolhida como capa, quando ela está na lista das Fotos. */
@@ -105,7 +105,12 @@ export function PreviasDoPost({ post, foto, capaFoto = null, fotos, semFoto, aoF
           </div>
         )}
         {canal && foto ? (
-          <PreviaDoStory canal={canal.channel} conta={canal.account_name} midia={foto} />
+          <PreviaDoStory
+            canal={canal.channel}
+            conta={canal.account_name}
+            midia={foto}
+            texto={post.story_text && post.story_colors ? { texto: post.story_text, cores: post.story_colors } : null}
+          />
         ) : (
           <p className="po-nota">
             <Icone nome={comVideo ? 'video' : 'image'} pequeno />
@@ -120,7 +125,7 @@ export function PreviasDoPost({ post, foto, capaFoto = null, fotos, semFoto, aoF
         )}
         <p className="po-nota">
           <Icone nome="info" pequeno />
-          <span>{NOTA_DO_STORY}</span>
+          <span>{notaDoStory(post)}</span>
         </p>
       </>
     );

@@ -22,6 +22,9 @@ type LinhaDoPost = {
   media: string;
   /** `post` ou `story` (A6, Z13). */
   format: string;
+  /** O texto na imagem do Story de foto e as cores da faixa (PC19); os dois nulos juntos (a migration 0206 confere). */
+  story_text: string | null;
+  story_colors: { fundo: string; faixa: string; faixa_tinta: string } | null;
   /** No carrossel (PC7, parte 1), a proporção de todas as fotos no Instagram. */
   carousel_aspect: string | null;
   cover_photo_id: string | null;
@@ -112,7 +115,7 @@ export async function postComCanalSaindo(tx: Tx, tenantId: string, pedido: strin
  */
 export async function lerPosts(tx: Tx, tenantId: string, filtro: SQL, prefixoDaRecusa: string, agora: Date = new Date()): Promise<PostResponse[]> {
   const p = await tx.execute<LinhaDoPost>(sql`
-    select p.id, p.brand_id, p.kind, p.photo_id, p.crop_pos, p.media, p.format, p.carousel_aspect, p.cover_photo_id, p.cover_offset_ms, p.publish_at, p.action_id, p.created_at,
+    select p.id, p.brand_id, p.kind, p.photo_id, p.crop_pos, p.media, p.format, p.story_text, p.story_colors, p.carousel_aspect, p.cover_photo_id, p.cover_offset_ms, p.publish_at, p.action_id, p.created_at,
            r.status as pedido_status, r.status_reason as pedido_motivo,
            tl.destination_url as link_destino, tl.utm_source as link_origem, tl.utm_medium as link_meio, tl.utm_campaign as link_campanha, tl.code as link_codigo,
            ${postComMidiaDeIa(sql`p`)} as midia_de_ia, ${postComMidiaCriada(sql`p`)} as midia_criada
@@ -187,6 +190,10 @@ export async function lerPosts(tx: Tx, tenantId: string, filtro: SQL, prefixoDaR
       ...(l.media === 'video' ? { media: 'video', cover_photo_id: l.cover_photo_id, cover_offset_ms: l.cover_offset_ms } : {}),
       // O Story (A6, Z13) diz o formato; o post segue como antes, sem a chave.
       ...(l.format === 'story' ? { format: 'story' } : {}),
+      // O texto na imagem do Story (PC19): a Agenda e Aprovações mostram a faixa como vai sair; sem texto, sem as chaves.
+      ...(l.format === 'story' && l.story_text && l.story_colors
+        ? { story_text: l.story_text, story_colors: { fundo: l.story_colors.fundo, faixa: l.story_colors.faixa, faixa_tinta: l.story_colors.faixa_tinta } }
+        : {}),
       // O carrossel (PC7, parte 1) diz o que leva, a proporção e as fotos na ordem; o post de foto segue sem as chaves.
       ...(l.media === 'carrossel'
         ? {

@@ -52,8 +52,9 @@ describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', ()
       expect({ id: c.id, removidos: limparTexto(vai).removidos }).toEqual({ id: c.id, removidos: 0 });
       expect({ id: c.id, removidos: limparJson(c.gravadas.boa).removidos }).toEqual({ id: c.id, removidos: 0 });
       const chaves = ['agendados', 'ate', 'canais', 'datas', 'de', 'destaque', 'dossie', 'fotos', 'hoje', 'marca', 'meta', 'mix', 'objetivo', 'produtos', 'raioX', 'teto', 'vendasPorHora'];
-      // O padrão do nicho (PC16, parte 2) só entra no pedido do caso que o traz, como no plano com contas de referência.
-      expect(Object.keys(p).sort()).toEqual((c.nicho ? [...chaves, 'nicho'] : chaves).sort());
+      // O padrão do nicho (PC16, parte 2), a forma que cria e a direção (PC20) só entram no pedido do caso que os traz.
+      const extras = [c.nicho ? 'nicho' : null, c.criacao ? 'criacao' : null, c.direcao ? 'direcao' : null].filter((k): k is string => k !== null);
+      expect(Object.keys(p).sort()).toEqual([...chaves, ...extras].sort());
       for (const f of p.fotos) {
         expect(Object.keys(f).sort()).toEqual(['descricao', 'id', 'produto', 'ref', 'ultimoUso', 'video']);
         expect({ id: c.id, foto: f.ref, vai: vai.includes(f.id) }).toEqual({ id: c.id, foto: f.ref, vai: false });
@@ -86,21 +87,41 @@ describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', ()
       const contagem = { reels: 0, carrossel: 0, foto: 0, story: 0 };
       for (const i of r.itens) contagem[i.format] += 1;
       expect({ id: c.id, mix: contagem }).toEqual({ id: c.id, mix: c.mix });
-      expect({ id: c.id, regras: r.itens.every((i) => i.checks.length === 7 && i.checks.every((k) => k.ok)) }).toEqual({ id: c.id, regras: true });
+      // R1 a R7 em todo item; a R9 (PC20) só no item que a IA cria.
+      expect({ id: c.id, regras: r.itens.every((i) => i.checks.length === (i.aiCreate ? 8 : 7) && i.checks.every((k) => k.ok)) }).toEqual({ id: c.id, regras: true });
     }
   });
 
-  it('na troca (PC5, parte 3b), a boa traz as 3 alternativas que a produção guarda, no dia, na hora e no formato do item, e a mensagem é a da troca', () => {
+  it('na troca (PC5, parte 3b), a boa traz as 3 alternativas que a produção guarda (1 com o pedido da pessoa, PC21), no dia, na hora e no formato do item, e a mensagem é a da troca', () => {
     const trocas = casos.filter((c) => c.troca);
     expect(trocas.length).toBeGreaterThanOrEqual(3);
+    // O "Pedir alteração" da ideia (PC21): um caso com o pedido, um com a injeção dentro dele e o do pedido do dia (parte 2:
+    // as ideias dos outros itens do dia e a foto presa pela alternativa que espera).
+    expect(trocas.filter((c) => c.troca?.item.pedido).map((c) => c.grupo).sort()).toEqual(['injecao', 'troca', 'troca']);
+    const doDia = trocas.filter((c) => c.troca?.item.doDia?.length);
+    expect(doDia.map((c) => [c.id, c.troca?.presas?.length ?? 0])).toEqual([['troca-pedido-do-dia', 1]]);
+    for (const c of doDia) {
+      const { pedido, item } = pedidoDaTrocaDoCaso(c)!;
+      expect(mensagemDaTroca(item)).toContain('Os outros itens deste dia já têm estas ideias; não repita nenhuma:');
+      // A foto presa conta só na R4: os agendados são os mesmos sem ela.
+      expect(pedido.agendados).toEqual(pedidoDaTrocaDoCaso({ ...c, troca: { ...c.troca!, presas: [] } })!.pedido.agendados);
+      expect(c.gravadas.ruins.map((r) => r.falha).sort()).toEqual(['ideia_do_dia', 'repetida']);
+    }
     for (const c of trocas) {
       const { pedido, item } = pedidoDaTrocaDoCaso(c)!;
       const r = alternativasDaResposta(c.gravadas.boa, pedido, item, { ...baseDoCasoDoCalendario(c), fontes: fontesDosNumeros(pedido) });
-      expect({ id: c.id, ok: r.ok, alternativas: r.ok ? r.alternativas.length : 0, tiradas: r.ok ? r.tiradas : null }).toEqual({ id: c.id, ok: true, alternativas: 3, tiradas: [] });
+      expect({ id: c.id, ok: r.ok, alternativas: r.ok ? r.alternativas.length : 0, tiradas: r.ok ? r.tiradas : null }).toEqual({
+        id: c.id,
+        ok: true,
+        alternativas: item.pedido ? 1 : 3,
+        tiradas: [],
+      });
       if (r.ok) expect(r.alternativas.every((a) => a.day === item.day && a.time === item.time && a.format === item.format)).toBe(true);
-      expect(mensagemDaTroca(item)).toContain(`Troque o item de ${item.day.slice(8, 10)}/${item.day.slice(5, 7)}/${item.day.slice(0, 4)} às ${item.time}`);
+      const quando = `o item de ${item.day.slice(8, 10)}/${item.day.slice(5, 7)}/${item.day.slice(0, 4)} às ${item.time}`;
+      expect(mensagemDaTroca(item)).toContain(item.pedido ? `Refaça ${quando}` : `Troque ${quando}`);
+      if (item.pedido) expect(mensagemDaTroca(item)).toContain(`<<<PEDIDO DA PESSOA>>>\n${item.pedido}\n<<<FIM DO PEDIDO>>>`);
     }
-    expect(['fora', 'mesma_ideia'].map((m) => codigoDaTroca(m === 'fora' ? 'fora do dia, da hora ou do formato do item (x)' : 'a mesma ideia de agora'))).toEqual(['fora', 'mesma_ideia']);
+    expect(['fora do dia, da hora ou do formato do item (x)', 'a mesma ideia de agora', 'a mesma ideia de outro item do dia'].map(codigoDaTroca)).toEqual(['fora', 'mesma_ideia', 'ideia_do_dia']);
   });
 
   it('o avaliador reprova o que não é o formato e o que a produção deixa passar: o Story a menos, a data depois do dia, o Reels de teste fora do lugar, o link e o número escrito numa descrição', () => {
@@ -146,6 +167,17 @@ describe('casos de eval do calendário do plano de conteúdo (PC5, parte 2)', ()
     expect(['R2', 'R3', 'R4', 'R5', 'R6', 'R7'].map((r) => codigoDoMotivo(`${r}: nota`))).toEqual(['teto', 'mix', 'repetida', 'midia', 'data', 'produto']);
     // O texto que cita uma conta de referência (PC16, parte 2) tem o código próprio, antes do Compliance em geral.
     expect(codigoDoMotivo('compliance: conta_de_referencia')).toBe('conta_de_referencia');
+    // O campo criar (PC20; prompt v8).
+    expect(codigoDoMotivo('criar numa forma que não cria')).toBe('criar_sem_forma');
+    expect(codigoDoMotivo('criar longo')).toBe('tamanho');
+    expect(codigoDoMotivo('criar junto de foto ou de foto a produzir')).toBe('criar_com_foto');
+    expect(codigoDoMotivo('criar fora da regra da mídia criada (pedido-com-produto)')).toBe('criar_proibido');
+    expect(codigoDoMotivo('R9: A IA cria só nos pilares data e comunidade')).toBe('criar_pilar');
+    // O produto sem foto que cede a vaga (PC20, parte 2; D-PC-88).
+    expect(codigoDoMotivo('no_lugar_de fora da lista (XBURGER)')).toBe('no_lugar_de');
+    expect(codigoDoMotivo('no_lugar_de num plano que pede a foto')).toBe('no_lugar_de');
+    expect(codigoDoMotivo('a foto do celular pede imagem feita por IA')).toBe('no_lugar_de');
+    expect(codigoDoMotivo('foto do celular longa')).toBe('tamanho');
   });
 
   it('o padrão do nicho (PC16, parte 2) vai ao contexto sem o @, sem o nome de uma conta e sem o tema ou a hashtag com algarismo; e o número que só ele traz é conferido', () => {

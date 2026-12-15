@@ -1,6 +1,6 @@
 import { VIDEO_CUTS_LIMITS } from '@liame/contracts';
 import type { Tx } from '@liame/database';
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 import { diasDoPeriodo, diasLivresDaFoto, FOTOS_NO_PEDIDO, usosDaFoto } from '../ai/estrategista/conteudo.js';
 import { fotosDeLadoNaEscolha, grupoDaFoto, ultimoUsoDaR4 } from '../fotos/biblioteca.js';
 import type { PostParaTrazer } from '../fotos/trazer-do-instagram.js';
@@ -51,7 +51,18 @@ export type MidiaDoMaterial = {
   trechos: boolean;
 };
 
-export type EntradaDoMaterial = { de: string; ate: string; mix: MixDoPedido; funcoes: FuncoesDoMaterial; midias: readonly MidiaDoMaterial[] };
+export type EntradaDoMaterial = {
+  de: string;
+  ate: string;
+  mix: MixDoPedido;
+  funcoes: FuncoesDoMaterial;
+  midias: readonly MidiaDoMaterial[];
+  /**
+   * Os formatos em que a IA cria o que falta (PC20; as formas 3 a 5 com a fonte): neles, o que falta de material sai criado
+   * (`comIa`), e "Montar com o que tem" não os encolhe. Ausente ou vazio: a conta de sempre (a tela e as formas 1 e 2).
+   */
+  criados?: readonly Formato[];
+};
 
 export type FormatoConferido = {
   formato: Formato;
@@ -60,8 +71,8 @@ export type FormatoConferido = {
   daMarca: number;
   /** Montadas pelo código do Liame, sem IA. */
   montadas: number;
-  /** Ajustadas com IA: zero até a PC15. */
-  comIa: 0;
+  /** Criadas pela IA no que falta de material (PC20; só com `criados`); zero na conta de sempre. */
+  comIa: number;
   faltam: number;
   motivo: MotivoDaFalta | null;
   fontes: Array<{ fonte: FonteDoMaterial; pecas: number }>;
@@ -201,10 +212,13 @@ export function conferirMaterial(e: EntradaDoMaterial): ConferenciaDoMaterial {
   }
 
   const formatos = FORMATOS.map((f): FormatoConferido => {
-    const faltam = falta(f);
+    const sobra = falta(f);
     const motivo: MotivoDaFalta | null =
-      faltam === 0 ? null : f === 'reels' && !e.funcoes.videos ? 'videos_desligados' : f === 'story' && !e.funcoes.stories ? 'stories_desligados' : 'sem_material';
-    return { formato: f, pedido: e.mix[f], daMarca: daMarca[f], montadas: montadas[f], comIa: 0, faltam, motivo, fontes: fontes[f] };
+      sobra === 0 ? null : f === 'reels' && !e.funcoes.videos ? 'videos_desligados' : f === 'story' && !e.funcoes.stories ? 'stories_desligados' : 'sem_material';
+    // A IA cria só o que falta por material (a função desligada continua faltando): nas formas que criam, no formato dela.
+    const comIa = motivo === 'sem_material' && (e.criados ?? []).includes(f) ? sobra : 0;
+    const faltam = sobra - comIa;
+    return { formato: f, pedido: e.mix[f], daMarca: daMarca[f], montadas: montadas[f], comIa, faltam, motivo: faltam === 0 ? null : motivo, fontes: fontes[f] };
   });
   const soma = (fn: (x: FormatoConferido) => number): number => formatos.reduce((s, x) => s + fn(x), 0);
   const chaves = new Set(unidades.map((u) => u.chave));
@@ -216,7 +230,7 @@ export function conferirMaterial(e: EntradaDoMaterial): ConferenciaDoMaterial {
       comMaterial: soma((x) => x.daMarca + x.montadas + x.comIa),
       daMarca: soma((x) => x.daMarca),
       montadas: soma((x) => x.montadas),
-      comIa: 0,
+      comIa: soma((x) => x.comIa),
       faltam: soma((x) => x.faltam),
     },
     material: {
@@ -292,13 +306,18 @@ export type LinhaDaMidia = VideoComCopia & {
  * saíram primeiro, com o último dia em que cada uma saiu (R4, `ultimoUsoDaR4`) e o grupo, sem as que a escolha automática
  * deixa de lado (o filtro no `where`, antes do teto), até `FOTOS_NO_PEDIDO`. Com o que a conferência do material lê a mais
  * (a edição e a versão do vídeo para o Instagram). A mídia criada pela IA (A7, W15d) não entra: ela vai só ao item em que
- * a pessoa a pediu e usou ("Usar esta imagem").
+ * a pessoa a pediu e usou ("Usar esta imagem"). Com `semAsPecasDoPlano` (a troca de um item do plano), a peça de um item
+ * DESTE plano (PC13) não conta como uso da foto: os outros itens prendem as fotos deles pela troca (`fotosComOsOutros`) e
+ * o próprio sai para dar lugar à alternativa; contada, a foto do item ficava presa no dia dele (ERR-315).
  */
-export async function midiasDoCalendario(tx: Tx, brandId: string, fuso: string): Promise<LinhaDaMidia[]> {
+export async function midiasDoCalendario(tx: Tx, brandId: string, fuso: string, semAsPecasDoPlano?: string): Promise<LinhaDaMidia[]> {
   const deLado = [...(await fotosDeLadoNaEscolha(tx, brandId)).keys()];
+  const contaOPost = semAsPecasDoPlano
+    ? (p: SQL) => sql`not exists (select 1 from liame.content_plan_item pi where pi.plan_id = ${semAsPecasDoPlano} and pi.post_id = ${p}.id)`
+    : undefined;
   return (
     await tx.execute<LinhaDaMidia>(sql`
-      select f.id, f.kind, f.product, f.description, ${grupoDaFoto(sql`f.id`)} as grupo, ${ultimoUsoDaR4(sql`f.id`, fuso)} as ultimo,
+      select f.id, f.kind, f.product, f.description, ${grupoDaFoto(sql`f.id`)} as grupo, ${ultimoUsoDaR4(sql`f.id`, fuso, contaOPost)} as ultimo,
              f.edited_at is not null as editada, f.object_key, f.width, f.height, f.bytes, f.duration_ms,
              f.instagram_status, f.instagram_bytes, f.instagram_width, f.instagram_height
         from liame.brand_photo f

@@ -48,9 +48,11 @@ const NOTAS_DE_MONTAGEM = new Set(['video_montado', 'video_trechos']);
  * peça são "montado pelo Liame"; o resto é a mídia da marca como está (o P51: o Story com uma foto também).
  */
 export function origemDoItem(
-  item: Pick<ContentPlanItem, 'ai_media' | 'photo_id' | 'photo_to_produce' | 'format' | 'template'>,
+  item: Pick<ContentPlanItem, 'ai_media' | 'photo_id' | 'photo_to_produce' | 'format' | 'template'> & Partial<Pick<ContentPlanItem, 'ai_create'>>,
   peca?: Pick<ContentPlanPiece, 'post' | 'produced_photo_id' | 'notes'> | null,
 ): Origem {
+  // A mídia criada do zero que está no item (a do plano, que entrou sozinha, ou a do "Usar esta imagem"; PC20), antes da peça.
+  if (item.photo_id && item.ai_create?.media_id === item.photo_id) return 'criado';
   const ia = midiaDeIaDoItem(item, peca);
   if (ia) return ia === 'criada' ? 'criado' : 'ajustado';
   const chegou = !!peca?.produced_photo_id;

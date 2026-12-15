@@ -5,6 +5,7 @@ import { SeloDeIa } from '@/components/agenda/marca-de-ia';
 import { Icone } from '@/components/ui/icone';
 import { useDetalhes } from '@/lib/modo';
 import { motivoDaRecusa, seloDaDecisao } from './decisao-textos';
+import { PRAZO_VENCIDO, prazoDaFoto, prazoPassou } from './foto-do-celular-textos';
 import { SeloDoResultadoNaTela } from './resultado-do-item';
 import { seloDoResultado } from './resultado-textos';
 import { dataEmPalavras, formatoDoItem, midiaEmPalavras, nomeDaMetrica, nomeDaRegra, nomeDoModelo, nomeDoPilar, ondeSai, produtoEmPalavras } from './textos';
@@ -133,6 +134,18 @@ export function ItemDoCalendario({
           {selo && <SeloDoResultadoNaTela selo={selo} />}
         </div>
         <h4>{item.idea}</h4>
+        {item.product_waiting && !tirado && (
+          <>
+            <p className="p47-nota" data-p51-no-lugar={item.id}>
+              <Icone nome="swap" pequeno />
+              <span>Criado pela IA no lugar de &quot;{nomesDosProdutos.get(item.product_waiting.product_code) ?? `o produto de código ${item.product_waiting.product_code}`}&quot;</span>
+            </p>
+            <p className="p47-item-aviso" data-p51-pede-foto={item.id}>
+              <Icone nome="camera" pequeno />
+              <span>{prazoPassou(item.product_waiting, hoje) ? PRAZO_VENCIDO : `Pede a foto do produto (opcional), até ${prazoDaFoto(item.product_waiting)}`}</span>
+            </p>
+          </>
+        )}
         {motivo && (
           <p className="p47-nota" data-p51-motivo={item.id}>
             <Icone nome="info" pequeno />

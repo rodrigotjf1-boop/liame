@@ -1,5 +1,6 @@
 import {
   type CabeNaFranquia,
+  type ContentPlan,
   type ContentPlanItem,
   type ContentPlanItemMediaCreateResponse,
   type DmsGraphSituation,
@@ -29,6 +30,58 @@ export type OpcoesDaCriacao = ContentPlanItemMediaCreateResponse;
 /** A criação que ainda vai mudar sozinha (a mesma lista do servidor, `conteudo/criar-do-zero.ts`): a tela lê o plano de novo. */
 export const CRIACAO_EM_CURSO: readonly string[] = ['na_fila', 'fazendo', 'quadros', 'tirando', 'conferir', 'conferindo'];
 export const PEDIDO_DA_CRIACAO_MAX = MEDIA_CREATE_PROMPT_MAX;
+
+/**
+ * "Criando as peças: 5 de 8" (PC20; D-PC-90): as mídias que o plano pôs para a IA criar, nos itens que vão sair, contadas
+ * pelo código. As prontas são as que entraram no item ou esperam a pessoa; nulo quando nenhuma está mais sendo criada.
+ */
+export function andamentoDaCriacaoDoPlano(itens: ReadonlyArray<Pick<ContentPlanItem, 'status' | 'ai_create'>>): string | null {
+  const doPlano = itens.filter((i) => i.status !== 'tirado' && i.ai_create?.by === 'plano');
+  if (!doPlano.some((i) => CRIACAO_EM_CURSO.includes(i.ai_create!.status))) return null;
+  const prontas = doPlano.filter((i) => i.ai_create!.status === 'usada' || i.ai_create!.status === 'feita').length;
+  return `Criando as peças: ${prontas} de ${doPlano.length}. Cada uma aparece no item quando fica pronta; a que não der fica esperando o material.`;
+}
+
+/** Quanto o "Continuar" sobe o teto (o mesmo do servidor, `conteudo/teto-do-plano.ts`): US$ 0,30. */
+export const MAIS_AO_CONTINUAR_USD_MICROS = 300_000;
+
+/**
+ * "A criação parou em 120% da estimativa" (D-PC-79; P51 v3): o plano chegou ao teto do custo e as peças da IA que ainda não
+ * começaram (a criação e os ajustes) esperam. Nula sem o teto, abaixo dele ou sem peça esperando. As que esperam não
+ * seguram a peça da semana: ela segue com a original ou com o pedido de material, e a mídia chega depois do "Continuar".
+ */
+export function faixaDoTeto(
+  plano: Pick<ContentPlan, 'cost_cap' | 'ai_cost_usd'>,
+  itens: ReadonlyArray<Pick<ContentPlanItem, 'status' | 'ai_create' | 'ai_work'>>,
+): { titulo: string; texto: string } | null {
+  const teto = plano.cost_cap;
+  if (!teto?.reached) return null;
+  const vivos = itens.filter((i) => i.status !== 'tirado');
+  const esperam = vivos.filter((i) => (i.ai_create?.by === 'plano' && i.ai_create.status === 'na_fila') || i.ai_work?.status === 'na_fila').length;
+  if (!esperam) return null;
+  const gasto = Math.round((plano.ai_cost_usd ?? 0) * 1_000_000);
+  const pecas = esperam === 1 ? 'A peça da IA que falta espera' : `As ${esperam} peças da IA que faltam esperam`;
+  return {
+    titulo: 'A criação parou em 120% da estimativa',
+    texto: `Gastou ${usdEstimado(gasto)}; a estimativa era ${usdEstimado(teto.estimate_usd_micros)}, e o teto, ${usdEstimado(teto.cap_usd_micros)}. Antes de gastar mais, o Liame pergunta. ${pecas} no plano; o resto já pode ser decidido, e o post segue com a original ou com o pedido de material até a peça ficar pronta. Nada foi publicado.`,
+  };
+}
+
+/** A estimativa ao lado do "Custo de IA até aqui" (D-PC-79): o que a pessoa viu ao pedir e o teto. Nula sem o teto. */
+export function linhaDaEstimativa(plano: Pick<ContentPlan, 'cost_cap'>): string | null {
+  const t = plano.cost_cap;
+  if (!t) return null;
+  return `estimativa de ${usdEstimado(t.estimate_usd_micros)}; a IA para em ${usdEstimado(t.cap_usd_micros)} e pergunta antes de continuar`;
+}
+
+/** O botão da faixa do teto. */
+export const CONTINUAR_A_CRIACAO = 'Continuar, até mais US$ 0,30';
+
+/** A recusa do "Continuar": o teto que já mudou e o plano que não parou pedem a leitura de novo. */
+export function erroDoContinuar(p: Problema): { texto: string; reler: boolean } {
+  if (p.status === 409 && (p.code === 'teto-mudou' || p.code === 'nao-parou' || p.code === 'plano-nao-editavel')) return { texto: p.detail ?? p.title, reler: true };
+  return { texto: p.detail ?? 'Não deu para continuar a criação. Tente de novo.', reler: false };
+}
 
 export const NOME_DO_PROVEDOR: Readonly<Record<MediaCreateProvider, string>> = { google: 'Google', openai: 'OpenAI' };
 
@@ -370,6 +423,14 @@ export function conferirPedidoDaCriacaoNaTela(texto: string): string | null {
   if (t.length > MEDIA_CREATE_PROMPT_MAX) return `O pedido tem até ${MEDIA_CREATE_PROMPT_MAX} letras: encurte e mande de novo.`;
   return problemaDoPedidoDaCriacao(t)?.frase ?? null;
 }
+
+/**
+ * Os cartões do carrossel criado (PC20, parte 3; D-PC-87): o título da seção na gaveta e a dica, como no P51 (sem o código
+ * da decisão, e "1 imagem criada" em vez de "da franquia": pela chave da empresa não há franquia, e o fundo é uma imagem só).
+ */
+export const TITULO_DOS_CARTOES = 'Os cartões';
+export const DICA_DOS_CARTOES =
+  'Um fundo criado pela IA, o mesmo em todos os cartões; o texto de cada um foi posto pelo código, com a fonte e as cores da marca. Conta como 1 imagem criada.';
 
 export const avisoDaCriacao = (tipo: MediaCreateKind): string =>
   tipo === 'imagem' ? 'Pedido mandado: a imagem chega aqui em alguns segundos, já conferida.' : 'Pedido mandado: o vídeo chega aqui em alguns minutos, já conferido.';

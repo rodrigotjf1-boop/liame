@@ -453,6 +453,11 @@
 .p51-chave-or { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-xs); color: var(--text-muted); }
 .p51-chave-or li { display: inline-flex; align-items: center; gap: 6px; }
 .p51-chave-or i { width: 18px; height: 10px; flex: none; border-radius: 3px; }
+/* o carrossel criado: um fundo da IA e o texto de cada cartão pelo código (PC20, parte 3; D-PC-87), como no P51 */
+.p51-cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 96px), 1fr)); gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.p51-cartao { position: relative; display: grid; place-items: center; min-width: 0; aspect-ratio: 4 / 5; padding: 18px 8px 8px; border-radius: var(--radius-sm); overflow: hidden; background: radial-gradient(circle at 22% 20%, var(--ai-fill) 0 3px, transparent 4px), radial-gradient(circle at 80% 78%, var(--ai-fill) 0 3px, transparent 4px), var(--ai-soft); color: var(--text); font-size: 11px; font-weight: 600; line-height: 1.3; text-align: center; }
+.p51-cartao > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.p51-cartao small { position: absolute; top: 4px; right: 6px; font-family: var(--font-mono); font-size: 10px; font-weight: 600; color: var(--text-muted); }
 /* a aprovação única: os itens recusados (409) e a conferência antes de publicar */
 .p51-lista { display: grid; gap: 4px; margin: 0; padding: 0 0 0 1.25rem; font-size: var(--text-sm); }
 .p51-lista li { overflow-wrap: anywhere; }
@@ -517,6 +522,30 @@
 .p51-mp .campo-erro, .p51-mp .p47-nota span { overflow-wrap: anywhere; }
 .p51-contador { display: block; margin-top: 4px; font-size: var(--text-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .p51-contador--perto { color: var(--warning); font-weight: 600; }
+/* "Pedir alteração" (PC21, parte 1; P51 v3): o diálogo (os dois campos, "Vai ao" com o motivo de cada destino que não vale
+   agora) e "A versão nova ao lado da anterior" na gaveta, com o texto de cada versão inteiro, quebrando a linha (nada rola
+   para o lado; o texto longo do post cresce para baixo). */
+.p51-alterar .input { width: 100%; max-width: 100%; }
+.p51-alterar .campo-erro, .p51-alterar .dialogo-erro, .p51-alterar .p47-nota span, .p51-alterar .opcao-txt span { overflow-wrap: anywhere; }
+.p51-al-para { display: grid; gap: var(--sp-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.p51-al-para legend { margin-bottom: var(--sp-1); font-size: var(--text-sm); font-weight: 600; }
+.p51-versao-texto { margin: 0; padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.p51-versao-texto--nova { border-color: var(--ai); }
+.p51-lado-col > h4 .st { margin-left: var(--sp-1); }
+/* "Pedir alteração do dia" (PC21, parte 2; P51 v3): o botão no cabeçalho do dia (vai para a direita e desce para a linha de
+   baixo quando não cabe), a lista dos posts que serão refeitos (cada linha quebra a ideia, nunca rola para o lado) e as três
+   caixas do que refazer, uma por linha (o rótulo longo quebra). */
+.p51-dia-acoes { margin-left: auto; }
+.p51-dia-acoes .btn { max-width: 100%; white-space: normal; }
+.p51-dia-lista { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.p51-dia-lista li { display: grid; gap: 4px; min-width: 0; padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); }
+.p51-dia-lista li > * { min-width: 0; overflow-wrap: anywhere; }
+.p51-dia-partes { min-width: 0; }
+.p51-dia-caixas { display: grid; gap: var(--sp-2); min-width: 0; }
+.p51-dia-caixas .check { align-items: flex-start; }
+.p51-dia-caixas .check input { flex: none; margin-top: 2px; }
+.p51-dia-caixas .check span { min-width: 0; overflow-wrap: anywhere; }
+.p51-alterar-dia .campo-dica { overflow-wrap: anywhere; }
 /* Criar do zero com IA (A7, W15d; P52): a mídia criada que espera "Usar esta imagem", com o selo e o custo; o formulário
    usa as peças do pedido acima (.p51-mp). O vídeo vertical do Reels cabe sem rolar: a altura tem teto. */
 .p52-criada { display: grid; gap: var(--sp-2); min-width: 0; }
@@ -540,3 +569,37 @@
 .p54-amostra-fundo img { display: block; width: 56px; height: 56px; }
 .p54-amostra-fundo--branco { background: rgb(255 255 255); }
 .p54-amostra-fundo--preto { background: rgb(0 0 0); }
+/* As formas e a direção do plano (PC18; o P51 v3, aprovado em 14/12/2026): "Como criar as peças?" com o custo de cada
+   forma, o que só vale para a forma escolhida logo abaixo dela, a frase do que a IA nunca cria e a franquia; "A direção do
+   plano" com os modelos da marca, o texto, "O que o Liame entendeu" e "Guardar esta direção como modelo da marca". Tudo
+   quebra a linha no estreito; nada rola para o lado. */
+.opcao-txt .p51-custo-op { color: var(--text); overflow-wrap: anywhere; }
+.opcao-txt span.st--info { justify-self: start; color: var(--link); white-space: normal; text-align: left; }
+.opcao:has(input:disabled) { cursor: not-allowed; }
+.opcao:has(input:disabled) .opcao-txt b { color: var(--text-muted); }
+.p51-forma { display: grid; gap: var(--sp-2); min-width: 0; }
+.p51-forma-extra { display: grid; gap: var(--sp-3); min-width: 0; padding: var(--sp-3); border: 1px dashed color-mix(in srgb, var(--foco) 45%, var(--border)); border-radius: var(--radius); background: var(--surface); }
+.p51-forma-extra .seg { justify-self: start; max-width: 100%; }
+.p51-forma-extra .seg button { white-space: normal; }
+.p51-forma-extra .check span { min-width: 0; overflow-wrap: anywhere; }
+.p51-mat-sub { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+.p51-nunca { display: flex; gap: var(--sp-2); margin: 0; font-size: var(--text-sm); color: var(--text-muted); min-width: 0; }
+.p51-nunca .ic { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.p51-nunca span { min-width: 0; overflow-wrap: anywhere; }
+.p51-franq { display: grid; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid color-mix(in srgb, var(--ai) 35%, var(--border)); border-radius: var(--radius); background: var(--ai-soft); font-size: var(--text-sm); }
+.p51-franq p { margin: 0; overflow-wrap: anywhere; }
+.p51-franq--nao-cabe { border-color: color-mix(in srgb, var(--warning) 45%, var(--border)); background: var(--warning-soft); }
+.p51-direcao textarea.input { width: 100%; max-width: 100%; resize: vertical; min-height: 120px; }
+.p51-direcao .p47-acoes { margin: 0; }
+.p51-g-sec { display: grid; gap: var(--sp-2); min-width: 0; }
+.p51-g-sec > h3 { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+.p51-lida { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.p51-lida li { display: grid; gap: 4px; min-width: 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); }
+.p51-lida li > b { font-weight: 600; overflow-wrap: anywhere; }
+.p51-lida li > span:not(.st) { color: var(--text-muted); overflow-wrap: anywhere; }
+.p51-lida .st { justify-self: start; white-space: normal; text-align: left; }
+.p51-modelos { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.p51-modelo { display: grid; gap: var(--sp-2); min-width: 0; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); }
+.p51-modelo > b { font-weight: 600; overflow-wrap: anywhere; }
+.p51-modelo > p { margin: 0; color: var(--text-muted); overflow-wrap: anywhere; }
+.p51-modelo .input { width: 100%; max-width: 100%; }

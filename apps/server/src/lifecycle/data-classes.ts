@@ -230,7 +230,9 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   // O pedido dos cortes ao Social media (A6, Z16; migration 0163): os vídeos de Fotos, a duração e a proposta conferida (os
   // cortes e as legendas escritas pela IA); quem pediu fica ligado. Os quadros não ficam aqui: saem do armazém no fim do pedido.
   video_cut_request: { class: 'PERSONAL', retention: 'com a marca (quem pediu fica ligado ao pedido; os quadros saem do armazém no fim do pedido)' },
-  content_plan: { class: 'PERSONAL', retention: 'com a marca (quem pediu e quem aprovou ficam ligados ao plano)' },
+  // Desde a migration 0205 (PC18), o plano guarda também a direção que a pessoa escreveu (texto livre da empresa, até 4.000
+  // letras), a lista conferida da leitura e o nome do modelo usado: com o plano, pelo prazo dele.
+  content_plan: { class: 'PERSONAL', retention: 'com a marca (quem pediu e quem aprovou ficam ligados ao plano; a direção escrita fica com ele)' },
   // O item do plano (PC5; migration 0193, PC14): desde a decisão de cada item, guarda dois textos livres da pessoa, o motivo
   // da recusa (até 300 letras, só no item tirado; sai ao voltar o item) e o texto do post escrito na edição (até 2.200).
   content_plan_item: { class: 'PERSONAL', retention: 'com o plano (o motivo da recusa, o texto escrito pela pessoa e o pedido dela para a IA na mídia ficam com o item)' },
@@ -250,6 +252,13 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   // conta identificada publica, e ela pode ser de um criador: a mesma classe PERSONAL da linha, o mesmo prazo e o mesmo
   // expurgo (a linha inteira sai).
   content_plan_reference: { class: 'PERSONAL', retention: '90 dias desde a leitura (ou desde o pedido, se não foi lida); antes, com o plano', purge: { job: 'conta_referencia', days: 90 } },
+  // A leitura da direção do plano (PC18; migration 0205; D-PC-92): o sha256 do texto (o texto não fica aqui), a lista
+  // conferida (até 20 direções curtas, sem nome, @, link nem número de fora), quantas saíram, o custo, quem pediu e o plano
+  // que a usou primeiro. Vale 7 dias para pedir o plano e sai no expurgo diário depois disso.
+  content_direction_reading: { class: 'PERSONAL', retention: '7 dias (o prazo para pedir o plano com ela)', purge: { job: 'leitura_da_direcao', days: 7 } },
+  // Os modelos de direção da marca (PC18; migration 0205; D-PC-93): o nome e o texto da direção guardada (texto livre da
+  // empresa), quem guardou. Com a marca; o apagado volta por 1 dia com "Desfazer" e sai no expurgo diário depois disso.
+  content_direction_model: { class: 'PERSONAL', retention: 'com a marca; o apagado sai 1 dia depois de apagado', purge: { job: 'modelo_de_direcao', days: 1 } },
   // A medida de cada item publicado do plano de conteúdo (PC8, parte 1; migration 0177; D-PC-27): a janela, o número da
   // métrica do item, a base da conta, o selo e os números lidos da Meta (só contagens). Nenhum texto nem pessoa.
   content_plan_measure: { class: 'INTERNAL', retention: 'com o plano' },

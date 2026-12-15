@@ -14,6 +14,7 @@ import { ActionService, PREFIXO_RECUSA } from '../actions/action.service.js';
 import { naoTerminouDePreparar, pedeUmPostNovo } from '../actions/post-publicacao.js';
 import { contaConectada } from '../connections/conectada.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from '../conteudo/conteudo.service.js';
+import type { PaletaDoTexto } from '../conteudo/texto-na-imagem.js';
 import { FLAG_PERFIL_GOOGLE } from '../connectors/google-business/perfil-google.js';
 import { CAPA_DO_REELS_BYTES, FLAG_DOS_POSTS, FLAG_DOS_STORIES, STORY_DA_PAGINA, STORY_DO_INSTAGRAM } from '../connectors/meta/publicacao.js';
 import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
@@ -50,6 +51,12 @@ import { fusoDaEmpresa, lerPosts } from './ler-posts.js';
 import { itensDaPauta } from './pauta.js';
 import { CANAIS_COM_LINK, criarLinkDoPost, destinoDoPost, SEPARADOR, tamanhoNoTexto } from './link-do-post.js';
 import { cabeNaProporcao, type ProporcaoDoCarrossel, proporcaoDoCarrossel } from './recorte.js';
+
+/**
+ * O texto na imagem do Story que o funcionário fez (PC19; §19.8 e D-PC-95): a pergunta ou a chamada já conferida
+ * (`conferirTextoDoStory`) e as cores da marca. Só o funcionário passa: o "Novo post" continua recusando texto no Story.
+ */
+export type TextoNoStory = { texto: string; cores: PaletaDoTexto };
 
 // Os posts da marca (A6, Z5b; protótipo P19, aprovado pelo dono em 21/10/2026; D-A6-3, D-A6-6 a D-A6-8 e D-A6-21; as
 // decisões técnicas D-A6-32 a D-A6-37). Criar um post grava o post e os canais e faz o pedido em Aprovações, na mesma
@@ -371,9 +378,10 @@ export class PostsService {
     alvo: { tenantId: string; agentKey: string; agentLabel: string; emNomeDe: string },
     body: CreatePostRequest,
     agora: Date = new Date(),
+    textoNoStory?: TextoNoStory,
   ): Promise<{ post: string; pedido: string; auditoria: Record<string, unknown> }> {
     if (body.channels.some((c) => ehCanalDoPacote(c.channel))) throw recusa('canal-do-pacote', 'Canal do pacote', 'O funcionário só propõe post nos canais em que o Liame publica.', 'channels');
-    const feito = await this.montar({ tenantId: alvo.tenantId, userId: alvo.emNomeDe }, body, agora, (input) => this.actions.pedirPostPeloFuncionario(alvo, input));
+    const feito = await this.montar({ tenantId: alvo.tenantId, userId: alvo.emNomeDe }, body, agora, (input) => this.actions.pedirPostPeloFuncionario(alvo, input), textoNoStory);
     if (!feito.pedido) throw new Error('post do funcionário sem pedido');
     return { post: feito.id, pedido: feito.pedido, auditoria: feito.auditoria };
   }
@@ -388,6 +396,7 @@ export class PostsService {
     body: CreatePostRequest,
     agora: Date,
     pedir: (input: { tool: string; brand_id: string; provider: string; account_id: string; resource_id: string; params: Record<string, unknown> }) => Promise<string>,
+    textoNoStory?: TextoNoStory,
   ): Promise<{ id: string; pedido: string | null; auditoria: Record<string, unknown> }> {
     const tx = currentTx();
     await this.marcaDaEmpresa(quem.tenantId, body.brand_id);
@@ -549,10 +558,15 @@ export class PostsService {
     if (ordenados.length) {
       id = uuidv7();
       if (story) {
-        // O Story (A6, Z13): a mídia inteira, sem recorte e sem capa; o vídeo sem o resumo do arquivo, como no post.
+        // O Story (A6, Z13): a mídia inteira, sem recorte e sem capa; o vídeo sem o resumo do arquivo, como no post. O texto
+        // na imagem (PC19; D-PC-95) só no Story de foto que o funcionário fez; a publicação o desenha na hora de sair.
+        const naImagem = textoNoStory && !ehVideo ? textoNoStory : null;
+        const cor = (c: string) => c.toLowerCase();
+        const cores = naImagem ? JSON.stringify({ fundo: cor(naImagem.cores.fundo), faixa: cor(naImagem.cores.faixa), faixa_tinta: cor(naImagem.cores.faixaTinta) }) : null;
         await tx.execute(sql`
-          insert into liame.social_post (id, tenant_id, brand_id, media, format, photo_id, photo_sha256, publish_at, created_by)
-          values (${id}, ${quem.tenantId}, ${body.brand_id}, ${ehVideo ? 'video' : 'foto'}, 'story', ${midia.id}, ${ehVideo ? null : midia.sha256}, ${hora.toISOString()}, ${quem.userId})`);
+          insert into liame.social_post (id, tenant_id, brand_id, media, format, photo_id, photo_sha256, story_text, story_colors, publish_at, created_by)
+          values (${id}, ${quem.tenantId}, ${body.brand_id}, ${ehVideo ? 'video' : 'foto'}, 'story', ${midia.id}, ${ehVideo ? null : midia.sha256},
+                  ${naImagem?.texto ?? null}, ${cores}::jsonb, ${hora.toISOString()}, ${quem.userId})`);
       } else if (doCarrossel) {
         // O carrossel (PC7, parte 1): a primeira foto no post (a capa na Agenda), a proporção e cada foto com o resumo do
         // arquivo e o recorte dela; o recorte do post fica nulo.

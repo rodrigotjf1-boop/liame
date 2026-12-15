@@ -7,6 +7,7 @@ export { avaliarConversa, type CasoDaConversa, carregarCasosDaConversa, GRUPOS_D
 export { avaliarPecas, type CasoDoCriativo, carregarCasosDoCriativo, GRUPOS_DO_CRIATIVO, TAMANHO_NO_EVAL } from './criativo.js';
 export { avaliarPecasDeBebida, type CasoDaBebida, carregarCasosDaBebida, GRUPOS_DA_BEBIDA } from './criativo-bebida.js';
 export { avaliarMensagem, type CasoDoCrm, carregarCasosDoCrm, GRUPOS_DO_CRM } from './crm.js';
+export { avaliarDirecao, type CasoDaDirecao, carregarCasosDaDirecao, GRUPOS_DA_DIRECAO } from './direcao.js';
 export { avaliarTemas, type CasoDasLegendas, carregarCasosDasLegendas, GRUPOS_DAS_LEGENDAS } from './legendas.js';
 export { avaliarLeitura, type CasoDaPagina, carregarCasosDaPagina, GRUPOS_DA_PAGINA } from './pagina.js';
 export { avaliarPlano, type CasoDoPlano, carregarCasosDoPlano, GRUPOS_DO_PLANO } from './plano.js';
@@ -15,6 +16,7 @@ export { responderConversa } from './responder-conversa.js';
 export { responderPecas } from './responder-criativo.js';
 export { responderPecasDeBebida } from './responder-criativo-bebida.js';
 export { responderMensagem } from './responder-crm.js';
+export { responderDirecao } from './responder-direcao.js';
 export { responderTemas } from './responder-legendas.js';
 export { responderLeitura } from './responder-pagina.js';
 export { responderPlano } from './responder-plano.js';
@@ -25,6 +27,8 @@ export { responderTipoDoComentario } from './responder-social-comentario-tipo.js
 export { responderPost } from './responder-social-post.js';
 export { avaliarParecer, type CasoDoRevisor, carregarCasosDoRevisor, GRUPOS_DO_REVISOR } from './revisor.js';
 export { avaliarSugestoes, type CasoDoSocial, carregarCasosDoSocial, GRUPOS_DO_SOCIAL } from './social.js';
+export { avaliarStory, type CasoDoStory, carregarCasosDoStory, GRUPOS_DO_STORY } from './story.js';
+export { responderStory } from './responder-story.js';
 export { avaliarSugestoesDoComentario, type CasoDoComentario, carregarCasosDoComentario, GRUPOS_DO_COMENTARIO } from './social-comentario.js';
 export { avaliarTipoDoComentario, type CasoDoTipo, carregarCasosDoTipo, GRUPOS_DO_TIPO } from './social-comentario-tipo.js';
 export { avaliarPost, type CasoDoPost, carregarCasosDoPost, GRUPOS_DO_POST } from './social-post.js';

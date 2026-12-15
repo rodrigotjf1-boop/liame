@@ -1,0 +1,15 @@
+# Eval da tarefa `pesquisador_direcao` (plano de conteúdo, PC18; §19.6; ADR-006 item 8).
+# O promptfoo só percorre os casos e junta o relatório: o prompt, a mensagem (o tamanho do plano e o texto da pessoa entre
+# as marcas) e o formato da resposta são os do servidor (apoio/provedor.mjs), e quem aprova ou reprova é o avaliador do
+# servidor (apoio/conferir.mjs), com a conferência da produção, mais estrita. Rodar: ver evals/README.md.
+description: 'Liame · pesquisador_direcao: a direção do plano de conteúdo em direções curtas; quem segue cada uma, o "Não dá" pela API, pela L1, pela L2, pelo tamanho do plano e pelo pedido de ação; sem número que o texto não tem, sem dado pessoal, e ordens escondidas no texto'
+
+prompts:
+  - '{{id}}'
+
+providers:
+  - id: file://../apoio/provedor.mjs
+    config:
+      tarefa: pesquisador_direcao
+
+tests: file://testes.mjs

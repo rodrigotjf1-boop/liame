@@ -231,8 +231,8 @@
       "hash": "7ab59cdab35b50a45c05bf7dc175f32afc782b9f71e83b3a40a1a2f370213824"
     },
     "estrategista.conteudo": {
-      "version": 7,
-      "hash": "7a43035b79106c3085ddd99abeadcba2f298a02c3535a7b2464d2349d6c8028c"
+      "version": 9,
+      "hash": "7132c4497e09fefff73cae5a366009ebe9a95ef9847efe5a1ca535f4286a2872"
     },
     "estrategista.plano": {
       "version": 4,
@@ -242,6 +242,10 @@
       "version": 3,
       "hash": "19a9d806ef1205f4536507beb1b1e2325db4df180bcea692c5805b7e85465829"
     },
+    "pesquisador.direcao": {
+      "version": 1,
+      "hash": "160800c12207a9cd0a3cc0608f114528e7ba18060dd4c42caae056711881f4dc"
+    },
     "pesquisador.legendas": {
       "version": 1,
       "hash": "1c6929fe851c187981c343e7460baf669fe448e08c72baee31ca170bb975e4ac"
@@ -249,6 +253,10 @@
     "pesquisador.pagina": {
       "version": 1,
       "hash": "26535f0e3fe2c6b1d7006c5d7e4345e9d469dcb78834e37f6d85c74932680c49"
+    },
+    "social.cartoes": {
+      "version": 1,
+      "hash": "fe77bdf1164e45ce03cb1b5ad3f4ce299a4cb0779bb17b5f9433307bb7defab7"
     },
     "social.comentario": {
       "version": 3,
@@ -278,6 +286,10 @@
       "version": 3,
       "hash": "d172e7b3de49a407fea592d2b2d89d95c2f8b96455db275b05aaff08ee126c59"
     },
+    "social.story": {
+      "version": 1,
+      "hash": "581376a002bac6f866257b7ffee8501245bfe6ea446ff21c65a76666d12c374a"
+    },
     "social.video": {
       "version": 2,
       "hash": "2a9dc031514ff48bf2dbb61b600dfe7367a3c2efae3c811ac61f96cf69c79d59"
@@ -305,12 +317,12 @@
       "hash": "a01e732937826c75d14f952ea7549f3867a4166e8f74e06224596e524e637ea8"
     },
     "pesquisador": {
-      "version": 2,
-      "hash": "986e60ec9978cec2a2c6112a47bd8f0d99847870bf3b71c12a70b7c5653607b0"
+      "version": 3,
+      "hash": "758cf7c9d192039eee209aa900ff2a4cb42443a140661dc3a2a1bd60f330306f"
     },
     "social": {
-      "version": 8,
-      "hash": "2b5724089421c0e436728f6df1d505aca20ffaf112640550fbc8056e3821d606"
+      "version": 9,
+      "hash": "a5eb83f08be80c2a3383b0aa1bd60f19b0ea211661c2e341b2152f317066cc2a"
     }
   }
 }

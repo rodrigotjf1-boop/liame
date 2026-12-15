@@ -94,6 +94,30 @@ describe.skipIf(!hasDb)('as peças da semana (PC6, parte 1)', () => {
     { canal: 'facebook', texto: FB },
   ];
   const aPrimeira = () => ({ foto: 'F1', sem_foto: '', textos });
+  /** O texto do Story (PC19): outro modelo simulado, na rota da tarefa dele, para as contagens do Social não misturarem. */
+  const TEXTO_DO_STORY = 'O combo da casa te espera hoje.';
+  let textoDoStory: () => unknown = () => ({ texto: TEXTO_DO_STORY });
+  const doStory = new MockLanguageModelV4({
+    doGenerate: async () => ({
+      content: [{ type: 'text' as const, text: JSON.stringify(textoDoStory()) }],
+      finishReason: { unified: 'stop' as const, raw: undefined },
+      usage: ia.uso(900, 30),
+      warnings: [],
+    }),
+  });
+  let rotaDoStory: { provider: string; model: string };
+  /** Os textos dos cartões do carrossel criado (PC20, parte 3): outro modelo simulado, na rota da tarefa dele. */
+  const CARTOES = ['O smash da casa, de perto', '1. Pão feito na casa todo dia', '2. Feito na chapa', 'Salve para o próximo lanche'];
+  let textoDosCartoes: (pedido: string) => unknown = () => ({ cartoes: CARTOES });
+  const doCartoes = new MockLanguageModelV4({
+    doGenerate: async (opcoes) => ({
+      content: [{ type: 'text' as const, text: JSON.stringify(textoDosCartoes(JSON.stringify(opcoes.prompt))) }],
+      finishReason: { unified: 'stop' as const, raw: undefined },
+      usage: ia.uso(2400, 110),
+      warnings: [],
+    }),
+  });
+  let rotaDosCartoes: { provider: string; model: string };
 
   beforeAll(async () => {
     api = await startApi();
@@ -105,6 +129,8 @@ describe.skipIf(!hasDb)('as peças da semana (PC6, parte 1)', () => {
     modelos = new ia.ModelosDeTeste(loadConfig());
     api.app.get(ModelosIa).modelo = (provider, model) => modelos.modelo(provider, model);
     rota = await ia.rotaCompartilhada(modelos, 'social_post', simulado);
+    rotaDoStory = await ia.rotaCompartilhada(modelos, 'social_story', doStory);
+    rotaDosCartoes = await ia.rotaCompartilhada(modelos, 'social_cartoes', doCartoes);
     servico = new PecasDaSemanaService(database, flags, api.app.get(AiGateway), api.app.get(PostsService));
     loop = new PecasDaSemanaLoop(database, servico);
     executor = new ActionExecutor(database, api.app.get(BudgetService), api.app.get(KillSwitchService), flags);
@@ -112,7 +138,13 @@ describe.skipIf(!hasDb)('as peças da semana (PC6, parte 1)', () => {
   beforeEach(async () => {
     responder = aPrimeira;
     modelos.porChave.set(`${rota.provider}/${rota.model}`, simulado);
+    modelos.porChave.set(`${rotaDoStory.provider}/${rotaDoStory.model}`, doStory);
+    modelos.porChave.set(`${rotaDosCartoes.provider}/${rotaDosCartoes.model}`, doCartoes);
     simulado.doGenerateCalls.length = 0;
+    doStory.doGenerateCalls.length = 0;
+    doCartoes.doGenerateCalls.length = 0;
+    textoDoStory = () => ({ texto: TEXTO_DO_STORY });
+    textoDosCartoes = () => ({ cartoes: CARTOES });
     await resetIpRateLimits();
   });
   afterAll(async () => {
@@ -200,7 +232,7 @@ describe.skipIf(!hasDb)('as peças da semana (PC6, parte 1)', () => {
 
   // ---------------------------------------------------------------- a semana e as peças
 
-  it('a semana que começa em menos de 5 dias abre na aprovação e o lote chega: a foto, o carrossel com as fotos do produto, o que vira foto e o Story sem o modelo; a seguinte abre no dia do lote', async () => {
+  it('a semana que começa em menos de 5 dias abre na aprovação e o lote chega: a foto, o carrossel com as fotos do produto, o que vira foto e o Story com o texto na imagem; a seguinte abre no dia do lote', async () => {
     const e = await empresa('Brasa Peças da Semana');
     const batata = await foto(e, 'Batata Rústica', 'Porção de batata com páprica');
     const smash = await foto(e, 'Smash Clássico', 'O smash de lado');
@@ -225,10 +257,11 @@ describe.skipIf(!hasDb)('as peças da semana (PC6, parte 1)', () => {
     expect(await semanas(id)).toMatchObject([{ week_start: SEG, first_week: true, status: 'preparando', ready_at: null }]);
     expect((await pecas(id)).map((p) => p.piece_status)).toEqual(['esperando', 'esperando', 'esperando', 'esperando', null]);
 
-    // A vez da semana: cada peça vira o post e o pedido; o Story, sem chamar o modelo.
+    // A vez da semana: cada peça vira o post e o pedido; o Story, com o texto na imagem pelo modelo dele (PC19).
     const [vez] = await rodar(e, AGORA);
     expect(vez!.feito).toMatchObject({ status: 'preparada', chegou: true, acabou: true });
     expect(simulado.doGenerateCalls).toHaveLength(3);
+    expect(doStory.doGenerateCalls).toHaveLength(1);
     const [p1, p2, p3, p4, p5] = await pecas(id);
     expect([p1, p2, p3, p4].map((p) => [p!.piece_status, p!.piece_notes])).toEqual([
       ['pronta', null],
@@ -255,9 +288,17 @@ describe.skipIf(!hasDb)('as peças da semana (PC6, parte 1)', () => {
     expect(doCarrossel.map((f) => f.photo_id).sort()).toEqual([smash, smash2, smash3].sort());
     // O carrossel sem outra foto do produto saiu como foto, com o motivo anotado.
     expect(await postDa(p3!.post_id!)).toMatchObject({ media: 'foto', photo_id: shake });
-    // O Story: a foto do item, sem texto.
+    // O Story: a foto do item, sem legenda; o texto vai na imagem, com as cores da marca (PC19; D-PC-95).
     expect(await postDa(p4!.post_id!)).toMatchObject({ format: 'story', photo_id: combo });
     expect((await ownerQuery<{ body: string }>(`select body from liame.social_post_channel where post_id = $1`, [p4!.post_id])).map((c) => c.body)).toEqual(['', '']);
+    const [naImagem] = await ownerQuery<{ story_text: string | null; story_colors: Record<string, string> | null }>(`select story_text, story_colors from liame.social_post where id = $1`, [p4!.post_id]);
+    expect(naImagem!.story_text).toBe(TEXTO_DO_STORY);
+    expect(Object.keys(naImagem!.story_colors ?? {}).sort()).toEqual(['faixa', 'faixa_tinta', 'fundo']);
+    for (const cor of Object.values(naImagem!.story_colors ?? {})) expect(cor).toMatch(/^#[0-9a-f]{6}$/);
+    // Ao modelo do Story: a foto pelo produto e a descrição, nunca o arquivo.
+    const aoStory = JSON.stringify(doStory.doGenerateCalls[0]!.prompt);
+    expect(aoStory).toContain('produto \\"Combo\\"; descrição \\"O combo na bandeja\\"');
+    expect(aoStory).not.toContain(combo);
 
     // Ao modelo: o item do plano no lugar do item da pauta, e só a foto do item (pelo produto e a descrição, nunca o arquivo).
     const vai = JSON.stringify(simulado.doGenerateCalls[0]!.prompt);
@@ -314,6 +355,84 @@ describe.skipIf(!hasDb)('as peças da semana (PC6, parte 1)', () => {
     const depois = (await pecas(id))[4]!;
     expect(depois).toMatchObject({ piece_status: 'pronta', piece_notes: ['outra_foto'] });
     expect(await postDa(depois.post_id!)).toMatchObject({ media: 'foto', photo_id: balcao });
+  }, 120_000);
+
+  it('o texto do Story que a conferência barra (PC19): o Story sai só com a foto, com o motivo anotado, e a recusa conta em Sua equipe sem o texto', async () => {
+    const e = await empresa('Brasa Story Barrado');
+    const combo = await foto(e, 'Combo', 'O combo na bandeja');
+    const { id } = await plano(e, [{ day: dia(4), time: '12:00', format: 'story', foto: combo }]);
+    textoDoStory = () => ({ texto: 'O combo da casa #combo' });
+    await abrir(e, AGORA);
+    await rodar(e, AGORA);
+    expect(doStory.doGenerateCalls).toHaveLength(1);
+    const [p] = await pecas(id);
+    expect([p!.piece_status, p!.piece_notes]).toEqual(['pronta', ['story_sem_texto']]);
+    expect(await postDa(p!.post_id!)).toMatchObject({ format: 'story', photo_id: combo });
+    const [naImagem] = await ownerQuery<{ story_text: string | null; story_colors: unknown }>(`select story_text, story_colors from liame.social_post where id = $1`, [p!.post_id]);
+    expect(naImagem).toEqual({ story_text: null, story_colors: null });
+    const recusas = await ownerQuery<{ workflow: string; kind: string; rules: string[] }>(`select workflow, kind, rules from liame.ai_refusal where tenant_id = $1`, [e.tenantId]);
+    expect(recusas).toEqual([{ workflow: 'social.story', kind: 'compliance', rules: ['hashtag'] }]);
+  }, 120_000);
+
+  it('o carrossel criado (PC20, parte 3; D-PC-87): os cartões escritos pela Social media e postos pelo código no fundo da IA, guardados fora de Fotos e na gaveta; sem eles, a foto do fundo com o motivo', async () => {
+    const e = await empresa('Brasa Carrossel Criado');
+    // O serviço com o armazém (o do worker): sem ele, o carrossel criado sai como a foto do fundo, como antes.
+    const comArmazem = new PecasDaSemanaLoop(database, new PecasDaSemanaService(database, flags, api.app.get(AiGateway), api.app.get(PostsService), armazem));
+    // Os fundos criados pela IA, como a criação do plano os deixa no item: prontos, conferidos e com o símbolo de IA.
+    const criada = `update liame.brand_photo set ai_created_at = now(), ai_created_provider = 'google', ai_created_model = 'modelo-de-teste', ai_created_prompt = $2,
+                           ai_created_cost_usd_micros = 0, ai_created_source = 'graph', ai_created_confirmed_at = now(), ai_mark = true, ai_mark_key = object_key, ai_mark_bytes = bytes
+                     where id = $1`;
+    const fundo = await fotoGuardada(e, armazem, { largura: 1080, altura: 1350 });
+    await ownerQuery(criada, [fundo.id, 'Fundo com pontos nas cores da marca, sem produto e sem pessoas']);
+    const outro = await fotoGuardada(e, armazem, { largura: 1080, altura: 1350 });
+    await ownerQuery(criada, [outro.id, 'Outro fundo nas cores da marca']);
+    const { id, itens } = await plano(e, [
+      { day: dia(1), format: 'carrossel', foto: fundo.id, idea: 'O smash da casa, de perto' },
+      { day: dia(2), format: 'carrossel', foto: outro.id, idea: 'A turma do hambúrguer' },
+    ]);
+    // O segundo recebe dois cartões só: a conferência barra (de 3 a 6).
+    textoDosCartoes = (p) => (p.includes('A turma do hambúrguer') ? { cartoes: ['A turma do hambúrguer', 'Comente a sua'] } : { cartoes: CARTOES });
+    await abrir(e, AGORA);
+    await comArmazem.executarLote(10, { tenantIds: [e.tenantId] }, AGORA);
+    expect(simulado.doGenerateCalls).toHaveLength(2);
+    expect(doCartoes.doGenerateCalls).toHaveLength(2);
+    const [p1, p2] = await pecas(id);
+
+    // O primeiro: o carrossel com os 4 cartões, na ordem, cada um uma mídia criada (fora de Fotos), pronta, em 4:5, com a
+    // origem do fundo e o símbolo desenhado (a cópia "com o símbolo" é o próprio arquivo), e os arquivos no armazém.
+    expect([p1!.piece_status, p1!.piece_notes]).toEqual(['pronta', null]);
+    expect(await postDa(p1!.post_id!)).toMatchObject({ media: 'carrossel' });
+    const cartoes = await ownerQuery<{ photo_id: string; object_key: string; width: number; height: number; status: string; prompt: string; ai_mark: boolean; simbolo: boolean; criada: boolean }>(
+      `select i.photo_id, f.object_key, f.width, f.height, f.status, f.ai_created_prompt as prompt, f.ai_mark, f.ai_mark_key = f.object_key as simbolo, f.ai_created_at is not null as criada
+         from liame.social_post_item i join liame.brand_photo f on f.id = i.photo_id where i.post_id = $1 order by i.position`,
+      [p1!.post_id],
+    );
+    expect(cartoes).toHaveLength(4);
+    expect(new Set(cartoes.map((c) => c.photo_id)).size).toBe(4);
+    expect(cartoes.map((c) => c.photo_id)).not.toContain(fundo.id);
+    for (const c of cartoes) {
+      expect(c).toMatchObject({ width: 1080, height: 1350, status: 'pronta', prompt: 'Fundo com pontos nas cores da marca, sem produto e sem pessoas', ai_mark: true, simbolo: true, criada: true });
+      expect((await armazem.ler(c.object_key)).length).toBeGreaterThan(0);
+    }
+    // O post nasce com o símbolo, como o post da mídia criada (D-A7-137).
+    expect((await ownerQuery<{ ai_mark: boolean | null }>(`select ai_mark from liame.social_post where id = $1`, [p1!.post_id]))[0]!.ai_mark).toBe(true);
+    // Ao modelo dos cartões: o item e a cena pedida ao fundo, nunca o arquivo.
+    const aosCartoes = doCartoes.doGenerateCalls.map((c) => JSON.stringify(c.prompt)).find((p) => p.includes('O smash da casa, de perto'))!;
+    expect(aosCartoes).toContain('Fundo com pontos nas cores da marca');
+    expect(aosCartoes).not.toContain(fundo.id);
+    // A gaveta: os textos na peça, só na que tem os cartões; a trilha, só a contagem.
+    const r = await lote(e, id, SEG);
+    expect(r.weeks[0]!.pieces.map((p) => p.cards)).toEqual([CARTOES, undefined]);
+    const [pronta] = await ownerQuery<{ after: Record<string, unknown> }>(`select "after" from liame.audit_event where tenant_id = $1 and action = 'plano_conteudo.peca_pronta' and resource_id = $2`, [e.tenantId, itens[0]]);
+    expect(pronta!.after).toMatchObject({ formato: 'carrossel', cartoes: 4 });
+    expect(JSON.stringify(pronta!.after)).not.toContain('Pão feito na casa');
+
+    // O segundo: a conferência barrou os cartões; o carrossel sai como a foto do fundo, com o motivo, e a recusa conta em
+    // Sua equipe, sem o texto.
+    expect([p2!.piece_status, p2!.piece_notes]).toEqual(['pronta', ['carrossel_sem_cartoes', 'virou_foto']]);
+    expect(await postDa(p2!.post_id!)).toMatchObject({ media: 'foto', photo_id: outro.id });
+    const recusas = await ownerQuery<{ workflow: string; kind: string; rules: string[] }>(`select workflow, kind, rules from liame.ai_refusal where tenant_id = $1`, [e.tenantId]);
+    expect(recusas).toEqual([{ workflow: 'social.cartoes', kind: 'poucos', rules: [] }]);
   }, 120_000);
 
   it('o lote aprovado de uma vez (tudo ou nada, sem gastar o código), a peça tirada e nada publicado sem aprovação; sem a IA, a semana espera sem chamar o modelo', async () => {

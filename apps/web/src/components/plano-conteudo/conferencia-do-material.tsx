@@ -35,9 +35,11 @@ type Props = {
   enviando: boolean;
   aoEscolher: (s: SaidaDoMaterial) => void;
   aoTentar: () => void;
+  /** "A IA cria N: …" pela forma escolhida (PC20, parte 3; `fraseDaCriacao`), depois da frase do material; nula sem criar. */
+  criacao?: string | null;
 };
 
-export function ConferenciaDoMaterial({ ids, carga, saida, enviando, aoEscolher, aoTentar }: Props) {
+export function ConferenciaDoMaterial({ ids, carga, saida, enviando, aoEscolher, aoTentar, criacao = null }: Props) {
   let corpo;
   if (carga.tipo === 'parado') {
     corpo = <p className="campo-dica">Escolha o período e o mix acima: a conferência do material aparece aqui.</p>;
@@ -74,6 +76,7 @@ export function ConferenciaDoMaterial({ ids, carga, saida, enviando, aoEscolher,
       <>
         <p className="p51-conf-frase" aria-live="polite">
           {fraseDoMaterial(c)}
+          {criacao && ` ${criacao}`}
         </p>
         {marcaSemMaterial(c) && (
           <p className="p47-nota">
