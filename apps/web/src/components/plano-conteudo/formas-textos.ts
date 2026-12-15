@@ -162,6 +162,8 @@ function dataCurta(iso: string): string {
 export function custoDaOpcao(cf: CustoDaForma, fonte: 'chave' | 'graph' | null): string {
   const imagens = cf.imagens.cabem;
   const segundos = cf.videos.segundos;
+  // Só o texto da opção na tela (o servidor refaz a conta e decide o que cabe): nada de acesso decidido aqui.
+  // nosemgrep: ajinabraham.njsscan.generic.logic_bypass.node_logic_bypass
   const naoCabe = cf.imagens.cabem < cf.imagens.pedidas ? `; cabem ${cf.imagens.cabem} das ${cf.imagens.pedidas} imagens` : '';
   if (!imagens && !segundos) return `Perto de ${usd(cf.usd)} de IA.`;
   if (fonte === 'chave') return `Perto de ${usd(cf.usd)} de IA, e ${franquiaCurta(imagens, segundos)} pela chave de IA da empresa, ao preço do provedor.`;

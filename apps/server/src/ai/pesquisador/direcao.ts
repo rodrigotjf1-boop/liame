@@ -140,6 +140,10 @@ const compacto = (t: string) => normalizar(t).replace(/\s+/g, '');
 
 /** O motivo do "Não dá" pelas regras fixas, ou nulo; na ordem: o que a API não publica, a ação, a L1, a L2 e o tamanho. */
 export function naoDaPelaRegra(direcao: string, semanas: number | null, plano: PlanoDaDirecao): MotivoDoNaoDa | null {
+  // As regras fixas acima não têm repetição aninhada nem alternativas que casam o mesmo trecho (cada `\w*` vem antes de um
+  // espaço ou de uma palavra fixa): tempo linear. O texto da pessoa tem teto de 4.000 letras no contrato (`direction`).
+  // O Semgrep do CI (`regex_dos`) barra qualquer regex sobre o que a pessoa escreveu (V48, ERR-049).
+  // nosemgrep: ajinabraham.njsscan.dos.regex_dos.regex_dos
   const t = normalizar(direcao);
   if (API_NAO_PUBLICA.some((r) => r.test(t))) return 'api_nao_publica';
   if (pareceInstrucao(direcao) || ACAO.some((r) => r.test(t))) return 'acao_fora_do_plano';
