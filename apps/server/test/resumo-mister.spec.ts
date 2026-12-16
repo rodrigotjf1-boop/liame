@@ -2,6 +2,7 @@ import type { BrandPhotoRequest, CampaignSuggestion, ContentPlanAdjustment, Cont
 import { describe, expect, it } from 'vitest';
 import { FORMATO_DA_CHAVE_DO_AVISO, linkDoLiame, motivoDoTexto, problemasDoCorpo } from '../src/connectors/regem/resumo-marketing.js';
 import {
+  AVISOS_QUE_REABREM,
   avisoNoRegem,
   avisosAbertos,
   blocoAgenda,
@@ -18,6 +19,7 @@ import {
   formatoNoRegem,
   linksDoLiame,
   type PlanoLido,
+  referenciaDoAviso,
   resumosDevidos,
   SEM_META_NO_PLANO,
   SEM_SEGUIDORES_GANHOS,
@@ -489,6 +491,38 @@ describe('os blocos, com os números das telas', () => {
     expect([fechado.referencia, (fechado.aviso as { situacao: string }).situacao]).toEqual([conta.chave, 'fechado']);
     expect(problemasDoCorpo(aberto, ORIGEM)).toEqual([]);
     expect(problemasDoCorpo(fechado, ORIGEM)).toEqual([]);
+  });
+
+  it('AG0, B5 · o plano acabando que volta depois de fechado ganha o episódio seguinte; aberto, o mesmo; os outros tipos, a chave', () => {
+    const C = 'plano-acabando:00000000-0000-4000-8000-000000000001';
+    const plano = { chave: C, tipo: 'plano_acabando' as const };
+    expect(AVISOS_QUE_REABREM).toEqual(['plano_acabando']);
+    // Nada guardado: a chave. Aberto: o mesmo (nada de novo no Regem a cada leitura).
+    expect(referenciaDoAviso(plano, [])).toBe(C);
+    expect(referenciaDoAviso(plano, [{ reference: C, notice_state: 'aberto' }])).toBe(C);
+    // Fechou (pediram o próximo plano) e volta (recusado, cancelado ou falhou): o episódio seguinte, um por volta do caso.
+    expect(referenciaDoAviso(plano, [{ reference: C, notice_state: 'fechado' }])).toBe(`${C}:1`);
+    expect(referenciaDoAviso(plano, [{ reference: C, notice_state: 'fechado' }, { reference: `${C}:1`, notice_state: 'aberto' }])).toBe(`${C}:1`);
+    expect(referenciaDoAviso(plano, [{ reference: `${C}:1`, notice_state: 'fechado' }, { reference: C, notice_state: 'fechado' }])).toBe(`${C}:2`);
+    // O episódio é pelo número, não pela ordem do texto (o 10 depois do 9).
+    expect(referenciaDoAviso(plano, [{ reference: `${C}:9`, notice_state: 'fechado' }, { reference: `${C}:10`, notice_state: 'fechado' }])).toBe(`${C}:11`);
+    // As referências de outra chave (outro plano, outro tipo) e as que não são episódio não contam.
+    expect(
+      referenciaDoAviso(plano, [
+        { reference: 'plano-acabando:00000000-0000-4000-8000-000000000002', notice_state: 'fechado' },
+        { reference: `${C}:x`, notice_state: 'fechado' },
+        { reference: `${C}:01`, notice_state: 'fechado' },
+        { reference: `${C}:`, notice_state: 'fechado' },
+        { reference: `${C}:1234567`, notice_state: 'fechado' },
+        { reference: `${C}:1e3`, notice_state: 'fechado' },
+        { reference: `aprovacao-vencendo:${C.slice(15)}`, notice_state: 'fechado' },
+      ]),
+    ).toBe(C);
+    // A referência do episódio cabe no formato do Regem (até 80 caracteres).
+    expect(`${C}:999999`).toMatch(FORMATO_DA_CHAVE_DO_AVISO);
+    // A conta que desconecta e volta usa sempre a chave (não abre e fecha um aviso no Mister a cada volta).
+    const conta = { chave: `conta-desconectada:instagram:${UUID}`, tipo: 'conta_desconectada' as const };
+    expect(referenciaDoAviso(conta, [{ reference: conta.chave, notice_state: 'fechado' }])).toBe(conta.chave);
   });
 
   it('o que nunca vai: o telefone, o e-mail e o @ de cliente plantados nos nomes não saem, e o corpo continua no formato', () => {

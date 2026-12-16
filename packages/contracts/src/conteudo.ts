@@ -1223,8 +1223,9 @@ export const ContentPlansResponse = z.strictObject({
 export type ContentPlansResponse = z.infer<typeof ContentPlansResponse>;
 
 /**
- * O aviso do fim do plano (PC8, parte 2; D-PC-28, P47 estado 26): o plano aprovado termina em até 5 dias e nenhum plano
- * que começa depois dele foi pedido. A mesma regra e as mesmas frases do aviso `plano_conteudo_no_fim` da Atenção.
+ * O aviso do fim do plano (PC8, parte 2; D-PC-28, P47 estado 26): o plano aprovado termina dentro do prazo do aviso
+ * (`DIAS_DO_AVISO_DO_FIM`, no servidor — o número fica num lugar só) e nenhum plano que começa depois dele foi pedido. A
+ * mesma regra e as mesmas frases do aviso `plano_conteudo_no_fim` da Atenção, com o texto de quem lê (quem cria post ou não).
  */
 export const ContentPlanEndNotice = z.strictObject({
   /** O último dia do plano, no fuso da loja. */
@@ -1281,7 +1282,7 @@ export type ContentPlanGoalProposalResponse = z.infer<typeof ContentPlanGoalProp
 /**
  * O plano com o calendário. `content_hash` é o resumo dos itens que valem (os que a pessoa não tirou) agora: a tela o
  * manda de volta ao aprovar, e o servidor recusa se o calendário mudou depois (PC5, parte 3). `end_notice` (PC8, parte 2):
- * no plano aprovado, o aviso do fim (nulo fora dos 5 dias, com o próximo já pedido ou com a função desligada); ausente
+ * no plano aprovado, o aviso do fim (nulo fora do prazo do aviso, com o próximo já pedido ou com a função desligada); ausente
  * nas outras situações.
  */
 export const ContentPlanDetailResponse = z.strictObject({
