@@ -137,8 +137,13 @@ peerDependencyRules:
 # O mesmo para o ws (01/12/2026): o @remotion/renderer fixa o ws em 8.21.0 (até a 4.0.548, a mais nova), com o aviso
 # GHSA-37g9-w4hg-h9qr (alta), corrigido na 8.23.0. A 8.23.1 (27/11/2026) é a última da mesma linha 8, MIT e sem
 # dependências; é o único ws da árvore. Quando o Remotion pedir uma versão corrigida, a linha sai.
+# O mesmo para o semver (16/12/2026): o aviso GHSA-rfgr-cjwv-66j6 (média, CVSS 6,2) vale para a 7.5.3, que o
+# @remotion/studio 4.0.539 fixa, e para a 7.8.5 do sharp e do css-loader; corrigido na 7.8.6 (02/11/2026, ISC, sem
+# dependências nem script de instalação). Só há a linha 7 na árvore, então a linha vale para todos. Quando o Remotion pedir
+# uma versão corrigida, a linha sai.
 overrides:
   multer: 2.5.0
   minimatch: 11.0.10
   ws: 8.23.1
   zod: 4.6.6
+  semver: 7.8.6
