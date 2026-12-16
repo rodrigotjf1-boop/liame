@@ -10,7 +10,11 @@ import { diasEntre } from './regras.js';
 // que começa depois dele foi pedido (montando, proposto ou aprovado). Nada é gravado: ele nasce e some, a cada leitura,
 // do plano guardado (pedir o próximo, ou o plano acabar, o tira). A conta e as frases são puras; a leitura fica no fim.
 
-/** O aviso sai a partir de tantos dias antes do último dia do plano (o prazo das peças, D-PC-25). */
+/**
+ * O aviso sai a partir de tantos dias antes do último dia do plano (o prazo das peças, D-PC-25). É o ÚNICO lugar deste
+ * número (AG0, B4): a Atenção, o calendário e o aviso ao Mister do Regem seguem esta conta, e nenhuma tela o escreve à mão
+ * (o Regem não escreve número de dias; a tela do Liame mostra o texto que o servidor manda). Mudar o prazo é trocar esta linha.
+ */
 export const DIAS_DO_AVISO_DO_FIM = DIAS_ANTES_DO_LOTE;
 
 export type TipoDoAvisoDoFim = 'plano_conteudo_no_fim';
@@ -28,7 +32,7 @@ function quandoTermina(ate: string, hoje: string): string {
 }
 
 /**
- * O aviso do fim, no formato da Atenção (o que houve, o motivo e o que fazer); nulo fora dos 5 dias (antes, ou depois do
+ * O aviso do fim, no formato da Atenção (o que houve, o motivo e o que fazer); nulo fora do prazo (antes, ou depois do
  * último dia). `ate` é o último dia do plano e `hoje`, o dia de hoje, no fuso da loja. `podeCriar`: quem lê cria post
  * (`campanhas.operar`, quem pede o plano) — só então o aviso manda tocar em "Planejar o próximo"; quem não cria (e a
  * leitura sem pessoa: a IA, a revisão da semana) lê que o pedido é de quem cria os posts, como na faixa do calendário
@@ -57,7 +61,7 @@ export function avisoDoFimDoPlano(p: { ate: string; hoje: string; podeCriar?: bo
 }
 
 /**
- * Os planos aprovados das marcas que terminam nos próximos 5 dias sem o próximo pedido, com o aviso de cada um. Uma
+ * Os planos aprovados das marcas que terminam dentro do prazo do aviso sem o próximo pedido, com o aviso de cada um. Uma
  * consulta para todas as marcas, na transação de quem lê (RLS da empresa). Quem confere a função é a Atenção.
  * `podeCriar`: o de `avisoDoFimDoPlano` (sem ele, o texto de quem cria).
  */

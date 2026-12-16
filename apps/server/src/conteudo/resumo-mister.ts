@@ -526,6 +526,8 @@ export function avisosAbertos(e: {
       avisos.push({ chave: `aprovacao-vencendo:${p.id}`, tipo: 'aprovacao_vencendo', prazo, conta: null, formato: null, quantidade: vencendo.length, link: e.links.pecas });
     }
     if (e.fimDoPlano) {
+      // O prazo é o INSTANTE em que o plano acaba: a meia-noite que abre o dia seguinte ao último (no fuso da marca). O Regem
+      // escreve o último dia (12 horas antes do prazo, no fuso da loja) e não abre o aviso antes das 9h da loja (AG0, B4).
       const prazo = instanteLocal(somarDias(e.fimDoPlano.termina, 1), '00:00', p.fuso).toISOString();
       avisos.push({ chave: `plano-acabando:${p.id}`, tipo: 'plano_acabando', prazo, conta: null, formato: null, quantidade: null, link: e.links.plano });
     }
@@ -551,6 +553,39 @@ export function avisoNoRegem(a: AvisoAberto, desde: string, ate: string | null):
 
 /** O que muda num aviso aberto (a quantidade, o prazo): o mesmo resumo = nada a mandar de novo. */
 export const resumoDoAviso = (a: AvisoAberto): string => resumoDoCorpo([a.tipo, a.prazo, a.conta, a.formato, a.quantidade, a.link]);
+
+/**
+ * Os avisos que, depois de fechados, voltam como um caso NOVO (AG0, B5): o plano acabando fecha quando alguém pede o próximo
+ * plano e volta quando esse pedido é recusado, cancelado ou falha. O Regem não reabre uma referência que o Liame já fechou (um
+ * caso novo vem com referência nova — PC11c), então a volta leva o episódio seguinte da chave. Os outros tipos usam sempre a
+ * chave: a conta que desconecta e volta não abre e fecha um aviso no Mister a cada volta da rotina.
+ */
+export const AVISOS_QUE_REABREM: readonly TipoDoAviso[] = ['plano_acabando'];
+
+/** O episódio da referência guardada para a chave: `chave` = 0, `chave:1` = 1…; null se a referência é de outra chave. */
+function episodioDa(referencia: string, chave: string): number | null {
+  if (referencia === chave) return 0;
+  if (!referencia.startsWith(`${chave}:`)) return null;
+  const n = referencia.slice(chave.length + 1);
+  return /^[1-9][0-9]{0,5}$/.test(n) ? Number(n) : null;
+}
+
+/**
+ * A referência com que o aviso aberto agora vai ao Regem (B5): enquanto o último episódio da chave estiver aberto, o mesmo (a
+ * mesma referência, nada de novo no Mister); se ele já fechou, o seguinte — `chave`, `chave:1`, `chave:2`… —, um por volta do
+ * caso, nunca um a cada leitura. Sem nada guardado, a própria chave.
+ */
+export function referenciaDoAviso(a: Pick<AvisoAberto, 'chave' | 'tipo'>, guardados: readonly { reference: string; notice_state: string }[]): string {
+  if (!AVISOS_QUE_REABREM.includes(a.tipo)) return a.chave;
+  let ultimo: { n: number; aberto: boolean } | null = null;
+  for (const g of guardados) {
+    const n = episodioDa(g.reference, a.chave);
+    if (n !== null && (!ultimo || n > ultimo.n)) ultimo = { n, aberto: g.notice_state === 'aberto' };
+  }
+  if (!ultimo) return a.chave;
+  const n = ultimo.aberto ? ultimo.n : ultimo.n + 1;
+  return n === 0 ? a.chave : `${a.chave}:${n}`;
+}
 
 // ---------------------------------------------------------------- o corpo
 

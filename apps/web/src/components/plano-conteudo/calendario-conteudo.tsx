@@ -359,7 +359,8 @@ export function CalendarioConteudo(props: Props) {
       />,
     );
   }
-  // O plano acabando sem o próximo (P47, estado 26): o detalhe do plano traz o aviso pronto, com a regra do servidor.
+  // O plano acabando sem o próximo (P47, estado 26): o detalhe do plano traz o aviso pronto, com a regra e o texto do
+  // servidor para quem lê (quem cria post ou não) — a tela não escreve o número de dias (AG0, B4: um lugar só).
   const fim = p.status === 'aprovado' ? (d.end_notice ?? null) : null;
   if (fim) {
     faixas.push(
@@ -368,7 +369,7 @@ export function CalendarioConteudo(props: Props) {
         tipo="atencao"
         icone={<Icone nome="calendar" />}
         titulo={fim.title}
-        texto={podeOperar ? fim.detail : `As peças de cada semana ficam prontas até 5 dias antes. Para a semana de ${ddmm(fim.next_day)} ter peças a tempo, quem cria os posts pede o próximo plano.`}
+        texto={fim.detail}
         acao={
           podeOperar && props.aoPlanejarProximo ? (
             <button className="btn btn--sm btn--primary" type="button" aria-haspopup="dialog" aria-expanded={!!props.planejando} data-p47-planejar-proximo onClick={props.aoPlanejarProximo}>

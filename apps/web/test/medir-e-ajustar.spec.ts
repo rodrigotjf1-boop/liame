@@ -435,6 +435,8 @@ const calendario = (d: ContentPlanDetailResponse, extra: Partial<Parameters<type
     }),
   );
 const FIM = { ends_on: '2026-12-27', next_day: '2026-12-28', title: 'O plano de conteúdo termina no domingo, 27/12, e não há o próximo', detail: 'As peças de cada semana ficam prontas até 5 dias antes. Para a semana de 28/12 ter peças a tempo, peça o próximo plano hoje.' };
+// O texto de quem não cria post vem do servidor também (o detalhe do plano é de quem lê; AG0, B4: a tela não escreve o número).
+const FIM_DE_QUEM_VE = { ...FIM, detail: 'As peças de cada semana ficam prontas até 5 dias antes. Para a semana de 28/12 ter peças a tempo, quem cria os posts pede o próximo plano.' };
 
 describe('o calendário aprovado (P47, estados 23, 25 e 26)', () => {
   it('cada item que saiu leva o selo e a frase do número; sem selo, o motivo; o que não saiu, nada', () => {
@@ -483,9 +485,14 @@ describe('o calendário aprovado (P47, estados 23, 25 e 26)', () => {
     expect(html).toContain('aria-haspopup="dialog" aria-expanded="false" data-p47-planejar-proximo="true"');
     expect(html).toContain('Planejar as próximas semanas</button>');
     expect(calendario(detalhe({}, { end_notice: FIM }), { aoPlanejarProximo: nada, planejando: true })).toContain('aria-expanded="true" data-p47-planejar-proximo="true"');
-    const leitor = calendario(detalhe({}, { end_notice: FIM }), { podeOperar: false, aoPlanejarProximo: undefined });
+    const leitor = calendario(detalhe({}, { end_notice: FIM_DE_QUEM_VE }), { podeOperar: false, aoPlanejarProximo: undefined });
     expect(leitor).toContain('Para a semana de 28/12 ter peças a tempo, quem cria os posts pede o próximo plano.');
     expect(leitor).not.toContain('Planejar as próximas semanas');
+    // A tela mostra o texto que o servidor mandou, sem número escrito à mão: outro prazo no texto, o mesmo na faixa.
+    const outroPrazo = { ...FIM_DE_QUEM_VE, detail: 'As peças de cada semana ficam prontas até 14 dias antes. Para a semana de 28/12 ter peças a tempo, quem cria os posts pede o próximo plano.' };
+    const comOutro = calendario(detalhe({}, { end_notice: outroPrazo }), { podeOperar: false, aoPlanejarProximo: undefined });
+    expect(comOutro).toContain('ficam prontas até 14 dias antes.');
+    expect(comOutro).not.toContain('até 5 dias antes');
     // Sem o aviso (fora dos 5 dias, com o próximo pedido), nada; o plano encerrado também não.
     expect(calendario(detalhe({}, { end_notice: null }), { aoPlanejarProximo: nada })).not.toContain('Planejar as próximas semanas');
     expect(calendario(detalhe({ status: 'encerrado' }, { end_notice: FIM }), { aoPlanejarProximo: nada })).not.toContain('não há o próximo');
