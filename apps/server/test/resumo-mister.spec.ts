@@ -512,6 +512,9 @@ describe('os blocos, com os números das telas', () => {
         { reference: 'plano-acabando:00000000-0000-4000-8000-000000000002', notice_state: 'fechado' },
         { reference: `${C}:x`, notice_state: 'fechado' },
         { reference: `${C}:01`, notice_state: 'fechado' },
+        { reference: `${C}:`, notice_state: 'fechado' },
+        { reference: `${C}:1234567`, notice_state: 'fechado' },
+        { reference: `${C}:1e3`, notice_state: 'fechado' },
         { reference: `aprovacao-vencendo:${C.slice(15)}`, notice_state: 'fechado' },
       ]),
     ).toBe(C);

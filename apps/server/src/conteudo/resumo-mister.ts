@@ -27,6 +27,7 @@ import {
   type TipoDoAviso,
 } from '../connectors/regem/resumo-marketing.js';
 import { diaNoFuso, instanteLocal, segundaDaSemana, somarDias } from './pecas.js';
+import { soDigitos } from '../connectors/validacao.js';
 
 // O resumo do marketing para o Mister do Regem (plano de conteúdo, PC10; §9 de `docs/plano-conteudo.md`): os blocos A a I
 // montados por código, nunca pela IA, a partir do que as telas do Liame já mostram (a mesma função, V74). Este arquivo é a
@@ -567,7 +568,9 @@ function episodioDa(referencia: string, chave: string): number | null {
   if (referencia === chave) return 0;
   if (!referencia.startsWith(`${chave}:`)) return null;
   const n = referencia.slice(chave.length + 1);
-  return /^[1-9][0-9]{0,5}$/.test(n) ? Number(n) : null;
+  // De 1 a 999999, sem zero à esquerda — dígito a dígito, sem regex (V48, ERR-049: o `regex_dos` do Semgrep barra o `.test()`
+  // numa função cujo 1º parâmetro vem de fora, mesmo com a expressão segura).
+  return soDigitos(n, 6) && n[0] !== '0' ? Number(n) : null;
 }
 
 /**
