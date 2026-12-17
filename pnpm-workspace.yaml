@@ -110,7 +110,9 @@ allowBuilds:
   esbuild: false
   tesseract.js: false
 
-# Versão com menos de 1 dia não entra, nem por exceção automática: o install falha e alguém decide.
+# Versão com menos de 3 dias não entra, nem por exceção automática: o install falha e alguém decide (ERR-002). Era 1 dia
+# até 17/12/2026; os 3 dias são os do plano dos agentes (AG0, A28), a mesma espera do Dependabot (`cooldown`).
+minimumReleaseAge: 4320
 minimumReleaseAgeStrict: true
 
 # openapi-typescript 7.13 declara typescript ^5.x; testado com o 6.0.3 (gera e compila o SDK, 26/09/2026).
