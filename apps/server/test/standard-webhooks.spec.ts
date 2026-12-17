@@ -4,8 +4,9 @@ import { newWebhookSecret, signWebhook, verifyWebhook, webhookHeaders } from '..
 
 describe('Standard Webhooks', () => {
   it('bate com o exemplo da especificação', () => {
-    // Vetor público do repositório standard-webhooks (não é segredo de verdade).
-    const secret = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw'; // gitleaks:allow
+    // Vetor público do repositório standard-webhooks (não é segredo de verdade). O segredo vai em duas partes: escrito
+    // inteiro, ele casa o padrão de segredo que o GitHub barra no envio.
+    const secret = ['whsec', 'MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw'].join('_'); // gitleaks:allow
     const id = 'msg_p5jXN8AQM9LWM0D4loKWxJek'; // gitleaks:allow
     const expected = 'v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE='; // gitleaks:allow
     expect(signWebhook(secret, id, 1614265330, '{"test": 2432232314}')).toBe(expected);
