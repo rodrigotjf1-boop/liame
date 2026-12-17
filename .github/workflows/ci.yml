@@ -7,6 +7,12 @@ on:
     # labeled/unlabeled: o rótulo contrato-quebrado-aceito entra depois de abrir o PR (ERR-024).
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
+# O primeiro passo de cada job é o harden-runner (AG0, A30), que anota cada conexão que o executor abre
+# (egress-policy: audit = só anota, não barra). Nos jobs que instalam do registro (verificações e testes do servidor),
+# as peças vêm pelo Secure Registry dele, também as do pnpm e do npx: versão publicada há menos de 3 dias (o mesmo
+# prazo do minimumReleaseAge e do Dependabot) e peça conhecida como comprometida não são entregues, e a instalação
+# para. Por isso o setup-node vai sem o cache do pnpm: a peça que viesse do cache não passaria pelo registro. A política
+# das peças em si (script de instalação só o liberado no allowBuilds) mora no pnpm-workspace.yaml (A45).
 permissions:
   contents: read
 
@@ -56,6 +62,14 @@ jobs:
       TEST_DATABASE_URL: postgresql://liame_app:liame_app_ci@localhost:5432/liame_test
 
     steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          secure-registry: |
+            npm:
+              cooldown:
+                days: 3
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -66,11 +80,12 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       # A versão exata do .nvmrc (23/10/2026). Com "24", o setup-node usava a que estivesse guardada no executor: a
-      # 24.21.0, dois dias depois da correção de segurança de 21/10/2026.
+      # 24.21.0, dois dias depois da correção de segurança de 21/10/2026. Sem cache: com o packageManager no
+      # package.json, o setup-node ligaria o do pnpm sozinho.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          package-manager-cache: false
 
       - name: Versão do Node (a do .nvmrc, a mesma das imagens)
         run: |
@@ -209,6 +224,14 @@ jobs:
       TEST_DATABASE_URL: postgresql://liame_app:liame_app_ci@localhost:5432/liame_test
 
     steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          secure-registry: |
+            npm:
+              cooldown:
+                days: 3
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -219,7 +242,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          package-manager-cache: false
 
       - name: Versão do Node (a do .nvmrc, a mesma das imagens)
         run: |
@@ -259,6 +282,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - name: As verificações e as 4 partes dos testes do servidor passaram
         env:
           RESULTADOS: ${{ toJSON(needs) }}
@@ -271,6 +298,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -316,6 +347,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
