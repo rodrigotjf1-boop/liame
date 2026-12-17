@@ -287,7 +287,7 @@ jobs:
         env:
           # Permissivas + copyleft fraco usado como biblioteca (MPL-2.0; LGPL do libvips do sharp).
           # GPL, AGPL e SSPL ficam fora (security-model.md §9).
-          LICENCAS: MIT,Apache-2.0,MPL-2.0,ISC,BSD-3-Clause,BSD-2-Clause,0BSD,AFL-2.1,BlueOak-1.0.0,CC-BY-4.0,CC0-1.0,Python-2.0,LGPL-3.0-or-later
+          LICENCAS: MIT,Apache-2.0,MPL-2.0,ISC,BSD-3-Clause,BSD-2-Clause,0BSD,AFL-2.1,BlueOak-1.0.0,CC-BY-4.0,CC0-1.0,Python-2.0,PSF-2.0,LGPL-3.0-or-later
         run: |
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/osv-scanner" https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_linux_amd64
           echo "ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
