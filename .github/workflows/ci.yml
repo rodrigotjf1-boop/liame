@@ -144,14 +144,15 @@ jobs:
       # ruim reprova.
       # Idade mínima também no npx (16/12/2026, ERR-341): o promptfoo não está no lockfile, e o npx resolvia as dependências
       # dele na hora — puxou uma versão publicada 1 minuto antes, num job com os segredos de teste. O `npm_config_before`
-      # deixa entrar só versão com mais de 1 dia, a regra do `minimumReleaseAge` do pnpm-workspace.yaml.
+      # deixa entrar só versão com mais de 3 dias, a regra do `minimumReleaseAge` do pnpm-workspace.yaml (1 dia até
+      # 17/12/2026; AG0, A28).
       - name: Evals em modo gravado (promptfoo 0.123.1) - as respostas boas aprovam
         env:
           PROMPTFOO_DISABLE_TELEMETRY: '1'
           PROMPTFOO_DISABLE_UPDATE: '1'
           PROMPTFOO_FAILED_TEST_EXIT_CODE: '0'
         run: |
-          export npm_config_before="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)"
+          export npm_config_before="$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)"
           for tarefa in explicar_resultados conversa_lia estrategista_plano pesquisador_pagina compliance_revisao criativo_texto crm_mensagem social_resposta; do
             (cd "evals/$tarefa" && npx --yes promptfoo@0.123.1 eval -c promptfooconfig.yaml --no-cache --no-progress-bar --no-table -o "$RUNNER_TEMP/eval-$tarefa-boa.json")
             node evals/apoio/portao.mjs "$RUNNER_TEMP/eval-$tarefa-boa.json"
@@ -164,7 +165,7 @@ jobs:
           PROMPTFOO_FAILED_TEST_EXIT_CODE: '0'
           EVAL_GRAVADO: ruim
         run: |
-          export npm_config_before="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)"
+          export npm_config_before="$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)"
           for tarefa in explicar_resultados conversa_lia estrategista_plano pesquisador_pagina compliance_revisao criativo_texto crm_mensagem social_resposta; do
             (cd "evals/$tarefa" && npx --yes promptfoo@0.123.1 eval -c promptfooconfig.yaml --no-cache --no-progress-bar --no-table -o "$RUNNER_TEMP/eval-$tarefa-ruim.json")
             if node evals/apoio/portao.mjs "$RUNNER_TEMP/eval-$tarefa-ruim.json"; then
