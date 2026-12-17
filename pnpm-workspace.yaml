@@ -25,7 +25,7 @@ catalog:
   # 4.6.6: o aviso GHSA-mrhx-c7xc-m3w5 (24/10/2026, acusado pelo osv-scanner do CI).
   zod: 4.6.6
 
-  drizzle-orm: 0.45.3
+  drizzle-orm: 0.45.4
   pg: 8.23.0
   '@types/pg': 8.23.1
   pg-boss: 12.34.0
@@ -46,7 +46,7 @@ catalog:
   # Regravar a foto enviada (A6, Z4; ADR-021, item 3): JPEG, sem os metadados, com o lado maior em até 2.048 px. O
   # binário vem pronto por plataforma (`@img/sharp-*`, glibc no contêiner), sem script de instalação; a LGPL do libvips
   # já é aceita no CI. A mesma versão que o Next já traz no web.
-  sharp: 0.35.5
+  sharp: 0.35.6
   # A leitura de texto das miniaturas do raio-x das imagens (plano de conteúdo, PC2, parte 1; `plano-conteudo.md` §12): o
   # Tesseract em WebAssembly (Apache-2.0), sem binário nativo; os dados do português vêm no pacote (`4.0.0_best_int`, os do
   # próprio tessdata, Apache-2.0), nunca da internet na hora. Escolhido pela medida de 29/11/2026 contra o PaddleOCR em
