@@ -301,11 +301,15 @@ jobs:
 
       # mockups, docs e lia-agente-3d são material de referência (o kit da LIA dá 18 falsos positivos:
       # Math.random de animação e console.error no navegador). O que for para o app é varrido em apps/web.
+      # A versão do Semgrep é fixa, e as dependências dele também só entram com mais de 3 dias (ERR-341, LIC-941): o
+      # --uploaded-prior-to existe desde o pip 26.0, e pip sem ele recusa o comando em vez de ignorar.
       - name: Código (Semgrep CE 1.178.0 + regras do Liame)
-        run: >-
-          pipx run --spec semgrep==1.178.0 semgrep scan
-          --config p/typescript --config p/nodejsscan --config p/secrets --config .semgrep
-          --metrics=off --error --exclude mockups --exclude docs --exclude lia-agente-3d .
+        run: |
+          CORTE="$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)"
+          echo "Dependências do Semgrep: só versão publicada antes de $CORTE"
+          pipx run --pip-args="--uploaded-prior-to=$CORTE" --spec semgrep==1.178.0 semgrep scan \
+            --config p/typescript --config p/nodejsscan --config p/secrets --config .semgrep \
+            --metrics=off --error --exclude mockups --exclude docs --exclude lia-agente-3d .
 
   imagem:
     name: imagem, SBOM e Grype
