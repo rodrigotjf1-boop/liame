@@ -120,7 +120,8 @@ export function porQueFora(reason: ContentDayLeftOut, item: Pick<ContentPlanItem
     case 'limite_do_item':
       return `chegou aos ${CONTENT_MEDIA_REDO_LIMITS.item} pedidos`;
     case 'nada_a_refazer': {
-      const texto = item.format === 'story' ? 'o Story não tem texto' : 'o texto chega com a peça';
+      // O Story não tem legenda; o texto curto na imagem do Story de foto (PC19) não muda por este pedido (ERR-320).
+      const texto = item.format === 'story' ? 'o Story não tem legenda' : 'o texto chega com a peça';
       const midia = 'a imagem muda só em "Ajustes com IA"';
       if (partes.text && partes.media) return `${texto}, e ${midia}`;
       return partes.text ? texto : midia;

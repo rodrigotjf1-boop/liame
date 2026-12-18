@@ -294,8 +294,35 @@ describe('a gaveta do item: o que foi feito, o porquê, o objetivo e o custo', (
       `${base} Neste item: as vendas do Regem (TRIO 08 (código 108 no Regem), no ranking dos produtos das 4 semanas antes do plano); a data: Natal, sex 25/12 (calendário comercial).`,
     );
     expect(objetivoDoItem(item(1, 'foto'), { objective: 'produto' })).toBe('Divulgar um produto · medido por: envios por mil alcançados');
-    // "Sem custo de IA" só quando é verdade: o Story e o texto da pessoa.
-    expect(custoDoItem(item(1, 'story'), null, { ai_cost_usd: 0.11 })).toEqual({ semIa: true, texto: 'Sem custo de IA neste item. A mídia é de Fotos, sem IA. O Story sai sem texto.' });
+    // "Sem custo de IA" só quando é verdade: o Story de vídeo e o texto da pessoa. O Story de foto leva o texto curto do
+    // Social media na imagem desde a PC19 (ERR-320): antes da peça pronta não se sabe se ele é de foto, e não se promete nada.
+    const story = custoDoItem(item(1, 'story'), null, { ai_cost_usd: 0.11 });
+    expect(story.semIa).toBe(false);
+    expect(sem(story.texto)).toBe(
+      `A mídia é de Fotos, sem IA. No Story de foto, o texto curto na imagem é escrito pela IA (o Social media); o custo de cada texto não fica guardado no item. Montar o plano custou ${sem(custoDeIa(0.11)!)}, para o calendário inteiro.`,
+    );
+    expect(custoDoItem(item(1, 'story'), peca(1, 'story', { status: 'pronta', post: postDaPeca(1, 'story') }), { ai_cost_usd: null }).semIa).toBe(false);
+    expect(custoDoItem(item(1, 'story'), peca(1, 'story', { status: 'pronta', post: { ...postDaPeca(1, 'story'), media: 'video' } }), { ai_cost_usd: 0.11 })).toEqual({
+      semIa: true,
+      texto: 'Sem custo de IA neste item. A mídia é de Fotos, sem IA. O Story de vídeo sai sem texto.',
+    });
+    // O Story que os Stories desligados tiraram (D-PC-95) não pediu nada à IA: aí, "sem custo" é verdade.
+    expect(custoDoItem(item(1, 'story'), peca(1, 'story', { status: 'fora', reason: 'stories_desligados' }), { ai_cost_usd: 0.11 })).toEqual({
+      semIa: true,
+      texto: 'Sem custo de IA neste item. A mídia é de Fotos, sem IA. O Story ficou fora das peças com os Stories desligados: o texto na imagem não foi pedido à IA.',
+    });
+    // A mídia criada do zero para o item (PC20) gastou IA aqui e não veio de Fotos: nunca "sem custo", nem com o texto da
+    // pessoa (ERR-320); o custo é o gravado no item, e a fonte, a dele.
+    const criada = { media_id: id(777), cost_usd_micros: 50_000, source: 'chave' } as NonNullable<ContentPlanItem['ai_create']>;
+    const comCriada = custoDoItem(item(1, 'foto', { photo_id: id(777), ai_create: criada, text_by_person: true }), null, { ai_cost_usd: 0.11 });
+    expect(comCriada.semIa).toBe(false);
+    expect(sem(comCriada.texto)).toBe(
+      `A mídia foi criada com IA para este item, pela chave de IA da empresa: a IA da criação custou ${sem(custoDeIa(0.05)!)}, que já está no custo do plano. O texto é o seu: a peça é montada com ele, sem chamar a IA.`,
+    );
+    expect(custoDoItem(item(1, 'foto', { photo_id: id(777), ai_create: { ...criada, source: 'graph', cost_usd_micros: 0 } }), null, { ai_cost_usd: null })).toEqual({
+      semIa: false,
+      texto: 'A mídia foi criada com IA para este item, pela franquia do DMS Graph. O texto da peça é escrito pela IA (o Social media); o custo de cada texto não fica guardado no item.',
+    });
     expect(custoDoItem(item(1, 'foto', { text_by_person: true, ai_media: IA }), null, { ai_cost_usd: 0.11 })).toEqual({
       semIa: true,
       texto: 'Sem custo de IA neste item. A mídia já estava em Fotos, ajustada com IA: usá-la aqui não chama a IA de novo. O texto é o seu: a peça é montada com ele, sem chamar a IA.',

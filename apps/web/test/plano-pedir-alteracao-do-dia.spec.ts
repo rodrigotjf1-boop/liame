@@ -247,8 +247,9 @@ describe('"Pedir alteração do dia": o que a tela manda e confere', () => {
       { item: item(1, { time: '19:00', format: 'story' }), reason: 'nada_a_refazer' as const },
       { item: item(2, { time: '21:00' }), reason: 'limite_do_item' as const },
     ];
-    expect(fraseDosDeFora(fora, { idea: false, text: true, media: false })).toBe('Ficam de fora: o Story das 19:00 (o Story não tem texto); a foto das 21:00 (chegou aos 5 pedidos).');
-    expect(fraseDosDeFora([fora[0]!], PARTES_DE_INICIO)).toBe('Fica de fora: o Story das 19:00 (o Story não tem texto, e a imagem muda só em "Ajustes com IA").');
+    // O Story não tem legenda; o texto curto na imagem do Story de foto (PC19) não é "texto do post" (ERR-320).
+    expect(fraseDosDeFora(fora, { idea: false, text: true, media: false })).toBe('Ficam de fora: o Story das 19:00 (o Story não tem legenda); a foto das 21:00 (chegou aos 5 pedidos).');
+    expect(fraseDosDeFora([fora[0]!], PARTES_DE_INICIO)).toBe('Fica de fora: o Story das 19:00 (o Story não tem legenda, e a imagem muda só em "Ajustes com IA").');
     expect(fraseDosDeFora([], PARTES_DE_INICIO)).toBeNull();
     const dois = [
       { item: item(1), to: ['social', 'criativo'] as Array<'social' | 'criativo'> },

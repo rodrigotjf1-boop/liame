@@ -209,10 +209,16 @@ export class MedidasDoPlanoService {
           if (!conferidoDepois) {
             // A última conferência é de antes da marca: pede a leitura agora à rotina dos números e volta em 20 minutos.
             // Se a leitura não veio (a Meta fora do ar), a volta seguinte é em 1 hora e, depois, em 3 horas, com o último
-            // pedido a 20 minutos do prazo (PC8, arremate).
+            // pedido a 20 minutos do prazo (PC8, arremate). O post que já saiu da fila (os 30 dias passaram) fica fora; o
+            // Story nunca está na fila (a publicação o grava sem leitura, e o leitor não o marca de novo): o pedido dele é
+            // este, antes de ele sumir (ERR-321).
             await tx.execute(sql`
               update liame.social_post_channel set metrics_next_at = ${agora.toISOString()}::timestamptz
-               where id = ${m.canal} and metrics_next_at is not null and metrics_next_at > ${agora.toISOString()}::timestamptz`);
+               where id = ${m.canal}
+                 and (metrics_next_at > ${agora.toISOString()}::timestamptz
+                      or (metrics_next_at is null
+                          and exists (select 1 from liame.social_post p
+                                       where p.id = social_post_channel.post_id and p.tenant_id = social_post_channel.tenant_id and p.format = 'story')))`);
             await this.esperar(id, voltaDaMedida(vence, prazo, agora), agora);
             return vez('esperando');
           }

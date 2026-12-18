@@ -112,7 +112,8 @@ export function destinoIndisponivel(
   pecaPronta: boolean,
 ): string | null {
   if (para === 'social') {
-    if (item.format === 'story') return 'O Story sai só com a foto ou o vídeo: não há texto para escrever de novo.';
+    // A mesma frase do servidor (`edicao.ts`, `STORY_SEM_LEGENDA`; ERR-320): o Story de foto leva o texto curto do Social media.
+    if (item.format === 'story') return 'O Story não tem legenda para escrever de novo, e o texto curto na imagem do Story de foto não muda por este pedido.';
     if (!pecaPronta) return 'O texto do post chega com a peça: peça a alteração do texto quando ela estiver pronta.';
     return null;
   }

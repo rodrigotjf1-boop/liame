@@ -11,9 +11,10 @@ import { FlagService } from '../flags/flag.service.js';
 
 // O símbolo de IA em Minha marca (A7, W15g; D-A7-137; protótipo P54, aprovado pelo dono em 11/12/2026 com o símbolo do
 // chip): "Pôr o símbolo de IA na mídia criada do zero", ligado de fábrica. É o padrão de cada mídia criada do zero (pela
-// chave ou pela franquia do DMS Graph); a pessoa tira ou põe em cada item sem gastar (`media-create/mark`). Nunca vale para
-// a foto real ajustada. Ver: quem vê Minha marca (`dossie.ver`); mudar: `dossie.editar`. Mudar o padrão não muda a mídia
-// já criada.
+// chave ou pela franquia do DMS Graph); enquanto a mídia espera "Usar esta imagem" (foto do feed, Story e Reels), a pessoa
+// tira ou põe no item sem gastar (`media-create/mark`); a que já entrou no post, inclusive a que o plano põe sozinho, e o
+// fundo do carrossel ficam como nasceram (ERR-330). Nunca vale para a foto real ajustada. Ver: quem vê Minha marca
+// (`dossie.ver`); mudar: `dossie.editar`. Mudar o padrão não muda a mídia já criada.
 
 @Injectable()
 export class SimboloDeIaDaMarcaService {
@@ -74,7 +75,7 @@ export class SimboloDeIaDaMarcaController {
   @ApiOperation({
     summary: 'Mudar o padrão do símbolo de IA da marca',
     description:
-      'Liga ou desliga o padrão: a mídia criada do zero DEPOIS da mudança nasce com o símbolo (ou sem). A mídia já criada fica como está; a pessoa tira ou põe em cada item (`media-create/mark`), sem gastar. A marcação de IA da rede (`is_ai_generated`) não depende do símbolo. Marca de outra empresa ou arquivada, 404.',
+      'Liga ou desliga o padrão: a mídia criada do zero DEPOIS da mudança nasce com o símbolo (ou sem). A mídia já criada fica como está; enquanto ela espera "Usar esta imagem", na foto do feed, no Story e no Reels, a pessoa tira ou põe no item (`media-create/mark`), sem gastar. A que já entrou no post, inclusive a que o plano põe sozinho, e o fundo do carrossel ficam com o símbolo de quando nasceram. A marcação de IA da rede (`is_ai_generated`) não depende do símbolo. Marca de outra empresa ou arquivada, 404.',
   })
   @ApiOkResponse({ standardSchema: BrandAiMarkResponse })
   @ApiBadRequestResponse({ standardSchema: ProblemDetails })

@@ -306,7 +306,7 @@ describe.skipIf(!hasDb)('criar pela franquia do DMS Graph e o símbolo de IA (A7
     expect(v.status, JSON.stringify(v.body)).toBe(200);
   }
 
-  type ItemDoTeste = { format: 'foto' | 'story' | 'reels' };
+  type ItemDoTeste = { format: 'foto' | 'story' | 'reels' | 'carrossel' };
   async function proposto(e: Empresa, itens: ItemDoTeste[]): Promise<{ id: string; itens: string[] }> {
     const id = randomUUID();
     await ownerQuery(
@@ -488,11 +488,89 @@ describe.skipIf(!hasDb)('criar pela franquia do DMS Graph e o símbolo de IA (A7
     const trilha = await ownerQuery<{ after: Record<string, unknown> }>(`select "after" from liame.audit_event where tenant_id = $1 and action = 'plano_conteudo.simbolo_de_ia' order by chain_seq`, [e.tenantId]);
     expect(trilha.map((t) => t.after.mark)).toEqual([false, true]);
 
-    // "Usar esta imagem": a mídia entra no item, e o símbolo continua mudando enquanto o item não sai.
+    // "Usar esta imagem": a mídia entra no item e não muda mais (V74; ERR-326): a gaveta só mostra o símbolo enquanto ela
+    // espera a escolha, e o servidor recusa o mesmo.
     const usar = await api.call('POST', caminho(id, itens[0]!, '/choice'), { cookie: e.cookie, body: { content_hash: await hash(e, id), keep: 'new' } });
     expect(usar.status, JSON.stringify(usar.body)).toBe(200);
-    expect((await simbolo(e, id, itens[0]!, false)).status).toBe(200);
-    expect((await midia(l.ai_create_media_id!)).ai_mark).toBe(false);
+    const depois = await simbolo(e, id, itens[0]!, false);
+    expect(depois.status, JSON.stringify(depois.body)).toBe(409);
+    expect(depois.body.code).toBe('sem-midia-criada');
+    expect((await midia(l.ai_create_media_id!)).ai_mark).toBe(true);
+  }, 120_000);
+
+  it('o carrossel que o plano pôs pelo Graph (ERR-318; D-PC-87): o fundo dos cartões vai em 1:1, não em pé, e entra sozinho no item', async () => {
+    await ativarAsRotas();
+    const e = await empresa('Brasa Graph Carrossel');
+    await conectar(e);
+    const { id, itens } = await proposto(e, [{ format: 'carrossel' }]);
+    // A fila como o worker do plano grava pela fonte do Graph (`naFilaDaCriacao`).
+    await ownerQuery(
+      `update liame.content_plan_item
+          set ai_create_by = 'plano', ai_create_status = 'na_fila', ai_create_kind = 'imagem', ai_create_provider = 'google', ai_create_source = 'graph',
+              ai_create_options = '{"size": "1K", "seconds": null}'::jsonb, ai_create_request = 'Mesa de madeira com luzes douradas',
+              ai_create_request_key = gen_random_uuid(), ai_create_requests = 1, ai_create_next_at = now()
+        where plan_id = $1`,
+      [id],
+    );
+    expect((await rodar(e)).map((f) => f.feito)).toEqual([{ status: 'feita' }]);
+    const [chamada] = doGraph('criar_imagem');
+    expect(chamada!.args).toMatchObject({ proporcao: '1:1', tamanho: '1K' });
+    const l = await item(itens[0]!);
+    expect(l).toMatchObject({ ai_create_status: 'usada', ai_create_reason: null, ai_create_source: 'graph', photo_id: l.ai_create_media_id });
+    expect(l.photo_id).not.toBeNull();
+    // O símbolo do fundo segue o padrão de Minha marca (Termos 6.7): a gaveta não o mostra no carrossel, e o servidor recusa
+    // a troca, também com o fundo esperando a escolha, como no item mudado no meio (ERR-326).
+    const marca = (await midia(l.ai_create_media_id!)).ai_mark;
+    expect((await simbolo(e, id, itens[0]!, !marca)).body.code).toBe('sem-midia-criada');
+    await ownerQuery(`update liame.content_plan_item set ai_create_status = 'feita', photo_id = null where id = $1`, [itens[0]!]);
+    expect((await simbolo(e, id, itens[0]!, !marca)).body.code).toBe('sem-midia-criada');
+    expect((await midia(l.ai_create_media_id!)).ai_mark).toBe(marca);
+    // O carrossel não tem "Usar esta imagem" nem "Deixar de lado" (ERR-328): a escolha recusa nos dois sentidos, e o fundo
+    // esperando fica guardado, sem entrar no item e sem sair do Liame.
+    for (const keep of ['new', 'previous'] as const) {
+      const r = await api.call('POST', caminho(id, itens[0]!, '/choice'), { cookie: e.cookie, body: { content_hash: await hash(e, id), keep } });
+      expect([r.status, r.body.code], keep).toEqual([409, 'sem-midia-criada']);
+    }
+    expect(await item(itens[0]!)).toMatchObject({ ai_create_status: 'feita', photo_id: null, ai_create_media_id: l.ai_create_media_id });
+    const [guardado] = await ownerQuery<{ removed_at: Date | null }>(`select removed_at from liame.brand_photo where id = $1`, [l.ai_create_media_id]);
+    expect(guardado!.removed_at).toBeNull();
+  }, 120_000);
+
+  it('a porta da gaveta vale nas rotas (ERR-328): o item trocado por um produto e a criação desligada recusam o símbolo e a escolha, sem mudar nada', async () => {
+    await ativarAsRotas();
+    const e = await empresa('Brasa Graph Porta');
+    await conectar(e);
+    const { id, itens } = await proposto(e, [{ format: 'foto' }, { format: 'story' }]);
+    for (const itemId of itens) expect((await pedir(e, id, itemId)).status).toBe(200);
+    expect((await rodar(e)).map((f) => f.feito.status)).toEqual(['feita', 'feita']);
+    const escolha = async (itemId: string, keep: 'new' | 'previous') =>
+      api.call('POST', caminho(id, itemId, '/choice'), { cookie: e.cookie, body: { content_hash: await hash(e, id), keep } });
+    const removida = async (midiaId: string) =>
+      (await ownerQuery<{ removed_at: Date | null }>(`select removed_at from liame.brand_photo where id = $1`, [midiaId]))[0]!.removed_at;
+    const recusas = async (itemId: string, mark: boolean) => [
+      (await simbolo(e, id, itemId, mark)).body.code,
+      (await escolha(itemId, 'new')).body.code,
+      (await escolha(itemId, 'previous')).body.code,
+    ];
+
+    // O item trocado por um produto (L1: o produto vem da foto real): a mídia que esperava não serve mais ao item.
+    const m0 = (await item(itens[0]!)).ai_create_media_id!;
+    const marca0 = (await midia(m0)).ai_mark;
+    await ownerQuery(`update liame.content_plan_item set product_code = 'SMASH1', pillar = 'produto', status = 'trocado' where id = $1`, [itens[0]!]);
+    expect(await recusas(itens[0]!, !marca0)).toEqual(['sem-midia-criada', 'sem-midia-criada', 'sem-midia-criada']);
+    expect(await item(itens[0]!)).toMatchObject({ ai_create_status: 'feita', photo_id: null, ai_create_media_id: m0 });
+    expect((await midia(m0)).ai_mark).toBe(marca0);
+    expect(await removida(m0)).toBeNull();
+
+    // A criação desligada (sem a chave e com o Graph desligado): a gaveta mostra "desligada", e as rotas recusam o mesmo.
+    await ligarFlagDaEmpresa(api, 'dms_graph_fotos', e.tenantId, false);
+    expect(await opcoes(e, id, itens[1]!)).toMatchObject({ state: 'desligada', reason: 'chave_ia' });
+    const m1 = (await item(itens[1]!)).ai_create_media_id!;
+    const marca1 = (await midia(m1)).ai_mark;
+    expect(await recusas(itens[1]!, !marca1)).toEqual(['sem-midia-criada', 'sem-midia-criada', 'sem-midia-criada']);
+    expect(await item(itens[1]!)).toMatchObject({ ai_create_status: 'feita', photo_id: null, ai_create_media_id: m1 });
+    expect((await midia(m1)).ai_mark).toBe(marca1);
+    expect(await removida(m1)).toBeNull();
   }, 120_000);
 
   it('Minha marca: o padrão do símbolo vale para a próxima criação; outra empresa não lê nem muda', async () => {

@@ -36,18 +36,78 @@ export type FonteDaCriacao = {
 /** O motivo de o item não poder criar (nulo: pode). A mesma regra na rota e no worker. */
 export type ItemForaDaCriacao = 'item_fora' | 'plano_fora' | 'com_produto' | 'pilar_do_produto' | 'formato';
 
+/**
+ * `peloPlano`: a criação que o plano pôs na fila (`ai_create_by = 'plano'`), a única em que o carrossel cria o fundo dos
+ * cartões (`tipoDaCriacao`). A rota da pessoa chama sem ele: na gaveta, o carrossel segue sem criar (ERR-318).
+ */
 export function itemForaDaCriacao(
   i: { status: string; plan_status: string; product_code: string | null; pillar: string; format: string },
   tipo: MediaCreateKind | null = null,
+  peloPlano = false,
 ): ItemForaDaCriacao | null {
   if (!(ITENS_NO_CALENDARIO as readonly string[]).includes(i.status)) return 'item_fora';
   if (!['proposto', 'aprovado'].includes(i.plan_status)) return 'plano_fora';
   // L1: o produto à venda vem sempre da foto real da loja.
   if (i.product_code) return 'com_produto';
   if ((PILARES_DO_PRODUTO as readonly string[]).includes(i.pillar)) return 'pilar_do_produto';
-  const doFormato = tipoDaCriacao(i.format);
+  const doFormato = tipoDaCriacao(i.format, peloPlano);
   if (!doFormato || (tipo !== null && tipo !== doFormato)) return 'formato';
   return null;
+}
+
+/**
+ * As colunas que SEGURAM uma mídia da marca: com uma delas apontando para ela, a mídia criada não sai do Liame pelo "Criar
+ * outra", pelo "Deixar de lado" nem pelo "Voltar ao produto" (V224; ERR-324 e ERR-329). A capa do item e a do post
+ * chegavam pela API com qualquer foto pronta da marca, e a campanha apagaria a linha dela junto (`on delete cascade`). É a
+ * lista das chaves do banco para `brand_photo` (o teste `db/criar-do-zero` confere uma contra a outra) menos as de
+ * `NAO_SEGURAM_A_MIDIA`: a coluna nova que aponta para a mídia entra numa das duas.
+ */
+export const SEGURAM_A_MIDIA = [
+  ['content_plan_item', 'photo_id'],
+  ['content_plan_item', 'cover_photo_id'],
+  ['content_plan_item', 'produced_photo_id'],
+  ['content_plan_item', 'ai_media_candidate_id'],
+  ['social_post', 'photo_id'],
+  ['social_post', 'cover_photo_id'],
+  ['social_post_item', 'photo_id'],
+  ['video_montage', 'photo_id'],
+  ['ad_campaign_new', 'media_id'],
+  ['google_campaign_new', 'media_id'],
+  ['campaign_test_arm', 'media_id'],
+  ['brand_photo_import_item', 'photo_id'],
+] as const;
+
+/**
+ * As chaves para `brand_photo` que não seguram a mídia: a criação do próprio item (é ela que sai; cada criação faz a sua
+ * mídia), a original de onde a edição saiu (fica nula, e a editada continua) e o que é da própria mídia (a análise, a
+ * parecida e os trechos do vídeo saem com ela).
+ */
+export const NAO_SEGURAM_A_MIDIA = [
+  ['content_plan_item', 'ai_create_media_id'],
+  ['brand_photo', 'edited_from_id'],
+  ['brand_photo_analysis', 'photo_id'],
+  ['brand_photo_similar', 'photo_id'],
+  ['brand_photo_similar', 'other_id'],
+  ['brand_photo_segment', 'photo_id'],
+] as const;
+
+/**
+ * A condição, dentro de `update liame.brand_photo ... where id = <mídia>`, de que nada de `SEGURAM_A_MIDIA` aponta para a
+ * mídia, na empresa dela. Os nomes de tabela e coluna vêm só da lista fixa acima, nunca de fora.
+ */
+export function semQuemSegureAMidia(midiaId: string): SQL {
+  const porTabela = new Map<string, string[]>();
+  for (const [tabela, coluna] of SEGURAM_A_MIDIA) porTabela.set(tabela, [...(porTabela.get(tabela) ?? []), coluna]);
+  return sql.join(
+    [...porTabela].map(
+      ([tabela, colunas]) =>
+        sql`not exists (select 1 from ${sql.raw(`liame.${tabela}`)} s where (${sql.join(
+          colunas.map((c) => sql`${sql.raw(`s.${c}`)} = ${midiaId}`),
+          sql` or `,
+        )}) and s.tenant_id = liame.brand_photo.tenant_id)`,
+    ),
+    sql` and `,
+  );
 }
 
 /** As colunas da criação, para a leitura do item (`paraACriacao`). */

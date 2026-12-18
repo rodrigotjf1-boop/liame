@@ -93,6 +93,8 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
   const anterior: Record<string, string | undefined> = {};
   let edicoes: Argumentos[] = [];
   let franquia = { usados: 8, total: 30 };
+  /** A recusa que o `editar_imagem` devolve nesta vez (`isError`, como o Graph manda); nula, a edição sai. */
+  let recusaDaEdicao: unknown = null;
   /** O que o Criativo responde (a receita) e o que o Compliance responde (a conferência), nesta vez. */
   let receita: unknown;
   let conferencia: unknown;
@@ -136,6 +138,7 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
           return json(200, { jsonrpc: '2.0', id: p.id, result: { content: [{ type: 'text', text: JSON.stringify(dados) }], structuredContent: dados } });
         }
         edicoes.push(p.params.arguments);
+        if (recusaDaEdicao) return json(200, { jsonrpc: '2.0', id: p.id, result: { isError: true, content: [{ type: 'text', text: 'recusado' }], structuredContent: recusaDaEdicao } });
         // Cada chave dá uma imagem diferente, como o Google; a mesma chave, a mesma imagem.
         const h = createHash('sha256').update(String(p.params.arguments.chaveIdempotencia)).digest();
         sharp({ create: { width: 1536, height: 1536, channels: 3, background: { r: h[0]!, g: h[1]!, b: h[2]! } } })
@@ -175,6 +178,7 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
     await resetIpRateLimits();
     edicoes = [];
     franquia = { usados: 8, total: 30 };
+    recusaDaEdicao = null;
     receita = AJUSTAR;
     conferencia = PASSA;
     criativo.doGenerateCalls.length = 0;
@@ -364,6 +368,21 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
     expect(edicoes).toHaveLength(0);
     expect(compliance.doGenerateCalls).toHaveLength(0);
     expect(await item(outro.itens[0]!)).toMatchObject({ photo_id: f[1], ai_media_status: 'mantida', ai_media_reason: 'ja_serve', ai_media_explanation: 'A foto já está boa para o Story.' });
+  }, 120_000);
+
+  it('a foto que o Google recusa (ERR-319): a vez fecha na primeira, com o motivo; a foto não vai de novo, nem outra receita é pedida', async () => {
+    const e = await empresa('Brasa Rotina Recusada');
+    const f = [await foto(e, 'Smash Clássico')];
+    const { itens } = await proposto(e, [{ day: dia(1), format: 'foto', foto: f[0] }]);
+    // O que o Graph devolve quando o Google não edita a foto (por exemplo, com pessoa reconhecível): `regra-invalida`.
+    recusaDaEdicao = { situacao: 'recusado', codigo: 'regra-invalida', pode_repetir: false };
+    // Antes da correção: `de_novo` com `graph_indisponivel`, e a vez voltava à fila 3 vezes (a receita e a foto de novo).
+    expect((await rodar(e)).map((x) => x.feito)).toEqual([{ status: 'original', motivo: 'foto_recusada' }]);
+    expect(edicoes).toHaveLength(1);
+    expect(criativo.doGenerateCalls).toHaveLength(1);
+    expect(await item(itens[0]!)).toMatchObject({ photo_id: f[0], ai_media_status: 'original', ai_media_reason: 'foto_recusada' });
+    const [fila] = await ownerQuery<{ proxima: Date | null }>(`select ai_media_next_at as proxima from liame.content_plan_item where id = $1`, [itens[0]!]);
+    expect(fila!.proxima).toBeNull();
   }, 120_000);
 
   it('o Compliance da imagem barra: a prévia sai de Fotos, a foto do item fica e o motivo fica no item', async () => {
@@ -600,6 +619,81 @@ describe.skipIf(!hasDb)('a IA no material (PC15, parte 2): o nível, a receita, 
     expect(t).toHaveLength(1);
     expect(t[0]!.after).toMatchObject({ item_id: itens[0], back_to_product: true, product_code: 'SHAKE03', photo_id: celular, creation_left: true });
   }, 180_000);
+
+  it('a volta no item que mudou de formato pelo "Editar" é recusada, sem mudar nada (ERR-328)', async () => {
+    const e = await empresa('Brasa Volta Formato');
+    const celular = await foto(e, 'Milk-shake');
+    const { id, itens } = await proposto(e, [{ day: dia(1), format: 'foto' }]);
+    // O item que ficou no lugar do produto sem foto, depois editado para carrossel: a vaga do produto continua no item.
+    await ownerQuery(
+      `update liame.content_plan_item
+          set pillar = 'comunidade', format = 'carrossel', waiting_product_code = 'SHAKE03', waiting_photo_request = 'O milk-shake de frente, no balcão'
+        where id = $1`,
+      [itens[0]],
+    );
+    const d = await detalhe(e, id);
+    const r = await enviar(e.cookie, caminho(id, `items/${itens[0]}/back-to-product`), { content_hash: d.content_hash, photo_id: celular });
+    expect([r.status, r.body.code]).toEqual([409, 'volta-fora-do-formato']);
+    const linha = await ownerQuery<{ pillar: string; format: string; waiting_product_code: string | null; photo_id: string | null }>(
+      `select pillar, format, waiting_product_code, photo_id from liame.content_plan_item where id = $1`,
+      [itens[0]],
+    );
+    expect(linha[0]).toEqual({ pillar: 'comunidade', format: 'carrossel', waiting_product_code: 'SHAKE03', photo_id: null });
+    expect(await trilha(e, 'plano_conteudo.voltar_ao_produto')).toHaveLength(0);
+  }, 120_000);
+
+  it('a troca por alternativa tira da fila a criação do plano que não começou; a que já começou segue e espera a pessoa (ERR-331)', async () => {
+    const e = await empresa('Brasa Troca no Teto');
+    const { id, itens } = await proposto(e, [
+      { day: dia(1), format: 'foto' },
+      { day: dia(2), format: 'foto' },
+    ]);
+    const ALTERNATIVA = {
+      pillar: 'comunidade',
+      metric: 'salvos',
+      photo_id: null,
+      photo_to_produce: null,
+      idea: 'Quem monta o trio, de perto.',
+      cta: null,
+      product_code: null,
+      date_ref: null,
+      why: 'A troca do teste.',
+      trial_reel: false,
+      checks: [],
+    };
+    // As duas com a criação que o plano pôs (a cena do item de antes): a primeira ainda na fila, a segunda já criando.
+    for (const [n, itemId] of itens.entries()) {
+      await ownerQuery(
+        `update liame.content_plan_item
+            set pillar = 'comunidade', ai_create_by = 'plano', ai_create_kind = 'imagem', ai_create_provider = 'google', ai_create_options = '{}'::jsonb,
+                ai_create_source = 'chave', ai_create_status = $2, ai_create_next_at = now() + interval '1 hour', ai_create_request = 'Luzes quentes na bancada',
+                alternatives_status = 'pronto', alternatives = $3::jsonb
+          where id = $1`,
+        [itemId, n === 0 ? 'na_fila' : 'fazendo', JSON.stringify([ALTERNATIVA])],
+      );
+    }
+    // O plano no teto do custo: a fila segura só a criação do plano que não começou (D-PC-79).
+    await ownerQuery(`update liame.content_plan set ai_cost_estimate_usd_micros = 333000, ai_cost_cap_usd_micros = 400000, ai_cost_usd_micros = 400000 where id = $1`, [id]);
+    for (const itemId of itens) {
+      const r = await enviar(e.cookie, caminho(id, `items/${itemId}/swap`), { alternative: 0 });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+    }
+    const depois = await ownerQuery<{ status: string; idea: string; ai_create_by: string | null; ai_create_status: string | null; ai_create_next_at: Date | null }>(
+      `select status, idea, ai_create_by, ai_create_status, ai_create_next_at from liame.content_plan_item where plan_id = $1 order by position`,
+      [id],
+    );
+    // A que não começou sai da fila, sem gasto: antes, ela ficava na fila sem a marca do plano e escapava do teto.
+    expect(depois[0]).toEqual({ status: 'trocado', idea: ALTERNATIVA.idea, ai_create_by: null, ai_create_status: 'deixada', ai_create_next_at: null });
+    // A que já começou segue (a reserva dela continua) e, pronta, espera a pessoa.
+    expect(depois[1]).toMatchObject({ status: 'trocado', ai_create_by: null, ai_create_status: 'fazendo' });
+    expect(depois[1]!.ai_create_next_at).not.toBeNull();
+    // Nenhuma criação na fila deste plano ficou sem a marca do plano (a que a fila não seguraria no teto).
+    const soltas = await ownerQuery<{ n: number }>(
+      `select count(*)::int as n from liame.content_plan_item where plan_id = $1 and ai_create_status = 'na_fila' and ai_create_by is null`,
+      [id],
+    );
+    expect(soltas[0]!.n).toBe(0);
+  }, 120_000);
 
   it('o teto do custo (D-PC-79; PC20, parte 2): no plano em 120% da estimativa, o ajuste que não começou espera e não segura a peça; "Continuar" sobe o teto uma vez', async () => {
     const e = await empresa('Brasa Teto do Custo');

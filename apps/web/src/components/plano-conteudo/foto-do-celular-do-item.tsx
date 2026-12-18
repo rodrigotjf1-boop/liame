@@ -7,7 +7,8 @@ import { Icone } from '@/components/ui/icone';
 import { api, chamar, mensagemDe } from '@/lib/api';
 import { disparar } from '@/lib/disparar';
 import type { FotosDaGaveta } from './foto-que-chegou';
-import { fraseDaVolta, fraseDoProdutoQueEspera, PRAZO_VENCIDO, prazoDaFoto, prazoPassou } from './foto-do-celular-textos';
+import { fraseDaVolta, fraseDoProdutoQueEspera, PRAZO_VENCIDO, prazoDaFoto, prazoPassou, VOLTA_FORA_DO_FORMATO } from './foto-do-celular-textos';
+import { FORMATOS_COM_AJUSTE } from './ia-na-midia-textos';
 import { fotosQueServem } from './pecas-textos';
 
 // "A foto do produto (opcional)" na gaveta do item (D-PC-88; PC20, parte 2; protótipo P51 v3): o item criado no lugar do
@@ -64,6 +65,9 @@ export function FotoDoCelularDoItem({ item, marca, hoje, nomeDoProduto, custo, p
 
   if (!espera) return null;
   const passou = prazoPassou(espera, hoje);
+  // O "Editar" que mudou o formato deixa a vaga do produto no item, mas a volta vale só na foto do feed e no Story: a parte
+  // só informa, como depois do prazo — o servidor recusa com `volta-fora-do-formato` (ERR-328).
+  const foraDoFormato = !FORMATOS_COM_AJUSTE.includes(item.format);
   const servem = fotos.tipo === 'ok' ? fotosQueServem(fotos.fotos, item.format) : [];
   const escolhida = servem.find((x) => x.id === escolha) ?? null;
 
@@ -164,6 +168,11 @@ export function FotoDoCelularDoItem({ item, marca, hoje, nomeDoProduto, custo, p
         <p className="p47-nota" data-p51-foto-cel-prazo>
           <Icone nome="info" pequeno />
           <span>{PRAZO_VENCIDO}</span>
+        </p>
+      ) : foraDoFormato ? (
+        <p className="p47-nota" data-p51-foto-cel-formato>
+          <Icone nome="info" pequeno />
+          <span>{VOLTA_FORA_DO_FORMATO}</span>
         </p>
       ) : (
         podeDecidir && (

@@ -93,6 +93,10 @@ describe('os números de cada post (A6 · Z7, parte c)', () => {
     // Perto do fim, a última leitura é no fim; depois do fim, nenhuma.
     expect(proximaLeitura(saiu, new Date(saiu.getTime() + 29.5 * DIA))?.toISOString()).toBe(new Date(saiu.getTime() + 30 * DIA).toISOString());
     expect(proximaLeitura(saiu, new Date(saiu.getTime() + 30 * DIA))).toBeNull();
+    // O post de sempre segue a fila; o Story não tem a próxima (ele some em 24 horas; quem pede a leitura dele é a medida
+    // do plano, ERR-321).
+    expect(proximaLeitura(saiu, new Date(saiu.getTime() + 3_600_000), 'post')?.toISOString()).toBe(new Date(saiu.getTime() + 3_600_000 + DIA).toISOString());
+    expect(proximaLeitura(saiu, new Date(saiu.getTime() + 3_600_000), 'story')).toBeNull();
   });
 
   it('o token da Página diz se quem autorizou pode analisar (ANALYZE), para ler os números', () => {

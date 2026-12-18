@@ -730,6 +730,7 @@ export {
   FOTO_EDICAO_ENQUADRAMENTOS,
   FOTO_EDICAO_PEDIDO_MAX,
   FotoEdicaoOpcoes,
+  pedidoLimpo,
   type ProblemaDoPedidoDaFoto,
   problemaDoPedidoDaFoto,
   SaveBrandPhotoEditRequest,
@@ -802,6 +803,7 @@ export {
   PostRemoval,
   PostResponse,
   ReschedulePostRequest,
+  STORY_COM_TEXTO_EM_PE,
   UnpublishPostRequest,
 } from './posts.js';
 export {

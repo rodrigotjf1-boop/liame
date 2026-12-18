@@ -43,8 +43,9 @@ import { diaParaOModelo } from '../worker/posts-sugeridos.service.js';
 import { type ItemDoAjuste, type Mix, mixComOFormato } from './ajuste.js';
 import { lerItensDoAjuste, lerPlanoParaOAjuste } from './ajuste-leitura.js';
 import { pecaAprovadaNoBanco } from './criacao-ia.js';
+import { semQuemSegureAMidia } from './criar-do-zero.js';
 import { CRIACAO_DO_PLANO_EM_CURSO, FORMATOS_COM_AJUSTE, IA_NA_MIDIA_EM_CURSO, nivelDoPlano } from './ia-na-midia.js';
-import { limitesDoTexto, recusasDasRegras, recusasDoTexto, textoDaEdicao } from './edicao.js';
+import { limitesDoTexto, recusasDasRegras, recusasDoTexto, STORY_SEM_LEGENDA, STORY_SEM_O_TEXTO_DA_PESSOA, textoDaEdicao } from './edicao.js';
 import { instanteLocal, itemParaOSocial, midiaServe, modeloDoItemNoBanco, nomeDaData, nomeDoProdutoNoBanco } from './pecas.js';
 import { situacaoDaAlteracao } from './pedido-de-alteracao.js';
 import { PlanoDeConteudoService } from './plano-de-conteudo.service.js';
@@ -692,7 +693,8 @@ export class DecisaoDoItemService {
     }
     let anterior: string | null = null;
     if (doTexto) {
-      if (i.format === 'story') throw problema(409, 'peca-sem-texto', 'O Story não tem texto', 'O Story sai só com a foto ou o vídeo: não há texto para escrever de novo.');
+      // Desde a PC19, o Story de foto leva o texto curto do Social media na imagem; a legenda, nenhum Story tem (ERR-320).
+      if (i.format === 'story') throw problema(409, 'peca-sem-texto', 'O Story não tem legenda', STORY_SEM_LEGENDA);
       if (i.piece_status !== 'pronta' || !i.post_id) {
         throw problema(409, 'peca-nao-pronta', 'O texto chega com a peça', 'O texto do post chega com a peça: peça a alteração do texto quando ela estiver pronta.');
       }
@@ -954,7 +956,7 @@ export class DecisaoDoItemService {
 
   /**
    * "Ficar com esta" (PC15, parte 2): com a versão nova ao lado da atual, `new` troca a foto do item pela nova pela mesma
-   * edição do "Editar à mão › outra mídia de Fotos" (a reconferência, o 422 sem salvar, a decisão `editado`, a peça refeita e
+   * edição do "Editar" do item (outra mídia de Fotos) (a reconferência, o 422 sem salvar, a decisão `editado`, a peça refeita e
    * o agendado que perde a aprovação); `previous` deixa a atual, e a nova fica só em Fotos. Sem a versão nova, 409
    * `sem-versao-nova`; com o `content_hash` do calendário que a pessoa viu (409 `plano-mudou`).
    */
@@ -982,7 +984,7 @@ export class DecisaoDoItemService {
    * no meio (409 `criacao-em-curso`). Com o `content_hash` do calendário que a pessoa viu (409 `plano-mudou`), conferido
    * uma vez antes de o item mudar. O item vira o produto (o pilar, o código, a ideia e o porquê pelo código, sem IA), a
    * criação do plano que não chegou a entrar sai (a mídia criada que não foi usada sai de Fotos), e a foto do celular entra
-   * pela mesma edição do "Editar à mão › outra mídia de Fotos" (a reconferência, o 422 sem salvar, a decisão `editado`, a
+   * pela mesma edição do "Editar" do item (outra mídia de Fotos) (a reconferência, o 422 sem salvar, a decisão `editado`, a
    * peça refeita e o agendado que perde a aprovação). Depois, a IA ajusta a foto em volta do produto, sem mexer nele (L1):
    * o nível do item vira "Ajustes com IA" e a vez dele abre na fila do ajuste.
    */
@@ -1009,7 +1011,13 @@ export class DecisaoDoItemService {
     if (!i) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
     if (!p.situacoes.includes(i.status)) throw problema(409, 'item-fora', 'O item saiu', 'Este item não está no calendário: volte o item antes de mudar a mídia.');
     if (!i.waiting_product_code || !i.waiting_photo_request) {
-      throw problema(409, 'sem-produto-esperando', 'O item não espera um produto', 'Este item não ficou no lugar de um produto sem foto: troque a mídia pelo "Editar à mão".');
+      throw problema(409, 'sem-produto-esperando', 'O item não espera um produto', 'Este item não ficou no lugar de um produto sem foto: troque a mídia pelo "Editar" do item.');
+    }
+    // A volta vale só na foto do feed e no Story, onde o Estrategista abre a vaga e o ajuste da IA roda (Política 7.20): o
+    // "Editar" que mudou o formato deixa a vaga do produto no item, e a volta não a usa (V226; ERR-328). A tela esconde a
+    // volta no mesmo caso (`foto-do-celular-do-item.tsx`). O botão da gaveta se chama "Editar" (ERR-330).
+    if (!(FORMATOS_COM_AJUSTE as readonly string[]).includes(i.format)) {
+      throw problema(409, 'volta-fora-do-formato', 'A volta ao produto não vale neste formato', 'A volta ao produto vale só na foto do feed e no Story. Neste formato, troque a mídia pelo "Editar" do item.');
     }
     const prazo = instanteLocal(diasAntes(i.day, 1), '14:00', plano.fuso);
     if (agora.getTime() > prazo.getTime()) {
@@ -1026,7 +1034,7 @@ export class DecisaoDoItemService {
     // O nome do produto pelas vendas; sem venda lida, "O produto" (o código não vai à ideia que a pessoa lê).
     const nome = (await nomeDoProdutoNoBanco(tx, p.brand_id, codigo, agora)) ?? 'O produto';
     const ideia = `${nome}, na foto do celular: ${i.waiting_photo_request}`.slice(0, 600);
-    // A criação do plano que ainda não entrou sai da fila; a que chegou e não foi usada sai de Fotos (como o "Ficar com a de antes").
+    // A criação do plano que ainda não entrou sai da fila; a que chegou e não foi usada sai de Fotos (como o "Deixar de lado").
     const largarCriacao = i.ai_create_status === 'na_fila' || i.ai_create_status === 'feita' || i.ai_create_status === 'usada';
     const midiaSemUso = i.ai_create_status === 'feita' && i.ai_create_media_id && i.ai_create_media_id !== i.photo_id ? i.ai_create_media_id : null;
     await tx.execute(sql`
@@ -1039,7 +1047,10 @@ export class DecisaoDoItemService {
              updated_at = ${quando}
        where id = ${itemId} and plan_id = ${planId}`);
     if (midiaSemUso) {
-      await tx.execute(sql`update liame.brand_photo set removed_at = ${quando}, updated_at = ${quando} where id = ${midiaSemUso} and ai_created_at is not null and removed_at is null`);
+      // Só a que ninguém segura: a capa, o post ou a campanha que aponta para ela a mantém (`SEGURAM_A_MIDIA`; ERR-329).
+      await tx.execute(sql`
+        update liame.brand_photo set removed_at = ${quando}, updated_at = ${quando}
+         where id = ${midiaSemUso} and ai_created_at is not null and removed_at is null and ${semQuemSegureAMidia(midiaSemUso)}`);
     }
 
     // A foto do celular entra pela edição de sempre; a peça se refaz mesmo se a pessoa já tinha posto a foto à mão.
@@ -1138,7 +1149,7 @@ export class DecisaoDoItemService {
 
     // O texto da pessoa: o Story não leva; o tamanho, as hashtags e a conferência do post, por canal.
     if (novo.textoDaPessoa !== null) {
-      if (novo.format === 'story') erros.push({ path: mudou.format ? 'format' : 'text', message: 'O Story sai sem texto: a Meta não leva legenda no Story. Escolha outro formato.' });
+      if (novo.format === 'story') erros.push({ path: mudou.format ? 'format' : 'text', message: STORY_SEM_O_TEXTO_DA_PESSOA });
       else {
         if (mudou.texto) erros.push(...limitesDoTexto(novo.textoDaPessoa));
         const { base, canais } = await this.baseDoTexto(auth, brandId, plano, i, novo.day, agora);
@@ -1154,8 +1165,10 @@ export class DecisaoDoItemService {
     } else if (mudou.capa && novo.format === 'reels') {
       if (novo.capaFoto) {
         const c = (
+          // Uma foto de Fotos, como a tela oferece: a mídia criada pela IA não entra como capa pela API (ERR-329).
           await tx.execute<{ kind: string; bytes: string | number | null }>(sql`
-            select kind, bytes from liame.brand_photo where id = ${novo.capaFoto} and brand_id = ${brandId} and status = 'pronta' and removed_at is null`)
+            select kind, bytes from liame.brand_photo
+             where id = ${novo.capaFoto} and brand_id = ${brandId} and status = 'pronta' and removed_at is null and ai_created_at is null`)
         ).rows[0];
         if (!c || c.kind === 'video') erros.push({ path: 'cover_photo_id', message: 'A capa é uma foto de Fotos desta marca.' });
         else if (Number(c.bytes ?? 0) > CAPA_DO_REELS_BYTES) erros.push({ path: 'cover_photo_id', message: 'A capa do Reels vai até 8 MB. Escolha outra foto.' });

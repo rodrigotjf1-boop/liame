@@ -1175,7 +1175,7 @@ describe('as telas da decisão de cada item (PC14, parte 2)', () => {
     expect(editar(ITENS13[2]!, null)).not.toContain('Capa do Reels');
     expect(editar(ITENS13[0]!, PECAS13[0]!)).toContain('Abrindo o texto da peça…');
     const story = editar(ITENS13[3]!, null);
-    expect(story).toContain('O Story sai sem texto.');
+    expect(story).toContain('O Story não leva legenda. No Story de foto, o texto curto na imagem é escrito pelo Social media.');
     expect(story).toMatch(/<textarea class="input" id="[^"]+-texto" rows="6" disabled=""/);
   });
 });

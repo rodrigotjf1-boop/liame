@@ -229,7 +229,8 @@ function comOTextoNaImagem(e: EstadoDoPost, texto: string): string {
  * no Story). A frase de por que não, ou nula. Função pura.
  */
 function recusaDoTexto(e: EstadoDoPost, c: CanalNoEstado): string | null {
-  if (e.formato === 'story') return c.texto === '' ? null : 'O Story sai sem texto: a Meta não leva legenda no Story.';
+  // A legenda, nenhum Story tem; o texto curto na imagem do Story de foto do plano (PC19) vem à parte (ERR-320).
+  if (e.formato === 'story') return c.texto === '' ? null : 'O Story não leva legenda: a Meta não publica legenda no Story.';
   if (c.texto.trim().length === 0) return `O texto ${NO_CANAL[c.canal]} está vazio.`;
   if (c.texto.length > LIMITE_DO_TEXTO[c.canal]) return `O texto ${NO_CANAL[c.canal]} passa de ${LIMITE_DO_TEXTO[c.canal].toLocaleString('pt-BR')} caracteres.`;
   return null;

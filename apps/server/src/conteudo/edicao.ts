@@ -10,6 +10,15 @@ import type { Conferencia } from './regras.js';
 export const DECISOES_DO_ITEM = ['aceito', 'editado'] as const;
 export type DecisaoDoItem = (typeof DECISOES_DO_ITEM)[number];
 
+/**
+ * O Story e o texto (ERR-320): a Meta não publica legenda no Story, e, desde a PC19, o Story de foto do plano leva o texto
+ * curto que o Social media escreve e o Liame põe na imagem. Nem a edição nem o pedido de outro texto o mudam. As frases
+ * dizem isso, no lugar do "o Story sai sem texto" de antes da PC19; a tela usa as mesmas (`alteracao-textos.ts`).
+ */
+export const STORY_SEM_LEGENDA = 'O Story não tem legenda para escrever de novo, e o texto curto na imagem do Story de foto não muda por este pedido.';
+export const STORY_SEM_O_TEXTO_DA_PESSOA =
+  'O Story não leva o seu texto: a Meta não publica legenda no Story, e o texto curto na imagem do Story de foto é escrito pelo Social media. Escolha outro formato.';
+
 /** O texto sem as hashtags (as palavras com `#`), com os espaços do fim aparados: a base para trocar as hashtags. */
 export function semAsHashtags(texto: string): string {
   return texto

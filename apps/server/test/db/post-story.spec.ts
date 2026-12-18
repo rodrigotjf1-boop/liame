@@ -3,9 +3,11 @@ import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { BudgetService } from '../../src/actions/budget.service.js';
 import { type DependenciasDoPost, postNaPaginaConnector, postNoInstagramConnector } from '../../src/actions/post-publicacao.js';
+import { imagemComSimbolo } from '../../src/ai/midia-criada/simbolo.js';
 import { currentStep, totpCode } from '../../src/auth/totp.js';
 import { ClienteConector } from '../../src/connectors/cliente-http.js';
 import { versaoRegistrada } from '../../src/connectors/tipos.js';
+import { STORY, topoDaFaixaComSimbolo } from '../../src/conteudo/texto-na-imagem.js';
 import { DATABASE } from '../../src/database/database.module.js';
 import { FlagService } from '../../src/flags/flag.service.js';
 import { ARMAZEM_DE_IMAGENS, type ArmazemNaMemoria } from '../../src/imagens/armazem.js';
@@ -31,6 +33,20 @@ import { hasDb } from './env.js';
 const FUSO_DO_PEDIDO = 'America/Sao_Paulo';
 const diaEmSaoPaulo = (n: number): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone: FUSO_DO_PEDIDO, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + n * 86_400_000));
+
+/** Conta os pixels perto de uma cor (cada canal a até 40) nas linhas `y` e, se dadas, só nas colunas `x`. */
+async function contarCor(jpeg: Buffer, cor: string, y: readonly [number, number], x: readonly [number, number] = [0, Infinity]): Promise<number> {
+  const { data, info } = await sharp(jpeg).raw().toBuffer({ resolveWithObject: true });
+  const alvo = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16));
+  let n = 0;
+  for (let linha = y[0]; linha < y[1]; linha++) {
+    for (let coluna = x[0]; coluna < Math.min(x[1], info.width); coluna++) {
+      const p = (linha * info.width + coluna) * info.channels;
+      if (alvo.every((v, i) => Math.abs(data[p + i]! - v) < 40)) n++;
+    }
+  }
+  return n;
+}
 
 /** Um fuso em que agora é `hora` no relógio (`Etc/GMT±N`), como no teste do post. */
 function fusoComAHora(hora: number): string {
@@ -290,6 +306,42 @@ describe.skipIf(!hasDb)('o Story (A6 · Z13, parte 1)', () => {
     const lido = await api.call('GET', `/v1/posts/${post}`, { cookie: e.cookie });
     expect(lido.status).toBe(200);
     expect(lido.body).toMatchObject({ format: 'story', story_text: naImagem.texto, story_colors: naImagem.cores });
+  }, 120_000);
+
+  it('o texto na imagem sobre a mídia criada com o símbolo de IA: a faixa sai abaixo do chip, que fica à vista (ERR-325)', async () => {
+    const e = await empresa('Brasa Story Simbolo');
+    // A mídia criada pelo Graph (768×1376), guardada como o worker a guarda: a cópia com o chip "IA" ao lado do original.
+    const f = await fotoGuardada(e, armazem, { largura: 768, altura: 1376 });
+    const copia = await imagemComSimbolo(armazem.objetos.get(f.chave)!);
+    const chaveDaCopia = f.chave.replace(/\.jpg$/, '-ia.jpg');
+    await armazem.gravar(chaveDaCopia, copia.bytes);
+    await ownerQuery(
+      `update liame.brand_photo set ai_created_at = now(), ai_created_source = 'graph', ai_created_provider = 'google', ai_created_model = 'gemini-nano-banana-2.1',
+              ai_created_prompt = 'Hambúrguer sobre a mesa de madeira, foto realista.', ai_created_cost_usd_micros = 0, ai_created_confirmed_at = now(),
+              ai_mark = true, ai_mark_key = $2, ai_mark_bytes = $3 where id = $1`,
+      [f.id, chaveDaCopia, copia.bytes.length],
+    );
+    const { post, pedido } = await storyAprovado(e, f.id, ['instagram']);
+    expect((await pedidoDe(pedido)).before_state.simbolo).toBe(true);
+    const naImagem = { texto: 'Mande para um amigo que ama hambúrguer', cores: { fundo: '#0f2230', faixa: '#e2a340', faixa_tinta: '#0f2230' } };
+    await ownerQuery(`update liame.social_post set story_text = $2, story_colors = $3::jsonb where id = $1`, [post, naImagem.texto, JSON.stringify(naImagem.cores)]);
+    await ownerQuery(`update liame.action_request set before_state = before_state || jsonb_build_object('texto_na_imagem', $2::jsonb) where id = $1`, [pedido, JSON.stringify(naImagem)]);
+    await executar(e);
+    expect((await pedidoDe(pedido)).status).toBe('executada');
+    // A imagem que a Meta recebeu: a cópia com o chip coberta no 1080×1920 (a escala 1080/768; a altura 1376 vira 1935 e o
+    // corte tira uns 7 px em cima), a faixa só abaixo do topo medido nesta foto, e o corpo escuro do chip à vista.
+    const imagem = ig.stories.find((s) => s.onde === e.instagram!.externo)!.imagem!;
+    expect(await sharp(imagem).metadata()).toMatchObject({ width: 1080, height: 1920, format: 'jpeg' });
+    const topo = topoDaFaixaComSimbolo(768, 1376);
+    expect(topo).toBe(1258);
+    expect(await contarCor(imagem, naImagem.cores.faixa, [STORY.livreEmCima, topo])).toBe(0);
+    expect(await contarCor(imagem, naImagem.cores.faixa, [topo, STORY.altura - STORY.livreEmBaixo])).toBeGreaterThan(50_000);
+    const escala = STORY.largura / 768;
+    const chip = { x: Math.round(copia.esquerda * escala), y: Math.round(copia.topo * escala - 7.5), lado: Math.round(copia.lado * escala) };
+    expect(chip).toEqual({ x: 952, y: 1186, lado: 63 });
+    // O corpo do chip (12, 12, 16 a 72%) sobre o cinza da foto (240): perto de (76, 76, 79).
+    expect(await contarCor(imagem, '#4c4c4f', [chip.y + 4, chip.y + chip.lado - 4], [chip.x + 4, chip.x + chip.lado - 4])).toBeGreaterThan(300);
+    expect(ig.defeitos).toEqual([]);
   }, 120_000);
 
   /** "Tirar do ar" com o código do app de agora (o mesmo passo já aprovou a publicação). */

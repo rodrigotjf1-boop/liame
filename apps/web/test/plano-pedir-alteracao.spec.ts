@@ -160,7 +160,10 @@ describe('"Pedir alteração": o que a tela manda e confere', () => {
   });
 
   it('o destino que não vale: o Story e a peça que não chegou no Social media; o calendário aprovado e a troca em curso no Estrategista', () => {
-    expect(destinoIndisponivel('social', item({ format: 'story' }), plano(), true)).toMatch(/^O Story sai só com a foto ou o vídeo/);
+    // Desde a PC19, o Story de foto leva o texto curto do Social media na imagem: a frase não diz mais "sem texto" (ERR-320).
+    expect(destinoIndisponivel('social', item({ format: 'story' }), plano(), true)).toBe(
+      'O Story não tem legenda para escrever de novo, e o texto curto na imagem do Story de foto não muda por este pedido.',
+    );
     expect(destinoIndisponivel('social', item(), plano(), false)).toMatch(/^O texto do post chega com a peça/);
     expect(destinoIndisponivel('social', item(), plano({ status: 'aprovado' }), true)).toBeNull();
     expect(destinoIndisponivel('estrategista', item(), plano({ status: 'aprovado' }), true)).toMatch(/^A ideia muda só no calendário que espera a sua aprovação/);

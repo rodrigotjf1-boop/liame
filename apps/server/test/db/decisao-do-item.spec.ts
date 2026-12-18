@@ -719,6 +719,15 @@ describe.skipIf(!hasDb)('a decisão de cada item (PC14): aceitar, "Aceitar todos
     const capa = await foto(e, 'Combo', 'A bandeja');
     const pesada = await foto(e, 'Combo', 'De cima');
     await ownerQuery(`update liame.brand_photo set bytes = 9000000 where id = $1`, [pesada]);
+    // A mídia criada com IA fica fora de Fotos: a capa sai só de Fotos, também pela API (ERR-329).
+    const criada = await foto(e, 'Combo', 'Criada pela IA');
+    await ownerQuery(
+      `update liame.brand_photo
+          set ai_created_at = now(), ai_created_provider = 'google', ai_created_model = 'gemini-nano-banana-3', ai_created_prompt = 'Fundo de madeira clara',
+              ai_created_cost_usd_micros = 0, ai_created_confirmed_at = now(), ai_created_source = 'chave', ai_mark = false
+        where id = $1`,
+      [criada],
+    );
     // Sem abrir a semana: o item ainda não tem peça (a edição só muda o item).
     const { id, itens } = await proposto(e, [{ day: dia(1), format: 'reels', foto: video.id }]);
     const editarCapa = async (body: Record<string, unknown>) => editar(e.cookie, id, itens[0]!, { content_hash: (await detalhe(e, id)).content_hash, ...body });
@@ -734,6 +743,7 @@ describe.skipIf(!hasDb)('a decisão de cada item (PC14): aceitar, "Aceitar todos
       [{ cover_offset_ms: 25_000 }, 'cover_offset_ms'],
       [{ cover_photo_id: video.id }, 'cover_photo_id'],
       [{ cover_photo_id: pesada }, 'cover_photo_id'],
+      [{ cover_photo_id: criada }, 'cover_photo_id'],
       [{ cover_photo_id: capa, cover_offset_ms: 1000 }, 'cover_offset_ms'],
     ] as const) {
       const r = await editarCapa(body);

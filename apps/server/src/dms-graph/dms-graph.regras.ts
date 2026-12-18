@@ -125,16 +125,8 @@ export function ligacaoDaTroca(resposta: unknown): LigacaoDaTroca | null {
   };
 }
 
-/** O pedido escrito, numa linha só e sem caractere de controle, com os marcadores do bloco tirados. */
-export function pedidoLimpo(t: string | undefined): string | null {
-  const limpo = (t ?? '')
-    .normalize('NFC')
-    .replace(/[\p{C}]+/gu, ' ')
-    .replace(/[<>]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return limpo || null;
-}
+/** O pedido escrito, limpo: mora no contrato, a mesma função da tela (V74; ERR-327). */
+export { pedidoLimpo } from '@liame/contracts';
 
 /**
  * A instrução ao Graph. A regra fixa vem primeiro; o pedido da pessoa entra num bloco, como dado, e vale só para luz,
@@ -397,9 +389,12 @@ async function baixarOVideoUmaVez(buscar: typeof fetch, link: string): Promise<{
   return { bytes: total > 0 ? Buffer.concat(partes) : null };
 }
 
-/** A proporção que o Graph aceita para o formato do item: o feed em 1:1; o Story e o Reels em 9:16 (o Graph não tem o 4:5). */
+/**
+ * A proporção que o Graph aceita para o formato do item: o feed em 1:1 (a foto e o fundo do carrossel criado, que os
+ * cartões em 4:5 cortam pelo centro; ERR-318); o Story e o Reels em 9:16 (o Graph não tem o 4:5).
+ */
 export function proporcaoNoGraph(formato: string): '1:1' | '9:16' {
-  return formato === 'foto' ? '1:1' : '9:16';
+  return formato === 'foto' || formato === 'carrossel' ? '1:1' : '9:16';
 }
 
 /** O dia em que a franquia volta: o 1º do mês seguinte, no fuso de São Paulo (as franquias do Graph são do mês). */

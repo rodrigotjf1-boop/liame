@@ -205,33 +205,59 @@ export function objetivoDoItem(item: Pick<ContentPlanItem, 'metric'>, plano: Pic
 
 /**
  * O custo do item (§18.6), só com o que está gravado: a mídia (de Fotos ou montada pelo código não chama a IA; a ajustada
- * já estava em Fotos e não se paga de novo) e o texto (o Story sai sem texto; o texto da pessoa monta a peça sem a IA; o
- * resto é do Social media, cujo custo não fica guardado por item). "Sem custo de IA" só quando é verdade.
+ * já estava em Fotos e não se paga de novo; a criada do zero foi feita para este item, fora de Fotos, com o custo gravado
+ * nele — PC20) e o texto (o Story de vídeo sai sem texto; o de foto leva o texto curto do Social media na imagem desde a
+ * PC19; o Story que os Stories desligados tiraram não pediu nada; o texto da pessoa monta a peça sem a IA; o resto é do
+ * Social media, cujo custo não fica guardado por item). "Sem custo de IA" só quando é verdade (ERR-320): no Story, só com a
+ * peça em vídeo ou tirada pelos Stories desligados; com a mídia criada para o item, nunca.
  */
 export function custoDoItem(
-  item: Pick<ContentPlanItem, 'ai_media' | 'photo_id' | 'photo_to_produce' | 'format' | 'template' | 'text_by_person'> & Partial<Pick<ContentPlanItem, 'ai_work'>>,
-  peca: Pick<ContentPlanPiece, 'post' | 'produced_photo_id' | 'notes'> | null,
+  item: Pick<ContentPlanItem, 'ai_media' | 'photo_id' | 'photo_to_produce' | 'format' | 'template' | 'text_by_person'> & Partial<Pick<ContentPlanItem, 'ai_work' | 'ai_create'>>,
+  peca: Pick<ContentPlanPiece, 'post' | 'produced_photo_id' | 'notes' | 'reason'> | null,
   plano: Pick<ContentPlan, 'ai_cost_usd'>,
 ): { semIa: boolean; texto: string } {
   const origem = origemDoItem(item, peca);
   // A foto ajustada pela IA do plano (PC15, parte 2) gastou a franquia e a IA aqui: nunca "sem custo de IA".
   if (ajustadaPeloPlano(item)) {
-    const doTexto = item.format === 'story' ? 'O Story sai sem texto.' : item.text_by_person ? 'O texto é o seu: a peça é montada com ele, sem chamar a IA.' : 'O texto da peça é escrito pela IA (o Social media).';
+    const doTexto =
+      item.format === 'story'
+        ? 'O texto curto na imagem do Story é escrito pela IA (o Social media).'
+        : item.text_by_person
+          ? 'O texto é o seu: a peça é montada com ele, sem chamar a IA.'
+          : 'O texto da peça é escrito pela IA (o Social media).';
     return { semIa: false, texto: `${CUSTO_DA_FOTO_DO_PLANO} ${doTexto}` };
   }
-  const midia =
-    origem === 'ajustado' || origem === 'criado'
+  const criada = origem === 'criado';
+  const midia = criada
+    ? midiaCriadaParaOItem(item.ai_create ?? null)
+    : origem === 'ajustado'
       ? 'A mídia já estava em Fotos, ajustada com IA: usá-la aqui não chama a IA de novo.'
       : origem === 'montado'
         ? 'A mídia é montada pelo código do Liame, sem IA.'
         : origem === 'falta'
           ? 'A mídia vem da loja, sem IA.'
           : 'A mídia é de Fotos, sem IA.';
-  if (item.format === 'story') return { semIa: true, texto: `Sem custo de IA neste item. ${midia} O Story sai sem texto.` };
-  if (item.text_by_person) return { semIa: true, texto: `Sem custo de IA neste item. ${midia} O texto é o seu: a peça é montada com ele, sem chamar a IA.` };
+  // O texto que não chama a IA: "sem custo de IA" só sem a mídia criada para o item, que gastou IA aqui.
+  const textoSemIa = (doTexto: string) => (criada ? { semIa: false, texto: `${midia} ${doTexto}` } : { semIa: true, texto: `Sem custo de IA neste item. ${midia} ${doTexto}` });
   const doPlano = custoDeIa(plano.ai_cost_usd);
-  return {
-    semIa: false,
-    texto: `${midia} O texto da peça é escrito pela IA (o Social media); o custo de cada texto não fica guardado no item.${doPlano ? ` Montar o plano custou ${doPlano}, para o calendário inteiro.` : ''}`,
-  };
+  const doCalendario = doPlano ? ` Montar o plano custou ${doPlano}, para o calendário inteiro.` : '';
+  if (item.format === 'story') {
+    // Os Stories desligados tiram o Story antes da mídia e do texto (D-PC-95): nada foi pedido à IA para a peça dele.
+    if (peca?.reason === 'stories_desligados') return textoSemIa('O Story ficou fora das peças com os Stories desligados: o texto na imagem não foi pedido à IA.');
+    if (peca?.post?.media === 'video') return textoSemIa('O Story de vídeo sai sem texto.');
+    return { semIa: false, texto: `${midia} No Story de foto, o texto curto na imagem é escrito pela IA (o Social media); o custo de cada texto não fica guardado no item.${doCalendario}` };
+  }
+  if (item.text_by_person) return textoSemIa('O texto é o seu: a peça é montada com ele, sem chamar a IA.');
+  return { semIa: false, texto: `${midia} O texto da peça é escrito pela IA (o Social media); o custo de cada texto não fica guardado no item.${doCalendario}` };
+}
+
+/**
+ * A mídia criada do zero para o item (PC20; A7, W15d e W15g): fica fora de Fotos e foi paga aqui — pela chave de IA da
+ * empresa ou pela franquia do DMS Graph, com o custo em dólar (o gerador pela chave, a receita e a conferência) gravado no
+ * item e somado no plano (`CriarDoZeroService.somarCusto`).
+ */
+function midiaCriadaParaOItem(c: ContentPlanItem['ai_create'] | null): string {
+  const pelo = !c ? '' : c.source === 'graph' ? ', pela franquia do DMS Graph' : ', pela chave de IA da empresa';
+  const usd = c && c.cost_usd_micros > 0 ? custoDeIa(c.cost_usd_micros / 1_000_000) : null;
+  return `A mídia foi criada com IA para este item${pelo}${usd ? `: a IA da criação custou ${usd}, que já está no custo do plano` : ''}.`;
 }

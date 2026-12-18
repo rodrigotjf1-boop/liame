@@ -866,9 +866,10 @@ export class PostPublicacaoConnector implements Connector {
       update liame.social_post_channel
          set status = 'publicado', external_id = ${externo}, permalink = ${permalink}, error = null, preparing_since = null,
              published_at = coalesce(published_at, now()), attempted_at = coalesce(attempted_at, now()), updated_at = now(),
-             -- A primeira leitura dos números, uma hora depois de sair (A6, Z7, parte c; D-A6-51). O Story não tem leitura
-             -- (D-A6-130: os números dele ficam para depois, e ele sai do ar em 24 horas); o post no Perfil no Google
-             -- também não (os números dele são da Z7, fora desta entrega).
+             -- A primeira leitura dos números, uma hora depois de sair (A6, Z7, parte c; D-A6-51). O Story não entra na
+             -- fila (D-A6-130: ele sai do ar em 24 horas): o do plano de conteúdo no Instagram é lido quando a medida do
+             -- plano pede, antes de ele sumir (PC8; ERR-321). O post no Perfil no Google também não (os números dele são
+             -- da Z7, fora desta entrega).
              metrics_next_at = ${post.story || o.semNumeros ? sql`null` : sql`coalesce(metrics_next_at, now() + make_interval(mins => ${PRIMEIRA_LEITURA_MIN}))`}
        where id = ${canal}`);
     await this.limparRecorte(tx, ref, post, deps);
@@ -1116,7 +1117,8 @@ export class PostPublicacaoConnector implements Connector {
       const paleta = { fundo: texto.cores.fundo, faixa: texto.cores.faixa, faixaTinta: texto.cores.faixa_tinta };
       let desenhada: Buffer;
       try {
-        desenhada = (await storyComTexto(await deps.armazem.ler(foto.chave), texto.texto, paleta)).bytes;
+        // Com o símbolo de IA (a cópia com o chip "IA"), a faixa fica abaixo dele (ERR-325).
+        desenhada = (await storyComTexto(await deps.armazem.ler(foto.chave), texto.texto, paleta, { comSimbolo: post.estado.simbolo === true })).bytes;
       } catch (err) {
         if (err instanceof TextoForaDaImagem) throw new CanalNaoSaiu(TEXTO_DO_STORY_FORA[qual]);
         throw err;

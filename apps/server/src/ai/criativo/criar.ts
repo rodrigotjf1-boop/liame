@@ -61,7 +61,8 @@ export type RespostaDaCriacao = z.infer<typeof RespostaDaCriacao>;
 export interface PedidoDaCriacao {
   marca: string;
   tipo: MediaCreateKind;
-  formato: 'foto' | 'story' | 'reels';
+  /** O formato do item; o `carrossel` só na criação que o plano pôs (o fundo dos cartões, D-PC-87; ERR-318). */
+  formato: 'foto' | 'story' | 'reels' | 'carrossel';
   segundos: number | null;
   ideia: string | null;
   data: string | null;
@@ -73,6 +74,7 @@ const NOME_DO_FORMATO: Record<PedidoDaCriacao['formato'], string> = {
   foto: 'a foto do feed do Instagram (quadrada)',
   story: 'o Story do Instagram (em pé, 9:16)',
   reels: 'o Reels do Instagram (em pé, 9:16)',
+  carrossel: 'o fundo dos cartões de um carrossel do feed do Instagram (quadrado; o sistema escreve o texto de cada cartão por cima, depois)',
 };
 
 export function contextoDaCriacao(p: PedidoDaCriacao): string {

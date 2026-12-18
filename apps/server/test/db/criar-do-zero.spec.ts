@@ -13,6 +13,7 @@ import { GeradorDeMidia, TAREFA_CRIAR_IMAGEM, TAREFA_CRIAR_VIDEO, tarifaDoGerado
 import { custoDoUso, ENDERECO_DO_GERADOR, type TarifaDoGerador } from '../../src/ai/midia-criada/provedores.js';
 import { ModelosIa } from '../../src/ai/modelos.js';
 import { loadConfig } from '../../src/config.js';
+import { NAO_SEGURAM_A_MIDIA, SEGURAM_A_MIDIA } from '../../src/conteudo/criar-do-zero.js';
 import { diaNoFuso, somarDias } from '../../src/conteudo/pecas.js';
 import { FlagService } from '../../src/flags/flag.service.js';
 import { ARMAZEM_DE_IMAGENS, type ArmazemNaMemoria, chaveDoQuadroDaCriada } from '../../src/imagens/armazem.js';
@@ -505,6 +506,100 @@ describe.skipIf(!hasDb)('criar a imagem e o vídeo do zero pela chave da empresa
     expect((await midia(segunda)).removed_at).not.toBeNull();
   }, 120_000);
 
+  it('"Criar outra" depois de outra mídia posta no item não tira a mídia que já foi usada: ela fica, fora de Fotos, com o post de antes (ERR-324)', async () => {
+    await ativarAsRotas();
+    const e = await empresa('Brasa Usada Trocada');
+    await chaveDoGoogle(e);
+    const { id, itens } = await proposto(e, [{ format: 'story' }]);
+    await pedir(e, id, itens[0]!);
+    await rodar(e);
+    const usada = (await item(itens[0]!)).ai_create_media_id!;
+    expect((await escolher(e, id, itens[0]!, 'new')).status).toBe(200);
+    expect(await item(itens[0]!)).toMatchObject({ photo_id: usada, ai_create_status: 'usada', ai_create_media_id: usada });
+    // O "Editar" troca só a mídia do item (`decisao-do-item.service.ts`, `editar`): a criada continua como a última criação
+    // do item, e o post de antes, guardado, ainda aponta para ela.
+    const outra = randomUUID();
+    await ownerQuery(
+      `insert into liame.brand_photo (id, tenant_id, brand_id, status, object_key, sha256, bytes, width, height)
+       values ($1, $2, $3, 'pronta', $4, $5, 1000, 1080, 1920)`,
+      [outra, e.tenantId, e.brandId, `t/${e.tenantId}/b/${e.brandId}/foto_produto/${outra}.jpg`, 'a'.repeat(64)],
+    );
+    await ownerQuery(`update liame.content_plan_item set photo_id = $2 where id = $1`, [itens[0]!, outra]);
+
+    expect((await pedir(e, id, itens[0]!, { prompt: '' })).r.status).toBe(200);
+    expect((await midia(usada)).removed_at).toBeNull();
+    expect(await item(itens[0]!)).toMatchObject({ photo_id: outra, ai_create_status: 'na_fila', ai_create_media_id: null, ai_create_requests: 2 });
+  }, 120_000);
+
+  it('"Criar outra" não tira a mídia que espera a escolha quando um post, um cartão ou uma capa aponta para ela; sem ninguém, ela sai (ERR-329)', async () => {
+    await ativarAsRotas();
+    const e = await empresa('Brasa Midia Presa');
+    await chaveDoGoogle(e);
+    const { id, itens } = await proposto(e, [{ format: 'foto' }, { format: 'reels' }]);
+    const real = randomUUID();
+    await ownerQuery(
+      `insert into liame.brand_photo (id, tenant_id, brand_id, status, object_key, sha256, bytes, width, height)
+       values ($1, $2, $3, 'pronta', $4, $5, 1000, 1080, 1350)`,
+      [real, e.tenantId, e.brandId, `t/${e.tenantId}/b/${e.brandId}/foto_produto/${real}.jpg`, 'b'.repeat(64)],
+    );
+    const post = async (media: 'foto' | 'carrossel', foto: string) => {
+      const p = randomUUID();
+      await ownerQuery(
+        `insert into liame.social_post (id, tenant_id, brand_id, kind, format, media, photo_id, photo_sha256, carousel_aspect, publish_at)
+         values ($1, $2, $3, 'post', 'post', $4, $5, $6, $7, now() + interval '3 days')`,
+        [p, e.tenantId, e.brandId, media, foto, 'c'.repeat(64), media === 'carrossel' ? '4:5' : null],
+      );
+      return p;
+    };
+    // Os apontadores que a API aceitava antes (a capa e as campanhas) ou que um post guardado mantém: o caminho não importa,
+    // a mídia que alguém segura não sai pelo "Criar outra".
+    const apontadores: Array<[string, (midiaId: string) => Promise<unknown>]> = [
+      ['o post', (m) => post('foto', m)],
+      [
+        'o cartão do carrossel',
+        async (m) =>
+          ownerQuery(`insert into liame.social_post_item (id, tenant_id, post_id, position, photo_id, photo_sha256) values ($1, $2, $3, 1, $4, $5)`, [
+            randomUUID(),
+            e.tenantId,
+            await post('carrossel', real),
+            m,
+            'c'.repeat(64),
+          ]),
+      ],
+      ['a capa do Reels', (m) => ownerQuery(`update liame.content_plan_item set cover_photo_id = $2 where id = $1`, [itens[1]!, m])],
+    ];
+    expect((await pedir(e, id, itens[0]!)).r.status).toBe(200);
+    for (const [onde, apontar] of apontadores) {
+      await rodar(e);
+      const l = await item(itens[0]!);
+      expect(l.ai_create_status, onde).toBe('feita');
+      const presa = l.ai_create_media_id!;
+      await apontar(presa);
+      await ownerQuery(`update liame.content_plan_item set ai_create_requests = 0 where id = $1`, [itens[0]!]);
+      expect((await pedir(e, id, itens[0]!, { prompt: '' })).r.status, onde).toBe(200);
+      expect((await midia(presa)).removed_at, onde).toBeNull();
+    }
+    // Sem ninguém apontando, a que esperava a escolha sai, como antes.
+    await rodar(e);
+    const solta = (await item(itens[0]!)).ai_create_media_id!;
+    await ownerQuery(`update liame.content_plan_item set ai_create_requests = 0 where id = $1`, [itens[0]!]);
+    expect((await pedir(e, id, itens[0]!, { prompt: '' })).r.status).toBe(200);
+    expect((await midia(solta)).removed_at).not.toBeNull();
+  }, 180_000);
+
+  it('a lista de quem segura a mídia criada cobre toda chave estrangeira para a brand_photo (ERR-329)', async () => {
+    const fks = await ownerQuery<{ tabela: string; coluna: string }>(
+      `select c.conrelid::regclass::text as tabela, a.attname as coluna
+         from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
+        where c.contype = 'f' and c.confrelid = 'liame.brand_photo'::regclass and a.attname <> 'tenant_id'`,
+    );
+    const noBanco = fks.map((f) => `${f.tabela.replace(/^liame\./, '')}.${f.coluna}`).sort();
+    const naLista = [...SEGURAM_A_MIDIA, ...NAO_SEGURAM_A_MIDIA].map(([tabela, coluna]) => `${tabela}.${coluna}`).sort();
+    // A coluna nova que aponta para a mídia entra numa das duas listas (e nunca nas duas).
+    expect(naLista).toEqual(noBanco);
+    expect(new Set(naLista).size).toBe(naLista.length);
+  });
+
   it('a criação que o plano pôs (PC20; D-PC-90): a mídia pronta entra sozinha no item; o item que saiu da R9 no meio fica esperando a pessoa', async () => {
     await ativarAsRotas();
     const e = await empresa('Brasa Criada Pelo Plano');
@@ -531,6 +626,35 @@ describe.skipIf(!hasDb)('criar a imagem e o vídeo do zero pela chave da empresa
     expect((await trilha(e, 'conteudo.midia_criada_usada')).map((t) => t.after)).toEqual([expect.objectContaining({ midia: usado.photo_id, pelo: 'plano' })]);
     expect(await item(itens[1]!)).toMatchObject({ ai_create_status: 'feita', photo_id: null });
     expect((await item(itens[1]!)).ai_create_media_id).not.toBeNull();
+  }, 120_000);
+
+  it('o carrossel que o plano pôs (ERR-318; D-PC-87): o fundo dos cartões é criado quadrado e entra sozinho no item; na gaveta, o carrossel segue sem criar', async () => {
+    await ativarAsRotas();
+    const e = await empresa('Brasa Carrossel Pelo Plano');
+    await chaveDoGoogle(e);
+    const { id, itens } = await proposto(e, [{ format: 'carrossel' }]);
+    // A fila como o worker do plano grava (`naFilaDaCriacao`): o carrossel é uma imagem, o fundo dos cartões.
+    await ownerQuery(
+      `update liame.content_plan_item
+          set ai_create_by = 'plano', ai_create_status = 'na_fila', ai_create_kind = 'imagem', ai_create_provider = 'google', ai_create_source = 'chave',
+              ai_create_options = '{"size": "1K", "seconds": null}'::jsonb, ai_create_request = 'Mesa de madeira com luzes douradas',
+              ai_create_request_key = gen_random_uuid(), ai_create_requests = 1, ai_create_next_at = now()
+        where plan_id = $1`,
+      [id],
+    );
+    // Antes da correção, o worker recusava pelo formato: `falhou`, com o motivo `formato`, sem chamar o Criativo.
+    expect((await rodar(e)).map((f) => f.feito)).toEqual([{ status: 'feita' }]);
+    const usado = await item(itens[0]!);
+    expect(usado).toMatchObject({ ai_create_status: 'usada', ai_create_reason: null, photo_id: usado.ai_create_media_id });
+    expect(usado.photo_id).not.toBeNull();
+    // O Criativo soube que é o fundo dos cartões; o gerador recebeu a proporção do feed (quadrada).
+    expect(criativo.doGenerateCalls).toHaveLength(1);
+    expect(JSON.stringify(criativo.doGenerateCalls[0]!.prompt)).toContain('o fundo dos cartões de um carrossel do feed do Instagram');
+    expect(pedidos).toHaveLength(1);
+    expect(pedidos[0]!.corpo).toMatchObject({ response_format: { type: 'image', aspect_ratio: '1:1', image_size: '1K' } });
+    expect((await trilha(e, 'conteudo.midia_criada_usada')).map((t) => t.after)).toEqual([expect.objectContaining({ midia: usado.photo_id, pelo: 'plano' })]);
+    // Na gaveta, a pessoa não cria no carrossel (a regra de sempre): a leitura diz que o formato fica de fora.
+    expect(await opcoes(e, id, itens[0]!)).toMatchObject({ state: 'item_fora', reason: 'formato', kind: null });
   }, 120_000);
 
   // ---------------------------------------------------------------- as falhas

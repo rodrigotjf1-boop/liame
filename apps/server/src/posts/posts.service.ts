@@ -335,7 +335,7 @@ export class PostsService {
       await currentTx().execute<{ id: string; sha256: string; bytes: string | number }>(sql`
         select id, sha256, bytes from liame.brand_photo
          where id = ${body.cover_photo_id} and tenant_id = ${quem.tenantId} and brand_id = ${body.brand_id} and status = 'pronta' and removed_at is null
-           and kind = 'foto_produto'`)
+           and kind = 'foto_produto' and ai_created_at is null`)
     ).rows[0];
     if (!c) throw recusa('capa-fora-da-marca', 'Capa não encontrada', 'A foto da capa não está nas Fotos desta marca.', 'cover_photo_id');
     if (Number(c.bytes) > CAPA_DO_REELS_BYTES) throw recusa('capa-grande-demais', 'Capa grande demais', 'A capa do Reels vai até 8 MB. Escolha outra foto.', 'cover_photo_id');

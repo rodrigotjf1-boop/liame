@@ -608,7 +608,7 @@ describe.skipIf(!hasDb)('"Pedir alteração" de um item (PC21, parte 1): o texto
     expect(await doBanco()).toEqual(antes);
     expect(await trilha(e, 'pedir_alteracao_do_dia')).toEqual([]);
 
-    // ---- O pedido: o post do feed vai ao Social media e ao Criativo; o Story, só ao Criativo (não tem texto); os outros ficam
+    // ---- O pedido: o post do feed vai ao Social media e ao Criativo; o Story, só ao Criativo (não tem legenda); os outros ficam
     // de fora com o motivo, na ordem da hora; o post do outro dia fica como está.
     const postDeAntes = (await item(p0)).post_id!;
     const chave = randomUUID();

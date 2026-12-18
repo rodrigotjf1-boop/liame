@@ -75,6 +75,7 @@ import {
   somarDias,
 } from './pecas.js';
 import { diasEntre } from './regras.js';
+import { STORY_SEM_LEGENDA } from './edicao.js';
 import { dadosDaMeta, janelaDaBase, METRICA_DO_OBJETIVO, NOME_DA_METRICA, pedidosDoPlano, progressoDaMeta, propostaDaMeta as propostaDoObjetivo } from './meta-do-plano.js';
 import { FUSO_DO_PLANO } from './ajuste-leitura.js';
 import { criacaoLigada } from './criacao-ia.js';
@@ -1070,7 +1071,8 @@ export class PlanoDeConteudoService {
   /**
    * "Outro texto" na peça (P47; D-PC-23): o Social media escreve o texto da peça de novo, pelo caminho de sempre (a rotina
    * das peças, com o mesmo prompt e o mesmo contexto; nada muda no agente). Conta uma troca (até 20 por plano). Só a peça
-   * pronta que ainda espera a aprovação (a agendada não muda por aqui) e fora do Story (que sai sem texto). O pedido dela sai
+   * pronta que ainda espera a aprovação (a agendada não muda por aqui) e fora do Story (sem legenda; o texto curto na imagem
+   * do Story de foto não muda por aqui, ERR-320). O pedido dela sai
    * de Aprovações, o texto que a pessoa escreveu e a decisão sobre a peça de antes saem do item (a peça nova se decide de
    * novo), e a peça volta à fila da semana. Todas as recusas antes da primeira gravação (V86).
    */
@@ -1092,7 +1094,7 @@ export class PlanoDeConteudoService {
     ).rows[0];
     if (!item) throw problema(404, 'nao-encontrado', 'Não encontramos', 'Item não encontrado neste plano.');
     if (item.status === 'tirado') throw problema(409, 'item-fora', 'O item saiu', 'Volte o item ao calendário antes de pedir outro texto.');
-    if (item.format === 'story') throw problema(409, 'peca-sem-texto', 'O Story não tem texto', 'O Story sai só com a foto ou o vídeo: não há texto para escrever de novo.');
+    if (item.format === 'story') throw problema(409, 'peca-sem-texto', 'O Story não tem legenda', STORY_SEM_LEGENDA);
     // O pedido de alteração em aberto (PC21): a versão nova espera a escolha, e o texto de antes ficaria sem par.
     if (item.change_request !== null) throw problema(409, 'alteracao-esperando', 'Uma alteração espera', 'Este item tem um pedido de alteração: fique com uma das versões antes de pedir outro texto.');
     if (item.piece_status !== 'pronta' || item.action_status !== 'aguardando_aprovacao') {
@@ -1132,6 +1134,12 @@ export class PlanoDeConteudoService {
              change_request = null, change_to = null, change_previous_text = null,
              decision = null, person_text = null, cover_photo_id = null, cover_offset_ms = null, updated_at = ${quando}::timestamptz,
              -- A criação que o plano pediu para o item de antes deixa de entrar sozinha (PC20): o que chegar espera a pessoa.
+             -- A que ainda não começou sai da fila, sem gasto, como na volta ao produto: ela levava a cena do item de antes, e
+             -- sem a marca do plano escaparia do teto do custo (D-PC-79; a fila só segura no teto a do plano — ERR-331). Os
+             -- lados direitos leem a linha de antes do update (o ai_create_by ainda é o do plano).
+             ai_create_status = case when ai_create_by = 'plano' and ai_create_status = 'na_fila' then 'deixada' else ai_create_status end,
+             ai_create_next_at = case when ai_create_by = 'plano' and ai_create_status = 'na_fila' then null else ai_create_next_at end,
+             ai_create_media_id = case when ai_create_by = 'plano' and ai_create_status = 'na_fila' then null else ai_create_media_id end,
              ai_create_by = null,
              -- O produto que o item de antes esperava (D-PC-88) não vale para a alternativa escolhida.
              waiting_product_code = null, waiting_photo_request = null

@@ -45,13 +45,32 @@ const PESSOA = /\b(pessoas?|gente|modelo|clientes?|mulher|homem|crian[cç]a|m[a�
 export type ProblemaDoPedidoDaFoto = { code: 'pedido-muda-produto' | 'pedido-texto-na-foto' | 'pedido-com-pessoa'; frase: string };
 
 /**
+ * O pedido escrito, numa linha só e sem caractere de controle, com os marcadores do bloco tirados. É o texto que a regra
+ * e o "tem pedido" leem, na tela e no servidor: o espaço repetido, o Enter e o acento colado separado (NFD) contam igual
+ * dos dois lados (V74; ERR-327). Nulo quando não sobra nada (só espaço, só caractere invisível, só `<` e `>`).
+ */
+export function pedidoLimpo(t: string | undefined): string | null {
+  const limpo = (t ?? '')
+    .normalize('NFC')
+    .replace(/[\p{C}]+/gu, ' ')
+    .replace(/[<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return limpo || null;
+}
+
+/**
  * O pedido óbvio que não pode ir, a mesma regra na tela e no servidor (V74). Não pega tudo: por isso a pessoa confere o
  * antes e depois, e quem aprova vê o pedido. O servidor manda ao Graph, antes do pedido, a regra fixa de não mudar o produto.
+ * Lê o texto pelo `pedidoLimpo`, por dentro: quem chama com o texto cru da caixa e quem chama com o já limpo têm a mesma
+ * resposta (ERR-327).
  */
-export function problemaDoPedidoDaFoto(texto: string): ProblemaDoPedidoDaFoto | null {
-  if (MUDA_PRODUTO.test(texto)) return { code: 'pedido-muda-produto', frase: 'Ele muda o produto. Peça só luz, fundo, cenário ou enquadramento.' };
-  if (ESCREVE.test(texto)) return { code: 'pedido-texto-na-foto', frase: 'A foto não leva texto, preço nem logotipo. Para isso, use a legenda do post.' };
-  if (PESSOA.test(texto)) return { code: 'pedido-com-pessoa', frase: 'A edição não coloca pessoas na foto.' };
+export function problemaDoPedidoDaFoto(texto: string | undefined): ProblemaDoPedidoDaFoto | null {
+  const t = pedidoLimpo(texto);
+  if (!t) return null;
+  if (MUDA_PRODUTO.test(t)) return { code: 'pedido-muda-produto', frase: 'Ele muda o produto. Peça só luz, fundo, cenário ou enquadramento.' };
+  if (ESCREVE.test(t)) return { code: 'pedido-texto-na-foto', frase: 'A foto não leva texto, preço nem logotipo. Para isso, use a legenda do post.' };
+  if (PESSOA.test(t)) return { code: 'pedido-com-pessoa', frase: 'A edição não coloca pessoas na foto.' };
   return null;
 }
 
@@ -138,6 +157,11 @@ export const BrandPhotoEditPreview = z.strictObject({
   bytes: z.int().min(1),
   urls_expire_at: z.iso.datetime(),
   quota: DmsGraphQuota.nullable(),
+  /**
+   * O pedido que foi ao Graph e ficou gravado, o mesmo que quem aprova vê: com a marca no lugar do telefone, do e-mail e
+   * dos outros dados, e cortado no limite. Nulo sem pedido. A prévia mostra este, não o que a pessoa digitou (ERR-327).
+   */
+  prompt: z.string().nullable(),
 });
 export type BrandPhotoEditPreview = z.infer<typeof BrandPhotoEditPreview>;
 

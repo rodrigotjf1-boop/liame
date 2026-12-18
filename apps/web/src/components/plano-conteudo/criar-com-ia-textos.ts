@@ -366,7 +366,14 @@ export function problemasDaCriada(compliance: readonly string[]): string {
 
 export type SituacaoDaCriacao = { rotulo: string; classe: string; frase: string; emCurso: boolean };
 
-export function situacaoDaCriacao(c: AiCreate): SituacaoDaCriacao {
+/**
+ * A situação da criação na gaveta do item. `fotoDoItem` é a mídia que o item tem agora: a criação "usada" só diz que a mídia
+ * está no item e sai marcada como IA enquanto o item ainda a tem — depois que outra mídia entrou no lugar (o "Editar", o
+ * "Usar o original"), a frase diz o que o post leva de fato. A "deixada" vale para os três caminhos que a gravam (o "Deixar
+ * de lado", a volta ao produto e a troca por alternativa antes de a criação começar): não promete "a mídia de antes" nem uma
+ * mídia que talvez nem tenha sido criada (ERR-330, F5 da revisão da #677; ERR-331).
+ */
+export function situacaoDaCriacao(c: AiCreate, fotoDoItem?: string | null): SituacaoDaCriacao {
   const img = c.kind === 'imagem';
   const oQue = img ? 'a imagem' : 'o vídeo';
   const graph = c.source === 'graph';
@@ -397,9 +404,16 @@ export function situacaoDaCriacao(c: AiCreate): SituacaoDaCriacao {
     case 'feita':
       return { rotulo: 'Criado com IA', classe: 'st--ia', frase: `${img ? 'A imagem está pronta' : 'O vídeo está pronto'}: use, crie outr${img ? 'a' : 'o'} ou deixe de lado. Nada sai sem a sua aprovação.`, emCurso: false };
     case 'usada':
+      if (fotoDoItem !== undefined && c.media_id && fotoDoItem !== c.media_id)
+        return {
+          rotulo: 'Fora do item',
+          classe: 'st--neutro',
+          frase: `${img ? 'A imagem criada saiu' : 'O vídeo criado saiu'} do item: outra mídia entrou no lugar del${img ? 'a' : 'e'}. ${img ? 'Ela' : 'Ele'} fica guardad${img ? 'a' : 'o'} fora de Fotos, e o post sai com a mídia que está no item.`,
+          emCurso: false,
+        };
       return { rotulo: 'No item', classe: 'st--ia', frase: `${img ? 'A imagem criada entrou' : 'O vídeo criado entrou'} no item e sai marcad${img ? 'a' : 'o'} como IA no Instagram.`, emCurso: false };
     case 'deixada':
-      return { rotulo: 'Deixada de lado', classe: 'st--neutro', frase: `O item ficou com a mídia de antes, e ${oQue} criad${img ? 'a' : 'o'} saiu.`, emCurso: false };
+      return { rotulo: 'Deixada de lado', classe: 'st--neutro', frase: `O item segue com a mídia que está nele, e a criação d${img ? 'a imagem' : 'o vídeo'} ficou de fora.`, emCurso: false };
     case 'barrada':
       return {
         rotulo: 'Barrada pelo Compliance',

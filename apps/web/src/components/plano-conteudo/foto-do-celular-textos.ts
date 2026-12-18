@@ -33,6 +33,12 @@ export const fraseDaVolta = (custo: string): string =>
 /** O prazo passou: a parte só informa. */
 export const PRAZO_VENCIDO = 'O prazo da foto do celular passou: o post sem produto sai como está.';
 
+/**
+ * O item mudou de formato pelo "Editar" (carrossel, Reels): a volta vale só na foto do feed e no Story, e a parte só
+ * informa — a mesma regra e a mesma frase da recusa `volta-fora-do-formato` do servidor (ERR-328).
+ */
+export const VOLTA_FORA_DO_FORMATO = 'A volta ao produto vale só na foto do feed e no Story. Neste formato, troque a mídia pelo "Editar" do item.';
+
 /** O aviso depois da volta, com o que aconteceu com a peça e com a agenda (a mesma edição do "Editar"). */
 export function avisoDaVolta(r: Pick<EditContentPlanItemResponse, 'changed' | 'piece' | 'unscheduled'>): string {
   return `O item voltou ao produto com a foto do celular: a IA faz o cenário em volta dela em alguns minutos. ${avisoDaEdicao(r)}`;
@@ -47,5 +53,6 @@ export function erroDaVolta(p: Problema): { texto: string; reler: boolean } {
   if (p.code === 'prazo-da-foto') return { texto: PRAZO_VENCIDO, reler: true };
   if (p.code === 'criacao-em-curso') return { texto: 'A IA está criando a mídia deste item agora. Espere ela chegar e volte ao produto.', reler: true };
   if (p.code === 'plano-mudou') return { texto: 'O calendário mudou desde que você abriu: a página leu de novo. Confira o item e volte ao produto de novo.', reler: true };
+  if (p.code === 'volta-fora-do-formato') return { texto: VOLTA_FORA_DO_FORMATO, reler: true };
   return erroDoUsarOriginal(p);
 }
