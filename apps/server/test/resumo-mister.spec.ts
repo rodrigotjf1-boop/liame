@@ -496,7 +496,7 @@ describe('os blocos, com os números das telas', () => {
   it('AG0, B5 · o plano acabando que volta depois de fechado ganha o episódio seguinte; aberto, o mesmo; os outros tipos, a chave', () => {
     const C = 'plano-acabando:00000000-0000-4000-8000-000000000001';
     const plano = { chave: C, tipo: 'plano_acabando' as const };
-    expect(AVISOS_QUE_REABREM).toEqual(['plano_acabando']);
+    expect(AVISOS_QUE_REABREM).toEqual(['plano_acabando', 'aprovacao_vencendo']);
     // Nada guardado: a chave. Aberto: o mesmo (nada de novo no Regem a cada leitura).
     expect(referenciaDoAviso(plano, [])).toBe(C);
     expect(referenciaDoAviso(plano, [{ reference: C, notice_state: 'aberto' }])).toBe(C);
@@ -520,6 +520,10 @@ describe('os blocos, com os números das telas', () => {
     ).toBe(C);
     // A referência do episódio cabe no formato do Regem (até 80 caracteres).
     expect(`${C}:999999`).toMatch(FORMATO_DA_CHAVE_DO_AVISO);
+    // A aprovação vencendo do lote seguinte do mesmo plano: o episódio seguinte (o Mister não reabre a referência fechada).
+    const aprovacao = { chave: `aprovacao-vencendo:${C.slice(15)}`, tipo: 'aprovacao_vencendo' as const };
+    expect(referenciaDoAviso(aprovacao, [{ reference: aprovacao.chave, notice_state: 'aberto' }])).toBe(aprovacao.chave);
+    expect(referenciaDoAviso(aprovacao, [{ reference: aprovacao.chave, notice_state: 'fechado' }])).toBe(`${aprovacao.chave}:1`);
     // A conta que desconecta e volta usa sempre a chave (não abre e fecha um aviso no Mister a cada volta).
     const conta = { chave: `conta-desconectada:instagram:${UUID}`, tipo: 'conta_desconectada' as const };
     expect(referenciaDoAviso(conta, [{ reference: conta.chave, notice_state: 'fechado' }])).toBe(conta.chave);

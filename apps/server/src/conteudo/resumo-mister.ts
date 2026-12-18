@@ -558,10 +558,12 @@ export const resumoDoAviso = (a: AvisoAberto): string => resumoDoCorpo([a.tipo, 
 /**
  * Os avisos que, depois de fechados, voltam como um caso NOVO (AG0, B5): o plano acabando fecha quando alguém pede o próximo
  * plano e volta quando esse pedido é recusado, cancelado ou falha. O Regem não reabre uma referência que o Liame já fechou (um
- * caso novo vem com referência nova — PC11c), então a volta leva o episódio seguinte da chave. Os outros tipos usam sempre a
- * chave: a conta que desconecta e volta não abre e fecha um aviso no Mister a cada volta da rotina.
+ * caso novo vem com referência nova — PC11c), então a volta leva o episódio seguinte da chave. A aprovação vencendo também: a
+ * chave é a do plano, e o lote seguinte (ou outra peça que entra nas 24 horas depois que as primeiras foram aprovadas) é um
+ * caso novo — com a chave fixa, o Mister avisava só do primeiro lote de cada plano. Os outros tipos usam sempre a chave: a
+ * conta que desconecta e volta não abre e fecha um aviso no Mister a cada volta da rotina.
  */
-export const AVISOS_QUE_REABREM: readonly TipoDoAviso[] = ['plano_acabando'];
+export const AVISOS_QUE_REABREM: readonly TipoDoAviso[] = ['plano_acabando', 'aprovacao_vencendo'];
 
 /** O episódio da referência guardada para a chave: `chave` = 0, `chave:1` = 1…; null se a referência é de outra chave. */
 function episodioDa(referencia: string, chave: string): number | null {
