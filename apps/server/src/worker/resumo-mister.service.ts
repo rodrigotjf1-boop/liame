@@ -21,6 +21,7 @@ import {
   corpoDoResumo,
   FLAG_DO_RESUMO_MISTER,
   type Periodo,
+  referenciaDoAviso,
   resumoDoAviso,
   resumoDoCorpo,
   resumosDevidos,
@@ -301,8 +302,11 @@ export class ResumoMisterRotina {
          where connected_account_id = ${alvo.contaId} and kind = 'aviso' for update`)
     ).rows;
     const porChave = new Map(guardados.map((g) => [g.reference, g]));
+    // B5 da AG0: o plano acabando que volta depois de fechado (o próximo plano recusado ou que falhou) vai com a referência do
+    // episódio seguinte — o Regem não reabre a que já fechou. Os outros avisos: a própria chave.
+    const referenciaDe = (a: AvisoAberto) => referenciaDoAviso(a, guardados);
     const desdeDe = (a: AvisoAberto) => {
-      const g = porChave.get(a.chave);
+      const g = porChave.get(referenciaDe(a));
       return g && g.notice_state === 'aberto' ? new Date(g.notice_since).toISOString() : quando;
     };
     let gerados = 0;
@@ -338,12 +342,13 @@ export class ResumoMisterRotina {
       gerados++;
     };
     for (const a of abertos) {
-      vistos.add(a.chave);
-      const g = porChave.get(a.chave);
+      const referencia = referenciaDe(a);
+      vistos.add(referencia);
+      const g = porChave.get(referencia);
       const hash = resumoDoAviso(a);
       if (g && g.notice_state === 'aberto' && g.notice_hash === hash) continue;
       const desde = desdeDe(a);
-      await gravarAviso(a.chave, corpoDoAviso(a.chave, agora, avisoNoRegem(a, desde, null)), 'aberto', desde, hash);
+      await gravarAviso(referencia, corpoDoAviso(referencia, agora, avisoNoRegem(a, desde, null)), 'aberto', desde, hash);
     }
     for (const g of guardados) {
       if (g.notice_state !== 'aberto' || vistos.has(g.reference)) continue;

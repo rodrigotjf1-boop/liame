@@ -1,0 +1,89 @@
+# Trocas de versão em grupo, uma vez por semana, e só de versão publicada há pelo menos 3 dias (AG0, A28; a mesma
+# idade do `minimumReleaseAge` do pnpm-workspace.yaml). Cada grupo vira um PR só, que passa pelo CI inteiro.
+# As versões moram no catálogo do pnpm-workspace.yaml (ADR-001): o PR muda o catálogo e o pnpm-lock.yaml juntos.
+# No grupo entram só a versão menor e a correção; a versão principal não vem (cada troca tem plano próprio).
+# Peças que andam juntas vêm no mesmo PR: o `ai` e o adaptador da Anthropic (o mesmo provider), os pacotes da AWS (o
+# mesmo núcleo do SDK), os do OpenTelemetry e os do Nest.
+# Pacote ainda no 0.x: a versão menor também pode mudar o jeito de usar; só a correção entra no grupo, e a menor vem
+# sozinha — menos o sharp (a mesma do Next) e o drizzle-orm, que só recebem correção.
+# Ficam de fora, pelo motivo escrito no catálogo: o three (a versão do kit 3D), o TypeScript além da correção (a CLI do
+# Nest) e o Remotion (a licença se confere de novo a cada versão). As imagens Docker continuam pelo digest, à mão.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 3
+    groups:
+      ia:
+        patterns:
+          - 'ai'
+          - '@ai-sdk/*'
+        update-types: ['minor', 'patch']
+      aws:
+        patterns:
+          - '@aws-sdk/*'
+        update-types: ['minor', 'patch']
+      telemetria:
+        patterns:
+          - '@opentelemetry/*'
+        update-types: ['minor', 'patch']
+      nest:
+        patterns:
+          - '@nestjs/*'
+        update-types: ['minor', 'patch']
+      catalogo-0x:
+        patterns:
+          - 'drizzle-orm'
+          - 'openapi-fetch'
+          - 'reflect-metadata'
+          - 'sharp'
+          - 'uqr'
+        update-types: ['patch']
+      catalogo:
+        patterns: ['*']
+        exclude-patterns:
+          - 'ai'
+          - '@ai-sdk/*'
+          - '@aws-sdk/*'
+          - '@opentelemetry/*'
+          - '@nestjs/*'
+          - 'drizzle-orm'
+          - 'openapi-fetch'
+          - 'reflect-metadata'
+          - 'sharp'
+          - 'uqr'
+        update-types: ['minor', 'patch']
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'three'
+      - dependency-name: 'remotion'
+      - dependency-name: '@remotion/*'
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-minor']
+      - dependency-name: 'sharp'
+        update-types: ['version-update:semver-minor']
+      - dependency-name: 'drizzle-orm'
+        update-types: ['version-update:semver-minor']
+    open-pull-requests-limit: 8
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 3
+    groups:
+      acoes:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+    open-pull-requests-limit: 1

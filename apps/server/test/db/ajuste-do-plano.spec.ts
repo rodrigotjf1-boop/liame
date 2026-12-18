@@ -429,8 +429,8 @@ describe.skipIf(!hasDb)('o ajuste da semana do plano de conteúdo e o aviso do f
       expect(aviso!.detail).toContain(`Para a semana de ${somarDias(fim, 1).slice(8, 10)}/${somarDias(fim, 1).slice(5, 7)} ter peças a tempo`);
       expect(await doDetalhe()).toEqual({ ends_on: fim, next_day: somarDias(fim, 1), title: aviso!.title, detail: aviso!.detail });
       // Quem não cria post (sem `campanhas.operar`) lê que o pedido é de quem cria os posts, como na faixa do calendário
-      // (V128; PC8, arremate): nada de "toque em Planejar o próximo", que não aparece para ele. O detalhe do plano segue o
-      // mesmo (a tela escolhe o texto de quem não cria).
+      // (V128; PC8, arremate): nada de "toque em Planejar o próximo", que não aparece para ele. O detalhe do plano traz o
+      // MESMO texto de quem lê (AG0, B4: a tela mostra o que vem e não escreve o número de dias à mão).
       await ownerQuery(`insert into liame.role_permission (tenant_id, role_key, permission) select $1, 'dono', p from unnest(array['empresa.ver', 'marcas.ver', 'vendas.ver', 'campanhas.ver']) as p`, [empresa]);
       try {
         const [deQuemVe] = await avisos();
@@ -439,7 +439,7 @@ describe.skipIf(!hasDb)('o ajuste da semana do plano de conteúdo e o aviso do f
           detail: `As peças de cada semana ficam prontas até 5 dias antes. Para a semana de ${somarDias(fim, 1).slice(8, 10)}/${somarDias(fim, 1).slice(5, 7)} ter peças a tempo, quem cria os posts pede o próximo plano.`,
           action: 'Quem cria os posts pede o próximo plano em "Planejar o próximo", no cartão do plano de conteúdo da Agenda.',
         });
-        expect(await doDetalhe()).toEqual({ ends_on: fim, next_day: somarDias(fim, 1), title: aviso!.title, detail: aviso!.detail });
+        expect(await doDetalhe()).toEqual({ ends_on: fim, next_day: somarDias(fim, 1), title: aviso!.title, detail: deQuemVe!.detail });
       } finally {
         await ownerQuery(`delete from liame.role_permission where tenant_id = $1`, [empresa]);
       }

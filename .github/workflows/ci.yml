@@ -7,6 +7,12 @@ on:
     # labeled/unlabeled: o rótulo contrato-quebrado-aceito entra depois de abrir o PR (ERR-024).
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
+# O primeiro passo de cada job é o harden-runner (AG0, A30), que anota cada conexão que o executor abre
+# (egress-policy: audit = só anota, não barra). Nos jobs que instalam do registro (verificações e testes do servidor),
+# as peças vêm pelo Secure Registry dele, também as do pnpm e do npx: versão publicada há menos de 3 dias (o mesmo
+# prazo do minimumReleaseAge e do Dependabot) e peça conhecida como comprometida não são entregues, e a instalação
+# para. Por isso o setup-node vai sem o cache do pnpm: a peça que viesse do cache não passaria pelo registro. A política
+# das peças em si (script de instalação só o liberado no allowBuilds) mora no pnpm-workspace.yaml (A45).
 permissions:
   contents: read
 
@@ -56,6 +62,14 @@ jobs:
       TEST_DATABASE_URL: postgresql://liame_app:liame_app_ci@localhost:5432/liame_test
 
     steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          secure-registry: |
+            npm:
+              cooldown:
+                days: 3
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -63,14 +77,15 @@ jobs:
           fetch-depth: 0
 
       # Sem "version": usa o packageManager do package.json (pnpm 12.6.0).
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       # A versão exata do .nvmrc (23/10/2026). Com "24", o setup-node usava a que estivesse guardada no executor: a
-      # 24.21.0, dois dias depois da correção de segurança de 21/10/2026.
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      # 24.21.0, dois dias depois da correção de segurança de 21/10/2026. Sem cache: com o packageManager no
+      # package.json, o setup-node ligaria o do pnpm sozinho.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          package-manager-cache: false
 
       - name: Versão do Node (a do .nvmrc, a mesma das imagens)
         run: |
@@ -142,12 +157,17 @@ jobs:
       # Evals (A3, I3, I9, I10c, I11c e I12b; A4, X6; A5, Y6; A6, Z6; evals/README.md): o caminho do promptfoo e o portão, com as respostas gravadas
       # nos casos, para cada tarefa. Sem chave de fornecedor e sem custo: prova que a resposta boa aprova e que a
       # ruim reprova.
+      # Idade mínima também no npx (16/12/2026, ERR-341): o promptfoo não está no lockfile, e o npx resolvia as dependências
+      # dele na hora — puxou uma versão publicada 1 minuto antes, num job com os segredos de teste. O `npm_config_before`
+      # deixa entrar só versão com mais de 3 dias, a regra do `minimumReleaseAge` do pnpm-workspace.yaml (1 dia até
+      # 17/12/2026; AG0, A28).
       - name: Evals em modo gravado (promptfoo 0.123.1) - as respostas boas aprovam
         env:
           PROMPTFOO_DISABLE_TELEMETRY: '1'
           PROMPTFOO_DISABLE_UPDATE: '1'
           PROMPTFOO_FAILED_TEST_EXIT_CODE: '0'
         run: |
+          export npm_config_before="$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)"
           for tarefa in explicar_resultados conversa_lia estrategista_plano pesquisador_pagina compliance_revisao criativo_texto crm_mensagem social_resposta; do
             (cd "evals/$tarefa" && npx --yes promptfoo@0.123.1 eval -c promptfooconfig.yaml --no-cache --no-progress-bar --no-table -o "$RUNNER_TEMP/eval-$tarefa-boa.json")
             node evals/apoio/portao.mjs "$RUNNER_TEMP/eval-$tarefa-boa.json"
@@ -160,6 +180,7 @@ jobs:
           PROMPTFOO_FAILED_TEST_EXIT_CODE: '0'
           EVAL_GRAVADO: ruim
         run: |
+          export npm_config_before="$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)"
           for tarefa in explicar_resultados conversa_lia estrategista_plano pesquisador_pagina compliance_revisao criativo_texto crm_mensagem social_resposta; do
             (cd "evals/$tarefa" && npx --yes promptfoo@0.123.1 eval -c promptfooconfig.yaml --no-cache --no-progress-bar --no-table -o "$RUNNER_TEMP/eval-$tarefa-ruim.json")
             if node evals/apoio/portao.mjs "$RUNNER_TEMP/eval-$tarefa-ruim.json"; then
@@ -203,17 +224,25 @@ jobs:
       TEST_DATABASE_URL: postgresql://liame_app:liame_app_ci@localhost:5432/liame_test
 
     steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          secure-registry: |
+            npm:
+              cooldown:
+                days: 3
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       # Sem "version": usa o packageManager do package.json.
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          package-manager-cache: false
 
       - name: Versão do Node (a do .nvmrc, a mesma das imagens)
         run: |
@@ -253,6 +282,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - name: As verificações e as 4 partes dos testes do servidor passaram
         env:
           RESULTADOS: ${{ toJSON(needs) }}
@@ -265,6 +298,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -281,7 +318,7 @@ jobs:
         env:
           # Permissivas + copyleft fraco usado como biblioteca (MPL-2.0; LGPL do libvips do sharp).
           # GPL, AGPL e SSPL ficam fora (security-model.md §9).
-          LICENCAS: MIT,Apache-2.0,MPL-2.0,ISC,BSD-3-Clause,BSD-2-Clause,0BSD,AFL-2.1,BlueOak-1.0.0,CC-BY-4.0,CC0-1.0,Python-2.0,LGPL-3.0-or-later
+          LICENCAS: MIT,Apache-2.0,MPL-2.0,ISC,BSD-3-Clause,BSD-2-Clause,0BSD,AFL-2.1,BlueOak-1.0.0,CC-BY-4.0,CC0-1.0,Python-2.0,PSF-2.0,LGPL-3.0-or-later
         run: |
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/osv-scanner" https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_linux_amd64
           echo "ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
@@ -295,17 +332,25 @@ jobs:
 
       # mockups, docs e lia-agente-3d são material de referência (o kit da LIA dá 18 falsos positivos:
       # Math.random de animação e console.error no navegador). O que for para o app é varrido em apps/web.
+      # A versão do Semgrep é fixa, e as dependências dele também só entram com mais de 3 dias (ERR-341, LIC-941): o
+      # --uploaded-prior-to existe desde o pip 26.0, e pip sem ele recusa o comando em vez de ignorar.
       - name: Código (Semgrep CE 1.178.0 + regras do Liame)
-        run: >-
-          pipx run --spec semgrep==1.178.0 semgrep scan
-          --config p/typescript --config p/nodejsscan --config p/secrets --config .semgrep
-          --metrics=off --error --exclude mockups --exclude docs --exclude lia-agente-3d .
+        run: |
+          CORTE="$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)"
+          echo "Dependências do Semgrep: só versão publicada antes de $CORTE"
+          pipx run --pip-args="--uploaded-prior-to=$CORTE" --spec semgrep==1.178.0 semgrep scan \
+            --config p/typescript --config p/nodejsscan --config p/secrets --config .semgrep \
+            --metrics=off --error --exclude mockups --exclude docs --exclude lia-agente-3d .
 
   imagem:
     name: imagem, SBOM e Grype
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -359,7 +404,7 @@ jobs:
           "$RUNNER_TEMP/syft" liame-render:ci -o cyclonedx-json=sbom/imagem-render.cdx.json
 
       # Sem "version": usa o packageManager do package.json (pnpm 12.6.0).
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: SBOM do código (pnpm sbom, CycloneDX, só pelo lockfile)
         run: pnpm sbom --sbom-format cyclonedx --lockfile-only --out sbom/codigo.cdx.json
@@ -373,7 +418,7 @@ jobs:
           "$RUNNER_TEMP/grype" sbom:sbom/imagem-web.cdx.json --only-fixed --fail-on critical
           "$RUNNER_TEMP/grype" sbom:sbom/imagem-render.cdx.json --only-fixed --fail-on critical
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom
           path: sbom/

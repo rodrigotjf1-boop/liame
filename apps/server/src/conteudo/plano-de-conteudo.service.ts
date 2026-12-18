@@ -883,9 +883,14 @@ export class PlanoDeConteudoService {
     return progressoDaMeta(alvo, periodo, await dadosDaMeta(tx, plano.brand_id, plano.from_day, ate, pedidos), fuso, hoje);
   }
 
-  /** O aviso do fim do plano aprovado (a regra de `fim-do-plano.ts`, com a função conferida); nulo quando não vale. */
+  /**
+   * O aviso do fim do plano aprovado (a regra de `fim-do-plano.ts`, com a função conferida); nulo quando não vale. O texto é o
+   * de quem lê (`campanhas.operar`: quem pede o próximo plano), como na Atenção — a tela mostra o que vem, sem escrever o
+   * número de dias à mão (AG0, B4: o número fica num lugar só).
+   */
   private async avisoDoFim(auth: AuthContext, plano: LinhaDoPlano, agora: Date): Promise<ContentPlanDetailResponse['end_notice']> {
-    const doPlano = (await planosNoFimDasMarcas(currentTx(), [plano.brand_id], agora.toISOString())).find((p) => p.plano === plano.id);
+    const podeCriar = auth.permissions.has('campanhas.operar');
+    const doPlano = (await planosNoFimDasMarcas(currentTx(), [plano.brand_id], agora.toISOString(), podeCriar)).find((p) => p.plano === plano.id);
     if (!doPlano) return null;
     const ligada = await this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId: auth.tenantId, userId: auth.userId, brandId: plano.brand_id }));
     if (!ligada) return null;
