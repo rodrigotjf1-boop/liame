@@ -98,17 +98,25 @@ export function exigirIngles(html: string): void {
 }
 
 /**
- * O que o Liame usa e aparece no texto (B3: avisar só do que usamos): a versão da API (`v25`, `v26.0`, `v1beta`) ou o
- * modelo (`claude-sonnet-4-6`, também com a data no fim). O termo vale inteiro: `v1` não casa com `v19`, `v1.2` nem
- * `v1beta`.
+ * O que o Liame usa e aparece no texto (B3: avisar só do que usamos): a versão da API (`v25`, `v26.0`, `v1beta`) ou o id
+ * do modelo de IA (também com a data no fim). O termo vale inteiro: `v1` não casa com `v19`, `v1.2` nem `v1beta`.
+ * Busca por posição, sem montar expressão regular com o termo (o termo vem da configuração; nada de regex dinâmica).
  */
 export function termosCitados(texto: string, termos: readonly string[]): string[] {
+  const baixo = texto.toLowerCase();
   const achados: string[] = [];
   for (const termo of termos) {
     const t = termo.trim();
     if (!t) continue;
-    const escapado = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (new RegExp(`(?<![A-Za-z0-9.-])${escapado}(?![A-Za-z0-9]|\\.[0-9])`, 'i').test(texto)) achados.push(t);
+    const alvo = t.toLowerCase();
+    for (let i = baixo.indexOf(alvo); i !== -1; i = baixo.indexOf(alvo, i + 1)) {
+      // Antes: nem letra, nem número, nem ponto, nem hífen. Depois: nem letra, nem número, nem ".<número>".
+      const antes = i > 0 ? baixo.charAt(i - 1) : '';
+      const depois = baixo.slice(i + alvo.length, i + alvo.length + 2);
+      if (/[a-z0-9.-]/.test(antes) || /^[a-z0-9]/.test(depois) || /^\.[0-9]/.test(depois)) continue;
+      achados.push(t);
+      break;
+    }
   }
   return [...new Set(achados)];
 }
