@@ -69,6 +69,59 @@ export const hashDoConteudo = (ts: Trecho[]) => hash(ts.map((t) => t.hash).join(
 const LIMITE_BYTES = 3 * 1024 * 1024;
 
 /**
+ * O endereço com o idioma que o Vigia pede (B3 do AG0; PS-87). Sem ele, o Google redireciona para a língua que o
+ * pedido sugere (`?hl=zh-cn`) e a Meta responde na língua do lugar: a mesma página "mudava" inteira de uma leitura para
+ * a outra (7.509 trechos numa página só, em produção, até 18/12/2026). Medido em 18/12/2026: com `hl=en` no Google e
+ * `locale=en_US` na Meta, a página volta em inglês mesmo com o pedido em chinês. Vale também em cada redirecionamento:
+ * o 301 da Meta tira a consulta.
+ */
+export function naLinguaDoVigia(url: string): string {
+  const u = new URL(url);
+  if (u.hostname === 'developers.google.com') u.searchParams.set('hl', 'en');
+  else if (u.hostname === 'developers.facebook.com') u.searchParams.set('locale', 'en_US');
+  return u.toString();
+}
+
+/** O idioma que a página declara no `<html lang>`; `null` quando ela não declara. */
+export function idiomaDaPagina(html: string): string | null {
+  const m = /<html\b[^>]*?\blang\s*=\s*["']?([A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{1,8})*)/i.exec(html.slice(0, 20_000));
+  return m?.[1] ?? null;
+}
+
+/**
+ * A página que declara outro idioma não conclui nada: vira falha de leitura (a base fica como estava, e três seguidas
+ * viram o alerta da fonte). A que não declara segue.
+ */
+export function exigirIngles(html: string): void {
+  const idioma = idiomaDaPagina(html);
+  if (idioma && !/^en(?:$|[-_])/i.test(idioma)) throw new Error(`a página veio em outro idioma (${idioma})`);
+}
+
+/**
+ * O que o Liame usa e aparece no texto (B3: avisar só do que usamos): a versão da API (`v25`, `v26.0`, `v1beta`) ou o id
+ * do modelo de IA (também com a data no fim). O termo vale inteiro: `v1` não casa com `v19`, `v1.2` nem `v1beta`.
+ * Busca por posição, sem montar expressão regular com o termo (o termo vem da configuração; nada de regex dinâmica).
+ */
+export function termosCitados(texto: string, termos: readonly string[]): string[] {
+  const baixo = texto.toLowerCase();
+  const achados: string[] = [];
+  for (const termo of termos) {
+    const t = termo.trim();
+    if (!t) continue;
+    const alvo = t.toLowerCase();
+    for (let i = baixo.indexOf(alvo); i !== -1; i = baixo.indexOf(alvo, i + 1)) {
+      // Antes: nem letra, nem número, nem ponto, nem hífen. Depois: nem letra, nem número, nem ".<número>".
+      const antes = i > 0 ? baixo.charAt(i - 1) : '';
+      const depois = baixo.slice(i + alvo.length, i + alvo.length + 2);
+      if (/[a-z0-9.-]/.test(antes) || /^[a-z0-9]/.test(depois) || /^\.[0-9]/.test(depois)) continue;
+      achados.push(t);
+      break;
+    }
+  }
+  return [...new Set(achados)];
+}
+
+/**
  * Baixa a página oficial: só https nos hosts do Vigia (também em cada redirecionamento, no máximo 3),
  * com tempo limite e teto de tamanho.
  */
@@ -77,7 +130,11 @@ export async function buscarPagina(url: string, tempoLimiteMs = 20_000): Promise
   for (let i = 0; i <= 3; i++) {
     const u = new URL(atual);
     if (u.protocol !== 'https:' || !HOSTS_DO_VIGIA.has(u.hostname) || u.username || u.password) throw new Error(`endereço fora do Vigia: ${u.hostname}`);
-    const r = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(tempoLimiteMs), headers: { accept: 'text/html', 'user-agent': 'LiameVigia/1.0' } });
+    const r = await fetch(naLinguaDoVigia(u.toString()), {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(tempoLimiteMs),
+      headers: { accept: 'text/html', 'accept-language': 'en-US,en;q=0.9', 'user-agent': 'LiameVigia/1.0' },
+    });
     if (r.status >= 300 && r.status < 400) {
       const destino = r.headers.get('location');
       await r.body?.cancel();

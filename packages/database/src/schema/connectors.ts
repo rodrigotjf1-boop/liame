@@ -76,6 +76,8 @@ export const watchSnapshot = liame.table('watch_snapshot', {
   fetchedAt: ts('fetched_at').notNull(),
   contentHash: text('content_hash').notNull(),
   sections: jsonb('sections').notNull(),
+  // B3 (mig 0209): como a base foi lida (`en-1` = em inglês, pelo leitor novo); outra = a base nova, sem comparar.
+  leitura: text('leitura'),
 });
 
 export const watchChange = liame.table('watch_change', {
