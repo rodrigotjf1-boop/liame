@@ -33,6 +33,8 @@ WORKDIR /app
 COPY --from=build --chown=node:node /out ./
 # Certificado raiz do Supabase (público): as URLs do banco usam sslmode=verify-full&sslrootcert=/app/certs/supabase-ca.crt.
 COPY --chown=node:node infra/supabase/prod-ca-2021.crt ./certs/supabase-ca.crt
+# O npm que vem na base só serve para montar: na imagem que vai para o ar ele é peça a mais, sem uso.
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 # Sem root em tempo de execução.
 USER node
 EXPOSE 3001
