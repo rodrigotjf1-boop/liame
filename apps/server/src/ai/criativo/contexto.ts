@@ -9,6 +9,7 @@ import {
   unidadesNaOferta,
   valoresForaDaOferta,
 } from '../../policy/anuncio.js';
+import { promocaoRestrita, type RegraDaPromocao } from '../../policy/promocao.js';
 import { conferirTexto, type RegraDeTexto } from '../../policy/texto.js';
 import { type BaseDaPeca, BOTOES_DO_DESTINO, type DestinoDaPeca, type TextoDaPeca, VARIACOES } from './peca.js';
 
@@ -130,6 +131,7 @@ export function baseDoPedido(
 
 export type MotivoDoPedido =
   | RegraDeTexto
+  | RegraDaPromocao
   | 'bebida_alcoolica'
   | 'concorrente'
   | 'link'
@@ -172,6 +174,7 @@ export function conferirPedido(
   // A promessa de resultado é regra do que a IA escreve; na oferta (texto da marca) ela não impede o pedido: a peça é
   // que não pode repeti-la. A regra da marca não se aplica à oferta, que é a própria marca falando.
   for (const a of conferirTexto(p.oferta)) if (a.regra !== 'promessa_de_resultado') problemas.push({ campo: 'oferta', motivo: a.regra, trecho: a.trecho });
+  for (const a of promocaoRestrita(p.oferta)) problemas.push({ campo: 'oferta', motivo: a.regra, trecho: a.trecho });
   if (deBebida) for (const trecho of unidadesNaOferta(p.oferta)) problemas.push({ campo: 'oferta', motivo: 'oferta_de_unidades', trecho });
   else for (const trecho of bebidasAlcoolicas(p.oferta)) problemas.push({ campo: 'oferta', motivo: 'bebida_alcoolica', trecho });
   if (deBebida && p.destino && p.destino !== 'cardapio') problemas.push({ campo: 'destino', motivo: 'destino_da_bebida', trecho: 'só o cardápio' });
@@ -180,6 +183,7 @@ export function conferirPedido(
     if (Array.from(i).length > INSTRUCAO_MAXIMA) problemas.push({ campo: 'instrucao', motivo: 'instrucao_longa', trecho: `até ${INSTRUCAO_MAXIMA} caracteres` });
     for (const a of conferirTexto(i, { daMarca: marca.proibidas })) problemas.push({ campo: 'instrucao', motivo: a.regra, trecho: a.trecho });
     for (const a of conferirTexto(i, { daMarca: marca.concorrentes })) if (a.regra === 'regra_da_marca') problemas.push({ campo: 'instrucao', motivo: 'concorrente', trecho: a.trecho });
+    for (const a of promocaoRestrita(i)) problemas.push({ campo: 'instrucao', motivo: a.regra, trecho: a.trecho });
     if (deBebida) {
       // A instrução não pede o que a peça de bebida não pode dizer: o que ela pedisse seria barrado na peça, com o custo.
       for (const a of regrasDaBebida(i)) problemas.push({ campo: 'instrucao', motivo: 'regra_da_bebida', trecho: a.trecho });
@@ -205,6 +209,8 @@ export function referenciaSegura(r: AnuncioDeReferencia | null, bebida = false):
   const junto = textos.join('\n');
   // A regra de texto pega também o dado pessoal (que sairia na limpeza antes do envio): com ele, o anúncio nem é usado.
   if (conferirTexto(textos).some((a) => a.regra !== 'promessa_de_resultado') || pareceInstrucao(junto)) return null;
+  // O sorteio e as outras promoções que a peça não pode dizer (base §6.5): o modelo não vê, para não copiar.
+  if (textos.some((t) => promocaoRestrita(t).length)) return null;
   // As regras da bebida campo a campo, como na peça: juntos, o fim do título e o começo do texto formariam um trecho
   // que nenhum dos dois tem ("Mesa para 4" + "Caipirinhas…" não é "4 caipirinhas").
   if (bebida ? textos.some((t) => regrasDaBebida(t).length) : bebidasAlcoolicas(junto).length) return null;

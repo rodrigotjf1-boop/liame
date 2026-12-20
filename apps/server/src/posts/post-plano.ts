@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { localClock } from '../policy/engine.js';
+import { recusaDaPromocao } from '../policy/promocao.js';
 
 // O post no trilho (A6, Z5b; `plano-a6.md` §3 Z5; D-A6-3, D-A6-6 a D-A6-8, D-A6-21 e D-A6-23; as decisões técnicas
 // D-A6-32 a D-A6-37 estão em `decisoes-design.md`). Funções puras: o estado do post que o conector lê do banco, os planos das
@@ -211,6 +212,9 @@ export function planoDoPost(before: unknown): PlanoDoPost {
     const doTexto = recusaDoTexto(e, c);
     if (doTexto) return { ok: false, motivo: doTexto };
   }
+  // O sorteio sem a autorização, o "grátis se atrasar" e o brinde por avaliação (base §6.5), em todo texto que sai.
+  const daPromocao = recusaDaPromocao([...e.canais.map((c) => c.texto), e.texto_na_imagem?.texto]);
+  if (daPromocao) return { ok: false, motivo: daPromocao };
   if (!dentroDaJanela(e.hora_local)) return { ok: false, motivo: `${e.formato === 'story' ? 'O Story' : 'O post'} sai entre 8h e 22h. Escolha outra hora.` };
   return {
     ok: true,

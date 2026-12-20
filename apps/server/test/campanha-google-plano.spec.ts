@@ -101,6 +101,11 @@ describe('a campanha nova no Google (A5 · Y9, parte 2)', () => {
     expect(p.ok && p.desejado.situacao).toBe('criada');
     expect(planoDaCampanhaGoogle(estado({ situacao: 'criada' }))).toEqual({ ok: false, motivo: 'Esta campanha nova já foi criada no Google, pausada.' });
     expect(planoDaCampanhaGoogle(estado({ situacao: 'cancelada' })).ok).toBe(false);
+    // Nem ao Google (base §6.5).
+    const doEstado = estado();
+    const comPromessa = planoDaCampanhaGoogle(estado({ textos: { ...doEstado.textos, descricoes: [...doEstado.textos.descricoes.slice(0, -1), 'Atrasou? É grátis.'] } }));
+    expect(comPromessa.ok).toBe(false);
+    if (!comPromessa.ok) expect(comPromessa.motivo).toContain('12.436/2011');
     expect(planoDaCampanhaGoogle(estado({ situacao: 'nao_criada' })).ok).toBe(false);
     expect(planoDaCampanhaGoogle(estado({ foto: { ...estado().foto, largura: 520, altura: 520 } }))).toMatchObject({ ok: false, motivo: expect.stringMatching(/^A foto é pequena para o recorte deitado/) });
     expect(planoDaCampanhaGoogle(estado({ textos: { ...TEXTOS, titulos: [...TEXTOS.titulos, 'Smash, batata e refri'] } }))).toMatchObject({ ok: false, motivo: expect.stringMatching(/repetidos/) });

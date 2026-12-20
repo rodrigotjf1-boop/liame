@@ -37,6 +37,12 @@ describe('o post no trilho: as regras puras (A6 · Z5b)', () => {
 
   it('o plano de publicar: o mesmo post, cada canal publicado, e o texto dos canais juntos (para as palavras proibidas)', () => {
     const p = planoDoPost(base);
+    // A promoção que a lei não deixa divulgar (base §6.5) não vira plano, em nenhum dos canais nem na imagem do Story.
+    for (const texto of ['Sorteio de sexta: comente e marque um amigo!', 'Atrasou? É grátis!']) {
+      const barrado = planoDoPost({ ...base, canais: base.canais.map((c, i) => (i === base.canais.length - 1 ? { ...c, texto } : c)) });
+      expect(barrado.ok, texto).toBe(false);
+      if (!barrado.ok) expect(barrado.motivo).toMatch(/Lei (5\.768\/1971|12\.436\/2011)/);
+    }
     expect(p.ok).toBe(true);
     if (!p.ok) return;
     expect(p.desejado.canais.map((c) => c.situacao)).toEqual(['publicado', 'publicado']);

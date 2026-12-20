@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { bebidasAlcoolicas, gratisForaDasFontes, temLink, valoresComerciais, valoresForaDaOferta } from '../../policy/anuncio.js';
+import { promocaoRestrita, type RegraDaPromocao } from '../../policy/promocao.js';
 import { conferirTexto, type RegraDeTexto } from '../../policy/texto.js';
 import { temDadoPessoal, temMarcaDeRemocao } from '../sanitizar.js';
 import { conferirNumeros } from '../verificador-numeros.js';
@@ -85,6 +86,7 @@ export type TipoDeAchado =
   | 'numero_fora'
   | 'gratis_fora'
   | Exclude<RegraDeTexto, 'regra_da_marca'>
+  | RegraDaPromocao
   | 'link'
   | 'bebida_alcoolica'
   | 'concorrente'
@@ -180,6 +182,7 @@ export function conferirMensagem(m: TextoDaMensagem, base: BaseDaMensagem): Conf
     if (temMarcaDeRemocao(t) && !doTexto.some((a) => a.regra === 'dado_pessoal')) liame.push({ tipo: 'dado_pessoal', campo, trecho: 'dado pessoal no texto' });
     if (temLink(t)) liame.push({ tipo: 'link', campo, trecho: 'endereço de site no texto' });
     for (const trecho of bebidasAlcoolicas(t)) liame.push({ tipo: 'bebida_alcoolica', campo, trecho });
+    for (const a of promocaoRestrita(t)) liame.push({ tipo: a.regra, campo, trecho: a.trecho });
     for (const a of conferirTexto(t, { daMarca: base.concorrentes })) if (a.regra === 'regra_da_marca') liame.push({ tipo: 'concorrente', campo, trecho: a.trecho });
     // O que a marca nunca diz.
     for (const a of conferirTexto(t, { daMarca: base.proibidas })) if (a.regra === 'regra_da_marca') marca.push({ tipo: 'regra_da_marca', campo, trecho: a.trecho });

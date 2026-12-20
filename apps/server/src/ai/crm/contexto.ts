@@ -1,4 +1,5 @@
 import { bebidasAlcoolicas } from '../../policy/anuncio.js';
+import { promocaoRestrita, type RegraDaPromocao } from '../../policy/promocao.js';
 import { conferirTexto, type RegraDeTexto } from '../../policy/texto.js';
 import { type BaseDaMensagem, type ComoPedir, type MotivoDaMensagem, VARIAVEL_DO_CUPOM, VARIAVEL_DO_NOME } from './mensagem.js';
 
@@ -74,7 +75,7 @@ export function baseDoPedidoDoCrm(p: Pick<PedidoDoCrm, 'oferta' | 'cupom'>, marc
   return { oferta: p.oferta, cupom: p.cupom, fatos: marca.fatos, proibidas: marca.proibidas, concorrentes: marca.concorrentes };
 }
 
-export type MotivoDoPedidoDoCrm = RegraDeTexto | 'bebida_alcoolica' | 'sem_oferta' | 'sem_publico';
+export type MotivoDoPedidoDoCrm = RegraDeTexto | RegraDaPromocao | 'bebida_alcoolica' | 'sem_oferta' | 'sem_publico';
 
 export interface ProblemaDoPedidoDoCrm {
   campo: 'oferta' | 'publico' | 'cupom';
@@ -96,6 +97,7 @@ export function conferirPedidoDoCrm(p: Pick<PedidoDoCrm, 'motivo' | 'oferta' | '
   const conferir = (campo: 'oferta' | 'cupom', texto: string) => {
     for (const a of conferirTexto(texto)) if (a.regra !== 'promessa_de_resultado') problemas.push({ campo, motivo: a.regra, trecho: a.trecho });
     for (const trecho of bebidasAlcoolicas(texto)) problemas.push({ campo, motivo: 'bebida_alcoolica', trecho });
+    for (const a of promocaoRestrita(texto)) problemas.push({ campo, motivo: a.regra, trecho: a.trecho });
   };
   if (p.oferta) conferir('oferta', p.oferta);
   conferir('cupom', `${p.cupom.beneficio}\n${p.cupom.validade}`);

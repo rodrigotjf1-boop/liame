@@ -26,6 +26,7 @@ import { arquivoDoInstagram, SEM_VERSAO_DO_INSTAGRAM, type VideoComCopia, versao
 import { ARMAZEM_DE_IMAGENS, type ArmazemDeImagens, ArmazemIndisponivel, FalhaDoArmazem } from '../imagens/armazem.js';
 import { palavrasProibidasNoTexto } from '../policy/engine.js';
 import { carregarPoliticas } from '../policy/policy.service.js';
+import { recusaDaPromocao } from '../policy/promocao.js';
 import {
   type CanalDoPacote,
   type CanalDoPost,
@@ -522,6 +523,9 @@ export class PostsService {
     // O texto do pacote: as palavras que a empresa ou a marca proíbem na política, como no pedido do post (D-A6-25). O do
     // post é conferido pelo trilho, no pedido.
     if (doPacote.length) {
+      // A promoção que a lei não deixa divulgar (base §6.5): o pacote não passa pelo plano do post, e a regra é a mesma.
+      const daPromocao = recusaDaPromocao(doPacote.map((c) => c.text));
+      if (daPromocao) throw recusa('texto-barrado', 'Este texto não pode ser divulgado', daPromocao, 'channels');
       const { policies } = await carregarPoliticas(tx, quem.tenantId, body.brand_id);
       const violacoes = doPacote.flatMap((c) => palavrasProibidasNoTexto(policies, c.text ?? ''));
       if (violacoes.length) {

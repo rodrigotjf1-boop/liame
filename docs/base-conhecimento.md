@@ -768,6 +768,27 @@ Destino único para **conversões offline**, **Customer Match** e **enhanced con
   - se a marca da bebida, que é de terceiro, pode aparecer no texto da loja;
   - se a Performance Max sempre mostra uma descrição em toda combinação de textos.
 
+### 6.5 Sorteio, "grátis se atrasar" e brinde por avaliação (20/12/2026)
+
+*Lido em 20/12/2026: a Lei 5.768/1971 e a Lei 12.436/2011 no Planalto [O]; a página "Promoção Comercial" da Secretaria de Prêmios e Apostas do Ministério da Fazenda e as perguntas frequentes dela (atualizadas em 25/08/2026) [O]; a política de conteúdo das avaliações e a página de restrições do Perfil da Empresa, do Google (sem data na página) [O]. Uso: a trava do texto que vai a público (`apps/server/src/policy/promocao.ts`). Não é parecer jurídico.*
+
+- **Sorteio, rifa e vale-brinde (Lei 5.768/1971):**
+  - art. 1º: a distribuição gratuita de prêmios a título de propaganda "depende de prévia autorização do Ministério da Fazenda";
+  - art. 3º, II: fica fora o "concurso exclusivamente cultural artístico, desportivo ou recreativo", "não subordinado a qualquer modalidade de álea ou pagamento pelos concorrentes";
+  - art. 12 (redação da Lei 14.790/2023): sem a autorização, multa de até 100% da soma dos valores dos prêmios, proibição de fazer essas operações por até 2 anos e advertência, juntas ou não;
+  - o número do Certificado de Autorização consta no material de divulgação: está nas perguntas 64 e 65 da página da Secretaria, que foi lida por resumo, e não palavra por palavra [NC].
+- **"Se atrasar, é grátis" (Lei 12.436/2011, art. 1º, II):** é vedado a quem contrata motociclista "prometer dispensa de pagamento ao consumidor, no caso de fornecimento de produto ou prestação de serviço fora do prazo ofertado". O inciso I veda o prêmio por número de entregas, e o III, a competição entre motociclistas. A multa do art. 2º vai de R$ 300,00 a R$ 3.000,00, no grau máximo na fraude e na reincidência.
+- **Brinde por avaliação (Google):** o comerciante não pode oferecer "incentivos, como pagamento, descontos, produtos e/ou serviços sem custos financeiros, em troca da publicação de qualquer avaliação", nem pedir avaliação positiva "de forma seletiva". Na violação, o Google remove as avaliações, pode deixar de aceitar novas por um período e pode mostrar no perfil um aviso de que avaliações falsas foram removidas.
+- **Regras do Liame que saem daqui:**
+  - vale para todo texto que vai a público, da IA ou da pessoa: post, pacote, Story, cartões, anúncio na Meta e no Google, mensagem de promoção e resposta a avaliação e a comentário; a oferta e a instrução são conferidas antes de gastar IA;
+  - não vale para a conversa, a explicação e o plano: ali a equipe precisa poder dizer "sorteio pede autorização";
+  - o sorteio passa quando o texto traz "Certificado de Autorização" e o número; as outras duas não têm exceção;
+  - o concurso cultural, o "sem sorteio", o sorteio do campeonato e a promessa de prazo no atendimento na mesa não são barrados.
+- **Não conferido** [NC]:
+  - se existe valor de prêmio abaixo do qual a autorização é dispensada: as perguntas frequentes não falam disso;
+  - se o desconto ou o cupom por atraso, que não dispensa o pagamento inteiro, cai na mesma lei: a trava não o barra;
+  - o formato exato do número do certificado em cada modalidade: a trava aceita o formato usual (dois dígitos, seis dígitos e o ano).
+
 ---
 
 ## 7. Regras de decisão de marketing (priors)
@@ -1284,6 +1305,7 @@ Fontes:
 
 | Data | Atualização |
 | --- | --- |
+| 20/12/2026 | §6.5 (nova): **sorteio, "grátis se atrasar" e brinde por avaliação**, para a trava do texto que vai a público (AG3 do plano de agentes da DMS). Lidas no Planalto a Lei 5.768/1971 (arts. 1º, 3º e 12) e a Lei 12.436/2011 (arts. 1º e 2º); as perguntas frequentes da Secretaria de Prêmios e Apostas; e, no Google, a política das avaliações e as restrições do Perfil da Empresa. Ficam [NC]: o texto literal sobre o número do certificado no material, a dispensa por valor e o cupom por atraso. Não é parecer jurídico. |
 | 17/12/2026 | §9 e §15.1: **o Node 24.24.0, pela versão de segurança do Node de 07/12/2026** (nodejs.org/dist/index.json). As versões de segurança são a 22.24.0, a 24.24.0 e a 26.15.0, e incluem as de 10/11/2026. Mudaram o `.nvmrc`, o `engines` e as três imagens (`node:24.24.0-bookworm-slim`, índice `sha256:115c0283…27b8`, enviada em 09/12/2026). Os jobs `build e testes` e `imagem` do CI continuam conferindo a versão (AG0, A24) |
 | 16/12/2026 | §9: **aviso novo de dependência, acusado pelo osv-scanner do CI** no PR #678, que não mexia no lockfile (osv.dev): `semver` 7.5.3 e 7.8.5 (GHSA-rfgr-cjwv-66j6, média, 6,2; corrigido na 7.8.6), publicado depois do último CI verde da `main` (15/12). A 7.5.3 é fixada pelo `@remotion/studio` 4.0.539; a 7.8.5 vem do `sharp` e do `css-loader`. O `semver` entra nos `overrides` em 7.8.6 (02/11/2026, ISC, sem dependências nem script de instalação; só há a linha 7 na árvore, e o `lru-cache` 6 e o `yallist` 4, que só a 7.5.3 pedia, saem do lockfile). Num PR só, antes dos outros, sem exceção no scanner [O] |
 | 11/12/2026 | §11, §20.3, §20.6 (D) e §20.7: **criar pelo DMS Graph e o símbolo de IA, para a W15g do `plano-a7.md`** (D-A7-126 a D-A7-141; o protótipo P54). Lido no código do DMS Graph (`origin/main` em `2b83728`, contrato 1.9.0): o `criar_imagem`, o `criar_video` com o `consultar_criacao`, o `capacidades`, o `ajustar_video`, os modelos (`gemini-nano-banana-2.1` na imagem, `gemini-omni-1.2-flash` com `store: true` no vídeo), o cadastro do Liame no clique e o "pedir mais", [O]; e no do Liame, que nunca chamou o `criar_imagem` (a correção do plano). Lidos na Meta: o texto da marca d'água no "Instagram Ranking Explained" (31/05/2023), as diretrizes de conteúdo original e a área segura da página de anúncios do Reels (14% do topo, 35% da base, 6% dos lados), [O]; no TikTok, as regras de compartilhamento para desenvolvedores (30/11/2026), que proíbem a marca d'água, [O]; e os 29 filtros do ffmpeg do Remotion, sem `overlay`, [O]. Ficaram [NC]: o modelo do Graph em produção, a ficha do Reels no Transparency Center (404), as diretrizes de recomendação, a área segura do Story e do feed, os botões da direita do Reels, se um símbolo pequeno conta como marca d'água e a regra dos anúncios com mídia criada |
@@ -1446,6 +1468,7 @@ Fontes:
   - conar.org.br/codigos?section=codigo (Código Brasileiro de Autorregulamentação Publicitária, edição 2025: arts. 27, 32 e 37; Anexos "A", "F", "H", "P" e "T") · transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol
   - www2.camara.leg.br/legin/fed/lei/1998/lei-9610-19-fevereiro-1998-365399-normaatualizada-pl.html (Lei 9.610, art. 11)
   - o anúncio de bebida alcoólica (§6.4, 07/12/2026): planalto.gov.br/ccivil_03/leis/l9294.htm · …/decreto/d2018.htm · …/_ato2007-2010/2008/lei/l11705.htm · …/_ato2007-2010/2007/decreto/d6117.htm · …/_ato2023-2026/2025/decreto/d12709.htm · …/leis/l8069.htm (ECA) · …/leis/l8078compilado.htm (CDC) · …/_ato2023-2026/2025/lei/l15211.htm (ECA Digital) · conar.org.br/codigos?section=codigo (Anexos "A", "P" e "T"; Resoluções 01, 02 e 03 de 2008) · transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol · transparency.meta.com/policies/community-standards/restricted-goods-services/ (não lida, [NC]) · help.instagram.com/853772598370828 (não abriu, [NC]) · whatsappbusiness.com/pt-br/policy/ · support.google.com/adspolicy/answer/6012382 · support.google.com/adspolicy/answer/15416897 · support.google.com/google-ads/answer/15864837 · developers.google.com/ads/blog/posts/2025/08/unlocking-enhanced-performance-max
+  - sorteio, entrega e avaliação (§6.5, 20/12/2026): planalto.gov.br/ccivil_03/leis/l5768.htm · …/_ato2011-2014/2011/lei/l12436.htm · gov.br/fazenda › Secretaria de Prêmios e Apostas › Promoção Comercial (a página e as perguntas frequentes) · support.google.com/contributionpolicy/answer/7400114 · support.google.com/business/answer/14114287
   - facebook.com/business/help/167836590566506
   - support.google.com/adspolicy/answer/6014595
 - **Mercado:**

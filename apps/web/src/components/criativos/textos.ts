@@ -71,6 +71,9 @@ const REGRA: Record<string, string> = {
   dado_pessoal: 'dado pessoal',
   link: 'um link',
   bebida_alcoolica: 'bebida alcoólica',
+  sorteio_sem_autorizacao: 'sorteio sem o número da autorização do Ministério da Fazenda',
+  gratis_se_atrasar: 'a promessa de pedido grátis se a entrega atrasar, que a lei proíbe',
+  brinde_por_avaliacao: 'brinde em troca de avaliação, que o Google proíbe',
   concorrente: 'o nome de um concorrente',
 };
 const nomeDaRegra = (k: string) => REGRA[k] ?? k.replaceAll('_', ' ');
@@ -371,6 +374,9 @@ const PROBLEMA_DA_OFERTA: Record<string, string> = {
   oferta_de_unidades: 'mais de uma unidade de bebida (o anúncio de bebida mostra uma unidade só)',
   dado_pessoal: 'dado pessoal',
   promessa_de_resultado: 'promessa de resultado',
+  sorteio_sem_autorizacao: 'sorteio sem o número da autorização do Ministério da Fazenda',
+  gratis_se_atrasar: 'a promessa de pedido grátis se a entrega atrasar, que a lei proíbe',
+  brinde_por_avaliacao: 'brinde em troca de avaliação, que o Google proíbe',
 };
 /** Os motivos da bebida, que o bloqueio próprio explica melhor (X10). */
 const DA_BEBIDA = new Set(['bebida_alcoolica', 'oferta_de_unidades']);
