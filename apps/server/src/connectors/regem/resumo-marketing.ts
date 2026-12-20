@@ -230,6 +230,8 @@ export const AvisoDoMarketing = z.strictObject({
   desde: Instante,
   ate: Instante.nullable().optional(),
   prazo: Instante.nullable().optional(),
+  // D-AG-19: só no plano acabando, o último dia para pedir o próximo sem perder a folga das peças.
+  decidir_ate: Data.nullable().optional(),
   conta: z.enum(CONTAS_DO_AVISO).nullable().optional(),
   formato: Formato.nullable().optional(),
   tentativas: z.number().int().min(0).max(1000).nullable().optional(),

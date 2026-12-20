@@ -12,10 +12,19 @@ import { diasEntre } from './regras.js';
 
 /**
  * O aviso sai a partir de tantos dias antes do último dia do plano (o prazo das peças, D-PC-25). É o ÚNICO lugar deste
- * número (AG0, B4): a Atenção, o calendário e o aviso ao Mister do Regem seguem esta conta, e nenhuma tela o escreve à mão
- * (o Regem não escreve número de dias; a tela do Liame mostra o texto que o servidor manda). Mudar o prazo é trocar esta linha.
+ * número (AG0, B4): a Atenção e o calendário seguem esta conta, e nenhuma tela o escreve à mão (a tela do Liame mostra o texto
+ * que o servidor manda). Mudar o prazo é trocar esta linha.
  */
 export const DIAS_DO_AVISO_DO_FIM = DIAS_ANTES_DO_LOTE;
+
+/**
+ * O aviso ao Mister do Regem sai mais cedo (D-AG-19 do plano dos agentes da DMS): 14 dias antes do último dia, com o dia até
+ * quando decidir. Com 5 dias não sobra folga para pensar; quem escolhe a hora de falar com cada pessoa é o Mister.
+ */
+export const DIAS_DO_AVISO_AO_MISTER = 14;
+
+/** O último dia para pedir o próximo plano sem a semana seguinte ao fim ficar sem peças (a folga das fotos e dos vídeos, D-PC-25). */
+export const decidirAte = (ate: string): string => somarDias(ate, -DIAS_ANTES_DO_LOTE);
 
 export type TipoDoAvisoDoFim = 'plano_conteudo_no_fim';
 
@@ -61,16 +70,16 @@ export function avisoDoFimDoPlano(p: { ate: string; hoje: string; podeCriar?: bo
 }
 
 /**
- * Os planos aprovados das marcas que terminam dentro do prazo do aviso sem o próximo pedido, com o aviso de cada um. Uma
- * consulta para todas as marcas, na transação de quem lê (RLS da empresa). Quem confere a função é a Atenção.
- * `podeCriar`: o de `avisoDoFimDoPlano` (sem ele, o texto de quem cria).
+ * Os planos aprovados das marcas que terminam em até `dias` dias sem o próximo pedido (montando, proposto ou aprovado), do que
+ * acaba antes para o que acaba depois. Uma consulta para todas as marcas, na transação de quem lê (RLS da empresa). Quem chama
+ * confere a função.
  */
-export async function planosNoFimDasMarcas(
+export async function planosSemOProximo(
   tx: Tx,
   marcas: readonly string[],
   instante: string,
-  podeCriar?: boolean | null,
-): Promise<Array<{ marca: string; plano: string; aviso: NonNullable<ReturnType<typeof avisoDoFimDoPlano>> }>> {
+  dias: number,
+): Promise<Array<{ marca: string; plano: string; ate: string; hoje: string }>> {
   if (!marcas.length) return [];
   const r = await tx.execute<{ id: string; brand_id: string; ate: string; hoje: string }>(sql`
     with planos as (
@@ -83,14 +92,27 @@ export async function planosNoFimDasMarcas(
     )
     select x.id, x.brand_id, to_char(x.to_day, 'YYYY-MM-DD') as ate, to_char((${instante}::timestamptz at time zone x.fuso)::date, 'YYYY-MM-DD') as hoje
       from planos x
-     where x.to_day between (${instante}::timestamptz at time zone x.fuso)::date and (${instante}::timestamptz at time zone x.fuso)::date + ${DIAS_DO_AVISO_DO_FIM}::int
+     where x.to_day between (${instante}::timestamptz at time zone x.fuso)::date and (${instante}::timestamptz at time zone x.fuso)::date + ${dias}::int
        and not exists (
          select 1 from liame.content_plan n
           where n.brand_id = x.brand_id and n.id <> x.id and n.status in ('montando', 'proposto', 'aprovado') and n.from_day > x.to_day)
      order by x.to_day, x.id
      limit 200`);
-  return r.rows.flatMap((l) => {
-    const aviso = avisoDoFimDoPlano({ ate: l.ate, hoje: l.hoje, podeCriar });
-    return aviso ? [{ marca: l.brand_id, plano: l.id, aviso }] : [];
+  return r.rows.map((l) => ({ marca: l.brand_id, plano: l.id, ate: l.ate, hoje: l.hoje }));
+}
+
+/**
+ * Os planos no fim, com o aviso de cada um (a Atenção e o calendário: `DIAS_DO_AVISO_DO_FIM`). Quem confere a função é a Atenção.
+ * `podeCriar`: o de `avisoDoFimDoPlano` (sem ele, o texto de quem cria).
+ */
+export async function planosNoFimDasMarcas(
+  tx: Tx,
+  marcas: readonly string[],
+  instante: string,
+  podeCriar?: boolean | null,
+): Promise<Array<{ marca: string; plano: string; aviso: NonNullable<ReturnType<typeof avisoDoFimDoPlano>> }>> {
+  return (await planosSemOProximo(tx, marcas, instante, DIAS_DO_AVISO_DO_FIM)).flatMap((p) => {
+    const aviso = avisoDoFimDoPlano({ ate: p.ate, hoje: p.hoje, podeCriar });
+    return aviso ? [{ marca: p.marca, plano: p.plano, aviso }] : [];
   });
 }

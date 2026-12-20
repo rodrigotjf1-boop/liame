@@ -101,7 +101,7 @@ export class LeituraDoResumoMister {
     auth: AuthContext,
     planId: string,
     agora: Date,
-  ): Promise<{ lido: PlanoLido; pecas: Peca[]; termina: string | null; meta: ContentPlanDetailResponse['goal_progress'] }> {
+  ): Promise<{ lido: PlanoLido; pecas: Peca[]; fim: { termina: string; decidir_ate: string } | null; meta: ContentPlanDetailResponse['goal_progress'] }> {
     const detalhe = await this.planos.detalhe(auth, planId, agora);
     const pecas = await this.planos.pecas(auth, planId, undefined, agora);
     const fuso = (
@@ -131,7 +131,7 @@ export class LeituraDoResumoMister {
       itens: detalhe.items.map((i) => ({ id: i.id, day: i.day, time: i.time, format: i.format, status: i.status })),
       pecas: todas,
     };
-    return { lido, pecas: todas, termina: detalhe.end_notice ? detalhe.end_notice.ends_on : null, meta: detalhe.goal_progress ?? null };
+    return { lido, pecas: todas, fim: await this.planos.fimParaOMister(auth, detalhe.plan, agora), meta: detalhe.goal_progress ?? null };
   }
 
   /** As contas do Instagram, da Página e de anúncios da Meta da marca que a plataforma recusou (a regra da Atenção). */
@@ -168,7 +168,7 @@ export class LeituraDoResumoMister {
     return avisosAbertos({
       desconectadas: await this.desconectadas(alvo.brandId),
       plano: p?.lido ?? null,
-      fimDoPlano: p?.termina ? { termina: p.termina } : null,
+      fimDoPlano: p?.fim ?? null,
       agora,
       links: { contas: links.contas, plano: links.plano, pecas: links.pecas },
     });
@@ -267,7 +267,7 @@ export class LeituraDoResumoMister {
     const avisos = avisosAbertos({
       desconectadas: await this.desconectadas(alvo.brandId),
       plano: p?.lido ?? null,
-      fimDoPlano: p?.termina ? { termina: p.termina } : null,
+      fimDoPlano: p?.fim ?? null,
       agora,
       links: { contas: links.contas, plano: links.plano, pecas: links.pecas },
     });

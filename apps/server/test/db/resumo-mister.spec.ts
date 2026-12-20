@@ -171,7 +171,7 @@ describe.skipIf(!hasDb)('o resumo do marketing para o Mister do Regem (plano de 
     planId = randomUUID();
     await ownerQuery(
       `insert into liame.content_plan (id, tenant_id, brand_id, unit_id, status, from_day, to_day, objective, channels, mix, content_hash, approved_by, approved_at, created_by)
-       values ($1, $2, $3, $4, 'aprovado', '2026-11-23', '2026-12-13', 'engajamento', '["instagram"]'::jsonb, '{"reels": 2, "carrossel": 2, "foto": 4, "story": 0}'::jsonb, $5, $6, '2026-11-20T12:00:00Z', $6)`,
+       values ($1, $2, $3, $4, 'aprovado', '2026-11-23', '2026-12-22', 'engajamento', '["instagram"]'::jsonb, '{"reels": 2, "carrossel": 2, "foto": 4, "story": 0}'::jsonb, $5, $6, '2026-11-20T12:00:00Z', $6)`,
       [planId, tenantId, brandId, l.unitId, 'a'.repeat(64), userId],
     );
     const itens: [string, string, string][] = [
@@ -382,11 +382,12 @@ describe.skipIf(!hasDb)('o resumo do marketing para o Mister do Regem (plano de 
     expect(regem.recebidos.length).toBe(antes);
   }, 60_000);
 
-  it('AG0, B5 · o plano acabando abre no prazo com o instante do fim, fecha com o próximo pedido e volta como caso novo quando ele falha ou é recusado, uma vez por volta', async () => {
-    // O plano vai até 13/12: o prazo é a meia-noite que abre 14/12 em São Paulo (o Regem escreve o último dia, 13/12, e
-    // segura a mensagem até as 9h da loja — a hora é dele).
+  it('AG0, B5 e D-AG-19 · o plano acabando abre 14 dias antes com os dois prazos, fecha com o próximo pedido e volta como caso novo quando ele falha ou é recusado, uma vez por volta', async () => {
+    // O plano vai até 22/12: o prazo é a meia-noite que abre 23/12 em São Paulo (o Regem escreve o último dia, 22/12, e
+    // escolhe o dia e a hora de falar); o dia de decidir é 17/12 (a folga das peças).
     const C = `plano-acabando:${planId}`;
-    const PRAZO = '2026-12-14T03:00:00.000Z';
+    const PRAZO = '2026-12-23T03:00:00.000Z';
+    const DECIDIR = '2026-12-17';
     const doPlano = () =>
       regem.recebidos
         .filter((r) => r.tipo === 'aviso' && (r.referencia === C || String(r.referencia).startsWith(`${C}:`)))
@@ -396,23 +397,23 @@ describe.skipIf(!hasDb)('o resumo do marketing para o Mister do Regem (plano de 
       await rodar(new Date(iso));
       await enviar(new Date(iso));
     };
-    // O próximo plano pedido pela pessoa (montando, de 14 a 20/12).
+    // O próximo plano pedido pela pessoa (montando, de 23 a 29/12).
     const pedirOProximo = async () => {
       const id = randomUUID();
       await ownerQuery(
         `insert into liame.content_plan (id, tenant_id, brand_id, unit_id, status, from_day, to_day, objective, channels, mix, created_by)
-         values ($1, $2, $3, $4, 'montando', '2026-12-14', '2026-12-20', 'engajamento', '["instagram"]'::jsonb, '{"reels": 1, "carrossel": 1, "foto": 2, "story": 0}'::jsonb, $5)`,
+         values ($1, $2, $3, $4, 'montando', '2026-12-23', '2026-12-29', 'engajamento', '["instagram"]'::jsonb, '{"reels": 1, "carrossel": 1, "foto": 2, "story": 0}'::jsonb, $5)`,
         [id, e.tenantId, e.brandId, loja.unitId, e.userId],
       );
       return id;
     };
-    // Segunda, 07/12, 23:50 em São Paulo: faltam 6 dias para o último, ainda não.
+    // Segunda, 07/12, 23:50 em São Paulo: faltam 15 dias para o último, ainda não.
     await volta('2026-12-08T02:50:00Z');
     expect(doPlano()).toEqual([]);
-    // Terça, 08/12, 00:05: dentro do prazo do aviso e nenhum plano pedido depois deste — abre, com o instante do fim.
+    // Terça, 08/12, 00:05: faltam 14 dias e nenhum plano foi pedido depois deste — abre, com o instante do fim e o dia de decidir.
     await volta('2026-12-08T03:05:00Z');
     expect(doPlano()).toEqual([[C, 'aberto']]);
-    expect(ultimoDe(C)).toMatchObject({ tipo: 'aviso', aviso: { tipo: 'plano_acabando', situacao: 'aberto', prazo: PRAZO, link: `${ORIGEM}/agenda/plano?plano=${planId}` } });
+    expect(ultimoDe(C)).toMatchObject({ tipo: 'aviso', aviso: { tipo: 'plano_acabando', situacao: 'aberto', prazo: PRAZO, decidir_ate: DECIDIR, link: `${ORIGEM}/agenda/plano?plano=${planId}` } });
     // As leituras seguintes não mandam de novo.
     await volta('2026-12-08T13:00:00Z');
     await volta('2026-12-08T13:15:00Z');
@@ -450,9 +451,9 @@ describe.skipIf(!hasDb)('o resumo do marketing para o Mister do Regem (plano de 
       [`${C}:2`, 'aberto'],
     ]);
     // O plano acabou sem o próximo: o aviso fecha depois do prazo (o Regem, vendo o prazo vencido, fecha calado).
-    await volta('2026-12-14T03:05:00Z');
+    await volta('2026-12-23T03:05:00Z');
     expect(doPlano().at(-1)).toEqual([`${C}:2`, 'fechado']);
-    expect(ultimoDe(`${C}:2`)).toMatchObject({ aviso: { situacao: 'fechado', prazo: PRAZO, ate: '2026-12-14T03:05:00.000Z' } });
+    expect(ultimoDe(`${C}:2`)).toMatchObject({ aviso: { situacao: 'fechado', prazo: PRAZO, ate: '2026-12-23T03:05:00.000Z' } });
     // Na fila, uma linha por volta do caso, todas entregues.
     const fila = await ownerQuery<{ reference: string; notice_state: string; status: string }>(
       `select reference, notice_state, status from liame.marketing_summary_dispatch where connected_account_id = $1 and kind = 'aviso' and reference like $2 order by reference`,

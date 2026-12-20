@@ -4,6 +4,7 @@ import { FORMATO_DA_CHAVE_DO_AVISO, linkDoLiame, motivoDoTexto, problemasDoCorpo
 import {
   AVISOS_QUE_REABREM,
   avisoNoRegem,
+  resumoDoAviso,
   avisosAbertos,
   blocoAgenda,
   blocoCampanhas,
@@ -467,7 +468,7 @@ describe('os blocos, com os números das telas', () => {
         { id: UUID, provider: 'google_ads' },
       ],
       plano: planoDaSemana(),
-      fimDoPlano: { termina: '2026-12-13' },
+      fimDoPlano: { termina: '2026-12-13', decidir_ate: '2026-12-08' },
       agora: new Date('2026-11-26T12:00:00Z'),
       links: { contas: `${ORIGEM}/contas`, plano: LINK, pecas: LINK },
     });
@@ -480,7 +481,15 @@ describe('os blocos, com os números das telas', () => {
     ]);
     for (const a of avisos) expect(a.chave).toMatch(FORMATO_DA_CHAVE_DO_AVISO);
     expect(avisos.find((a) => a.tipo === 'aprovacao_vencendo')).toMatchObject({ quantidade: 1, prazo: '2026-11-26T15:00:00.000Z' });
-    expect(avisos.find((a) => a.tipo === 'plano_acabando')!.prazo).toBe('2026-12-14T03:00:00.000Z');
+    const fim = avisos.find((a) => a.tipo === 'plano_acabando')!;
+    expect([fim.prazo, fim.decidir_ate]).toEqual(['2026-12-14T03:00:00.000Z', '2026-12-08']);
+    // D-AG-19: o dia de decidir vai no corpo do plano acabando (e só nele), no formato do Regem; mudou o dia, o aviso vai de novo.
+    const doFim = corpoDoAviso(fim.chave, new Date('2026-11-29T12:00:00Z'), avisoNoRegem(fim, '2026-11-29T12:00:00.000Z', null));
+    expect(doFim.aviso).toMatchObject({ tipo: 'plano_acabando', prazo: '2026-12-14T03:00:00.000Z', decidir_ate: '2026-12-08' });
+    expect(problemasDoCorpo(doFim, ORIGEM)).toEqual([]);
+    expect(problemasDoCorpo({ ...doFim, aviso: { ...doFim.aviso!, decidir_ate: '2026-02-30' } }, ORIGEM)).not.toEqual([]);
+    expect(resumoDoAviso({ ...fim, decidir_ate: '2026-12-09' })).not.toBe(resumoDoAviso(fim));
+    for (const outro of avisos.filter((a) => a.tipo !== 'plano_acabando')) expect(avisoNoRegem(outro, '2026-11-26T12:00:00.000Z', null)).not.toHaveProperty('decidir_ate');
     // A falha de mais de 3 dias atrás já não abre aviso.
     expect(avisosAbertos({ desconectadas: [], plano: planoDaSemana(), fimDoPlano: null, agora: new Date('2026-11-29T12:00:00Z'), links: { contas: null, plano: null, pecas: null } }).map((a) => a.tipo)).not.toContain('publicacao_falhou');
     // Abre e fecha pela mesma chave, no formato do Regem.
