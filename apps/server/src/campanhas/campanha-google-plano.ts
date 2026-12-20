@@ -2,6 +2,7 @@ import { SEARCH_THEME_MAX_LENGTH, SEARCH_THEMES_MAX } from '@liame/contracts';
 import { z } from 'zod';
 import { REGRAS } from '../links/construtor.js';
 import { nomeComparavel } from '../regiao/coordenada.js';
+import { recusaDaPromocao } from '../policy/promocao.js';
 
 // A campanha nova no Google, criada pausada (A5, Y9, parte 2; P45 pré-aprovado em 12/11/2026; D-A5-21 a D-A5-26). A peça
 // aprovada em Criativos, com os textos nos tamanhos do Google e uma foto de Fotos, vira um pedido de criar uma campanha
@@ -151,6 +152,8 @@ export function planoDaCampanhaGoogle(before: unknown): PlanoDaCampanhaGoogle {
   if (e.situacao === 'nao_criada') return { ok: false, motivo: 'Esta campanha nova não foi criada: peça de novo pela peça.' };
   const textos = motivoDosTextos({ titulos: e.textos.titulos, titulosLongos: e.textos.titulos_longos, descricoes: e.textos.descricoes });
   if (textos) return { ok: false, motivo: textos.motivo };
+  const daPromocao = recusaDaPromocao([...e.textos.titulos, ...e.textos.titulos_longos, ...e.textos.descricoes]);
+  if (daPromocao) return { ok: false, motivo: daPromocao };
   const foto = motivoDaFotoPequena(e.foto.largura, e.foto.altura);
   if (foto) return { ok: false, motivo: foto };
   const repetido = temaRepetido(e.temas_de_busca);

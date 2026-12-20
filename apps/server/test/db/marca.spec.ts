@@ -188,6 +188,10 @@ describe.skipIf(!hasDb)('dossiê da marca (A3 · I8)', () => {
   it('testar uma frase: as regras da Liame e as da marca, salvas ou em edição', async () => {
     const testar = (body: Record<string, unknown>, c = cookie) => api.call('POST', '/v1/brand-dossier/check', { cookie: c, body: { brand_id: brandId, ...body } });
     expect((await testar({ text: 'Sexta é dia de combo. Já escolheu o seu?' })).body).toEqual({ ok: true, hits: [] });
+    // A promoção que a lei não deixa divulgar (base §6.5) aparece no teste, com o porquê e o caminho.
+    const sorteio = (await testar({ text: 'Participe do nosso sorteio de sexta.' })).body;
+    expect(sorteio.ok).toBe(false);
+    expect(sorteio.hits).toEqual([{ owner: 'liame', rule: 'sorteio_sem_autorizacao', text: 'Sorteio, rifa ou vale-brinde sem o número da autorização', why: expect.stringContaining('Ministério da Fazenda') }]);
     expect((await testar({ text: 'O smash GOURMET da casa, com resultado garantido!' })).body).toEqual({
       ok: false,
       hits: [

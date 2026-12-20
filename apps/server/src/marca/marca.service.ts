@@ -31,6 +31,7 @@ import { observacoesDaIa } from '../conteudo/estilo.service.js';
 import { type AuthContext, auditDetail, currentTx } from '../context/request-context.js';
 import { AppProblem, ValidationProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
+import { promocaoRestrita, REGRA_DA_PROMOCAO } from '../policy/promocao.js';
 import { conferirTexto } from '../policy/texto.js';
 import { diaNoFuso, menosDias } from '../results/fora-do-normal.js';
 import { ResultsService } from '../results/results.service.js';
@@ -316,6 +317,11 @@ export class MarcaService {
         ? { owner: 'marca' as const, rule: a.regra, text: original.get(a.trecho) ?? a.trecho, why: motivo.get(a.trecho) ?? null }
         : { owner: 'liame' as const, rule: a.regra, text: REGRAS_DA_LIAME[a.regra][0], why: REGRAS_DA_LIAME[a.regra][1] },
     );
+    // As promoções que o texto público não pode prometer (base §6.5): valem no post, no anúncio e na mensagem.
+    for (const a of promocaoRestrita(body.text)) {
+      const r = REGRA_DA_PROMOCAO[a.regra];
+      hits.push({ owner: 'liame', rule: a.regra, text: r.nome.charAt(0).toLocaleUpperCase('pt-BR') + r.nome.slice(1), why: `${r.porque}. ${r.caminho}` });
+    }
     return { ok: hits.length === 0, hits };
   }
 

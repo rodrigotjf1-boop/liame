@@ -63,6 +63,10 @@ describe('a campanha nova (A4 · X5, parte 1)', () => {
     expect(p.ok && p.desejado.situacao).toBe('criada');
     expect(planoDaCampanhaNova(estado({ situacao: 'criada' }))).toEqual({ ok: false, motivo: 'Esta campanha nova já foi criada na Meta, pausada.' });
     expect(planoDaCampanhaNova(estado({ situacao: 'cancelada' })).ok).toBe(false);
+    // O texto com a promoção que a lei não deixa divulgar (base §6.5) não vai à Meta.
+    const comSorteio = planoDaCampanhaNova(estado({ peca: { ...estado().peca!, texto: 'Participe do nosso sorteio!' } }));
+    expect(comSorteio.ok).toBe(false);
+    if (!comSorteio.ok) expect(comSorteio.motivo).toContain('Ministério da Fazenda');
     expect(planoDaCampanhaNova(estado({ objetivo: 'whatsapp' })).ok).toBe(false);
     expect(planoDaCampanhaNova({ qualquer: 1 }).ok).toBe(false);
   });

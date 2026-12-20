@@ -42,6 +42,9 @@ export const REGRAS_LIAME: Array<{ texto: string; motivo: string }> = [
   { texto: 'Conteúdo político ou eleitoral', motivo: 'proibido em campanha, texto e conversa (Termos da Liame)' },
   { texto: 'Promessa de resultado', motivo: 'ninguém garante venda nem lucro (CDC e CONAR)' },
   { texto: 'Categoria que as plataformas proíbem', motivo: 'armas, cigarro e vape, apostas, drogas' },
+  { texto: 'Sorteio, rifa ou vale-brinde sem o número da autorização', motivo: 'a lei pede autorização do Ministério da Fazenda antes de divulgar' },
+  { texto: 'Pedido grátis se a entrega atrasar', motivo: 'a lei proíbe, porque apressa o motociclista' },
+  { texto: 'Brinde ou desconto em troca de avaliação', motivo: 'o Google proíbe e pode tirar as avaliações do perfil' },
   { texto: 'Dado pessoal de cliente', motivo: 'telefone, e-mail e documento não entram em texto feito por IA' },
 ];
 

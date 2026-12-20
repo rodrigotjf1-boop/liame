@@ -1,6 +1,7 @@
 import { COMMENT_AUTO_REPLY_NOTICE } from '@liame/contracts';
 import { z } from 'zod';
 import { canonicalJson, sha256 } from '../audit/audit.js';
+import { frasePromocaoRestrita, promocaoRestrita } from '../policy/promocao.js';
 import { conferirTexto } from '../policy/texto.js';
 import { citaONome, compensacaoPrometida, textoComparavel } from './avaliacao-plano.js';
 
@@ -134,6 +135,7 @@ const REGRA_EM_PALAVRAS: Record<string, string> = {
  */
 export function problemasDaRespostaAoComentario(texto: string, contexto?: ContextoDoComentario | null): string[] {
   const problemas = conferirTexto(texto).map((x) => REGRA_EM_PALAVRAS[x.regra] ?? x.regra);
+  problemas.push(...promocaoRestrita(texto).map(frasePromocaoRestrita));
   const prometido = compensacaoPrometida(texto);
   if (prometido.length) problemas.push(`promessa de compensação em público (${prometido.join(', ')}): desconto, brinde e reembolso se combinam em particular`);
   if (citaONome(texto, contexto?.quem)) problemas.push('o nome de quem comentou: a resposta é pública, e o pedido fica guardado');

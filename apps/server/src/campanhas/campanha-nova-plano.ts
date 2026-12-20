@@ -12,6 +12,7 @@ import {
   textoComClausula,
   unidadesNaOferta,
 } from '../policy/anuncio.js';
+import { recusaDaPromocao } from '../policy/promocao.js';
 import { BairroDaCampanha, bairrosEscritos, lugaresDoRaio, lugaresDosBairros, MAXIMO_DE_BAIRROS } from './bairros-da-campanha.js';
 import { faixaPassa } from './faixa-da-bebida.js';
 
@@ -286,6 +287,10 @@ export function planoDaCampanhaNova(before: unknown): PlanoDaCampanhaNova {
   if (e.cupom && (!e.link || !levaAoCardapio(e.objetivo) || new URL(e.link).searchParams.get('cupom') !== e.cupom.codigo)) {
     return { ok: false, motivo: 'O cupom exclusivo da campanha vai no link do cardápio do anúncio, e o link do pedido não o leva.' };
   }
+  // O texto do anúncio (a peça ou a legenda do post): o sorteio sem a autorização, o "grátis se atrasar" e o brinde por
+  // avaliação (base §6.5). A legenda foi publicada fora daqui, e o anúncio a usa como está.
+  const daPromocao = recusaDaPromocao([e.peca?.titulo, e.peca?.texto, 'legenda' in e.midia ? e.midia.legenda : null]);
+  if (daPromocao) return { ok: false, motivo: daPromocao };
   // A peça de bebida (X10; D-A4-53 e D-A4-54): só a foto, para o cardápio, com a confirmação da pessoa, e o que vai à Meta
   // conferido pelos próprios parâmetros. A faixa da foto é conferida no conector, depois de composta.
   const daBebida = conferenciaDaBebida(e, null);

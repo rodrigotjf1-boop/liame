@@ -5,6 +5,7 @@ import type { AchadoDaPeca } from '../ai/criativo/peca.js';
 import { currentTx } from '../context/request-context.js';
 import { concorrentesDoDossie, fatosDoDossie, proibidasDoDossie, textoDoDossie } from '../marca/dossie.js';
 import { provasDoSistema } from '../marca/marca.service.js';
+import { frasePromocaoRestrita } from '../policy/promocao.js';
 
 // O que o Criativo e a conferência de cada peça precisam da marca (A4, X6): o dossiê de uma versão (a atual, ou a do
 // pedido), com as provas que o sistema calcula. Roda na transação de quem chama, sob a RLS da empresa: a rota (as
@@ -77,6 +78,10 @@ export function mensagemDoAchado(a: AchadoDaPeca): string {
       return 'Endereço de site no texto: o anúncio leva ao destino escolhido, sem link no texto.';
     case 'bebida_alcoolica':
       return `Cita bebida alcoólica (${entreAspas(a.trecho)}): o Liame ainda não faz esse anúncio.`;
+    case 'sorteio_sem_autorizacao':
+    case 'gratis_se_atrasar':
+    case 'brinde_por_avaliacao':
+      return frasePromocaoRestrita({ regra: a.tipo, trecho: a.trecho });
     case 'concorrente':
       return `Cita um concorrente (${entreAspas(a.trecho)}).`;
     case 'regra_da_marca':
@@ -102,6 +107,9 @@ export function mensagemDoAchado(a: AchadoDaPeca): string {
  * `anuncio_bebida` está ligada para a empresa (X10), e a bebida barra só porque o ajuste de Minha marca está desligado.
  */
 export function mensagemDoProblema(p: ProblemaDoPedido, funcaoDaBebida = false): string {
+  if (p.motivo === 'sorteio_sem_autorizacao' || p.motivo === 'gratis_se_atrasar' || p.motivo === 'brinde_por_avaliacao') {
+    return `${p.campo === 'oferta' ? 'Na oferta de Minha marca' : 'Na instrução'}: ${frasePromocaoRestrita({ regra: p.motivo, trecho: p.trecho })}`;
+  }
   if (p.campo === 'variacoes') return `Peça ${p.trecho} peças por vez.`;
   if (p.campo === 'destino') return 'O anúncio de bebida leva só ao cardápio da loja, com o botão "Saiba mais": o WhatsApp fica de fora.';
   if (p.campo === 'oferta') {

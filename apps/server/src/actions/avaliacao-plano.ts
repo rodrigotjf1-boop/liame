@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { canonicalJson, sha256 } from '../audit/audit.js';
 import { type AvaliacaoLida, TAMANHO_DA_RESPOSTA, textoDaResposta, textoGuardado } from '../connectors/google-business/perfil-google.js';
+import { frasePromocaoRestrita, promocaoRestrita } from '../policy/promocao.js';
 import { conferirTexto, normalizar } from '../policy/texto.js';
 
 // O estado de uma avaliação do perfil da empresa no Google, como o Action Service o guarda no pedido de resposta (A6,
@@ -181,6 +182,7 @@ const REGRA_EM_PALAVRAS: Record<string, string> = {
  */
 export function problemasDaResposta(texto: string, contexto?: ContextoDaAvaliacao | null): string[] {
   const problemas = conferirTexto(texto).map((x) => REGRA_EM_PALAVRAS[x.regra] ?? x.regra);
+  problemas.push(...promocaoRestrita(texto).map(frasePromocaoRestrita));
   const prometido = compensacaoPrometida(texto);
   if (prometido.length) problemas.push(`promessa de compensação em público (${prometido.join(', ')}): desconto, brinde e reembolso se combinam em particular`);
   if (citaONome(texto, contexto?.quem)) problemas.push('o nome de quem avaliou: o Liame não guarda esse nome, e a resposta fica guardada no pedido');

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { bebidasAlcoolicas, gratisForaDasFontes, temLink, valoresForaDaOferta } from '../../policy/anuncio.js';
+import { promocaoRestrita, type RegraDaPromocao } from '../../policy/promocao.js';
 import { conferirTexto, normalizar, type RegraDeTexto } from '../../policy/texto.js';
 import { type CanalDaMeta, CANAIS_DA_META, LIMITE_DO_TEXTO } from '../../posts/post-plano.js';
 import { temDadoPessoal, temMarcaDeRemocao } from '../sanitizar.js';
@@ -62,6 +63,7 @@ export type TipoDeAchadoDoPost =
   | 'promocao_fora'
   | 'valor_fora'
   | Exclude<RegraDeTexto, 'regra_da_marca'>
+  | RegraDaPromocao
   | 'bebida_alcoolica'
   | 'concorrente'
   | 'regra_da_marca'
@@ -162,6 +164,7 @@ export function conferirTextoDoPost(texto: string, canal: CanalDaMeta, base: Bas
   // O que sai do gateway já vem limpo: o dado pessoal chega como a marca da limpeza ("[telefone]").
   if (temMarcaDeRemocao(texto) && !doTexto.some((a) => a.regra === 'dado_pessoal')) liame.push({ tipo: 'dado_pessoal', trecho: 'dado pessoal no texto' });
   for (const trecho of bebidasAlcoolicas(texto)) liame.push({ tipo: 'bebida_alcoolica', trecho });
+  for (const a of promocaoRestrita(texto)) liame.push({ tipo: a.regra, trecho: a.trecho });
   for (const a of conferirTexto(texto, { daMarca: base.concorrentes })) if (a.regra === 'regra_da_marca') liame.push({ tipo: 'concorrente', trecho: a.trecho });
 
   // O que a marca nunca diz.
