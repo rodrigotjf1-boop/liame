@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pedir o plano pelo Mister · Liame</title>
+<!--
+@prototipo Liame · Conteúdo · P55 · O pedido do plano que sai da conversa com o Mister · versão 1 de 20/12/2026, A APROVAR
+base: prototipo-contas-regem.html (o cartão do Regem em Contas conectadas) e prototipo-plano-conteudo.html (o cartão do plano
+      na Agenda), os dois aprovados; a conversa e o cartão "Para você" são do mockups/regem-mister-para-voce.html do Regem,
+      aprovado em 20/12/2026. Nenhuma cor nova.
+o que acrescenta: em Contas conectadas › Regem, o bloco "Pedidos de plano pelo Mister", que nasce desligado; a lista dos
+      pedidos em gaveta; no cartão do plano, "Pedido pelo Mister, por <pessoa>"; no Regem, a permissão nova e as quatro
+      situações do cartão; no WhatsApp, oito conversas.
+fatos (conferidos no código do Liame em 20/12/2026): um plano por vez em cada marca (o próximo começa no dia seguinte ao fim
+      do atual); o plano nasce "montando" e só vira postagem depois da aprovação no Liame; a estimativa do custo aparece antes
+      e o teto do plano é 120% dela; Story desligado na conta recusa o pedido com Story.
+de exemplo (não conferido): as datas, as pessoas, a loja, os números de postagens, os custos de cada conversa e os limites
+      sugeridos. A estimativa de US$ 0,50 para 4 semanas, só com as fotos da marca, é a do Liame.
+estados: "Situação do protótipo" em cada parte; ?aba=liame abre direto numa parte.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#F4F2EC, #0B0D17); --bg-subtle: light-dark(#ECE9E1, #10131F);
+  --surface: light-dark(#FFFFFF, #151A2E); --surface-2: light-dark(#FAF8F3, #1A2038); --surface-hover: light-dark(#F2EFE8, #1F2645);
+  --elevated: light-dark(#FFFFFF, #1B2140); --overlay: light-dark(rgb(11 13 23 / .34), rgb(3 4 10 / .66));
+  --border: light-dark(#E5E1D7, #262C49); --border-strong: light-dark(#D0CBBF, #3A4166);
+  --text: light-dark(#0B0D17, #F4F2EC); --text-muted: light-dark(#4A5068, #9AA0B4); --text-subtle: light-dark(#646A80, #878EAB);
+  --primary: #2DD4DE; --primary-hover: light-dark(#26C4CE, #62E1E8); --primary-fg: #0B0D17; --primary-soft: light-dark(#DCF6F8, #0E2B33);
+  --link: light-dark(#0A6C75, #2DD4DE); --foco: light-dark(#008796, #2DD4DE);
+  --success: light-dark(#0C6F5B, #46BC9F); --success-soft: light-dark(#E2F3EE, #0F2C26);
+  --warning: light-dark(#8A5F00, #FFC24B); --warning-soft: light-dark(#FFF1D1, #2E2610);
+  --danger: light-dark(#B42F2F, #FF6B6B); --danger-soft: light-dark(#FFE3E3, #361A1F);
+  /* o lado do Regem (tokens do app dele, tema claro e o escuro dos apps satélites) */
+  --rg-fundo: light-dark(#EDF0F4, #0F1B25); --rg-carta: light-dark(#FFFFFF, #152736); --rg-linha: light-dark(#D5DCE4, #2A3F50);
+  --rg-tinta: light-dark(#0F2230, #E8EEF3); --rg-suave: light-dark(#465868, #A9B8C5); --rg-ouro: #E2A340; --rg-ouro-tinta: #0F2230;
+  /* o WhatsApp (só o desenho da conversa) */
+  --zap-fundo: light-dark(#EFE7DE, #0B141A); --zap-dela: light-dark(#D9FDD3, #005C4B); --zap-dele: light-dark(#FFFFFF, #202C33);
+  --zap-tinta: light-dark(#111B21, #E9EDEF); --zap-hora: light-dark(#54656F, #A6B3BA); --zap-bt: light-dark(#00684F, #53BDEB);
+  --radius-sm: 8px; --radius: 10px; --radius-lg: 16px; --radius-full: 999px;
+  --shadow: 0 1px 2px light-dark(rgb(11 13 23 / .05), rgb(0 0 0 / .4)), 0 10px 28px -14px light-dark(rgb(11 13 23 / .2), rgb(0 0 0 / .7));
+  --sans: "Poppins", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 .9375rem/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+p, ul, ol, dl, dd, h1, h2, h3, h4, figure { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+button, input, select { font: inherit; color: inherit; }
+h1, h2, h3, h4 { line-height: 1.25; letter-spacing: -.012em; font-weight: 600; text-wrap: balance; overflow-wrap: anywhere; }
+h1 { font-size: 1.55rem; font-weight: 700; } h2 { font-size: 1.125rem; } h3 { font-size: 1rem; }
+a { color: var(--link); }
+:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; border-radius: 4px; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.suave { color: var(--text-muted); } .peq { font-size: .84rem; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+.pagina { max-width: 1180px; margin: 0 auto; padding: 24px clamp(14px, 3vw, 32px) 64px; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+.cab { display: grid; gap: 8px; } .cab p { max-width: 72ch; color: var(--text-muted); }
+.selo { justify-self: start; font: 500 .72rem/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 4px 10px; border-radius: var(--radius-full); background: var(--warning-soft); color: var(--warning); }
+.abas { display: flex; flex-wrap: wrap; gap: 6px; }
+.abas button, .situ button { min-height: 40px; padding: 6px 14px; border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--surface); cursor: pointer; font-weight: 500; }
+.abas button[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+.situ { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius); background: var(--bg-subtle); font-size: .84rem; }
+.situ button { min-height: 38px; padding: 4px 12px; font-size: .84rem; }
+.situ button[aria-pressed="true"] { border-color: var(--foco); background: var(--primary-soft); color: var(--link); font-weight: 600; }
+.parte { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.card { min-width: 0; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.linha { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; }
+.linha > div:first-child { flex: 1 1 260px; min-width: 0; display: grid; gap: 4px; }
+.duas { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; }
+.st { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--radius-full); font-size: .78rem; font-weight: 600; }
+.st.ok { background: var(--success-soft); color: var(--success); } .st.at { background: var(--warning-soft); color: var(--warning); }
+.st.pe { background: var(--danger-soft); color: var(--danger); } .st.ne { background: var(--bg-subtle); color: var(--text-muted); } .st.in { background: var(--primary-soft); color: var(--link); }
+.plat { font: 600 .74rem/1 var(--mono); padding: 6px 9px; border-radius: var(--radius-sm); background: #0F2230; color: #F4E3C3; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 16px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); font-weight: 500; cursor: pointer; text-align: center; text-decoration: none; color: var(--text); }
+.btn:hover { background: var(--surface-hover); }
+.btn.pri { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); font-weight: 600; } .btn.pri:hover { background: var(--primary-hover); }
+.btn.per { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+.acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.bloco { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.faixa { display: grid; gap: 10px; padding: 12px 14px; border-radius: var(--radius); font-size: .9rem; } .faixa.at { background: var(--warning-soft); } .faixa.pe { background: var(--danger-soft); } .faixa.in { background: var(--primary-soft); }
+.faixa b { font-weight: 600; }
+.pares { display: grid; gap: 8px 16px; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); font-size: .9rem; } .pares dt { color: var(--text-muted); } .pares dd { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .pares { grid-template-columns: minmax(0, 1fr); gap: 2px; } .pares dd { margin-bottom: 8px; } }
+.esq { display: grid; gap: 10px; } .esq i { height: 14px; border-radius: 7px; background: var(--bg-subtle); } .esq i:nth-child(2) { width: 70%; } .esq i:nth-child(3) { width: 45%; }
+
+/* como funciona */
+.passos { counter-reset: p; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.passos li { counter-increment: p; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 4px 12px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.passos li::before { content: counter(p); grid-row: span 3; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--text); color: var(--bg); font: 600 .84rem/1 var(--mono); }
+.passos .quem { font: 500 .74rem/1.4 var(--mono); color: var(--text-subtle); }
+.passos p { font-size: .9rem; color: var(--text-muted); }
+
+/* conversas */
+.fones { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); align-items: start; }
+.fone { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); } .fone > p { font-size: .86rem; color: var(--text-muted); }
+.tela { border: 1px solid var(--border-strong); border-radius: 18px; overflow: hidden; background: var(--zap-fundo); color: var(--zap-tinta); }
+.tela header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #0F2230; color: #F3F6F8; font-size: .88rem; } .tela header b { display: block; line-height: 1.2; } .tela header div span { font-size: .76rem; color: #C3CFD9; }
+.foto { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--rg-ouro); color: var(--rg-ouro-tinta); font-weight: 700; }
+.conv { display: grid; gap: 8px; padding: 14px 12px; grid-template-columns: minmax(0, 1fr); }
+.dia { justify-self: center; padding: 3px 10px; border-radius: 8px; background: var(--zap-dele); font-size: .74rem; color: var(--zap-hora); }
+.b { max-width: 88%; padding: 8px 11px 6px; border-radius: 10px; background: var(--zap-dele); font-size: .88rem; line-height: 1.45; justify-self: start; white-space: pre-line; overflow-wrap: anywhere; }
+.b.eu { justify-self: end; background: var(--zap-dela); } .b small { display: block; text-align: right; font-size: .68rem; color: var(--zap-hora); } .b.eu small { color: light-dark(#4A6356, #B5D6CC); }
+.bts { justify-self: start; width: 88%; display: grid; gap: 4px; } .bts span { padding: 8px 10px; border-radius: 10px; background: var(--zap-dele); text-align: center; font-size: .86rem; font-weight: 500; color: var(--zap-bt); } .bts .tocado { outline: 2px solid var(--zap-bt); outline-offset: -2px; }
+
+/* o lado do Regem */
+.regem { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); padding: 16px; border-radius: var(--radius-lg); background: var(--rg-fundo); color: var(--rg-tinta); border: 1px solid var(--rg-linha); }
+.regem .carta { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); padding: 16px; border: 1px solid var(--rg-linha); border-radius: 12px; background: var(--rg-carta); } .regem .suave { color: var(--rg-suave); }
+.regem .btn { background: var(--rg-carta); color: var(--rg-tinta); border-color: var(--rg-linha); } .regem .btn.pri { background: var(--rg-ouro); border-color: var(--rg-ouro); color: var(--rg-ouro-tinta); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; } .chips span { padding: 2px 9px; border-radius: var(--radius-full); background: var(--rg-fundo); font-size: .76rem; font-weight: 600; color: var(--rg-suave); }
+.marcar { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; } .marcar input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: #B47A1E; }
+
+/* decisões */
+.dec { display: grid; gap: 6px; padding: 14px 0; border-top: 1px solid var(--border); } .dec:first-child { border-top: 0; padding-top: 0; }
+.dec li { padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); font-size: .9rem; } .dec ul { display: grid; gap: 6px; } .dec li:first-child { border-color: var(--foco); background: var(--primary-soft); }
+.rec { font-size: .76rem; font-weight: 600; color: var(--link); }
+
+/* janela e gaveta nativas */
+dialog { color: var(--text); background: var(--elevated); border: 1px solid var(--border); padding: 0; } dialog::backdrop { background: var(--overlay); }
+.dlg { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border-radius: 20px; margin: auto; } .dlg[open], .gav[open] { display: flex; flex-direction: column; }
+.gav { width: min(560px, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; border-width: 0 0 0 1px; }
+dialog header, dialog footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--border); flex: none; } dialog header { flex-wrap: nowrap; }
+dialog footer { border: 0; border-top: 1px solid var(--border); background: var(--surface-2); justify-content: flex-end; } dialog .corpo { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 16px; align-content: start; padding: 18px; grid-template-columns: minmax(0, 1fr); }
+.campo { display: grid; gap: 5px; } .campo label { font-weight: 600; font-size: .9rem; } .campo input { width: 100%; max-width: 200px; min-height: 42px; padding: 6px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface-2); font-family: var(--mono); } .campo [role="alert"] { color: var(--danger); font-size: .86rem; font-weight: 500; }
+.pedidos li { display: grid; gap: 4px; padding: 14px 0; border-top: 1px solid var(--border); } .pedidos li:first-child { border-top: 0; padding-top: 0; }
+.toast { position: fixed; left: 50%; bottom: 18px; translate: -50% 0; width: max-content; max-width: calc(100vw - 24px); padding: 12px 18px; border-radius: 14px; background: var(--text); color: var(--bg); font-size: .9rem; box-shadow: var(--shadow); z-index: 20; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <div class="cab">
+    <span class="selo">Protótipo P55 · versão 1 · a aprovar</span>
+    <h1>Pedir o próximo plano de postagens pelo Mister</h1>
+    <p>O plano está acabando, o Mister avisa no WhatsApp e, com um toque, o Liame monta o próximo. Nada vai ao ar sem a aprovação de uma pessoa no Liame.</p>
+  </div>
+  <div class="abas" role="group" aria-label="Partes do protótipo" id="abas">
+    <button type="button" data-aba="como" aria-pressed="true">Como funciona</button>
+    <button type="button" data-aba="liame" aria-pressed="false">No Liame</button>
+    <button type="button" data-aba="zap" aria-pressed="false">No WhatsApp</button>
+    <button type="button" data-aba="regem" aria-pressed="false">No Regem</button>
+    <button type="button" data-aba="notas" aria-pressed="false">Notas e decisões</button>
+  </div>
+
+  <section class="parte" id="p-como" aria-label="Como funciona">
+    <ol class="passos" id="passos"></ol>
+    <div class="card"><h2>O que nunca acontece</h2><ul id="nunca" class="parte" style="gap:8px"></ul></div>
+  </section>
+
+  <section class="parte" id="p-liame" aria-label="No Liame" hidden>
+    <div class="situ" role="group" aria-label="Situação do protótipo" id="s-liame"></div>
+    <h2>Contas conectadas › Regem</h2>
+    <div class="card" id="conta"></div>
+    <h2>Agenda › o cartão do plano</h2>
+    <div class="duas" id="planos"></div>
+  </section>
+
+  <section class="parte" id="p-zap" aria-label="No WhatsApp" hidden>
+    <p class="suave">As conversas com a presidente da loja de exemplo. O botão com borda é o que ela tocou.</p>
+    <div class="fones" id="fones"></div>
+  </section>
+
+  <section class="parte" id="p-regem" aria-label="No Regem" hidden>
+    <h2>Mister › Para você</h2>
+    <p class="suave">O cartão é o já aprovado. Muda o que acontece depois do toque.</p>
+    <div class="duas" id="cartoes"></div>
+    <h2>A permissão nova, na página de autorização</h2>
+    <div class="regem"><div class="carta">
+      <h3>O Liame pede mais uma permissão</h3>
+      <p class="suave">Loja Centro · as outras continuam como estão</p>
+      <div class="marcar"><input type="checkbox" id="perm"><label for="perm"><b>Buscar os pedidos de plano que você faz ao Mister</b><br><span class="suave">O Liame lê o período, os formatos e o nome de quem pediu, e diz ao Mister se deu certo. Não lê a sua conversa.</span></label></div>
+      <p class="peq suave">Desmarcada de fábrica. Só um presidente libera, com a senha, e pode tirar quando quiser.</p>
+    </div></div>
+  </section>
+
+  <section class="parte" id="p-notas" aria-label="Notas e decisões" hidden>
+    <div class="card"><h2>Decisões para você</h2><p class="suave">A primeira opção é a recomendada.</p><div id="decisoes"></div></div>
+    <div class="card"><h2>O que já existe e o que é novo</h2><dl class="pares" id="difs"></dl></div>
+    <div class="card"><h2>Em que ordem chega</h2><dl class="pares" id="fases"></dl></div>
+    <p class="peq suave">As pessoas, a loja, as datas e as quantidades são inventadas. O bloco "Situação do protótipo" não existe no Liame.</p>
+  </section>
+</main>
+
+<dialog class="dlg" id="dlg" aria-labelledby="dlg-t"></dialog>
+<dialog class="gav" id="gav" aria-labelledby="gav-t"></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+{
+  const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+  const chip = (t, c) => `<span class="st ${c}">${t}</span>`;
+  let situ = 'desligado', valor = '1,00', mes = '3';
+
+  // ── como funciona ──
+  $('#passos').innerHTML = [
+    ['O Liame avisa que o plano acaba', 'Liame · 14 dias antes', 'Com a data do fim e até quando decidir sem correria.'],
+    ['O Mister pergunta', 'Regem · 7 dias antes', 'No WhatsApp e em "Para você". A proposta já vem preenchida com o plano de agora.'],
+    ['A pessoa toca em "Pedir um igual"', 'Presidente', 'Ou diz o que muda. Só aparece o que está ligado no Liame.'],
+    ['O Liame busca o pedido', 'Liame · em minutos', 'O Regem guarda o pedido; o Liame vem pegar. O mesmo pedido nunca vira dois planos.'],
+    ['A equipe de IA monta o plano', 'Liame', 'Com o limite de custo que você escolheu. O plano nasce esperando aprovação.'],
+    ['O Mister avisa que ficou pronto', 'Regem', 'Só depois de conferir no Liame. Se não deu, ele diz o motivo e pergunta de novo.'],
+  ].map(([t, q, p]) => `<li><h3>${t}</h3><span class="quem">${q}</span><p>${p}</p></li>`).join('');
+  $('#nunca').innerHTML = ['O Mister não aprova o plano. A aprovação é no Liame, com a chave de acesso ou o código do app, como hoje.', 'O Mister não publica, não apaga e não muda um plano já aprovado.', 'A conversa do WhatsApp não vai ao Liame. Vão só o período, os formatos, o objetivo, o produto em destaque e o nome de quem pediu.', 'Um pedido vencido não é feito depois.'].map((t) => `<li>${t}</li>`).join('');
+
+  // ── no Liame ──
+  const SITS = [['desligado', 'Desligado'], ['ligado', 'Ligado'], ['permissao', 'Falta a permissão'], ['carregando', 'Carregando'], ['erro', 'Não deu para ler'], ['semacesso', 'Quem só opera']];
+  $('#s-liame').innerHTML = `<span>Situação do protótipo:</span>${SITS.map(([k, t]) => `<button type="button" data-s="${k}">${t}</button>`).join('')}`;
+  const bloco = () => {
+    const cab = (st) => `<div class="linha"><div><h3>Pedidos de plano pelo Mister</h3><p class="suave">O presidente pede o próximo plano pelo WhatsApp, e o Liame monta. A aprovação continua aqui.</p></div>${st}</div>`;
+    const regras = `<dl class="pares"><dt>Quem pode pedir</dt><dd>Só um presidente no Regem</dd><dt>Limite por plano</dt><dd>US$ <span class="mono">${valor}</span> de IA. Acima disso, o pedido é feito aqui no Liame.</dd><dt>Pedidos por mês</dt><dd>Até <span class="mono">${mes}</span></dd><dt>Ligado por</dt><dd>Ana Souza, hoje às 10:12</dd></dl>`;
+    if (situ === 'carregando') return `${cab('')}<div class="esq" role="status"><span class="sr-only">Lendo os pedidos pelo Mister</span><i></i><i></i><i></i></div>`;
+    if (situ === 'erro') return `${cab('')}<div class="faixa pe" role="alert"><p><b>Não deu para ler agora.</b> Se estava ligado, continua ligado.</p><div class="acoes"><button class="btn" type="button" data-f="tentar">Tentar de novo</button></div></div>`;
+    if (situ === 'permissao') return `${cab(chip('Falta a permissão', 'at'))}<div class="faixa at"><p><b>Falta liberar no Regem.</b> Um presidente precisa marcar "Buscar os pedidos de plano que você faz ao Mister". Até lá, nenhum pedido chega.</p><div class="acoes"><button class="btn pri" type="button" data-f="liberar">Liberar no Regem</button><button class="btn" type="button" data-f="desligar">Desligar</button></div></div>${regras}`;
+    if (situ === 'ligado') return `${cab(chip('Ligado', 'ok'))}${regras}<div class="acoes"><button class="btn" type="button" data-f="pedidos">Ver os pedidos (4)</button><button class="btn" type="button" data-f="limites">Mudar os limites</button><button class="btn per" type="button" data-f="desligar">Desligar</button></div>`;
+    if (situ === 'semacesso') return `${cab(chip('Ligado', 'ok'))}${regras}<div class="acoes"><button class="btn" type="button" data-f="pedidos">Ver os pedidos (4)</button></div><p class="peq suave">Para ligar, desligar ou mudar os limites, fale com quem administra as contas conectadas.</p>`;
+    return `${cab(chip('Desligado', 'ne'))}<div class="acoes"><button class="btn pri" type="button" data-f="ligar">Ligar</button></div>`;
+  };
+  const conta = () => {
+    $$('#s-liame button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.s === situ));
+    $('#conta').innerHTML = `<div class="linha"><div><div class="acoes" style="align-items:center"><span class="plat">Regem</span><b>Autorizada por Ana Souza</b></div><p class="suave peq">presidente no Regem · em 29/09/2026 · 1 loja</p></div>${chip('Pedidos em dia', 'ok')}</div><div class="bloco" id="bloco">${bloco()}</div>`;
+  };
+  $('#s-liame').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { situ = b.dataset.s; conta(); } });
+
+  $('#planos').innerHTML = [
+    ['O Estrategista está montando', chip('Montando', 'in'), 'De 11/02 a 10/03 · 12 postagens', 'Costuma levar alguns minutos.', '<button class="btn" type="button" data-f="nada">Cancelar o pedido</button>'],
+    ['O plano espera a sua aprovação', chip('Esperando você', 'at'), 'De 11/02 a 10/03 · 12 postagens', 'Decida até sexta, 05/02, para dar tempo das fotos e dos vídeos.', '<button class="btn pri" type="button" data-f="nada">Ver o calendário</button>'],
+  ].map(([t, s, r, d, b]) => `<div class="card"><div class="linha"><div><h3>${t}</h3><p>${r}</p></div>${s}</div><p class="suave">${d}</p><p class="faixa in"><span>Pedido pelo Mister, por <b>Ana Souza</b>, quarta, 03/02, às 21:06.</span></p><div class="acoes">${b}</div></div>`).join('');
+
+  // ── a janela de ligar e de mudar os limites ──
+  const toast = (t) => { const x = $('#toast'); x.textContent = t; x.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { x.hidden = true; }, 4200); };
+  const fechar = (d) => d.close();
+  const janela = (modo) => {
+    const ligar = modo === 'ligar';
+    $('#dlg').innerHTML = `<header><h2 id="dlg-t">${ligar ? 'Ligar os pedidos pelo Mister' : 'Mudar os limites'}</h2><button class="btn" type="button" data-fecha>Fechar</button></header>
+      <form class="corpo" id="f" novalidate>
+        ${ligar ? '<p>Um presidente da loja vai poder pedir o próximo plano pelo WhatsApp. O plano nasce esperando aprovação, aqui no Liame. Nada é publicado sozinho.</p>' : ''}
+        <div class="campo"><label for="v">Limite de IA por plano, em US$</label><input id="v" inputmode="decimal" value="${valor}" aria-describedby="v-n"><p class="peq suave" id="v-n">Um plano de 4 semanas, só com as suas fotos, costuma ficar perto de US$ 0,50. Com imagens criadas pela IA, custa mais.</p><p role="alert" id="v-e" hidden></p></div>
+        <div class="campo"><label for="m">Pedidos por mês</label><input id="m" inputmode="numeric" value="${mes}" aria-describedby="m-n"><p class="peq suave" id="m-n">De 1 a 10. O Liame só aceita um plano por vez.</p><p role="alert" id="m-e" hidden></p></div>
+        ${ligar ? '<div class="faixa in"><p><b>Depois daqui, você vai ao Regem.</b> Um presidente libera a permissão "Buscar os pedidos de plano que você faz ao Mister", com a senha.</p></div>' : ''}
+      </form>
+      <footer><button class="btn" type="button" data-fecha>Cancelar</button><button class="btn pri" type="submit" form="f">${ligar ? 'Ligar e ir ao Regem' : 'Salvar os limites'}</button></footer>`;
+    $('#dlg').showModal();
+    $('#f').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = Number($('#v').value.replace(',', '.')), m = Number($('#m').value);
+      const erro = (id, t) => { $(`#${id}-e`).textContent = t; $(`#${id}-e`).hidden = !t; $(`#${id}`).setAttribute('aria-invalid', !!t); };
+      const ev = v >= 0.1 && v <= 20 ? '' : 'Use um valor de 0,10 a 20,00.', em = Number.isInteger(m) && m >= 1 && m <= 10 ? '' : 'Use um número de 1 a 10.';
+      erro('v', ev); erro('m', em);
+      if (ev || em) return $(ev ? '#v' : '#m').focus();
+      valor = v.toFixed(2).replace('.', ','); mes = String(m); fechar($('#dlg'));
+      situ = ligar ? 'permissao' : 'ligado'; conta(); toast(ligar ? 'Ligado. Falta o presidente liberar no Regem.' : 'Limites salvos. Valem a partir do próximo pedido.');
+    });
+  };
+  const desligar = () => {
+    $('#dlg').innerHTML = `<header><h2 id="dlg-t">Desligar os pedidos pelo Mister?</h2><button class="btn" type="button" data-fecha>Fechar</button></header><div class="corpo"><p>O Mister deixa de oferecer o próximo plano no WhatsApp. O plano que já foi pedido continua, e você decide sobre ele na Agenda.</p></div><footer><button class="btn" type="button" data-fecha>Deixar ligado</button><button class="btn per" type="button" data-f="confirmar-desligar">Desligar</button></footer>`;
+    $('#dlg').showModal();
+  };
+  const PEDIDOS = [
+    ['De 11/02 a 10/03 · 12 postagens, 4 vídeos', chip('Esperando aprovação', 'at'), 'Ana Souza, quarta, 03/02, às 21:06', 'Custo: US$ 0,48.'],
+    ['De 11/02 a 10/03 · com Stories', chip('Não foi feito', 'pe'), 'Ana Souza, quarta, 03/02, às 21:05', 'Os Stories estão desligados nesta conta.'],
+    ['De 14/01 a 10/02 · 12 postagens', chip('Aprovado', 'ok'), 'Ana Souza, quarta, 06/01, às 20:40', 'Custo: US$ 0,51. Aprovado no Liame em 07/01.'],
+    ['De 14/01 a 10/02 · 12 postagens', chip('Não foi feito', 'pe'), 'Ana Souza, quarta, 06/01, às 20:38', 'Havia um plano esperando aprovação.'],
+  ];
+  const gaveta = () => {
+    $('#gav').innerHTML = `<header><h2 id="gav-t">Pedidos pelo Mister (4)</h2><button class="btn" type="button" data-fecha>Fechar</button></header><div class="corpo"><p class="suave">Os dos últimos 90 dias, do mais novo ao mais antigo.</p><ul class="pedidos">${PEDIDOS.map(([t, s, q, d]) => `<li><div class="linha"><div><b>${t}</b></div>${s}</div><p class="peq suave">Pedido por ${q}</p><p class="peq">${d}</p></li>`).join('')}</ul></div>`;
+    $('#gav').showModal();
+  };
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-fecha]')) return fechar(e.target.closest('dialog'));
+    const f = e.target.closest('[data-f]')?.dataset.f;
+    if (f === 'ligar' || f === 'limites') janela(f);
+    if (f === 'desligar') desligar();
+    if (f === 'confirmar-desligar') { fechar($('#dlg')); situ = 'desligado'; conta(); toast('Desligado. O Mister não oferece mais o plano.'); }
+    if (f === 'pedidos') gaveta();
+    if (f === 'liberar') { situ = 'ligado'; conta(); toast('Voltou do Regem com a permissão liberada.'); }
+    if (f === 'tentar') { situ = 'ligado'; conta(); }
+    if (f === 'nada') toast('No app, este botão faz o que já faz hoje.');
+  });
+
+  // ── as conversas ──
+  const dia = (t) => `<span class="dia">${t}</span>`, d = (t, h) => `<p class="b">${t}<small>${h}</small></p>`, m = (t, h) => `<p class="b eu"><span class="sr-only">Ana: </span>${t}<small>${h}</small></p>`;
+  const bt = (l, tocado = -1) => `<div class="bts">${l.map((t, i) => `<span${i === tocado ? ' class="tocado"' : ''}>${t}</span>`).join('')}</div>`;
+  $('#fones').innerHTML = [
+    ['1. Um igual, em um toque', 'A proposta já vem com o plano de agora, o custo e até quando decidir.', [dia('quarta, 03/02'), d('Ana, o plano de postagens acaba na quarta que vem, 10/02, e não há outro pedido.\n\nPosso pedir um igual ao Liame: de 11/02 a 10/03, 12 postagens, 4 delas em vídeo. Custa cerca de US$ 0,50 de IA.\n\nDecidindo até sexta, dá tempo das fotos e dos vídeos.', '21:04'), bt(['Pedir um igual', 'Mudar antes', 'Agora não'], 0), m('Pedir um igual', '21:06'), d('Pedi. O Liame está montando, e eu aviso quando ficar pronto. Nada é publicado sem você aprovar lá.', '21:06')]],
+    ['2. Ficou pronto', 'O Mister só diz "pronto" depois de conferir no Liame.', [dia('quarta, 03/02'), d('O plano novo está pronto: 12 postagens, de 11/02 a 10/03. Custou US$ 0,48.\n\nFaltam 2 fotos, do X-Salada e da batata. Você vê e aprova no Liame.', '21:19'), bt(['Abrir no Liame'])]],
+    ['3. Mudar antes de pedir', 'Ela diz do jeito dela. O Mister mostra como entendeu e espera o toque.', [m('igual, mas com mais vídeo e só até 28/02', '21:07'), d('Fica assim:\n• de 11/02 a 28/02\n• 8 postagens, 4 em vídeo (antes, 1 em cada 3 era vídeo; agora, metade)\n• o mesmo objetivo: trazer pedidos\n\nCusta cerca de US$ 0,35 de IA.', '21:07'), bt(['Pedir assim', 'Mudar mais', 'Desistir'], 0), m('Pedir assim', '21:08'), d('Pedi. Aviso quando ficar pronto.', '21:08')]],
+    ['4. Um formato que está desligado', 'Só se oferece o que o Liame consegue fazer.', [m('e coloca story também', '21:05'), d('Os Stories estão desligados na sua conta do Liame, então não dá para pedir com eles agora. Quem liga é a equipe do Liame.\n\nPosso pedir sem Story?', '21:05'), bt(['Pedir sem Story', 'Agora não'])]],
+    ['5. Não deu', 'O assunto volta, com o motivo e o que fazer.', [dia('quarta, 03/02'), d('O plano não ficou pronto: a montagem falhou no Liame. Nada mudou nas postagens de hoje.\n\nDá para pedir de novo agora. Se preferir, eu lembro amanhã.', '21:31'), bt(['Pedir de novo', 'Lembrar amanhã', 'Deixar para lá'])]],
+    ['6. Alguém já pediu', 'Um plano por vez. O Mister diz quem pediu.', [m('Pedir um igual', '21:06'), d('Já há um plano esperando aprovação no Liame. A Carla pediu hoje às 18:20, de 11/02 a 10/03.\n\nNão pedi outro.', '21:07'), bt(['Abrir no Liame'])]],
+    ['7. Passou do limite', 'O limite é o que foi escolhido no Liame.', [m('faz um de 31 dias, todo com imagem criada', '21:05'), d('Esse plano ficaria perto de US$ 3,20, e o limite para pedir por aqui é US$ 1,00.\n\nDá para pedir direto no Liame, ou fazer por aqui um com as suas fotos, perto de US$ 0,55.', '21:05'), bt(['Pedir com as minhas fotos', 'Abrir no Liame', 'Agora não'])]],
+    ['8. O Liame não buscou', 'O pedido vence em 1 hora. Nunca aparece um plano que ninguém esperava.', [dia('quarta, 03/02'), d('O Liame não respondeu na última hora, e eu cancelei o pedido do plano para ele não sair fora de hora.\n\nVocê tem até sexta para decidir com folga.', '22:07'), bt(['Pedir de novo', 'Lembrar amanhã'])]],
+  ].map(([t, p, c]) => `<article class="fone"><h3>${t}</h3><p>${p}</p><div class="tela"><header><span class="foto" aria-hidden="true">M</span><div><b>Mister</b><span>Regem</span></div></header><div class="conv">${c.join('')}</div></div></article>`).join('');
+
+  // ── no Regem ──
+  $('#cartoes').innerHTML = [
+    ['Esperando você', 'O plano de postagens acaba em 10/02', 'O próximo ainda não foi pedido. Decida até sexta, 05/02.', ['Pedir um igual', 'Mudar antes', 'Agora não']],
+    ['Em andamento', 'Plano de postagens: o Liame está montando', 'Você pediu hoje às 21:06. O Mister avisa quando ficar pronto.', []],
+    ['Esperando você', 'O plano novo está pronto para aprovar', '12 postagens, de 11/02 a 10/03. Faltam 2 fotos. A aprovação é no Liame.', ['Abrir no Liame', 'Agora não']],
+    ['Esperando você', 'O plano novo não ficou pronto', 'A montagem falhou no Liame. Nada mudou nas postagens de hoje.', ['Pedir de novo', 'Deixar para lá']],
+  ].map(([s, t, p, b]) => `<div class="regem"><div class="carta"><div class="chips"><span>${s}</span><span>Marketing</span><span>Loja Centro</span></div><h3>${t}</h3><p class="suave">${p}</p>${b.length ? `<div class="acoes">${b.map((x, i) => `<button class="btn${i ? '' : ' pri'}" type="button" data-f="nada">${x}</button>`).join('')}</div>` : ''}</div></div>`).join('');
+
+  // ── notas ──
+  $('#decisoes').innerHTML = [
+    ['D-PC-97 · Quem pode pedir pelo Mister?', ['Só o presidente.', 'O presidente e o gerente, cada um da sua loja.'], 'O plano custa dinheiro e define o mês. O gerente já não vê o marketing de fábrica.'],
+    ['D-PC-98 · O que vai no pedido?', ['Só campos: o período, quantas postagens de cada formato, o objetivo e o produto em destaque. A forma de criar é a do plano atual.', 'Os campos e mais uma frase livre de até 300 letras.'], 'Texto livre vindo de outro sistema seria lido pela IA que monta o plano. A direção escrita continua possível no Liame.'],
+    ['D-PC-99 · Qual o limite de custo de fábrica?', ['US$ 1,00 por plano e 3 pedidos por mês. Quem administra o Liame muda.', 'US$ 2,00 por plano e 5 pedidos por mês.', 'Sem limite próprio: vale só o teto de cada plano.'], 'Cabe o plano de 4 semanas com as suas fotos, e um engano não pesa.'],
+    ['D-PC-100 · E se o Liame não buscar o pedido?', ['O pedido vence em 1 hora, e o Mister pergunta de novo.', 'Fica guardado por 24 horas e é feito quando o Liame voltar.'], 'Um plano que aparece no dia seguinte, sem ninguém esperar, confunde mais do que ajuda.'],
+    ['D-PC-101 · O Mister lembra do plano que ficou sem aprovação?', ['Uma vez, no dia de decidir.', 'Todo dia, até aprovar.', 'Não lembra: o Liame já mostra.'], 'Um lembrete resolve o esquecimento sem virar cobrança.'],
+    ['D-PC-102 · Quem recebe o "ficou pronto"?', ['Só quem pediu.', 'Todos os presidentes.'], 'Quem aprova no Liame já é avisado por lá.'],
+  ].map(([t, o, p]) => `<div class="dec"><h3>${t}</h3><ul>${o.map((x, i) => `<li>${i ? '' : '<span class="rec">Recomendada</span><br>'}${x}</li>`).join('')}</ul><p class="peq suave">Por quê: ${p}</p></div>`).join('');
+  const pares = (l) => l.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+  $('#difs').innerHTML = pares([
+    ['Já existe', 'O aviso do fim do plano com o dia de decidir, a conversa e o cartão "Para você" do Mister, o plano que nasce esperando aprovação, a estimativa e o teto do custo.'],
+    ['Novo no Liame', 'O bloco em Contas conectadas, a busca do pedido no Regem, "Pedido pelo Mister" no cartão do plano e a resposta: pronto, não deu ou já havia um plano.'],
+    ['Novo no Regem', 'A permissão nova, o pedido guardado até o Liame buscar, o assunto que reabre quando não dá certo e a conferência antes do "pronto".'],
+    ['Em nome de quem', 'No Liame, o plano fica registrado em nome de quem ligou a função, com o nome de quem pediu no Regem ao lado. Os dois aparecem na auditoria.'],
+    ['O custo em dólar', 'Como no resto do Liame. O Mister repete o número que o Liame mandou, sem converter.'],
+    ['Pedido repetido', 'Cada pedido tem um número único. Se chegar duas vezes, o Liame devolve o mesmo plano.'],
+  ]);
+  $('#fases').innerHTML = pares([
+    ['1. No Regem', 'A permissão, o pedido guardado e a resposta. Sem o Liame pronto, o Mister não oferece o pedido.'],
+    ['2. No Liame', 'O bloco em Contas conectadas, a busca e o plano que nasce do pedido.'],
+    ['3. Na conversa', 'O toque que pede, o "ficou pronto" conferido e o "não deu" que volta.'],
+    ['Como saber que ficou bom', 'Um plano de verdade percorre o caminho todo na loja piloto, o mesmo pedido mandado duas vezes vira um plano só, e um plano que falha de propósito faz o Mister perguntar de novo.'],
+  ]);
+
+  // ── as partes ──
+  const PARTES = ['como', 'liame', 'zap', 'regem', 'notas'];
+  const abrir = (k) => { PARTES.forEach((p) => { $(`#p-${p}`).hidden = p !== k; }); $$('#abas button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.aba === k)); scrollTo(0, 0); };
+  $('#abas').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) abrir(b.dataset.aba); });
+  conta();
+  const q = new URLSearchParams(location.search); if (PARTES.includes(q.get('aba'))) abrir(q.get('aba'));
+}
+</script>
+</body>
+</html>

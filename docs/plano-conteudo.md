@@ -1507,3 +1507,39 @@ A 15ª nota só descreve os exemplos do protótipo: a forma 3 com o ajuste marca
 4. A franquia do DMS Graph, se a forma 5 passar dela: hoje são 50 imagens e 150 s por mês, divididos com o Regem e com a edição de foto.
 5. Aprovar o texto novo da Política 7.20 (19.13), que eu proponho junto com o código da PC18, para a versão seguinte à de 18/01/2027. **Proposto em 15/12/2026, a aprovar:** a Política (4, 6.1, 7.1, 7.14, 7.20, 7.23, 8 e 9), os Termos (2.6, 6.5, 6.7 e 9.4) e o Contrato de operador (Anexo III), nos blocos "PROPOSTA de 15/12/2026"; depois, o advogado (19.13).
 6. Só se quiser o produto ilustrado: o parecer do advogado (19.4).
+
+## 20. O pedido que sai da conversa com o Mister (proposta de 20/12/2026, A APROVAR)
+
+O Mister do Regem já avisa que o plano está acabando, com o dia de decidir. Falta o pedido: hoje ele exige uma pessoa dentro
+do Liame. O protótipo **P55** (`mockups/prototipo-pedido-pelo-mister.html`, versão 1) mostra o caminho inteiro. Tela nova só
+depois dele aprovado.
+
+**O caminho**
+
+1. O presidente toca em "Pedir um igual" no WhatsApp ou em "Para você", no Regem. Ou diz o que muda.
+2. O Regem guarda o pedido e manda ao Liame um aviso assinado: "há um pedido para buscar".
+3. O Liame busca o pedido na porta do Regem, com a permissão nova, e cria o plano. Cada pedido tem um número único: chegar
+   duas vezes dá o mesmo plano.
+4. O plano nasce como qualquer outro, "montando", e espera a aprovação no Liame. **A aprovação não muda.**
+5. O Liame responde ao Regem: ficou pronto, não deu (com o motivo) ou já havia um plano. O Mister confere antes de dizer.
+
+**O que o pedido leva:** o período, quantas postagens de cada formato, o objetivo, o produto em destaque e o nome de quem
+pediu. Nunca a conversa.
+
+**Decisões (a primeira opção é a recomendada; as outras estão no P55)**
+
+| Nº | Pergunta | Recomendada |
+|---|---|---|
+| D-PC-97 | Quem pode pedir pelo Mister? | Só o presidente |
+| D-PC-98 | O que vai no pedido? | Só campos; a forma de criar é a do plano atual. Texto livre de outro sistema não chega à IA que monta o plano |
+| D-PC-99 | Qual o limite de fábrica? | US$ 1,00 de IA por plano e 3 pedidos por mês, que quem administra o Liame muda |
+| D-PC-100 | E se o Liame não buscar? | O pedido vence em 1 hora e o Mister pergunta de novo |
+| D-PC-101 | O Mister lembra do plano sem aprovação? | Uma vez, no dia de decidir |
+| D-PC-102 | Quem recebe o "ficou pronto"? | Só quem pediu |
+
+A função nasce desligada, por marca, e quem liga é quem administra as contas conectadas. No Regem, um presidente libera a
+permissão com a senha.
+
+**A ordem:** primeiro o Regem (a permissão, o pedido guardado e a resposta), depois o Liame (o bloco em Contas conectadas, a
+busca e o plano), e por fim a conversa. Fecha quando um plano de verdade percorrer o caminho na loja piloto, o mesmo pedido
+mandado duas vezes virar um plano só e um plano que falha de propósito fizer o Mister perguntar de novo.
