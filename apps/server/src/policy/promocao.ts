@@ -98,7 +98,9 @@ function entre(t: string, a: Trecho, b: Trecho): string | null {
 }
 
 /** Termina uma frase ali dentro? O ponto de "4.9" e o de "R$ 1.000" não terminam. */
-const acabaAFrase = (meio: string, sinais: string): boolean => [...meio].some((c, i) => sinais.includes(c) && !/\d/.test(meio[i + 1] ?? ''));
+// Dígito a dígito, sem regex (V48, ERR-049: o `regex_dos` do Semgrep barra o `.test()` numa função cujo 1º parâmetro vem de fora).
+const ehDigito = (c: string | undefined): boolean => c !== undefined && c >= '0' && c <= '9';
+const acabaAFrase = (meio: string, sinais: string): boolean => [...meio].some((c, i) => sinais.includes(c) && !ehDigito(meio[i + 1]));
 
 function sorteios(t: string): string[] {
   if (t.search(CERTIFICADO) >= 0) return [];
