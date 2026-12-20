@@ -11,7 +11,7 @@ import {
   semanasQueMudam,
 } from '../src/conteudo/ajuste.js';
 import { avisoDoAjuste, prazoDoAjusteEmPalavras } from '../src/conteudo/ajuste-na-atencao.js';
-import { avisoDoFimDoPlano } from '../src/conteudo/fim-do-plano.js';
+import { avisoDoFimDoPlano, decidirAte, DIAS_DO_AVISO_AO_MISTER, DIAS_DO_AVISO_DO_FIM } from '../src/conteudo/fim-do-plano.js';
 
 // PC8, parte 1 (`plano-conteudo.md` §7.5; D-PC-28, aprovada com o protótipo P47), sem banco: o ajuste da semana, em datas
 // fixas (V194: 21/12/2026 é segunda-feira). As três regras do "o que mudar", cada uma com o número: o formato do feed
@@ -330,6 +330,12 @@ describe('o aviso do fim do plano (D-PC-28)', () => {
     expect(avisoDoFimDoPlano({ ate: '2026-12-27', hoje: '2026-12-26' })!.title).toBe('O plano de conteúdo termina amanhã, e não há o próximo');
     expect(avisoDoFimDoPlano({ ate: '2026-12-27', hoje: '2026-12-27' })!.title).toBe('O plano de conteúdo termina hoje, e não há o próximo');
     expect(avisoDoFimDoPlano({ ate: '2026-12-27', hoje: '2026-12-28' })).toBeNull();
+  });
+
+  it('o aviso ao Mister do Regem (D-AG-19): 14 dias antes, e o dia de decidir é a folga das peças; o da Atenção segue com 5', () => {
+    expect([DIAS_DO_AVISO_AO_MISTER, DIAS_DO_AVISO_DO_FIM]).toEqual([14, 5]);
+    expect(decidirAte('2026-12-27')).toBe('2026-12-22');
+    expect(decidirAte('2027-01-03')).toBe('2026-12-29');
   });
 
   it('quem não cria post (e a leitura sem pessoa) lê que o pedido é de quem cria os posts, como na faixa do calendário (V128; PC8, arremate)', () => {

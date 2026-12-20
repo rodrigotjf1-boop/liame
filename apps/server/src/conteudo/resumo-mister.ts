@@ -478,6 +478,8 @@ export type AvisoAberto = {
   chave: string;
   tipo: TipoDoAviso;
   prazo: string | null;
+  /** Só no plano acabando: o dia até quando pedir o próximo sem perder a folga das peças (D-AG-19). */
+  decidir_ate?: string;
   conta: 'instagram' | 'facebook' | 'meta' | null;
   formato: FormatoDoResumo | null;
   quantidade: number | null;
@@ -492,12 +494,12 @@ export type ContaDaMarca = { id: string; provider: string };
  * Os avisos abertos da marca agora (D-PC-44): a conta do Instagram, da Página ou de anúncios da Meta desconectada (a mesma
  * regra da Atenção: o status `desconectada`); a publicação do plano que falhou (o pedido que falhou ou a peça barrada, até
  * 3 dias depois do dia do item); a aprovação vencendo (peças esperando aprovação que saem em até 24 horas); e o plano
- * acabando sem o próximo (o aviso do fim do plano, a mesma regra da Atenção e do calendário).
+ * acabando sem o próximo (a condição do aviso do fim do plano, 14 dias antes e com o dia de decidir: D-AG-19).
  */
 export function avisosAbertos(e: {
   desconectadas: readonly ContaDaMarca[];
   plano: PlanoLido | null;
-  fimDoPlano: { termina: string } | null;
+  fimDoPlano: { termina: string; decidir_ate: string } | null;
   agora: Date;
   links: { contas: string | null; plano: string | null; pecas: string | null };
 }): AvisoAberto[] {
@@ -530,7 +532,7 @@ export function avisosAbertos(e: {
       // O prazo é o INSTANTE em que o plano acaba: a meia-noite que abre o dia seguinte ao último (no fuso da marca). O Regem
       // escreve o último dia (12 horas antes do prazo, no fuso da loja) e não abre o aviso antes das 9h da loja (AG0, B4).
       const prazo = instanteLocal(somarDias(e.fimDoPlano.termina, 1), '00:00', p.fuso).toISOString();
-      avisos.push({ chave: `plano-acabando:${p.id}`, tipo: 'plano_acabando', prazo, conta: null, formato: null, quantidade: null, link: e.links.plano });
+      avisos.push({ chave: `plano-acabando:${p.id}`, tipo: 'plano_acabando', prazo, decidir_ate: e.fimDoPlano.decidir_ate, conta: null, formato: null, quantidade: null, link: e.links.plano });
     }
   }
   return avisos.slice(0, 20);
@@ -544,6 +546,7 @@ export function avisoNoRegem(a: AvisoAberto, desde: string, ate: string | null):
     desde,
     ate,
     prazo: a.prazo,
+    ...(a.decidir_ate ? { decidir_ate: a.decidir_ate } : {}),
     conta: a.conta,
     formato: a.formato,
     tentativas: null,
@@ -552,8 +555,9 @@ export function avisoNoRegem(a: AvisoAberto, desde: string, ate: string | null):
   };
 }
 
-/** O que muda num aviso aberto (a quantidade, o prazo): o mesmo resumo = nada a mandar de novo. */
-export const resumoDoAviso = (a: AvisoAberto): string => resumoDoCorpo([a.tipo, a.prazo, a.conta, a.formato, a.quantidade, a.link]);
+/** O que muda num aviso aberto (a quantidade, os prazos): o mesmo resumo = nada a mandar de novo. Sem o dia de decidir, a conta de antes. */
+export const resumoDoAviso = (a: AvisoAberto): string =>
+  resumoDoCorpo([a.tipo, a.prazo, a.conta, a.formato, a.quantidade, a.link, ...(a.decidir_ate ? [a.decidir_ate] : [])]);
 
 /**
  * Os avisos que, depois de fechados, voltam como um caso NOVO (AG0, B5): o plano acabando fecha quando alguém pede o próximo

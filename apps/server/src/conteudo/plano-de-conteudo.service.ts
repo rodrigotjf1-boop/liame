@@ -44,7 +44,7 @@ import { AppProblem } from '../errors/problems.js';
 import { FlagService } from '../flags/flag.service.js';
 import { diaNoFuso } from '../results/fora-do-normal.js';
 import { FLAG_DO_PLANO_DE_CONTEUDO } from './conteudo.service.js';
-import { planosNoFimDasMarcas } from './fim-do-plano.js';
+import { decidirAte, DIAS_DO_AVISO_AO_MISTER, planosNoFimDasMarcas, planosSemOProximo } from './fim-do-plano.js';
 import { aindaConferindo, usoQuePrendeAFoto } from '../fotos/biblioteca.js';
 import { FLAG_VIDEOS } from '../fotos/fotos.service.js';
 import { estadosParaTrazer, trazerLigado } from '../fotos/para-trazer.js';
@@ -895,6 +895,17 @@ export class PlanoDeConteudoService {
     const ligada = await this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId: auth.tenantId, userId: auth.userId, brandId: plano.brand_id }));
     if (!ligada) return null;
     return { ends_on: plano.to_day, next_day: somarDias(plano.to_day, 1), title: doPlano.aviso.title, detail: doPlano.aviso.detail };
+  }
+
+  /**
+   * O fim do plano para o aviso ao Mister do Regem (D-AG-19): a mesma condição do aviso do fim (aprovado, sem o próximo pedido e
+   * com a função ligada), 14 dias antes, com os dois prazos — o último dia e o dia até quando decidir. Nulo quando não vale.
+   */
+  async fimParaOMister(auth: AuthContext, plano: { id: string; brand_id: string }, agora: Date): Promise<{ termina: string; decidir_ate: string } | null> {
+    const doPlano = (await planosSemOProximo(currentTx(), [plano.brand_id], agora.toISOString(), DIAS_DO_AVISO_AO_MISTER)).find((p) => p.plano === plano.id);
+    if (!doPlano) return null;
+    const ligada = await this.flags.isEnabled(FLAG_DO_PLANO_DE_CONTEUDO, this.flags.context({ tenantId: auth.tenantId, userId: auth.userId, brandId: plano.brand_id }));
+    return ligada ? { termina: doPlano.ate, decidir_ate: decidirAte(doPlano.ate) } : null;
   }
 
   /** O plano travado para mudar, com a função conferida; 404 fora da empresa. Pública: a decisão de cada item (PC14) trava igual. */
