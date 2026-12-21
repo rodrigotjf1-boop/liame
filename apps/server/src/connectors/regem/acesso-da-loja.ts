@@ -50,8 +50,11 @@ export const PERMISSOES_DA_ESCRITA = [...PERMISSOES_DA_LEITURA, 'cupons.criar'] 
  * que o Regem trata como opcional e desligada no clique (o presidente liga em "O que o Liame envia ao seu Regem"; com a
  * ligação que já existe, o "pede mais" mostra só ela e "Liberar o resumo"). Como a dos canais, só vai na chamada dela
  * (`ESCOPO_DO_RESUMO`, com o token do DMS ID que pede só ela).
+ *
+ * O pedido do próximo plano pelo Mister (P55; D-PC-97): `marketing.plano.atender`, também opcional e desligada no clique.
+ * Quem não a libera segue igual: nenhum pedido chega. Só vai nas chamadas dela (`ESCOPO_DO_PEDIDO_DE_PLANO`).
  */
-export const PERMISSOES_DO_CLIQUE_NO_REGEM = [...PERMISSOES_DA_ESCRITA, 'atendimento.canais.ler', 'marketing.resumo.enviar'] as const;
+export const PERMISSOES_DO_CLIQUE_NO_REGEM = [...PERMISSOES_DA_ESCRITA, 'atendimento.canais.ler', 'marketing.resumo.enviar', 'marketing.plano.atender'] as const;
 
 /** O recurso do Regem no DMS ID: o endereço das rotas de integração, que é o `aud` dos tokens (Regem `DMS_ID_RECURSO`). */
 export function recursoDoRegem(apiUrl: string): string {
