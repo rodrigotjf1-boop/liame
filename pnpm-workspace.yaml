@@ -30,10 +30,10 @@ catalog:
   '@types/pg': 8.23.1
   pg-boss: 12.42.1
 
-  ai: 7.1.7
+  ai: 7.1.14
   # Adapter da Anthropic para o AI Gateway (A3, I1; ADR-006): a versão que usa o MESMO @ai-sdk/provider
   # (4.0.18) e provider-utils (5.0.47) do `ai` acima, para não duplicar os tipos do modelo.
-  '@ai-sdk/anthropic': 4.0.121
+  '@ai-sdk/anthropic': 4.0.125
   # 2.3.1 desde 20/10/2026: a 2.1.0 tem o aviso GHSA-rvq5-wwqv-78pq (corrigido na 2.3.0).
   '@modelcontextprotocol/server': 2.5.0
   '@aws-sdk/client-kms': 3.1191.0
