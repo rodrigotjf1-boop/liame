@@ -1508,11 +1508,11 @@ A 15ª nota só descreve os exemplos do protótipo: a forma 3 com o ajuste marca
 5. Aprovar o texto novo da Política 7.20 (19.13), que eu proponho junto com o código da PC18, para a versão seguinte à de 18/01/2027. **Proposto em 15/12/2026, a aprovar:** a Política (4, 6.1, 7.1, 7.14, 7.20, 7.23, 8 e 9), os Termos (2.6, 6.5, 6.7 e 9.4) e o Contrato de operador (Anexo III), nos blocos "PROPOSTA de 15/12/2026"; depois, o advogado (19.13).
 6. Só se quiser o produto ilustrado: o parecer do advogado (19.4).
 
-## 20. O pedido que sai da conversa com o Mister (proposta de 20/12/2026, A APROVAR)
+## 20. O pedido que sai da conversa com o Mister (aprovado em 21/12/2026)
 
-O Mister do Regem já avisa que o plano está acabando, com o dia de decidir. Falta o pedido: hoje ele exige uma pessoa dentro
-do Liame. O protótipo **P55** (`mockups/prototipo-pedido-pelo-mister.html`, versão 1) mostra o caminho inteiro. Tela nova só
-depois dele aprovado.
+O Mister do Regem já avisa que o plano está acabando, com o dia de decidir. Falta o pedido: até aqui ele exigia uma pessoa
+dentro do Liame. O protótipo **P55** (`mockups/prototipo-pedido-pelo-mister.html`, versão 1) mostra o caminho inteiro.
+**Aprovado pelo dono em 21/12/2026, com D-PC-97 a D-PC-102 como recomendadas.** O lado do Liame está em 20.1.
 
 **O caminho**
 
@@ -1526,9 +1526,9 @@ depois dele aprovado.
 **O que o pedido leva:** o período, quantas postagens de cada formato, o objetivo, o produto em destaque e o nome de quem
 pediu. Nunca a conversa.
 
-**Decisões (a primeira opção é a recomendada; as outras estão no P55)**
+**Decisões (aprovadas em 21/12/2026; as outras opções estão no P55)**
 
-| Nº | Pergunta | Recomendada |
+| Nº | Pergunta | Aprovada |
 |---|---|---|
 | D-PC-97 | Quem pode pedir pelo Mister? | Só o presidente |
 | D-PC-98 | O que vai no pedido? | Só campos; a forma de criar é a do plano atual. Texto livre de outro sistema não chega à IA que monta o plano |
@@ -1543,3 +1543,24 @@ permissão com a senha.
 **A ordem:** primeiro o Regem (a permissão, o pedido guardado e a resposta), depois o Liame (o bloco em Contas conectadas, a
 busca e o plano), e por fim a conversa. Fecha quando um plano de verdade percorrer o caminho na loja piloto, o mesmo pedido
 mandado duas vezes virar um plano só e um plano que falha de propósito fizer o Mister perguntar de novo.
+
+### 20.1 O lado do Liame (21/12/2026; migration 0210)
+
+O contrato com o Regem está em `integracoes/regem.md` §2.8, e o que cada parte faz, em `andamento.md`. As regras que valem no
+código:
+
+- **O aviso só acorda a leitura.** O Liame lê a lista e busca cada pedido pela ligação da loja, com a permissão
+  `marketing.plano.atender`. Sem aviso, a loja é lida a cada 10 minutos.
+- **O pedido vira plano pelo mesmo serviço da tela**, em nome de quem ligou a função, com a forma de criar do último plano
+  aprovado da marca. Sem plano anterior, não há o que copiar: a resposta é "não deu", e o primeiro plano se pede pela Agenda.
+- **A ordem das conferências:** o prazo, a função ligada na marca, o plano que já cobre o período, o Instagram conectado, a IA
+  ligada, o plano anterior, o limite do mês, os formatos, o período e, por fim, o limite de custo pela estimativa da tela. Tudo
+  antes da primeira chamada de IA.
+- **O limite de custo do pedido é o teto do plano.** A montagem do calendário não para no meio por ele: a estimativa é
+  conferida antes, e as filas da criação das imagens param no teto. Na tela, a pessoa ainda pode decidir passar do teto, como
+  em qualquer plano (19.9).
+- **O que o Regem ouve quando não dá** é o motivo da lista dele (`montagem_falhou`, `limite_do_mes`, `limite_de_custo`,
+  `formato_desligado`, `conta_desconectada`, `funcao_desligada` ou `outro`). A tela do Liame mostra o motivo mais fino, com o
+  que fazer.
+- **O produto em destaque** só entra se existir no ranking de vendas da marca. Hoje o Regem manda esse campo vazio, porque o
+  resumo do Liame ainda não leva o produto destacado (PC10, bloco C).
