@@ -18,6 +18,7 @@ import { RelatorioMensalService } from '../../src/worker/relatorio-mensal.servic
 import { RevisaoSemanalLoop } from '../../src/worker/revisao-semanal-loop.js';
 import { RevisaoSemanalService } from '../../src/worker/revisao-semanal.service.js';
 import { SombraLoop } from '../../src/worker/sombra-loop.js';
+import { PedidosPeloMisterRotina } from '../../src/worker/pedidos-pelo-mister.service.js';
 import { ResumoMisterRotina } from '../../src/worker/resumo-mister.service.js';
 import { SugestoesDeCampanhaRotina } from '../../src/worker/sugestoes-de-campanha.service.js';
 import { AvisosDaChaveDeIaService } from '../../src/worker/avisos-da-chave-de-ia.service.js';
@@ -55,6 +56,8 @@ describe.skipIf(!hasDb)('módulo do worker: todas as dependências se resolvem',
       expect(modulo.get(SugestoesDeCampanhaRotina)).toBeInstanceOf(SugestoesDeCampanhaRotina);
       // O resumo do marketing para o Mister (PC10): a rotina e o que ela usa (as funções das telas do plano, o cofre, as datas).
       expect(modulo.get(ResumoMisterRotina)).toBeInstanceOf(ResumoMisterRotina);
+      // O pedido de plano pelo Mister (P55): a rotina e o que ela usa (o serviço do plano, a fonte da criação, o cofre).
+      expect(modulo.get(PedidosPeloMisterRotina)).toBeInstanceOf(PedidosPeloMisterRotina);
       // A chave de IA da empresa (A7, W15e): os e-mails ao Dono e a reconferência diária, com a leitura da chave do gateway.
       expect(modulo.get(AvisosDaChaveDeIaService)).toBeInstanceOf(AvisosDaChaveDeIaService);
       expect(modulo.get(ReconferenciaDaChaveDeIaService)).toBeInstanceOf(ReconferenciaDaChaveDeIaService);
