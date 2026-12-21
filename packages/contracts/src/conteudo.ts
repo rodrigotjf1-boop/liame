@@ -1182,6 +1182,11 @@ export const ContentPlan = z.strictObject({
       quota: z.strictObject({ images: z.int().min(0), seconds: z.int().min(0) }).nullable(),
     })
     .optional(),
+  /**
+   * O plano pedido pelo Mister do Regem (P55; D-PC-97): o nome de quem pediu lá e quando; `requested_by` segue sendo a
+   * pessoa do Liame que ligou a função. Ausente no plano pedido na tela.
+   */
+  mister_request: z.strictObject({ requester_name: z.string().max(60), requested_at: z.string() }).optional(),
 });
 export type ContentPlan = z.infer<typeof ContentPlan>;
 

@@ -154345,6 +154345,23 @@
                         "quota"
                       ],
                       "additionalProperties": false
+                    },
+                    "mister_request": {
+                      "type": "object",
+                      "properties": {
+                        "requester_name": {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        "requested_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "requester_name",
+                        "requested_at"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -155181,6 +155198,23 @@
                             "required": [
                               "source",
                               "quota"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "mister_request": {
+                            "type": "object",
+                            "properties": {
+                              "requester_name": {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              "requested_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "requester_name",
+                              "requested_at"
                             ],
                             "additionalProperties": false
                           }
@@ -157019,6 +157053,23 @@
                           "required": [
                             "source",
                             "quota"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "mister_request": {
+                          "type": "object",
+                          "properties": {
+                            "requester_name": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "requested_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requester_name",
+                            "requested_at"
                           ],
                           "additionalProperties": false
                         }
@@ -159110,6 +159161,23 @@
                         "quota"
                       ],
                       "additionalProperties": false
+                    },
+                    "mister_request": {
+                      "type": "object",
+                      "properties": {
+                        "requester_name": {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        "requested_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "requester_name",
+                        "requested_at"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -159817,6 +159885,23 @@
                           "required": [
                             "source",
                             "quota"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "mister_request": {
+                          "type": "object",
+                          "properties": {
+                            "requester_name": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "requested_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requester_name",
+                            "requested_at"
                           ],
                           "additionalProperties": false
                         }
@@ -162057,6 +162142,23 @@
                           "required": [
                             "source",
                             "quota"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "mister_request": {
+                          "type": "object",
+                          "properties": {
+                            "requester_name": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "requested_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requester_name",
+                            "requested_at"
                           ],
                           "additionalProperties": false
                         }
@@ -164709,6 +164811,23 @@
                         "quota"
                       ],
                       "additionalProperties": false
+                    },
+                    "mister_request": {
+                      "type": "object",
+                      "properties": {
+                        "requester_name": {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        "requested_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "requester_name",
+                        "requested_at"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -165430,6 +165549,23 @@
                           "required": [
                             "source",
                             "quota"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "mister_request": {
+                          "type": "object",
+                          "properties": {
+                            "requester_name": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "requested_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requester_name",
+                            "requested_at"
                           ],
                           "additionalProperties": false
                         }
@@ -167660,6 +167796,23 @@
                             "quota"
                           ],
                           "additionalProperties": false
+                        },
+                        "mister_request": {
+                          "type": "object",
+                          "properties": {
+                            "requester_name": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "requested_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requester_name",
+                            "requested_at"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -169822,6 +169975,23 @@
                           "required": [
                             "source",
                             "quota"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "mister_request": {
+                          "type": "object",
+                          "properties": {
+                            "requester_name": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "requested_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requester_name",
+                            "requested_at"
                           ],
                           "additionalProperties": false
                         }
@@ -171990,6 +172160,23 @@
                               "required": [
                                 "source",
                                 "quota"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "mister_request": {
+                              "type": "object",
+                              "properties": {
+                                "requester_name": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "requested_at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "requester_name",
+                                "requested_at"
                               ],
                               "additionalProperties": false
                             }
@@ -174191,6 +174378,23 @@
                               "required": [
                                 "source",
                                 "quota"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "mister_request": {
+                              "type": "object",
+                              "properties": {
+                                "requester_name": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "requested_at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "requester_name",
+                                "requested_at"
                               ],
                               "additionalProperties": false
                             }
@@ -176514,6 +176718,23 @@
                               "required": [
                                 "source",
                                 "quota"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "mister_request": {
+                              "type": "object",
+                              "properties": {
+                                "requester_name": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "requested_at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "requester_name",
+                                "requested_at"
                               ],
                               "additionalProperties": false
                             }
@@ -178849,6 +179070,23 @@
                             "quota"
                           ],
                           "additionalProperties": false
+                        },
+                        "mister_request": {
+                          "type": "object",
+                          "properties": {
+                            "requester_name": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "requested_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requester_name",
+                            "requested_at"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -181170,6 +181408,23 @@
                           "required": [
                             "source",
                             "quota"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "mister_request": {
+                          "type": "object",
+                          "properties": {
+                            "requester_name": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "requested_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requester_name",
+                            "requested_at"
                           ],
                           "additionalProperties": false
                         }
@@ -183507,6 +183762,23 @@
                               "required": [
                                 "source",
                                 "quota"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "mister_request": {
+                              "type": "object",
+                              "properties": {
+                                "requester_name": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "requested_at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "requester_name",
+                                "requested_at"
                               ],
                               "additionalProperties": false
                             }
@@ -185851,6 +186123,23 @@
                             "quota"
                           ],
                           "additionalProperties": false
+                        },
+                        "mister_request": {
+                          "type": "object",
+                          "properties": {
+                            "requester_name": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "requested_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requester_name",
+                            "requested_at"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -188186,6 +188475,23 @@
                               "required": [
                                 "source",
                                 "quota"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "mister_request": {
+                              "type": "object",
+                              "properties": {
+                                "requester_name": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "requested_at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "requester_name",
+                                "requested_at"
                               ],
                               "additionalProperties": false
                             }
@@ -190612,6 +190918,23 @@
                                 "quota"
                               ],
                               "additionalProperties": false
+                            },
+                            "mister_request": {
+                              "type": "object",
+                              "properties": {
+                                "requester_name": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "requested_at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "requester_name",
+                                "requested_at"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -192944,6 +193267,23 @@
                                 "quota"
                               ],
                               "additionalProperties": false
+                            },
+                            "mister_request": {
+                              "type": "object",
+                              "properties": {
+                                "requester_name": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "requested_at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "requester_name",
+                                "requested_at"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -195221,6 +195561,23 @@
                               "required": [
                                 "source",
                                 "quota"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "mister_request": {
+                              "type": "object",
+                              "properties": {
+                                "requester_name": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "requested_at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "requester_name",
+                                "requested_at"
                               ],
                               "additionalProperties": false
                             }
@@ -197979,6 +198336,23 @@
                             "quota"
                           ],
                           "additionalProperties": false
+                        },
+                        "mister_request": {
+                          "type": "object",
+                          "properties": {
+                            "requester_name": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "requested_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requester_name",
+                            "requested_at"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -200316,6 +200690,23 @@
                                 "quota"
                               ],
                               "additionalProperties": false
+                            },
+                            "mister_request": {
+                              "type": "object",
+                              "properties": {
+                                "requester_name": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "requested_at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "requester_name",
+                                "requested_at"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -202641,6 +203032,23 @@
                             "quota"
                           ],
                           "additionalProperties": false
+                        },
+                        "mister_request": {
+                          "type": "object",
+                          "properties": {
+                            "requester_name": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "requested_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requester_name",
+                            "requested_at"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -204869,6 +205277,23 @@
                             "quota"
                           ],
                           "additionalProperties": false
+                        },
+                        "mister_request": {
+                          "type": "object",
+                          "properties": {
+                            "requester_name": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "requested_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requester_name",
+                            "requested_at"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -207033,6 +207458,23 @@
                             "quota"
                           ],
                           "additionalProperties": false
+                        },
+                        "mister_request": {
+                          "type": "object",
+                          "properties": {
+                            "requester_name": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "requested_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requester_name",
+                            "requested_at"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -209195,6 +209637,23 @@
                           "required": [
                             "source",
                             "quota"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "mister_request": {
+                          "type": "object",
+                          "properties": {
+                            "requester_name": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "requested_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requester_name",
+                            "requested_at"
                           ],
                           "additionalProperties": false
                         }
@@ -211380,6 +211839,23 @@
                           "required": [
                             "source",
                             "quota"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "mister_request": {
+                          "type": "object",
+                          "properties": {
+                            "requester_name": {
+                              "type": "string",
+                              "maxLength": 60
+                            },
+                            "requested_at": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requester_name",
+                            "requested_at"
                           ],
                           "additionalProperties": false
                         }
@@ -220231,6 +220707,940 @@
         "summary": "Desfazer o apagar de um modelo de direção",
         "tags": [
           "conteudo"
+        ]
+      }
+    },
+    "/v1/mister-plan-requests": {
+      "get": {
+        "description": "Contas conectadas › Regem › \"Pedidos de plano pelo Mister\" (P55; D-PC-97 a D-PC-102): a escolha da marca (nasce desligada), o limite de IA por plano e o de pedidos por mês, quantos já valeram neste mês (no fuso da marca) e os pedidos dos últimos 90 dias, do mais novo ao mais antigo (até 100; `requests_total` diz quantos são). `available` falso: a marca não tem loja do Regem conectada, ou as funções `resumo_mister` e `plano_conteudo` estão desligadas (a tela não mostra o bloco). `permission`: `liberada` quando ao menos uma loja da marca tem `marketing.plano.atender` na ligação com o Regem; `falta` quando um presidente ainda precisa liberar. O nome de quem pediu vem do Regem e só se mostra.",
+        "operationId": "PedidosPeloMisterController_ler",
+        "parameters": [
+          {
+            "name": "brand_id",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "brand_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "permission": {
+                      "type": "string",
+                      "maxLength": 60,
+                      "pattern": "^[a-z][a-z0-9_-]*$"
+                    },
+                    "cost_limit_usd_micros": {
+                      "type": "integer",
+                      "minimum": 100000,
+                      "maximum": 20000000
+                    },
+                    "monthly_limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10
+                    },
+                    "used_this_month": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "enabled_by": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 200
+                    },
+                    "enabled_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "requests": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "from": {
+                            "type": "string",
+                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                          },
+                          "to": {
+                            "type": "string",
+                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                          },
+                          "posts": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "status": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z][a-z0-9_-]*$"
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 60,
+                            "pattern": "^[a-z][a-z0-9_-]*$"
+                          },
+                          "detail": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 60,
+                            "pattern": "^[a-z][a-z0-9_-]*$"
+                          },
+                          "notes": {
+                            "maxItems": 10,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 60,
+                              "pattern": "^[a-z][a-z0-9_-]*$"
+                            }
+                          },
+                          "requested_by": {
+                            "type": "string",
+                            "maxLength": 60
+                          },
+                          "requested_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "plan": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "status": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z][a-z0-9_-]*$"
+                              },
+                              "ai_cost_usd": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "approved_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "approved_by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 200
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "status",
+                              "ai_cost_usd",
+                              "approved_at",
+                              "approved_by"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "from",
+                          "to",
+                          "posts",
+                          "status",
+                          "reason",
+                          "detail",
+                          "notes",
+                          "requested_by",
+                          "requested_at",
+                          "plan"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "requests_total": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "brand_id",
+                    "available",
+                    "enabled",
+                    "permission",
+                    "cost_limit_usd_micros",
+                    "monthly_limit",
+                    "used_this_month",
+                    "enabled_by",
+                    "enabled_at",
+                    "requests",
+                    "requests_total"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "liame_sessao": []
+          }
+        ],
+        "summary": "Os pedidos de plano pelo Mister, de uma marca",
+        "tags": [
+          "connections"
+        ]
+      }
+    },
+    "/v1/mister-plan-requests/settings": {
+      "put": {
+        "description": "Só quem conecta as contas (D-PC-99). `enabled` liga ou desliga a marca; `cost_limit_usd_micros` (de 100000 a 20000000, US$ 0,10 a US$ 20,00) é o limite de IA de cada plano pedido pelo Mister, e `monthly_limit` (de 1 a 10), quantos pedidos viram plano por mês: o que não vier continua como está, e tudo vale do próximo pedido em diante. O plano fica em nome de quem ligou, e o plano que já nasceu continua depois de desligar. Ligar sem uma loja do Regem conectada na marca, ou com as funções desligadas, 409 `funcao-desligada`; desligar sempre pode.",
+        "operationId": "PedidosPeloMisterController_salvar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "brand_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "cost_limit_usd_micros": {
+                    "type": "integer",
+                    "minimum": 100000,
+                    "maximum": 20000000
+                  },
+                  "monthly_limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10
+                  }
+                },
+                "required": [
+                  "brand_id",
+                  "enabled"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "brand_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "permission": {
+                      "type": "string",
+                      "maxLength": 60,
+                      "pattern": "^[a-z][a-z0-9_-]*$"
+                    },
+                    "cost_limit_usd_micros": {
+                      "type": "integer",
+                      "minimum": 100000,
+                      "maximum": 20000000
+                    },
+                    "monthly_limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10
+                    },
+                    "used_this_month": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "enabled_by": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 200
+                    },
+                    "enabled_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "requests": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "from": {
+                            "type": "string",
+                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                          },
+                          "to": {
+                            "type": "string",
+                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                          },
+                          "posts": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "status": {
+                            "type": "string",
+                            "maxLength": 60,
+                            "pattern": "^[a-z][a-z0-9_-]*$"
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 60,
+                            "pattern": "^[a-z][a-z0-9_-]*$"
+                          },
+                          "detail": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 60,
+                            "pattern": "^[a-z][a-z0-9_-]*$"
+                          },
+                          "notes": {
+                            "maxItems": 10,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 60,
+                              "pattern": "^[a-z][a-z0-9_-]*$"
+                            }
+                          },
+                          "requested_by": {
+                            "type": "string",
+                            "maxLength": 60
+                          },
+                          "requested_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "plan": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "status": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "pattern": "^[a-z][a-z0-9_-]*$"
+                              },
+                              "ai_cost_usd": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "approved_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "approved_by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 200
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "status",
+                              "ai_cost_usd",
+                              "approved_at",
+                              "approved_by"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "from",
+                          "to",
+                          "posts",
+                          "status",
+                          "reason",
+                          "detail",
+                          "notes",
+                          "requested_by",
+                          "requested_at",
+                          "plan"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "requests_total": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "brand_id",
+                    "available",
+                    "enabled",
+                    "permission",
+                    "cost_limit_usd_micros",
+                    "monthly_limit",
+                    "used_this_month",
+                    "enabled_by",
+                    "enabled_at",
+                    "requests",
+                    "requests_total"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "description": "Campos inválidos, quando o erro é de validação",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "code",
+                    "trace_id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "liame_sessao": []
+          }
+        ],
+        "summary": "Ligar, desligar ou mudar os limites dos pedidos pelo Mister",
+        "tags": [
+          "connections"
         ]
       }
     },

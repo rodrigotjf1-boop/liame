@@ -4,6 +4,7 @@ import { ErroConector } from '../cliente-http.js';
 import { CABECALHO_LIGACAO } from '../dms/integracao-dms.js';
 import type { AcessoAoRegem } from './acesso-da-loja.js';
 import { AvisoRegem, BairrosRegem, CanaisRegem, CupomRegem, LigacaoRegem, LigacoesDoClique, LojaRegem, PedidoDeAutorizacaoRegem, pagina, TokensRegem } from './contrato-regem.js';
+import { PedidoDePlanoRegem, PedidosDePlanoRegem, type RespostaDoPedidoRegem, RespostaGravadaRegem } from './pedido-de-plano.js';
 import { ResumoGuardadoRegem, type ResumoMarketingRegem } from './resumo-marketing.js';
 
 // Chamadas ao Regem pelo contrato v1 (docs/integracoes/regem.md; ADR-019). A credencial vai só no cabeçalho e nunca em
@@ -283,6 +284,46 @@ export async function enviarResumoAoRegem(ctx: Contexto, a: AcessoAoRegem, corpo
     apiVersion: VERSAO_CONTRATO_REGEM,
   });
   return conferir(ResumoGuardadoRegem, r.corpo, 'marketing/resumo');
+}
+
+// O pedido do próximo plano que sai da conversa com o Mister (P55; docs/integracoes/regem.md §2.8; permissão
+// `marketing.plano.atender`, só pela ligação). As três chamadas têm cota própria (`:plano`) e o rótulo sem o id do pedido.
+// Uma tentativa em cada: a repetição é das filas da rotina.
+const chamadaDoPedido = (a: AcessoAoRegem, endpoint: string) => ({
+  provider: 'regem',
+  conta: `${a.lojaChave}:plano`,
+  cabecalhos: cabecalhosDoAcesso(a),
+  endpoint,
+  apiVersion: VERSAO_CONTRATO_REGEM,
+});
+
+/** Os pedidos de plano abertos da loja (`GET /marketing/pedidos-de-plano`): a reserva do aviso que se perdeu. Não marca nada lá. */
+export async function pedidosDePlanoNoRegem(ctx: Contexto, a: AcessoAoRegem): Promise<PedidosDePlanoRegem> {
+  const r = await ctx.cliente.requisitar({ ...chamadaDoPedido(a, 'marketing/pedidos-de-plano'), url: `${ctx.apiUrl}/marketing/pedidos-de-plano` });
+  return conferir(PedidosDePlanoRegem, r.corpo, 'marketing/pedidos-de-plano');
+}
+
+/**
+ * Um pedido (`GET /marketing/pedidos-de-plano/{id}`): a primeira busca o marca como buscado e dá uma hora para responder.
+ * 404 `pedido-nao-encontrado` e 410 `pedido-vencido` são definitivos.
+ */
+export async function pedidoDePlanoNoRegem(ctx: Contexto, a: AcessoAoRegem, id: string): Promise<PedidoDePlanoRegem> {
+  const r = await ctx.cliente.requisitar({ ...chamadaDoPedido(a, 'marketing/pedidos-de-plano/buscar'), url: `${ctx.apiUrl}/marketing/pedidos-de-plano/${encodeURIComponent(id)}` });
+  return conferir(PedidoDePlanoRegem, r.corpo, 'marketing/pedidos-de-plano/buscar');
+}
+
+/**
+ * A resposta de um pedido (`POST /marketing/pedidos-de-plano/{id}/resposta`). A mesma resposta de novo volta igual; outra é
+ * 409 `resposta-em-conflito`, e depois do prazo, 409 `pedido-vencido`. "Entregue" só com o 200 conferido.
+ */
+export async function responderPedidoDePlanoNoRegem(ctx: Contexto, a: AcessoAoRegem, id: string, resposta: RespostaDoPedidoRegem): Promise<RespostaGravadaRegem> {
+  const r = await ctx.cliente.requisitar({
+    ...chamadaDoPedido(a, 'marketing/pedidos-de-plano/resposta'),
+    url: `${ctx.apiUrl}/marketing/pedidos-de-plano/${encodeURIComponent(id)}/resposta`,
+    metodo: 'POST',
+    corpo: resposta,
+  });
+  return conferir(RespostaGravadaRegem, r.corpo, 'marketing/pedidos-de-plano/resposta');
 }
 
 /** A resposta da criação conferida pelo contrato do cupom, ou nula se veio fora dele. */

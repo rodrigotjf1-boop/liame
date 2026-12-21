@@ -29,6 +29,7 @@ import {
   subDoCanal,
 } from './canais-da-meta';
 import { CartaoAutorizacao } from './cartao-autorizacao';
+import { BlocoPedidosMister } from './bloco-pedidos-mister';
 import { CartaoAutorizacaoRegem } from './cartao-autorizacao-regem';
 import { CartaoDmsGraph } from './cartao-dms-graph';
 import { CartaoVendasGoogle } from './cartao-vendas-google';
@@ -66,6 +67,7 @@ import {
 import {
   artigo,
   autorizacoesVisiveis,
+  cartoesComPedidosDoMister,
   autorizadorDa,
   type ContaExistente,
   contasExistentes,
@@ -322,6 +324,7 @@ export function ContasTela() {
     [linhas],
   );
   const autorizacoes = useMemo(() => (dados ? autorizacoesVisiveis(dados.conexoes) : []), [dados]);
+  const comPedidosDoMister = useMemo(() => cartoesComPedidosDoMister(autorizacoes), [autorizacoes]);
   // O perfil da empresa no Google (ou o Search Console) ligado, o Google conectado e nenhuma autorização com a permissão
   // dele: o convite. Os dois pedem a mesma coisa (autorizar o Google de novo, e a autorização nova pede as duas
   // permissões): um convite só, o do perfil primeiro.
@@ -506,9 +509,10 @@ export function ContasTela() {
 
   /**
    * Direto para a página da plataforma, com a marca da conta: "Autorizar o Google de novo", "Autorizar a Meta de novo"
-   * (os posts, P19 parte B) e o "Conectar de novo" do RegemCast por clique. Verdadeiro = está indo.
+   * (os posts, P19 parte B), o "Conectar de novo" do RegemCast por clique e o "Liberar no Regem" dos pedidos de plano pelo
+   * Mister (P55). Verdadeiro = está indo.
    */
-  async function irAutorizar(provider: 'google' | 'meta' | 'regemcast', brandId: string): Promise<boolean> {
+  async function irAutorizar(provider: 'google' | 'meta' | 'regem' | 'regemcast', brandId: string): Promise<boolean> {
     const r = await chamar(() => api.POST('/v1/connections', { body: { provider, brand_id: brandId } }));
     if (!r.ok) {
       avisar(mensagemDe(r.problema), { tipo: 'perigo' });
@@ -779,6 +783,17 @@ export function ContasTela() {
                   aoConectar={podeRegem ? () => setDialogo({ tipo: 'regem', marca: c.brand_id }) : null}
                   aoRevogar={() => setDialogo({ tipo: 'revogar', conexao: c })}
                   escritaLigada={Boolean(dados?.escritaRegem)}
+                  pedidos={
+                    comPedidosDoMister.has(c.id) ? (
+                      <BlocoPedidosMister
+                        marcaId={c.brand_id}
+                        versao={dados}
+                        agora={agora}
+                        podeConectar={podeConectar}
+                        aoLiberar={podeRegem && dados.regemPorClique ? () => irAutorizar('regem', c.brand_id) : null}
+                      />
+                    ) : null
+                  }
                 />
               ) : (
               <CartaoAutorizacao

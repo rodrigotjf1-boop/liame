@@ -42,6 +42,18 @@ export function tetoDoPedido(e: {
 }
 
 /**
+ * O teto com o limite do pedido pelo Mister (P55; D-PC-99), conferido ANTES de gastar: a estimativa acima do limite devolve
+ * `acima` (o plano não nasce); o teto nunca passa do limite; e o plano sem estimativa (a conta deu zero) leva o limite como
+ * teto, para as filas pararem nele. Sem limite (o pedido pela tela), o teto de sempre. Em micros de dólar.
+ */
+export function tetoComLimite(custo: { estimativa: bigint; teto: bigint } | null, limite: bigint | null): { estimativa: bigint; teto: bigint } | null | 'acima' {
+  if (limite === null) return custo;
+  if (custo === null) return { estimativa: 1n, teto: limite };
+  if (custo.estimativa > limite) return 'acima';
+  return { estimativa: custo.estimativa, teto: custo.teto > limite ? limite : custo.teto };
+}
+
+/**
  * O plano chegou ao teto (a condição vai no `where` da reserva das filas, antes do `limit`, V84): só os planos com teto, e
  * o gasto igual ou acima dele. `p` é o alias de `liame.content_plan` na consulta.
  */

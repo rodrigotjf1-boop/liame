@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { type Database, uuidv7, withSystem } from '@liame/database';
+import { type Database, type Tx, uuidv7, withSystem } from '@liame/database';
 import type { ContentDatesResponse } from '@liame/contracts';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
@@ -87,6 +87,19 @@ type Reservada = { id: string; tenant_id: string; vez: string };
 export function resumoDaCredencial(c: CredencialDaLoja): string {
   const segredo = c.via === 'ligacao' ? c.ligacao : c.token;
   return createHash('sha256').update(`${c.via}\n${segredo}\n${[...c.escopos].sort().join(' ')}`, 'utf8').digest('hex');
+}
+
+/** A credencial da loja no cofre (a mesma conta da leitura das vendas), na transação de quem chama; nula sem o segredo. */
+export async function credencialNoCofre(
+  tx: Tx,
+  vault: VaultService,
+  config: AppConfig,
+  conta: { external_id: string; credential_secret_id: string | null; ligacao_secret_id: string | null },
+): Promise<CredencialDaLoja | null> {
+  const segredo = conta.credential_secret_id ? await vault.readSecret(tx, conta.credential_secret_id) : null;
+  if (!segredo) return null;
+  const ligacao = config.produtos.regemPelaLigacao && conta.ligacao_secret_id ? await vault.readSecret(tx, conta.ligacao_secret_id) : null;
+  return credencialDaLoja(JSON.parse(segredo) as CredencialGuardada, conta.external_id, ligacao, config.produtos.regemPelaLigacao);
 }
 
 /** A espera da tentativa `n` (de 1 em diante) de uma falha passageira, em minutos. */
@@ -211,13 +224,8 @@ export class ResumoMisterRotina {
     return { seguir: false, situacao };
   }
 
-  /** A credencial da loja no cofre (a mesma conta da leitura das vendas). */
-  private async credencial(conta: { external_id: string; credential_secret_id: string | null; ligacao_secret_id: string | null }): Promise<CredencialDaLoja | null> {
-    const tx = currentTx();
-    const segredo = conta.credential_secret_id ? await this.vault.readSecret(tx, conta.credential_secret_id) : null;
-    if (!segredo) return null;
-    const ligacao = this.config.produtos.regemPelaLigacao && conta.ligacao_secret_id ? await this.vault.readSecret(tx, conta.ligacao_secret_id) : null;
-    return credencialDaLoja(JSON.parse(segredo) as CredencialGuardada, conta.external_id, ligacao, this.config.produtos.regemPelaLigacao);
+  private credencial(conta: { external_id: string; credential_secret_id: string | null; ligacao_secret_id: string | null }): Promise<CredencialDaLoja | null> {
+    return credencialNoCofre(currentTx(), this.vault, this.config, conta);
   }
 
   /** A ligação da loja com a permissão do resumo (só pela ligação: o Regem não a dá ao `rgm_it_`). */

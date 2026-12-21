@@ -248,7 +248,17 @@ export function CartaoDoPlanoVista({ estado, podeOperar, podeAprovar, agora, tit
       <Icone nome="arrow-right" pequeno />
     </Link>
   );
-  const quemPediu = (p: ContentPlan) => `Pedido por ${p.requested_by ?? 'alguém da equipe'}, ${quandoComHora(p.created_at, agora)}.`;
+  // O plano pedido pelo Mister (P55): o nome de quem pediu no Regem; o plano fica no Liame em nome de quem ligou a função.
+  const quemPediu = (p: ContentPlan) =>
+    p.mister_request ? (
+      <>
+        Pedido pelo Mister, por <b>{p.mister_request.requester_name}</b>, {quandoComHora(p.mister_request.requested_at, agora)}.
+      </>
+    ) : (
+      <>
+        Pedido por {p.requested_by ?? 'alguém da equipe'}, {quandoComHora(p.created_at, agora)}.
+      </>
+    );
   const vigenteLinha = (v: ContentPlan | null) =>
     v ? (
       <p className="p47-nota">
@@ -352,6 +362,12 @@ export function CartaoDoPlanoVista({ estado, podeOperar, podeAprovar, agora, tit
       );
       corpo = (
         <>
+          {p.mister_request && (
+            <p className="p47-nota" data-p55-mister>
+              <Icone nome="info" pequeno />
+              <span>{quemPediu(p)}</span>
+            </p>
+          )}
           {resumo(p)}
           {vigenteLinha(estado.vigente)}
         </>

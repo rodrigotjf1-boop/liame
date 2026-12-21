@@ -148,6 +148,36 @@
   .conv-lendo .girando { animation: none; border-color: var(--border-strong); border-top-color: var(--fio); }
 }
 
+/* Os pedidos de plano pelo Mister (P55), dentro do cartão do Regem e na gaveta: a caixa mede o próprio espaço (o cartão pode
+   ter meia tela), e nada rola para o lado. */
+.pm { container: pm / inline-size; min-width: 0; }
+.pm-dentro { display: grid; gap: var(--sp-3); grid-template-columns: minmax(0, 1fr); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.pm-cab { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-2) var(--sp-3); min-width: 0; }
+.pm-cab > div { flex: 1 1 220px; min-width: 0; }
+.pm-cab h3 { font-size: var(--text-md); font-weight: 600; }
+.pm-cab h3:focus { outline: none; }
+.pm-cab p { margin-top: 2px; font-size: var(--text-sm); color: var(--text-muted); }
+.pm-regras { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: 6px var(--sp-3); margin: 0; font-size: var(--text-sm); }
+.pm-regras dt { color: var(--text-muted); }
+.pm-regras dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.pm-acoes { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.pm-nota { font-size: var(--text-sm); color: var(--text-muted); overflow-wrap: anywhere; }
+.pm-esq { display: grid; gap: 10px; }
+.pm-esq .esqueleto { height: 14px; }
+.pm-esq .esqueleto:nth-of-type(3) { width: 70%; }
+.pm-esq .esqueleto:nth-of-type(4) { width: 45%; }
+.pm-faixa { display: flex; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--primary-soft); font-size: var(--text-sm); }
+.pm-faixa .ic { flex: none; margin-top: 2px; color: var(--link); }
+.pm-pedidos { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.pm-pedidos li { display: grid; gap: 4px; min-width: 0; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); font-size: var(--text-sm); }
+.pm-pedidos p { overflow-wrap: anywhere; }
+.pm-pedido-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px var(--sp-2); min-width: 0; }
+.pm-pedido-cab b { min-width: 0; font-weight: 600; }
+@container pm (max-width: 420px) {
+  .pm-regras { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .pm-regras dd { margin-bottom: var(--sp-2); }
+}
+
 /* A chave de IA da empresa (A7, W15f; P52): o cartão com uma linha por provedor, a gaveta "Informar a chave" e o uso
    pelas duas chaves em Sua equipe. Só os tokens de sempre; nada rola para o lado (as linhas quebram). */
 .ch-cartao { display: grid; gap: var(--sp-3); min-width: 0; }

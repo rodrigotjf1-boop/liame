@@ -76,7 +76,7 @@ import { avisoDoRegemcast, PedidosNoDestino } from './pedidos-no-destino.js';
 import { PedidosQueEsperam } from './pedidos-que-esperam.js';
 import { SombraLoop } from './sombra-loop.js';
 import { SombraService } from './sombra.service.js';
-import { eventoDoRegem, VendasLoop } from './vendas-loop.js';
+import { VendasLoop } from './vendas-loop.js';
 import { ConversasLoop } from './conversas-loop.js';
 import { ConversoesLoop } from './conversoes-loop.js';
 import { EstrategistaAgenda } from './estrategista-agenda.js';
@@ -123,6 +123,9 @@ import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
 import { CampanhaDoDestaqueRotina } from './campanha-do-destaque.service.js';
 import { SugestoesDeCampanhaRotina } from './sugestoes-de-campanha.service.js';
 import { ResumoMisterRotina } from './resumo-mister.service.js';
+import { avisoDoRegem, PedidosPeloMisterRotina } from './pedidos-pelo-mister.service.js';
+import { CriarMidiaDoItemService } from '../conteudo/criar-midia.service.js';
+import { DecisaoDoItemService } from '../conteudo/decisao-do-item.service.js';
 import { PlanoDeConteudoService } from '../conteudo/plano-de-conteudo.service.js';
 import { AjusteDoPlanoService } from '../conteudo/ajuste-do-plano.service.js';
 import { CampanhasDoPlanoService } from '../conteudo/campanhas-do-plano.service.js';
@@ -151,12 +154,13 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
   providers: [
     { provide: APP_CONFIG, useFactory: () => loadConfig() },
     { provide: Mailer, inject: [APP_CONFIG], useFactory: (config: AppConfig) => createMailer(config) },
-    // Processadores por provedor: o Regem (A2.5) antecipa a leitura das lojas da conexão; o Asaas (A7, W2a) marca a
+    // Processadores por provedor: o Regem (A2.5) antecipa a leitura das lojas da conexão, e o aviso do pedido de plano
+    // pelo Mister (P55) põe a loja na vez da leitura dos pedidos; o Asaas (A7, W2a) marca a
     // fatura da cobrança para reler; os demais só guardam.
     {
       provide: INBOX_HANDLERS,
       useValue: new Map<string, InboxHandler>([
-        ['regem', eventoDoRegem],
+        ['regem', avisoDoRegem],
         ['asaas', avisoDoAsaas],
         // O RegemCast (Hub DMS F5, parte D): o pedido de envio que mudou lá fica devido para a rotina ler.
         ['regemcast', avisoDoRegemcast],
@@ -369,6 +373,12 @@ import { WebhookDeliverer } from './webhook-deliverer.js';
     CampanhasDoPlanoService,
     LeituraDoResumoMister,
     ResumoMisterRotina,
+    // O pedido do próximo plano que sai da conversa com o Mister (P55; migration 0210; D-PC-97 a D-PC-102): busca os
+    // pedidos pela ligação da loja, pede o plano pelo mesmo serviço da tela (a fonte da criação das formas 3 a 5 é a da
+    // rota, `CriarMidiaDoItemService`) e responde ao Regem. Só nas marcas que ligaram; o plano espera a aprovação.
+    DecisaoDoItemService,
+    CriarMidiaDoItemService,
+    PedidosPeloMisterRotina,
     // O raio-x das imagens (PC2, parte 1; D-PC-7; migration 0178): a leitura da miniatura de cada publicação do Instagram
     // da marca, por código no worker (as cores, a impressão digital, o texto na arte e o preço escrito), sem guardar a
     // imagem. Só com a função `plano_conteudo`; sem IA.

@@ -62,6 +62,7 @@ import { AjusteDoPlanoRotina } from './ajuste-do-plano.service.js';
 import { CampanhaDoDestaqueRotina } from './campanha-do-destaque.service.js';
 import { SugestoesDeCampanhaRotina } from './sugestoes-de-campanha.service.js';
 import { ResumoMisterRotina } from './resumo-mister.service.js';
+import { PedidosPeloMisterRotina } from './pedidos-pelo-mister.service.js';
 import { ImagensDoRaioXService } from './imagens-do-raio-x.service.js';
 import { EstiloDasMiniaturasRotina } from './estilo-das-miniaturas.service.js';
 import { QualidadeDasFotosService } from './qualidade-das-fotos.service.js';
@@ -144,6 +145,7 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
     private readonly campanhaDoDestaque: CampanhaDoDestaqueRotina,
     private readonly sugestoesDeCampanha: SugestoesDeCampanhaRotina,
     private readonly resumoMister: ResumoMisterRotina,
+    private readonly pedidosPeloMister: PedidosPeloMisterRotina,
     private readonly imagensDoRaioX: ImagensDoRaioXService,
     private readonly estiloDasMiniaturas: EstiloDasMiniaturasRotina,
     private readonly qualidadeDasFotos: QualidadeDasFotosService,
@@ -349,6 +351,12 @@ export class EventsLoopService implements OnApplicationBootstrap, OnApplicationS
       this.loop('resumo-mister-abrir', 500, 600_000, (n) => this.resumoMister.abrir(n)),
       this.loop('resumo-mister', 5, 60_000, async (n) => (await this.resumoMister.executarLote(n)).length),
       this.loop('resumo-mister-envio', 10, 30_000, async (n) => (await this.resumoMister.enviarLote(n)).length),
+      // O pedido do próximo plano pelo Mister (P55; D-PC-97 a D-PC-102): o aviso do Regem põe a loja na vez, olhada a cada
+      // 10 segundos; sem aviso, cada loja com a permissão é lida a cada 10 minutos (o pedido vence em 1 hora). A fila dos
+      // pedidos cria o plano, olha a montagem e manda a resposta.
+      this.loop('pedidos-pelo-mister-abrir', 500, 600_000, (n) => this.pedidosPeloMister.abrir(n)),
+      this.loop('pedidos-pelo-mister-ler', 5, 10_000, async (n) => (await this.pedidosPeloMister.executarLote(n)).length),
+      this.loop('pedidos-pelo-mister', 10, 10_000, async (n) => (await this.pedidosPeloMister.cuidarLote(n)).length),
       // O raio-x das imagens (PC2, parte 1; D-PC-7): de 10 em 10 minutos, as publicações que a leitura do Instagram guarda
       // ganham a vez da leitura da imagem (a mídia que mudou volta para a fila); a fila é olhada a cada minuto, em lotes de
       // 5 (o lote cheio emenda o seguinte). Só com a função `plano_conteudo`; sem IA; só o arquivo da miniatura da Meta.
