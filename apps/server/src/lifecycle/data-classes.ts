@@ -282,6 +282,13 @@ export const DATA_CLASSES: Record<string, TableClassification> = {
   // Direct, segredo ou token.
   marketing_summary_turn: { class: 'INTERNAL', retention: 'com a loja do Regem' },
   marketing_summary_dispatch: { class: 'INTERNAL', retention: '90 dias depois de acabar (enviado, recusado ou vencido); sai com a loja do Regem' },
+  // O pedido do próximo plano pelo Mister (P55; migration 0210; D-PC-97 a D-PC-102): a escolha de cada marca (ligado ou não,
+  // os dois limites e quem ligou), a vez de cada loja do Regem na leitura dos pedidos e cada pedido, com o NOME de quem
+  // pediu (um presidente da loja no Regem: só se mostra, nunca vai à IA nem a log), os campos, o plano que nasceu e a
+  // resposta. Nenhuma conversa, telefone, segredo ou token.
+  mister_plan_setting: { class: 'PERSONAL', retention: 'com a marca (quem ligou e quem mudou os limites ficam ligados à escolha)' },
+  mister_plan_turn: { class: 'INTERNAL', retention: 'com a loja do Regem' },
+  mister_plan_request: { class: 'PERSONAL', retention: '90 dias depois de acabar (respondido, vencido ou recusado); sai com a loja do Regem ou com a marca' },
   // O pedido de mensagem (A5, Y5): o retrato do que o Liame montou no RegemCast antes de pedir a aprovação (o texto do
   // modelo, escrito pela loja; o nome e a regra do público; contagens; a janela; a regra do cupom) e quem propôs.
   // Nenhum telefone, nome de contato ou conteúdo de conversa: os contatos ficam no RegemCast.
