@@ -86,6 +86,9 @@ export const RespostaDoPedidoRegem = z
     if (c.situacao === 'pronto' && !c.plano) p('o "pronto" leva o plano');
     if (c.situacao === 'nao_deu' && c.plano) p('o "nao_deu" não leva o plano');
     if (c.situacao !== 'ja_havia' && (c.quem_pediu !== undefined || c.pedido_em !== undefined)) p('quem_pediu e pedido_em vão só no "ja_havia"');
+    // Só a conferência da forma da resposta que o Liame monta (o fim do período não vem antes do começo): recusa, nunca libera
+    // acesso nem função.
+    // nosemgrep: ajinabraham.njsscan.generic.logic_bypass.node_logic_bypass
     if (c.plano?.inicio && c.plano.fim && c.plano.inicio > c.plano.fim) p('o fim do plano vem antes do começo');
   });
 export type RespostaDoPedidoRegem = z.infer<typeof RespostaDoPedidoRegem>;
