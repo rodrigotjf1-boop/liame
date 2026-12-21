@@ -704,11 +704,17 @@ const ESCOPOS_EXTRAS: Record<string, { rotulo: string; texto: string }> = {
     rotulo: 'Canais da Central de atendimento',
     texto: 'Quais contas do Instagram e páginas do Facebook a Central do Regem atende, para o Liame não responder o Direct que o Regem já responde. Sem mensagens nem dados de cliente.',
   },
-  // Plano de conteúdo, PC10 (D-PC-40 e D-PC-41; Regem PC11a): a única permissão que grava no Regem, opcional e desligada
-  // na página de lá; o texto é o que o presidente lê no Regem.
+  // Plano de conteúdo, PC10 (D-PC-40 e D-PC-41; Regem PC11a): grava no Regem, opcional e desligada na página de lá; o texto
+  // é o que o presidente lê no Regem.
   'marketing.resumo.enviar': {
     rotulo: 'Resumo do marketing para o Mister',
     texto: 'Mandar ao Regem o resumo do marketing: os números do plano de conteúdo, das postagens e das campanhas, as sugestões e os avisos. Sem dado de cliente.',
+  },
+  // P55 (D-PC-97 e D-PC-98): o pedido do próximo plano, feito por um presidente ao Mister; opcional e desligada lá.
+  'marketing.plano.atender': {
+    rotulo: 'Pedidos de plano pelo Mister',
+    texto:
+      'Buscar os pedidos de plano que um presidente faz ao Mister (o período, os formatos, o objetivo, o produto em destaque e o nome de quem pediu) e dizer se deu certo. Sem a conversa e sem dado de cliente.',
   },
 };
 
@@ -843,8 +849,9 @@ export function regemRevogado(c: ConnectionResponse): boolean {
  * Regem (o custo, que exige permissão financeira lá, e o cupom de campanha). Na autorização por clique (Hub DMS, F3,
  * parte C), o Liame pede também o telefone do cliente no pedido: um dado pessoal, que o presidente liga ou não. Os canais
  * que a Central do Regem atende (A6, Z12, D-A6-107) vão sempre, pelos dois caminhos (o Regem os dá ao Liame sempre). Pelo
- * clique, também o resumo do marketing para o Mister (plano de conteúdo, PC10; D-PC-40): a única permissão que grava no
- * Regem, opcional e desligada na página de lá (só pela ligação da loja: a autorização antiga não a pede).
+ * clique, também o resumo do marketing para o Mister (plano de conteúdo, PC10; D-PC-40) e os pedidos de plano feitos a ele
+ * (P55; D-PC-97): as duas gravam no Regem (o resumo e a resposta ao pedido), são opcionais e nascem desligadas na página de
+ * lá (só pela ligação da loja: a autorização antiga não as pede).
  */
 export function pedidosAoRegem(porClique = false): { cod: string; rotulo: string; texto: string; opcional: boolean; nota: string | null }[] {
   const canais = ESCOPOS_EXTRAS['atendimento.canais.ler']!;
@@ -861,11 +868,28 @@ export function pedidosAoRegem(porClique = false): { cod: string; rotulo: string
   if (!porClique) return pedidos;
   const telefone = ESCOPOS_EXTRAS['clientes.telefone.ler']!;
   const resumo = ESCOPOS_EXTRAS['marketing.resumo.enviar']!;
+  const pedidosDePlano = ESCOPOS_EXTRAS['marketing.plano.atender']!;
   return [
     ...pedidos,
     { cod: 'clientes.telefone.ler', rotulo: telefone.rotulo, texto: telefone.texto, opcional: true, nota: 'dado pessoal' },
     { cod: 'marketing.resumo.enviar', rotulo: resumo.rotulo, texto: resumo.texto, opcional: true, nota: 'envia ao Regem' },
+    { cod: 'marketing.plano.atender', rotulo: pedidosDePlano.rotulo, texto: pedidosDePlano.texto, opcional: true, nota: 'responde ao Regem' },
   ];
+}
+
+/**
+ * Em qual cartão do Regem entra o bloco "Pedidos de plano pelo Mister" (P55): a escolha é da marca, e uma marca pode ter mais
+ * de uma autorização. Um cartão só por marca: o primeiro que não foi revogado.
+ */
+export function cartoesComPedidosDoMister(autorizacoes: readonly ConnectionResponse[]): ReadonlySet<string> {
+  const marcas = new Set<string>();
+  const cartoes = new Set<string>();
+  for (const c of autorizacoes) {
+    if (c.provider !== 'regem' || c.status !== 'ativa' || marcas.has(c.brand_id)) continue;
+    marcas.add(c.brand_id);
+    cartoes.add(c.id);
+  }
+  return cartoes;
 }
 
 /** O que a autorização pelo Regem nunca entrega (a página de lá diz o mesmo). */

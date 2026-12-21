@@ -1,7 +1,7 @@
 'use client';
 
 import type { ConnectionResponse } from '@liame/contracts';
-import { useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { Icone } from '@/components/ui/icone';
 import { dataCompleta } from '@/lib/formato';
 import { contasDaAutorizacao, escoposDoRegem, origemDoRegem, quemAutorizou, regemRevogado, semCusto } from './textos';
@@ -21,13 +21,15 @@ type Props = {
   aoRevogar: () => void;
   /** Criar cupom no Regem pelo Liame está ligado para a empresa (a permissão liberada pela loja passa a valer). */
   escritaLigada?: boolean;
+  /** Os pedidos de plano pelo Mister (P55), no primeiro cartão do Regem de cada marca. */
+  pedidos?: ReactNode;
 };
 
 const ROTULO = { liberado: 'Liberado', nao_liberado: 'Não liberado', desligado: 'Liberado · desligado no Liame' } as const;
 const TOM = { liberado: 'st--concluido', nao_liberado: 'st--aguardando', desligado: 'st--espera' } as const;
 const ICONE = { liberado: 'check', nao_liberado: 'alert', desligado: 'lock' } as const;
 
-export function CartaoAutorizacaoRegem({ conexao: c, podeConectar, aoEscolher, aoConectar, aoRevogar, escritaLigada = false }: Props) {
+export function CartaoAutorizacaoRegem({ conexao: c, podeConectar, aoEscolher, aoConectar, aoRevogar, escritaLigada = false, pedidos = null }: Props) {
   const [aberto, setAberto] = useState(false);
   const id = useId();
   const n = contasDaAutorizacao(c);
@@ -119,6 +121,7 @@ export function CartaoAutorizacaoRegem({ conexao: c, podeConectar, aoEscolher, a
           </button>
         )}
       </div>
+      {pedidos}
     </li>
   );
 }
