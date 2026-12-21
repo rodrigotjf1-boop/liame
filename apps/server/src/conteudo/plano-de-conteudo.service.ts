@@ -83,7 +83,7 @@ import { conferirModeloNovo, custoDaLeituraNoPlano, formasLigadas, gravarModelo,
 import { camposDaCriacao, COLUNAS_DA_CRIACAO, type FonteDaCriacao, type LinhaDaCriacao } from './criar-do-zero.js';
 import { camposDaIaNaMidia, COLUNAS_DA_IA_NA_MIDIA, type LinhaDaIaNaMidia } from './ia-na-midia.js';
 import { camposDaAlteracao, COLUNAS_DA_ALTERACAO, type LinhaDaAlteracao } from './pedido-de-alteracao.js';
-import { MAIS_AO_CONTINUAR_USD_MICROS, tetoDoPedido, tetoParaResposta } from './teto-do-plano.js';
+import { MAIS_AO_CONTINUAR_USD_MICROS, tetoComLimite, tetoDoPedido, tetoParaResposta } from './teto-do-plano.js';
 import { conferirContas, FONTE_DO_NICHO, juntarPadroes, normalizarConta, type PadraoGuardado, padraoParaResposta } from './padrao-do-nicho.js';
 import { REGRAS_DE_TEXTO_VERSAO } from '../policy/texto.js';
 import type { FieldError } from '../errors/problems.js';
@@ -94,7 +94,7 @@ import { MIDIA_AJUSTADA, MIDIA_CRIADA, midiaDeIaDoItem, postComMidiaCriada, post
 // aprova o calendário (`acoes.aprovar`). Um plano montando ou proposto por marca (D-PC-20), e o próximo começa depois do
 // fim do aprovado. O calendário vem do Estrategista (parte 2); aqui o pedido nasce `montando`. Sob a função `plano_conteudo`.
 
-const TETO_PADRAO = { feed: 1, stories: 3, feed_gap_min: 180 } as const;
+export const TETO_PADRAO = { feed: 1, stories: 3, feed_gap_min: 180 } as const;
 /** Os itens que valem no calendário: os que a pessoa não tirou. */
 const ITENS_QUE_VALEM = new Set(['proposto', 'trocado', 'aprovado']);
 /** O motivo do item sem decisão no "Aprovar e agendar" (PC14): só o aceito e o editado entram. */
@@ -161,6 +161,8 @@ type LinhaDoPlano = {
   /** Por onde a IA cria e a franquia lida no pedido (PC20; 0207, partes 1 e 3): nulas no plano que não cria. */
   ai_create_source: string | null;
   ai_create_quota: { images?: unknown; seconds?: unknown } | null;
+  /** O pedido pelo Mister de onde o plano nasceu (P55; 0210); nulo no plano pedido na tela. */
+  mister_request: { requester_name: string; requested_at: string } | null;
 };
 
 /** Os formatos da conferência do material, como o contrato os mostra (a mesma lista na rota e na estimativa do pedido). */
@@ -192,7 +194,9 @@ const COLUNAS = sql`
     where r.plan_id = p.id and r.tenant_id = p.tenant_id) as reference_accounts, p.ai_level, p.ai_media_requests,
   p.ai_share, p.ai_adjust_originals, p.direction, p.direction_items, p.direction_model_name,
   p.ai_cost_estimate_usd_micros::text as ai_cost_estimate_usd_micros, p.ai_cost_cap_usd_micros::text as ai_cost_cap_usd_micros,
-  p.ai_create_source, p.ai_create_quota`;
+  p.ai_create_source, p.ai_create_quota,
+  (select jsonb_build_object('requester_name', q.requester_name, 'requested_at', q.requested_at) from liame.mister_plan_request q
+    where q.content_plan_id = p.id and q.tenant_id = p.tenant_id) as mister_request`;
 
 /** A fonte da criação do plano como o contrato mostra (PC20, parte 3): a franquia só com os dois números inteiros. */
 function fonteParaResposta(l: Pick<LinhaDoPlano, 'ai_create_source' | 'ai_create_quota'>): ContentPlan['create_source'] {
@@ -242,6 +246,8 @@ function paraResposta(l: LinhaDoPlano): ContentPlan {
     ...(teto ? { cost_cap: teto } : {}),
     // Por onde a IA cria e a franquia lida no pedido (PC20, parte 3; D-PC-89): só no plano que cria.
     ...(criacao ? { create_source: criacao } : {}),
+    // O pedido pelo Mister (P55): o nome de quem pediu no Regem, ao lado de quem ligou a função aqui.
+    ...(l.mister_request ? { mister_request: { requester_name: l.mister_request.requester_name, requested_at: new Date(l.mister_request.requested_at).toISOString() } } : {}),
   };
 }
 
@@ -584,8 +590,18 @@ export class PlanoDeConteudoService {
     return { texto, itens: lida.itens, leitura: body.direction_reading_id!, modelo, guardarComo };
   }
 
-  /** Cria o pedido do plano (`montando`). Um por marca montando ou proposto, e o aprovado só se o pedido começa depois dele. */
-  async pedir(auth: AuthContext, body: CreateContentPlanRequest, agora = new Date(), fonteLida: FonteDaCriacao | null = null): Promise<ContentPlan> {
+  /**
+   * Cria o pedido do plano (`montando`). Um por marca montando ou proposto, e o aprovado só se o pedido começa depois dele.
+   * `limiteDeCusto` (P55; D-PC-99; em micros de dólar): o do pedido pelo Mister, conferido antes de qualquer gravação e de
+   * qualquer chamada de IA (409 `acima-do-limite-de-custo`), e o teto do plano nunca passa dele. Nulo no pedido pela tela.
+   */
+  async pedir(
+    auth: AuthContext,
+    body: CreateContentPlanRequest,
+    agora = new Date(),
+    fonteLida: FonteDaCriacao | null = null,
+    limiteDeCusto: bigint | null = null,
+  ): Promise<ContentPlan> {
     const tx = currentTx();
     const { loja, fuso } = await this.conferirPedido(auth, body, agora);
     // Os Stories desligados (D-PC-95, a PC17): o plano não promete o que não publica. Recusa antes de qualquer gravação, sem
@@ -624,7 +640,13 @@ export class PlanoDeConteudoService {
     const { entrada } = await this.entradaDoMaterial(auth, body, fuso);
     // A estimativa que a pessoa viu (a conta da gaveta, `custoDasFormas`, sobre a mesma conferência e o mesmo mix pedido) e o
     // teto, 120% dela: as filas da criação e dos ajustes param nele e perguntam antes de continuar.
-    const custo = tetoDoPedido({ conferencia: { formats: formatosDaConferencia(conferirMaterial(entrada)) }, nivel, parte, ajustar, fonte, direcao: direcao !== null });
+    const custo = tetoComLimite(
+      tetoDoPedido({ conferencia: { formats: formatosDaConferencia(conferirMaterial(entrada)) }, nivel, parte, ajustar, fonte, direcao: direcao !== null }),
+      limiteDeCusto,
+    );
+    if (custo === 'acima') {
+      throw problema(409, 'acima-do-limite-de-custo', 'Acima do limite de custo', 'A estimativa de IA deste plano passa do limite dos pedidos pelo Mister. Peça o plano aqui no Liame.');
+    }
     let mix = body.mix;
     let mudancas: ContentPlan['mix_changes'] = [];
     if (escolha === 'montar_com_o_que_tem') {
