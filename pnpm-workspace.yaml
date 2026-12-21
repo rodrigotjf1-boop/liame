@@ -11,7 +11,7 @@ catalog:
   three: 0.147.0
   # QR (MIT, sem dependências), desenhado em SVG por nós: o do app autenticador no web e o dos links de campanha no servidor (F5).
   uqr: 0.1.3
-  turbo: 2.11.16
+  turbo: 2.11.17
   '@types/node': 24.19.5
 
   '@nestjs/common': 12.7.3
@@ -28,14 +28,14 @@ catalog:
   drizzle-orm: 0.45.4
   pg: 8.23.1
   '@types/pg': 8.23.1
-  pg-boss: 12.42.1
+  pg-boss: 12.43.0
 
   ai: 7.1.14
   # Adapter da Anthropic para o AI Gateway (A3, I1; ADR-006): a versão que usa o MESMO @ai-sdk/provider
   # (4.0.18) e provider-utils (5.0.47) do `ai` acima, para não duplicar os tipos do modelo.
   '@ai-sdk/anthropic': 4.0.125
   # 2.3.1 desde 20/10/2026: a 2.1.0 tem o aviso GHSA-rvq5-wwqv-78pq (corrigido na 2.3.0).
-  '@modelcontextprotocol/server': 2.5.0
+  '@modelcontextprotocol/server': 2.6.0
   '@aws-sdk/client-kms': 3.1193.0
   # E-mail do serviço (SES v2, São Paulo): mesma versão do client-kms, para dividir o núcleo do SDK.
   '@aws-sdk/client-sesv2': 3.1193.0
@@ -75,7 +75,7 @@ catalog:
 
   # Desde a 16.4.5, sem os sete avisos médios da 16.4.1, publicados de 16 a 19/11/2026 (lista na base de conhecimento,
   # §9 e histórico; 21/11/2026).
-  next: 16.5.2
+  next: 16.5.3
   react: 19.3.1
   react-dom: 19.3.1
   '@types/react': 19.3.4
