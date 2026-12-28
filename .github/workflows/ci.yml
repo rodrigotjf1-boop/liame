@@ -76,7 +76,7 @@ jobs:
           # Histórico completo: o oasdiff compara com o contrato da base do PR.
           fetch-depth: 0
 
-      # Sem "version": usa o packageManager do package.json (pnpm 12.6.0).
+      # Sem "version": usa o packageManager do package.json (pnpm 12.30.1).
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       # A versão exata do .nvmrc (23/10/2026). Com "24", o setup-node usava a que estivesse guardada no executor: a
@@ -403,7 +403,7 @@ jobs:
           "$RUNNER_TEMP/syft" liame-web:ci -o cyclonedx-json=sbom/imagem-web.cdx.json
           "$RUNNER_TEMP/syft" liame-render:ci -o cyclonedx-json=sbom/imagem-render.cdx.json
 
-      # Sem "version": usa o packageManager do package.json (pnpm 12.6.0).
+      # Sem "version": usa o packageManager do package.json (pnpm 12.30.1).
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: SBOM do código (pnpm sbom, CycloneDX, só pelo lockfile)

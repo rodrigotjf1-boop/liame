@@ -13,7 +13,7 @@ FROM node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc201
 ENV CI=true TURBO_TELEMETRY_DISABLED=1 NEXT_TELEMETRY_DISABLED=1
 # pnpm 12 é nativo: o script de instalação DELE troca o marcador pelo binário da plataforma (ERR-017).
 # Os scripts das dependências do projeto continuam desligados (V9, LIC-079).
-RUN npm install --global pnpm@12.6.0
+RUN npm install --global pnpm@12.30.1
 WORKDIR /repo
 COPY . .
 RUN pnpm install --frozen-lockfile --ignore-scripts

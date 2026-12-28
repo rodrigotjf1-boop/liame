@@ -977,7 +977,7 @@ Destino único para **conversões offline**, **Customer Match** e **enhanced con
 | MCP SDK | `@modelcontextprotocol/server` 2.1.0 | v2 |
 | SDKs de IA | `@anthropic-ai/sdk` 0.128.0 · `openai` 7.23.0 · `@openai/agents` 0.18.0 · `ai` (Vercel) 7.0.113 · `@google/genai` 2.24.0 | — |
 | OpenTelemetry | `@opentelemetry/sdk-node` 0.222.0 | — |
-| Monorepo | pnpm 12.6.0 · turbo 2.11.3 · vitest 5.0.1 | — |
+| Monorepo | pnpm 12.30.1 · turbo 2.11.3 · vitest 5.0.1 | — |
 | Auth | `oidc-provider` 9.12.2 · `jose` 6.2.12 | — |
 
 ---
