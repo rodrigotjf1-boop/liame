@@ -71,7 +71,7 @@ catalog:
   # Desde a 5.0.3, sem os avisos GHSA-qxg6-89mg-rqv8 e GHSA-xp26-3454-mjgp do @vitest/mocker (21/10/2026).
   vitest: 5.1.2
   unplugin-swc: 2.0.0
-  '@swc/core': 1.16.31
+  '@swc/core': 1.16.32
 
   # Desde a 16.4.5, sem os sete avisos médios da 16.4.1, publicados de 16 a 19/11/2026 (lista na base de conhecimento,
   # §9 e histórico; 21/11/2026).
