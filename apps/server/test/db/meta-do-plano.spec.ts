@@ -172,12 +172,15 @@ describe.skipIf(!hasDb)('a meta do plano por código (D-PC-15) e o bloco E do re
     await ownerQuery(`update liame.content_plan set status = 'cancelado' where id = $1`, [criado.id]);
     // A régua no serviço (o contrato aceita o que aceitava antes, sem quebra — V97): o alvo maior que zero e a métrica do
     // objetivo; as duas recusas no campo, 422, antes de gravar.
-    const pedir = (goal: unknown) => api.call('POST', '/v1/content/plans', { cookie: e.cookie, body: { ...corpo, from: '2027-01-04', to: '2027-01-10', goal } });
+    // A rota usa o relógio de verdade e recusa antes o plano que começaria num dia que já passou: a semana é sempre a que vem.
+    const emDias = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-CA', { timeZone: SP });
+    const comeca = emDias(7);
+    const pedir = (goal: unknown) => api.call('POST', '/v1/content/plans', { cookie: e.cookie, body: { ...corpo, from: comeca, to: emDias(13), goal } });
     const zero = await pedir({ metric: 'seguidores_por_semana', target: 0 });
     expect([zero.status, (zero.body as { code?: string }).code]).toEqual([422, 'meta-invalida']);
     const outra = await pedir({ metric: 'seguidores', target: 50 });
     expect([outra.status, (outra.body as { code?: string }).code]).toEqual([422, 'meta-fora-do-objetivo']);
-    expect((await ownerQuery<{ n: number }>(`select count(*)::int as n from liame.content_plan where brand_id = $1 and from_day = '2027-01-04'`, [e.brandId]))[0]!.n).toBe(0);
+    expect((await ownerQuery<{ n: number }>(`select count(*)::int as n from liame.content_plan where brand_id = $1 and from_day = $2`, [e.brandId, comeca]))[0]!.n).toBe(0);
   });
 
   it('o detalhe do plano aprovado ou encerrado traz o realizado até ontem; sem meta, ou montando, não traz', async () => {
