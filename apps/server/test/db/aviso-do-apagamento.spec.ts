@@ -118,10 +118,13 @@ describe.skipIf(!hasDb)('o aviso do apagamento por e-mail (A7 · W3, parte 4b)',
       { purge_on: '2026-12-22', day: 1, status: 'enviado' },
     ]);
 
-    // Plano e cobrança mostra o dia (a assinatura que terminou é a que a marca tem).
+    // Plano e cobrança mostra o dia (a assinatura que terminou é a que a marca tem). A tela usa o relógio de verdade e só
+    // mostra o dia que ainda não passou: aqui ele fica dez dias à frente de hoje, porque o da história acima é de 2026.
+    const emDezDias = new Date(Date.now() + 10 * 86_400_000).toLocaleDateString('en-CA', { timeZone: SP });
+    await ownerQuery(`update liame.subscription set purge_on = $2 where id = $1`, [id, emDezDias]);
     const r = await api.call('GET', `/v1/billing?brand_id=${e.brandId}`, { cookie: e.cookie });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
-    expect(r.body.subscription).toMatchObject({ status: 'encerrada', end_reason: 'cancelada', purge_on: '2026-12-22' });
+    expect(r.body.subscription).toMatchObject({ status: 'encerrada', end_reason: 'cancelada', purge_on: emDezDias });
     // A outra marca, viva, não tem dia.
     const viva = await api.call('GET', `/v1/billing?brand_id=${outra}`, { cookie: e.cookie });
     expect(viva.body.subscription.purge_on ?? null).toBeNull();

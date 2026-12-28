@@ -20,7 +20,7 @@ lia-agente-3d     kit da LIA em 3D (biblioteca, Estúdio, exemplos e avatar 2D)
 
 Requisitos: Node **24.24.0** (a versão exata do `.nvmrc`, a mesma do CI e das imagens; localmente, 22.24.0+ também funciona; abaixo dessas, ficam de fora as correções da versão de segurança do Node de 07/12/2026) e **pnpm 12.6**, que vem do campo `packageManager`.
 
-O Turborepo precisa do executável `pnpm` no PATH: `npm install -g pnpm@12.6.0` (o pnpm global troca sozinho para a versão do `packageManager` de cada projeto; o corepack deixou de vir com o Node a partir do 25).
+O Turborepo precisa do executável `pnpm` no PATH: `npm install -g pnpm@12.30.1` (o pnpm global troca sozinho para a versão do `packageManager` de cada projeto; o corepack deixou de vir com o Node a partir do 25).
 
 ```bash
 pnpm install          # lockfile congelado no CI: pnpm install --frozen-lockfile
